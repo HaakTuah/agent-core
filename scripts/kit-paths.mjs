@@ -3,6 +3,10 @@
 // shape check's and its baseline) read as the path the project runs that check with, so that a config that stands where
 // the project's calls name it is no difference in the workflow that calls its check, nor in the text that names it.
 // The writer uses this same mapping only for calls the core owns (workflowPaths).
+// Last line: yes
+// Done: refuse an unresolved check path or an unproved transfer of inputs to the combined workflow.
+import { CORE_SOURCE } from "./core-address.mjs";
+import { calls, Unread } from "./workflow-calls.mjs";
 import { CORE_YML, plainOf } from "./core-owned.mjs";
 import { installed } from "./packages.mjs";
 import { LONGEST } from "./yaml-keys.mjs";
@@ -56,8 +60,32 @@ export function ownPaths(p, at, writing = false) {
 // signature check's directory. An input unknown to the reader cannot be defaulted.
 export function workflowPaths(p, older = []) {
   if (!p.workflows) return (to, text) => text;
-  const render = installed("yaml") ? ownPaths(p, configs(p), true) : withoutParser(p, older);
+  const render = installed("yaml") ? withParser(p, configs(p)) : withoutParser(p, older);
   return (to, text) => /^\.github\/workflows\/(?:core|copies|licences|nuget)\.yml$/u.test(to) ? render(to, text) : text;
+}
+
+// Check the inputs already held too. An unreadable optional call can
+// leave its part out of the target kit, so rendering alone cannot check it.
+function withParser(p, at) {
+  const render = ownPaths(p, at, true);
+  return (to, text) => {
+    if (to === CORE_YML) {
+      try {
+        for (const job of calls(p, "core.yml")) if (!resolved(job.with, at)) return null;
+      } catch (e) { if (e instanceof Unread) return null; throw e; }
+    }
+    return render(to, text);
+  };
+}
+
+function resolved(inputs, at) {
+  if (inputs === undefined) return true;
+  if (!inputs || typeof inputs !== "object" || Array.isArray(inputs)) return false;
+  return ["copies", "sizes", "nuget"].every(key => {
+    const value = inputs[key];
+    if (value === undefined || value === "") return true; // the workflow's empty string default
+    return typeof value === "string" && plainFile(at[key]) && at[key] !== ".";
+  });
 }
 
 // A bare verifier can still prove unchanged calls by kit identity. Only
@@ -87,8 +115,21 @@ function stockFold(p, held, kit, text) {
   for (const [file, expected] of calls) if (held.get(file) !== plainOf(expected)) return false;
   const extra = Object.entries(p.workflows).filter(([name]) => !calls.has(folder + name));
   if (!extra.length) return true;
-  // The reader notices literal calls and script names in an unread
-  // workflow. Escapes, expressions and local actions could hide one.
-  if (extra.some(([, w]) => !w.text || /\.\/|\\|\$\{/u.test(w.text))) return false;
-  return !configs({ ...p, workflows: Object.fromEntries(extra) }).unread.length;
+  return extra.every(([, w]) => unrelated(w.text)) && !configs({ ...p, workflows: Object.fromEntries(extra) }).unread.length;
+}
+
+// Without a parser accept only plain metadata and complete lines known to
+// take no config. Other callers need the normal workflow and shell readers.
+const DAILY = new RegExp(`^uses: ${CORE_SOURCE}/[.]github/workflows/core-moved[.]yml@[0-9a-f]{40}$`, "u");
+function unrelated(text) {
+  if (!text || text.length > LONGEST) return false;
+  return text.split("\n").every(raw => {
+    const line = raw.replace(/^ +/u, "");
+    if (!line || line.startsWith("#")) return true;
+    if (line.startsWith("uses:")) return DAILY.test(line);
+    if (line.startsWith("- run:")) return line === "- run: node core/scripts/workflows.mjs" || /^- run: echo [\w -]+$/u.test(line);
+    return /^[\w-]+:(?: [\w -]+| \[main\])?$/u.test(line)
+      || /^- '(?:[\w.-]+\/)*(?:[\w.-]+|\*\*)'$/u.test(line)
+      || /^- cron: '[0-9 *]+'(?: # [^\r\n]*)?$/u.test(line);
+  });
 }

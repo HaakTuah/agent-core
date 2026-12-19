@@ -32,7 +32,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { KIT as CHOICES, where } from "./choices-records.mjs";
 import { BUILD, FILES, TEMPLATES, VERSIONS, files, licences, sizes } from "./kit-files.mjs";
-import { MANIFEST, corePath, hooksAt, readCore } from "./core-path.mjs";
+import { MANIFEST, hooksAt, readCore } from "./core-path.mjs";
 import { MODULES, leftOut, projectKinds } from "./reading.mjs";
 import { toolsUsed } from "./manifest-reads.mjs";
 import { ownerOf } from "./releases.mjs";
@@ -80,7 +80,7 @@ const nugetCalled = p => { try { return !!call(p, "nuget.yml") || folded(p, "nug
 const SKIPPED = new Set(["docs/PROGRESS.md"]); // (the progress file: the project's own from its first task)
 
 // The project's own files: neither the core's copy, at the path its manifest names (core-path.mjs), nor an install's.
-const ownFiles = p => { const at = corePath(p.root) || "core/"; return p.files.filter(f => !f.startsWith(at) && !f.split("/").includes("node_modules")); };
+const ownFiles = p => { const at = copyAt(p); return p.files.filter(f => !f.startsWith(at) && !f.split("/").includes("node_modules")); };
 
 // The folder of the signature check: as its calls pass it; where none calls it, or that cannot be read, the lock
 // file's, `lock` (the differences say why it was not read: configs, in check-configs.mjs).

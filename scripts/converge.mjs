@@ -24,6 +24,7 @@
 // through a link. It commits and pushes nothing. Node's own modules, git and gh.
 // Last line: yes
 // Done: keep --write-entries from adding a new block, writing any other file or removing anything.
+// Refuse unsafe workflow inputs before applying a plan and fail new drift in marked files.
 //
 //   node core/scripts/converge.mjs [--older <dir>]          what it would write, and what it leaves as the project's
 //   node core/scripts/converge.mjs --write [--older <dir>]  writes it, and takes out (<dir>: a folder of earlier kits, each a folder
@@ -45,6 +46,10 @@ import { copyAt } from "./workflow-calls.mjs";
 import { entryPaths, fresh, kind } from "./fresh.mjs";
 import { BLOCKS, CORE_YML, FOLDED, SKILLS, blockOf, converged, dropped, keysMerged, lf, marked, whole } from "./core-owned.mjs";
 import { NAME, linked, named } from "./init.mjs";
+import { placeAt, readAt } from "./rule-files.mjs";
+import { READ_MOST } from "./own-files.mjs";
+import { DEFAULT, MANIFEST, readCore } from "./core-path.mjs";
+import { MIB } from "./own-read.mjs";
 import { workflowPaths } from "./kit-paths.mjs";
 import { TEMPLATES } from "./kit-files.mjs";
 import { EVERY_TOOL, TOOL_PARTS } from "./kit-tool-parts.mjs";
@@ -306,7 +311,9 @@ function check(p, base) {
   const k = kind(p), bad = unformed(p, k);
   if (bad.length) { console.log(`the core's files and parts could not be read against the kit: ${bad.join("; ")}`); return; }
   const { kit } = kits(p, null, k), render = workflowPaths(p);
-  const read = kit.filter(([to]) => changed.includes(to) && !p.differences.some(l => l.includes(`"${to}"`))).map(([to, want]) => [to, judged(p, base, to, want, render)]);
+  let standing;
+  const before = to => (standing ??= baseWorkflows(p.root, base, k.o.private)).get(to);
+  const read = kit.filter(([to]) => changed.includes(to) && !p.differences.some(l => l.includes(`"${to}"`))).map(([to, want]) => [to, judged(p, base, to, want, render, before)]);
   const wrong = read.filter(([, j]) => j === "wrong").map(([to]) => to);
   // (each path as text alone, where the manifest places it; #1348)
   for (const [to] of read.filter(([, j]) => j === "stale")) console.log(`${asText(to)}: ${BLOCKS.includes(to) ? "the core's part of it" : "the core's file"} stood otherwise than the core writes it before this pull request, which ${BLOCKS.includes(to) ? "left that part as it was" : "did not bring it nearer"}: reported, not failed. Mend, in a task: run \`node ${copyAt(p)}scripts/converge.mjs --write\` and commit what it writes.`);
@@ -315,19 +322,34 @@ function check(p, base) {
   else console.log("the core's files and parts the pull request changed are as the core writes them");
 }
 
+const ours = (to, text) => BLOCKS.includes(to) ? blockOf(text) !== null : SKILLS.test(to) || (marked(to) && /^# The core's file:/u.test(text));
+
 // Of one file the pull request changed, `to`, the kit writing `want`: null where it is no file or part the core
 // marks or is as the core writes it; "stale" where it stood otherwise on the base and the pull request left the part
 // as it was, or did not bring the file back (reported, never failed); else "wrong".
-function judged(p, base, to, want, render) {
-  const now = p.read(to, true), block = BLOCKS.includes(to), ours = t => block ? blockOf(t) !== null : SKILLS.test(to) || (marked(to) && /^# The core's file:/u.test(t));
-  if (now === null || !ours(now)) return null;
+function judged(p, base, to, want, render, before) {
+  const now = p.read(to, true), block = BLOCKS.includes(to);
+  if (now === null || !ours(to, now)) return null;
   const expected = render(to, want);
   if (block ? lf(blockOf(now)) === blockOf(want) : expected !== null && lf(now) === lf(expected)) return null;
   const was = atBase(p, base, to), part = t => lf(blockOf(t) ?? "");
   if (was === null) return "wrong";
-  // A base that matches either the stock kit or its own paths is not stale.
-  const stale = block ? part(was) === part(now) : ours(was) && [want, expected].every(t => t === null || lf(was) !== lf(t));
+  if (block) return part(was) === part(now) ? "stale" : "wrong";
+  if (!ours(to, was) || lf(was) === lf(want)) return "wrong";
+  const prior = to.startsWith(".github/workflows/") ? before(to) : want;
+  const stale = typeof prior === "string" && lf(was) !== lf(prior);
   return stale ? "stale" : "wrong";
+}
+
+// Only a changed workflow that disagrees with the kit needs the base's own
+// calls, project kind and manifest. Never use the new paths to judge old drift.
+function baseWorkflows(root, base, priv) {
+  const listed = gitExec(["ls-tree", "-r", "-z", "--name-only", "--end-of-options", base], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
+  const place = placeAt(base), read = readAt(base, place, { bound: READ_MOST });
+  const copyPath = readCore(readAt(base, place, { bound: MIB })(MANIFEST)).path ?? DEFAULT;
+  const p = { ...project(root, { listed, read }), copyPath };
+  const k = kind(p, { private: priv }), render = workflowPaths(p);
+  return new Map(fresh(p, undefined, { kitOnly: true, k }).filter(([to]) => to.startsWith(".github/workflows/")).map(([to, text]) => [to, render(to, text)]));
 }
 
 // The file `to` as the base holds it, or null where it holds none.
