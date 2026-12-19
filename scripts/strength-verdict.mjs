@@ -3,7 +3,9 @@
 // (needed, watched, again) and the survivors the baseline cannot hold, with what the check says and whether it fails
 // (unlisted, unsure, undercut, joinedUnsaid, verdict). The report it reads is strength-report.mjs; where the tool is run
 // is strength.mjs.
-import { SURVIVED, collapse, counted } from "./strength-report.mjs";
+// Last line: yes
+// Done: Refuse growth or reductions that the measurements cannot support under the standing baseline.
+import { RESTORE, SURVIVED, collapse, counted } from "./strength-report.mjs";
 import { own } from "./own-mend.mjs";
 
 // An id's parts: its file, its line's text, what became what ("[<original> -> <replacement>]") and the original, less
@@ -39,7 +41,7 @@ const whatOf = kind => kind.slice(kind.lastIndexOf("\n") + 1);
 // unless the pull request records a new whole run (`recorded`). The rest need no measure: a kind it lists none of
 // fails whatever stands elsewhere, and one it neither adds to nor lowers cannot grow.
 export function needed(faults, now, was, recorded = false) {
-  const mine = new Set(faults.filter(f => SURVIVED.includes(f.status)).map(f => kindOf(f.id)));
+  const mine = new Set(faults.filter(f => SURVIVED.includes(f.status) || f.status === "Unmeasured").map(f => kindOf(f.id)));
   const nowT = totals(now.listed), wasT = was && !recorded ? totals(was.listed) : new Map();
   const want = k => (mine.has(k) && (nowT.get(k) ?? 0) > 0) || (nowT.get(k) ?? 0) < (wasT.get(k) ?? 0);
   return [...new Set([...now.listed.keys(), ...(was?.listed.keys() ?? [])])].filter(id => want(kindOf(id)));
@@ -165,6 +167,22 @@ export function joinedUnsaid(now, was, touched = true, texts = () => null, found
 const placed = f => `${f.file}:${f.line}`;
 const said = f => `${f.mutatorName}: "${collapse(f.original, 40)}" ${f.replacement === "" ? "taken out" : `made "${collapse(f.replacement, 40)}"`}`;
 
+// Exclusions give no new debt or credit. Check the upper bound for each affected kind,
+// counting even budget stops against its room. A listed allowance can still suffice.
+function gaps(lines, faults, still, baseline, c) {
+  const unrun = still.filter(f => f.status === "Pending").length;
+  if (c.pending) lines.push(`${c.pending} faults on the changed lines were not run (the tool's budget): the next whole run reads them.`);
+  if (unrun) lines.push(`${unrun} faults on lines this pull request left alone, of a kind it adds to or lowers, were not run (the tool's budget), even in a second run on their lines alone: an entry is not lowered past them.`);
+  const all = [...faults, ...still], unknown = all.filter(f => f.status === "Unmeasured");
+  if (!unknown.length) return false;
+  if (c.pending || unrun) lines.push("For each kind with excluded tests, the upper bound includes faults not run within the budget on both changed and unchanged lines.");
+  const high = tally([...holding(all), ...unknown]), room = totals(baseline.listed);
+  const over = unknown.some(f => high.get(kindOf(f.id)) > (room.get(kindOf(f.id)) ?? 0));
+  if (over) lines.push(own`FAIL: ${unknown.length} faults not measured because tests were excluded. The baseline cannot be verified. Mend: ${RESTORE}`);
+  else lines.push(`The baseline covers even the upper bound with ${unknown.length} faults not measured because tests were excluded.`);
+  return over;
+}
+
 // What the check says of a pull request's run, and whether it fails: { lines, fails }.
 // `faults` are those of the changed lines; `still`, those watched() found on the lines the change left alone.
 export function verdict({ faults, still = [], baseline, was, at, deleted, touched = true, texts = () => null }) {
@@ -179,15 +197,13 @@ export function verdict({ faults, still = [], baseline, was, at, deleted, touche
     lines.push(`Reported only: there is no baseline at ${at} yet. The audit's whole run writes it (node core/scripts/strength.mjs --whole), and from then on a fault that survives on a changed line fails.`);
     return { lines, fails: false };
   }
+  const uncertain = gaps(lines, faults, still, baseline, c);
   const news = unlisted(faults, baseline.listed, still), unsaid = joinedUnsaid(baseline, was, touched, texts, [...faults, ...still], still), cut = undercut(baseline, was, still);
-  const unrun = still.filter(f => f.status === "Pending").length;
-  if (c.pending) lines.push(`${c.pending} faults on the changed lines were not run (the tool's budget): they are not held here, and the next whole run reads them.`);
-  if (unrun) lines.push(`${unrun} faults on lines this pull request left alone, of a kind it adds to or lowers, were not run (the tool's budget), even in a second run on their lines alone: a survivor on a changed line is not failed for them, and an entry is not lowered past them.`);
   for (const [k, n] of unsure(faults, baseline.listed, still)) lines.push(`Not measured: the fault ${k.split("\n").reverse().join(" in ")} survives on a changed line, and whether that adds to its debt turns on ${n} faults not run on lines this pull request left alone. The pull request says so under "Readings taken", and the next whole run reads it.`);
   for (const f of news) lines.push(own`FAIL: ${placed(f)}: a fault put in on purpose (${said(f)}) survived${f.status === "Ignored" ? ", the tool passing it over" : ""}, past what ${at} lists of that fault in ${f.file} with what the lines this pull request left alone still hold. Mend: ${f.status === "Ignored" ? "take out what has the tool pass it over, so that it is run against the tests; then " : ""}write a test that fails on it, one that runs with no network where the run cuts it off (a test that reaches the network is left out of the run as failing, and catches nothing here), and run the check again; where the fault only moved here from another file this pull request changes (a split), list "${f.id}" in ${at} under "listed" and that fault as many fewer in the file it left; only where the fault changes nothing the program does, list "${f.id}" in ${at} under "listed" with its count and under "grown" with that reason, say so in the pull request, and have a fresh session say there that it found no other way`);
   for (const id of unsaid) lines.push(own`FAIL: ${at} lists "${id}" where the base did not, with no reason under "grown". Mend: take it out and write a test that catches the fault; where the fault only moved from another file this pull request changes, list it there as many fewer; or give its reason under "grown" (the fault changes nothing the program does), say so in the pull request, and have a fresh session say there that it found no other way`);
   for (const k of cut) lines.push(own`FAIL: ${at} lists ${k.listed} of the fault ${k.kind.split("\n").reverse().join(" in ")}, where the base listed ${k.before}, and ${k.held} still survive on lines this pull request left alone${k.unrun ? `, ${k.unrun} of them faults the tool did not run (its budget), counted as surviving` : ""}. Mend: ${k.unrun ? "where the debt only moved (a split), raise the tool's budget where the check runs (for the core's stryker.mjs, MUTATE_BUDGET in the step of the workflow that runs the check, a change to a workflow with its two security reviews; else the budget the row's command sets) and run it again, so the faults not run are measured and those caught leave the count; else " : ""}list them again as the base did (a cleaning run, node core/scripts/strength.mjs --lower <file>, lowers an entry only to what still survives), or first write the tests that catch them`);
-  return { lines, fails: news.length + unsaid.length + cut.length > 0 };
+  return { lines, fails: uncertain || news.length + unsaid.length + cut.length > 0 };
 }
 
 // The baseline's entries lowered by a run of `files` (`now`, each surviving id to its count): of each kind of those

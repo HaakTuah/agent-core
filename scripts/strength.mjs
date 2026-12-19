@@ -11,7 +11,8 @@
 // Done: each fault the report holds on the lines measured, of a status the open schema names, is counted as caught,
 // surviving, not run or, where it left the code unable to compile or start, neither, as strength-report.mjs sets out;
 // once a baseline stands, a survivor on a changed line it does not list fails. A status outside that schema, which no
-// tool that writes it gives, is not its to stop.
+// tool that writes it gives, is not its to stop. Pending due to an exclusion cannot justify a
+// baseline write. On a pull request the upper bound must fit the listed debt.
 //
 // Reported first: the number is printed, and in the job's summary, and fails nothing while the project has no
 // baseline. Its baseline stands beside the shape check's (strength-baseline.json in the same folder), in its form:
@@ -54,7 +55,7 @@ import { notLinked, outsideCopy, parseBaseline, parseConfig, where } from "./sha
 import { guard } from "./mend.mjs";
 import { guardProcess, REVISION, SAFE as GIT_SAFE } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
-import { Refused, SURVIVED, counted, faultsOf, refuse } from "./strength-report.mjs";
+import { RESTORE, Refused, SURVIVED, counted, faultsOf, refuse } from "./strength-report.mjs";
 import { again, kindOf, lowered, needed, recordsWhole, verdict, watched } from "./strength-verdict.mjs";
 import { andHidden } from "./hidden.mjs";
 import { gitPath } from "./git-path.mjs";
@@ -234,10 +235,16 @@ function touches(p, base) {
   return outsideCopy(git(["diff", "--name-only", "--no-renames", from, "--", ...p.config.code, ...p.config.tests]).split("\n")).some(f => f && !record.has(f) && path.posix.extname(f) !== ".md");
 }
 
+function requireMeasured(faults) {
+  const missing = counted(faults).unmeasured;
+  if (missing) refuse(`${missing} faults not measured because tests were excluded, so no baseline was written`, RESTORE);
+}
+
 // The whole run: the tool on every file of the code, and the baseline written from it, keeping the reasons of the
 // entries that still stand.
 function whole(p) {
   const faults = faultsOf(runTool(p.tool.command, filesArg(p.code)), null), unrun = faults.filter(f => f.status === "Pending").length;
+  requireMeasured(faults);
   if (unrun) refuse(`the mutation tool left ${unrun} faults not run, so the whole run is not whole`, "run it again with no budget (MUTATE_BUDGET unset for the core's tool)");
   const old = baselineFrom(tolerant(() => ownText(unlinked(p.at), { bound: BASELINE })), p.at);
   const listed = {};
@@ -260,6 +267,7 @@ function lower(p, named) {
   const old = baselineFrom(tolerant(() => ownText(unlinked(p.at), { bound: BASELINE })), p.at);
   if (!old) refuse(`there is no baseline at ${p.at} to lower`, "write it first with the audit's whole run (--whole)");
   const now = new Map(), found = faultsOf(runTool(p.tool.command, filesArg(files)), null);
+  requireMeasured(found);
   const unrun = found.filter(f => f.status === "Pending").length;
   if (unrun) refuse(`the mutation tool left ${unrun} faults of ${files.join(", ")} not run, so what they would show is not known`, "run it again with no budget (MUTATE_BUDGET unset for the core's tool), or on fewer files at a time");
   for (const f of found.filter(f => SURVIVED.includes(f.status))) now.set(f.id, (now.get(f.id) ?? 0) + 1);

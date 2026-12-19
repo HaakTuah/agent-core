@@ -14,7 +14,7 @@
 //   git as they do in the project;
 // - the budget: past it Stryker is stopped, with every test it was running, and the faults it had not run stand in
 //   the report as not run ("Pending"), since its reporter (stryker-plugin.mjs, beside this file) writes the report as
-//   the run goes;
+//   the run goes. Before that first snapshot there is no evidence and the command fails;
 // - the report, in the open form strength.mjs reads, at the path given;
 // - what is measured, as stryker-choice.mjs, beside this file, says: Stryker is told each file in a plain alphabet and
 //   no lines, the plug-in picks the files and lines named, each compared as written, and a run is refused, leaving
@@ -30,7 +30,8 @@
 //       node_modules, say) is refused, with its mend, as are lines of a file one of whose lines ends by a lone CR,
 //       U+2028 or U+2029. The budget, where none is given, is MUTATE_BUDGET's, else none.
 //       For the audit's test record, --every runs all the tests that name or reach the file (including indirect
-//       imports), with node, and names every test that caught each fault once the run finishes.
+//       imports), with node, and names every eligible test that caught each fault once the run finishes.
+//       Under the network cut, exclusions leave uncaught faults of that file unmeasured.
 // Reads the project; writes the report, and its working copy, which it takes away. git, Node's own modules and
 // Stryker.
 // Last line: yes
@@ -49,7 +50,7 @@ import { MIB, coreText, readOwn } from "./own-read.mjs";
 import { catchers, catchesAt, whole } from "./stryker-plugin.mjs";
 import { ACTIVE } from "./stryker-vm.mjs";
 import { linesOf, miscounted, partsOf, told, untaken } from "./stryker-choice.mjs";
-import { CAUGHT, Refused, SURVIVED, refuse } from "./strength-report.mjs";
+import { CAUGHT, LOST, Refused, SURVIVED, refuse, statusOf } from "./strength-report.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -146,8 +147,10 @@ export async function asItStands(test, asIs, run1 = once) {
 export async function dispatch(map, active, run1 = once) {
   groups = map.groups ?? null;
   runner = map.runner ?? [];
+  if (active === undefined || active === "") return 0;
   const caught = [], at = catchesAt(map.plan, active);
-  if (active !== undefined && active !== "") fs.rmSync(at, { force: true });
+  let excluded = false;
+  fs.rmSync(at, { force: true });
   for (const test of testsFor(map, active)) {
     const was = await asItStands(test, map.asIs, run1);
     const now = was.result === "passed" ? await run1(test, limitOf(was.took), process.env) : null;
@@ -156,13 +159,13 @@ export async function dispatch(map, active, run1 = once) {
       whole(at, { test, launchError, caught });
       return 2;
     }
-    if (!now || now.result === "passed") continue;
+    if (!now) { excluded = true; continue; }
+    if (now.result === "passed") continue;
     caught.push(test);
     if (!map.every) break;
   }
-  if (!caught.length) return 0;
-  whole(at, caught);
-  return 1;
+  whole(at, caught.length ? caught : { excluded });
+  return caught.length ? 1 : 0;
 }
 
 // The tests left out, failing or past LONGEST as they stood, from the folder the faults kept them in.
@@ -199,7 +202,10 @@ function stryker(bin, configAt, cwd, seconds) {
 // The counts of a report's faults by their status.
 export function counted(report) {
   const out = {};
-  for (const f of Object.values(report.files ?? {})) for (const m of f.mutants) out[m.status] = (out[m.status] ?? 0) + 1;
+  for (const f of Object.values(report.files ?? {})) for (const m of f.mutants) {
+    const status = statusOf(m);
+    out[status] = (out[status] ?? 0) + 1;
+  }
   return out;
 }
 
@@ -244,7 +250,7 @@ const rerun = every => `check the working folder and process limits for the disp
 // The audit needs all catchers of each fault. Publish the names together,
 // only on completion. Use short ids since the same test may catch thousands of faults.
 export function attributed(result, plan, c = counted(result), left = []) {
-  if (Object.keys(c).some(status => !["Killed", ...SURVIVED].includes(status))) return result;
+  if (Object.keys(c).some(status => !["Killed", "Unmeasured", ...SURVIVED].includes(status))) return result;
   const ids = new Map(), catches = new Map();
   for (const file of Object.values(result.files)) for (const m of file.mutants) {
     if (m.status !== "Killed") continue;
@@ -257,36 +263,40 @@ export function attributed(result, plan, c = counted(result), left = []) {
   }
   for (const [m, by] of catches) m.killedBy = by;
   const tested = [...ids].map(([name, id]) => [name, { tests: [{ id, name }] }]);
-  return { ...result, testFiles: Object.fromEntries([...tested, ...left.map(name => [name, { tests: [] }])]) };
+  return { ...result, ...(left.length || c.Unmeasured ? { config: { eligibleOnly: true } } : {}), testFiles: Object.fromEntries([...tested, ...left.map(name => [name, { tests: [] }])]) };
 }
 
-// Only the reporter's own dispatch problems survive in statusReason, including an incomplete --every list.
+// The reporter distinguishes a completed dispatch with exclusions from a launch problem.
 export function checkDispatch(result, ended, every, warn = console.warn) {
-  for (const file of Object.values(result.files)) {
-    const problem = file.mutants.find(m => m.statusReason)?.statusReason;
-    if (!problem) continue;
-    if (ended) refuse(problem, rerun(every));
-    warn(own`warning: ${problem}. Mend: ${rerun(every)}`);
-    return;
+  if (!ended && (!result || !Object.keys(result.files).length)) refuse("the budget ran out before a complete fault plan was recorded", "rerun with enough time for Stryker to plan the faults, or unset MUTATE_BUDGET");
+  if (!result) refuse("Stryker wrote no report", rerun(every));
+  let problem;
+  for (const file of Object.values(result.files)) for (const m of file.mutants) {
+    // A later unreadable miss must not be hidden by an earlier command timeout.
+    if (m.statusReason === LOST) refuse(LOST, rerun(every));
+    if (m.statusReason && statusOf(m) !== "Unmeasured") problem ??= m.statusReason;
   }
+  if (!problem) return;
+  if (ended) refuse(problem, rerun(every));
+  warn(own`warning: ${problem}. Mend: ${rerun(every)}`);
 }
 
 // What the run says once it ends: the tests left out, and the counts, of every status the report holds, each as the
 // strength check counts it (strength-report.mjs): a fault Stryker passed over among those that survived.
 function said(report, { asIs, ended, files, every, plan }) {
-  if (!fs.existsSync(report)) fs.writeFileSync(report, EMPTY);
-  const result = parseBounded(readOwn(report, { root: path.dirname(report), bound: 64 * MIB }));
-  const c = counted(result), all = Object.values(c).reduce((a, b) => a + b, 0), left = leftOut(asIs);
+  const result = fs.existsSync(report) ? parseBounded(readOwn(report, { root: path.dirname(report), bound: 64 * MIB })) : null;
   checkDispatch(result, ended, every);
+  const c = counted(result), all = Object.values(c).reduce((a, b) => a + b, 0), left = leftOut(asIs);
   if (every && ended) {
     const final = attributed(result, plan, c, left);
-    if (final.testFiles) whole(report, final);
-    else console.log("no tests named for the record because a fault did not finish");
+    if (final.testFiles) {
+      whole(report, final);
+      if (left.length) console.log("Catches attributed among eligible tests only. No complete audit.");
+    } else console.log("no tests named for the record because a fault did not finish");
   }
   if (left.length) console.log(`left out, failing or past ${LONGEST} s as they stand: ${left.join(", ")}${process.env.CORE_OFFLINE ? " (the network is cut off here, so a test that reaches it may be among them)" : ""}`);
-  if (!ended && !all) console.log("the budget ran out before Stryker had planned its faults: nothing was measured");
-  const n = statuses => statuses.reduce((a, s) => a + (c[s] ?? 0), 0), others = Object.keys(c).filter(s => ![...CAUGHT, ...SURVIVED, "Pending"].includes(s));
-  console.log(`stryker: ${all} faults in ${files} files: ${n(CAUGHT)} caught, ${n(SURVIVED)} survived${c.Ignored ? ` (${c.Ignored} passed over by Stryker, so run against no test)` : ""}, ${c.Pending ?? 0} not run${ended ? "" : " (the budget)"}${others.length ? `, ${n(others)} counted as neither (${others.join(", ")})` : ""}; the report is written`);
+  const n = statuses => statuses.reduce((a, s) => a + (c[s] ?? 0), 0), others = Object.keys(c).filter(s => ![...CAUGHT, ...SURVIVED, "Pending", "Unmeasured"].includes(s));
+  console.log(`stryker: ${all} faults in ${files} files: ${n(CAUGHT)} caught, ${n(SURVIVED)} survived${c.Ignored ? ` (${c.Ignored} passed over by Stryker, so run against no test)` : ""}${c.Unmeasured ? `, ${c.Unmeasured} not measured (excluded tests)` : ""}, ${c.Pending ?? 0} not run${ended ? "" : " (the budget)"}${others.length ? `, ${n(others)} counted as neither (${others.join(", ")})` : ""}; the report is written`);
 }
 
 // Of the files named (`named`, as the command line gives them) and of the code (`code`), those Stryker measures, of the

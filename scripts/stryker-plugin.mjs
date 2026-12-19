@@ -25,7 +25,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseBounded } from "./guards.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
-import { CAUGHT } from "./strength-report.mjs";
+import { CAUGHT, EXCLUDED, LOST } from "./strength-report.mjs";
 import { chosen } from "./stryker-choice.mjs";
 
 // A place in a file as the report writes it: Stryker plans from 0, the report counts lines and columns from 1.
@@ -35,13 +35,25 @@ export const named = (file, cwd = process.cwd()) => path.relative(cwd, file).spl
 // Neither a nonzero exit nor a command timeout proves a test caught the fault. A valid list proves a
 // catch even when a later launch error prevents attribution. The id is data from the runner, never a path.
 export const catchesAt = (plan, id) => `${plan}.${Buffer.from(String(id)).toString("hex")}`;
-export function catchers(plan, id) {
+function dispatchRecord(plan, id) {
   let record;
   try { record = parseBounded(readOwn(catchesAt(plan, id), { root: path.dirname(plan), bound: 64 * MIB })); } catch { /* no complete result */ }
+  return record;
+}
+
+export function catchers(plan, id) {
+  const record = dispatchRecord(plan, id);
   const list = record?.launchError ? record.caught : record;
   const names = Array.isArray(list) && list.length && list.every(n => typeof n === "string" && n) ? list : null;
   if (record?.launchError) return { names, problem: `node could not start ${record.test} (${record.launchError}) for fault ${id}` };
   return names ? { names } : { problem: `no complete test list for fault ${id}` };
+}
+
+// Only the dispatch of this fault can establish which candidates were unavailable.
+function missed(plan, id) {
+  const record = dispatchRecord(plan, id);
+  if (typeof record?.excluded !== "boolean") return { problem: LOST };
+  return record.excluded && process.env.CORE_OFFLINE ? { problem: EXCLUDED } : null;
 }
 
 // The report's state as the run goes: `plan(mutantPlans)`, `tested(result)` and `ended(report)` each give the report
@@ -51,7 +63,8 @@ const ALL = /** @type {(file: string, at: object) => boolean} */ (() => true);
 export function progress({ cwd = process.cwd(), read = f => readOwn(f, { root: cwd }), keep = ALL, plan = null } = {}) {
   // Keep only the adapter's own diagnostic, never command output or test ids.
   const kept = m => {
-    const evidence = plan && CAUGHT.includes(m.status) ? catchers(plan, m.id) : null;
+    const evidence = plan && m.status === "Survived" ? missed(plan, m.id)
+      : plan && CAUGHT.includes(m.status) ? catchers(plan, m.id) : null;
     return { id: String(m.id), mutatorName: m.mutatorName, replacement: m.replacement, location: m.location,
       status: evidence && !evidence.names ? "Pending" : m.status,
       ...(evidence?.problem ? { statusReason: evidence.problem } : {}) };

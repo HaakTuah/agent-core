@@ -1,5 +1,5 @@
 // File evidence for the audit (tasks/tests.md, #275 and #534). No gate.
-// Use a whole mutation report naming every catcher (--every with stryker.mjs).
+// --every reports with exclusions prove catches only within the eligible set.
 // Non-runs count separately. Shape supplies screens, clocks and processes.
 // Read single-file steps from the workflow's jobs and the core's tests-run results from
 // their logs (one download per completed runner step). Each JUnit report gives one run
@@ -22,7 +22,7 @@ import { matcher } from "./select-matcher.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
 import { isObject } from "./shape-config.mjs";
 import { testsListed } from "./shape-files.mjs";
-import { CAUGHT, SURVIVED } from "./strength-report.mjs";
+import { CAUGHT, SURVIVED, statusOf } from "./strength-report.mjs";
 import { started } from "./started.mjs";
 import { median } from "./wait.mjs";
 import { loggedAlone, parseBounded } from "./guards.mjs";
@@ -203,10 +203,12 @@ function catchers(m, lookup) {
 export function alone(report, tests) {
   if (!isObject(report?.files) || !tests) return null;
   const lookup = testNames(report.testFiles, tests), counts = new Map();
+  const eligibleOnly = report.config?.eligibleOnly === true;
   if (!lookup) return null;
   for (const f of Object.values(report.files)) {
     if (!Array.isArray(f?.mutants)) return null;
     for (const m of f.mutants) {
+      if (eligibleOnly && m && statusOf(m) === "Unmeasured" && m.killedBy === undefined) continue;
       const files = catchers(m, lookup);
       if (!files) return null;
       for (const file of files) {
@@ -215,7 +217,7 @@ export function alone(report, tests) {
       }
     }
   }
-  return counts.size ? counts : null;
+  return counts.size ? Object.assign(counts, { eligibleOnly }) : null;
 }
 
 // ---- the record ----
@@ -227,9 +229,9 @@ export function record({ tests, runs, alone: caught, named, claims = new Set(), 
     const cases = Object.fromEntries(["passed", "failed", "notRun"].map(k => [k, all.reduce((n, r) => n + r.cases[k], 0)]));
     const flaky = fails.filter(r => passedOn.has(`${r.test}\n${r.key}`)), real = fails.filter(r => !passedOn.has(`${r.test}\n${r.key}`));
     const only = caught?.get(test) ?? null;
-    const review = proof.has(test) ? "kept: the project's proof" : only === null ? "not weighed" : only ? `alone catches ${only}` : "proposed";
+    const review = proof.has(test) ? "kept: the project's proof" : only === null ? "not weighed" : caught.eligibleOnly ? "not weighed (eligible tests only)" : only ? `alone catches ${only}` : "proposed";
     const verdict = [review, claims.has(test) && "opening claim", named.has(test) && "rule reference", real.length && "check failure"].filter(Boolean).join(", ");
-    return { test, runs: mine.length, seconds: median(mine.filter(r => !r.untimed).map(r => r.seconds)), real: real.length, last: real.map(r => r.at).sort().at(-1) ?? null, flaky: flaky.length, cases, alone: only, screen: screens.has(test), clock: clocks.has(test), process: processes.has(test), verdict };
+    return { test, runs: mine.length, seconds: median(mine.filter(r => !r.untimed).map(r => r.seconds)), real: real.length, last: real.map(r => r.at).sort().at(-1) ?? null, flaky: flaky.length, cases, alone: only, eligibleOnly: caught?.eligibleOnly, screen: screens.has(test), clock: clocks.has(test), process: processes.has(test), verdict };
   });
 }
 
@@ -238,7 +240,7 @@ export function table(rows) {
   const label = r => "`" + JSON.stringify(r.test).slice(1, -1).replaceAll("`", "\\u0060") + "`";
   const cell = v => (v === null ? "-" : String(v));
   const lines = ["| Test | Runs | Passed | Failed | Not run | Seconds (median) | Failures without pass (last) | With pass | Alone catches | Screen | Clock | Process | Evidence |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
-    ...rows.map(r => `| ${label(r).replaceAll("|", "\\|")} | ${r.runs} | ${r.cases.passed} | ${r.cases.failed} | ${r.cases.notRun} | ${cell(r.seconds === null ? null : Math.round(r.seconds * 10) / 10)} | ${r.real}${r.last ? ` (${String(r.last).slice(0, 10)})` : ""} | ${r.flaky} | ${cell(r.alone)} | ${r.screen ? "yes" : ""} | ${r.clock ? "yes" : ""} | ${r.process ? "yes" : ""} | ${r.verdict} |`)];
+    ...rows.map(r => `| ${label(r).replaceAll("|", "\\|")} | ${r.runs} | ${r.cases.passed} | ${r.cases.failed} | ${r.cases.notRun} | ${cell(r.seconds === null ? null : Math.round(r.seconds * 10) / 10)} | ${r.real}${r.last ? ` (${String(r.last).slice(0, 10)})` : ""} | ${r.flaky} | ${cell(r.eligibleOnly ? null : r.alone)} | ${r.screen ? "yes" : ""} | ${r.clock ? "yes" : ""} | ${r.process ? "yes" : ""} | ${r.verdict} |`)];
   const flaky = rows.filter(r => r.flaky), proposed = rows.filter(r => r.verdict.startsWith("proposed")), screened = rows.filter(r => r.screen);
   const timed = rows.filter(r => r.seconds !== null);
   const sum = rs => rs.reduce((s, r) => s + (r.seconds ?? 0), 0);
