@@ -46,7 +46,7 @@ export const raw = out => /TypeError|ReferenceError|RangeError/u.test(out) || [.
 /** What a reader that throws says, as a check prints it: "FAIL: " and its words; "" where it took the input. */
 export const thrown = fn => { try { fn(); return ""; } catch (e) { return e instanceof TypeError || e instanceof RangeError ? `raw ${e.stack}` : `FAIL: ${e.message}`; } };
 /** `[what fn answers, the milliseconds it took]`. */
-export const timed = fn => { const t = Date.now(), v = fn(); return [v, Date.now() - t]; };
+export const timed = (fn, clock = Date) => { const t = clock.now(), v = fn(); return [v, clock.now() - t]; };
 /** Whether a pipe, which never ends, was made at `at`; false where none can be made (Windows). */
 export const pipe = at => process.platform !== "win32" && spawnSync("mkfifo", [at]).status === 0;
 

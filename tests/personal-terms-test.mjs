@@ -41,6 +41,8 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { mock } from "node:test";
+import { TERMS_CHECKS, TERMS_EXIT } from "../scripts/tests-run.mjs";
 import { runWorkflow } from "../scripts/workflow-run.mjs";
 import { fill } from "../scripts/workflow-expressions.mjs";
 import { timed } from "../scripts/hostile.mjs";
@@ -48,7 +50,12 @@ import { mended } from "../scripts/mend.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { ARCHIVE_SERVER, archivesMissing, root, scratchDir, tally } from "../scripts/scratch-core.mjs";
 
-const { ok, done } = tally();
+const { ok: record, done } = tally();
+let failedChecks = 0;
+const ok = (condition, what, detail = "", checks = TERMS_CHECKS["other assertions"]) => {
+  if (!condition) failedChecks |= checks;
+  record(condition, what, detail);
+};
 { const missing = archivesMissing(); ok(missing === null, "with the network cut off, the archive of Betterleaks the run's set-up fetched stands in CORE_ARCHIVES", missing ?? ""); }
 const workflow = fs.readFileSync(path.join(root, ".github/workflows/personal-terms.yml"), "utf8");
 const tmp = scratchDir("personal-terms-test-");
@@ -422,9 +429,25 @@ pushed("one GitHub stays unsure of is read once the tries run out", pull([[{ "b.
 // not one JSON value, or not of its shape is refused, and the push is read here, never left to a pull request; each
 // case's answer would otherwise leave it to #7, as the same answers laid out otherwise do, and each is read in 5 s.
 {
+  // The whole check must finish in under five seconds even if the civil clock changes (#3028).
+  const measure = run => {
+    const [result, ms] = timed(run, performance);
+    return [result, ms < 5000];
+  };
+  let wall = 10000, elapsed = 0;
+  try {
+    mock.method(Date, "now", () => wall);
+    mock.method(performance, "now", () => elapsed);
+    for (const [ms, jump, expected] of [[4999, 6000, true], [5000, 0, false], [5001, -6000, false]]) {
+      const [result, quick] = measure(() => { wall += ms + jump; elapsed += ms; return "checked"; });
+      ok(result === "checked" && quick === expected, `the hostile check uses elapsed time at ${ms} ms despite a clock change of ${jump} ms`);
+    }
+  } finally { mock.restoreAll(); }
   const hostile = (what, raw, said) => {
-    const repo = pull([[{ "b.md": `x ${term}\n` }]]), [r, ms] = timed(() => check(repo, { branchPush: { pull: [true, true, true], raw }, more: nap }));
-    ok(failsHere(r) && r.out.includes(said) && ms < 5000 && quiet(r), `a push whose ${what} is read here, never left to the pull request, within 5 s`, r.out);
+    const repo = pull([[{ "b.md": `x ${term}\n` }]]), [r, quick] = measure(() => check(repo, { branchPush: { pull: [true, true, true], raw }, more: nap }));
+    const refused = failsHere(r) && r.out.includes(said), redacted = quiet(r);
+    const checks = (quick ? 0 : TERMS_CHECKS["5 s limit"]) | (refused ? 0 : TERMS_CHECKS["malformed answer refusal"]) | (redacted ? 0 : TERMS_CHECKS["malformed answer redaction"]);
+    ok(refused && quick && redacted, `a push whose ${what} is read here, never left to the pull request, within 5 s`, "", checks);
   };
   const deep = depth => `${"[".repeat(depth)}${"]".repeat(depth)}`, big = "x".repeat(1100000);
   pushed("GitHub's answers laid out otherwise, as valid JSON, still leave the push to its pull request", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, true], raw: { pulls: l => JSON.stringify(l, null, 2), pull: o => `\n${JSON.stringify(o, null, 4)}\n` } } }, r => r.passed && r.out.includes(unread));
@@ -649,9 +672,9 @@ if (process.platform !== "win32") {
   const fresh = path.join(tmp, "fresh-store");
   fs.mkdirSync(fresh);
   const fetched = check(pull([[{ "b.md": "Words.\n" }]]), { store: fresh });
-  ok(fetched.passed && fetched.out.includes("TMPDIR/agent-core-tools/betterleaks-") && !fetched.out.includes(fresh), "the program fetched is named under TMPDIR, never by its full path (#1223)", fetched.out);
+  ok(fetched.passed && fetched.out.includes("TMPDIR/agent-core-tools/betterleaks-") && !fetched.out.includes(fresh), "the program fetched is named under TMPDIR, never by its full path (#1223)", "", TERMS_CHECKS["fresh-store fetch and path"]);
   const given = fetched.outputs.betterleaks?.outputs?.path ?? "";
-  ok(/^agent-core-tools\/betterleaks-[^/]+\/betterleaks(\.exe)?$/.test(given), "the scan step is given the program's path from the temporary folder, which the runner prints in its log, never the full path (#1223)", given);
+  ok(/^agent-core-tools\/betterleaks-[^/]+\/betterleaks(\.exe)?$/.test(given), "the scan step is given the program's path from the temporary folder, which the runner prints in its log, never the full path (#1223)", "", TERMS_CHECKS["fresh-store fetch and path"]);
   const unfetchedStore = path.join(tmp, "unfetched-store");
   fs.mkdirSync(unfetchedStore);
   const failedFetch = check(pull([[{ "b.md": "Words.\n" }]]), { store: unfetchedStore, fetchFails: true });
@@ -663,3 +686,4 @@ const none = check(pull([[{ "b.md": `${term}\n` }]]), { terms: "" });
 ok(none.passed && none.out.includes("PERSONAL_TERMS is not set"), "without the secret it passes with a note: the check stays optional", none.out);
 
 done("the personal-terms check");
+if (process.exitCode === 1 && failedChecks) process.exitCode = TERMS_EXIT | failedChecks;
