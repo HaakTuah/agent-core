@@ -1,6 +1,8 @@
 // What a mutation tool's report holds (scripts/strength.mjs, the strength check; tasks/test-strength.md, "How strong the
 // tests are"; #253, #920): the faults of a report, each with its id in the baseline, and the counts of a run. The
 // verdict on them is strength-verdict.mjs; where the tool is run is strength.mjs. Node's own modules and the core's.
+// Last line: yes
+// Done: Keep restricted misses with excluded tests out of the survivor and budget counts.
 //
 // The report, written down for any tool, so that a project's own fills the *mutation tool* slot as one of the core's
 // list does (#2265, point 6). The tool is the manifest's row's command, its first word a program run with no shell (a
@@ -17,7 +19,8 @@
 //         where the tool passed it over, whatever its reason, which is counted as surviving, since no test was run
 //         against it, "Pending" where the tool did not run it (its budget), and "CompileError" or "RuntimeError" where
 //         the fault left the code unable to compile or start, counted as neither, as any other is: the open schema's
-//         whole set (below);
+//         whole set (below). Pending with the exact statusReason EXCLUDED below means a restricted
+//         run could not judge the fault. It never gets the budget exception;
 //       "replacement": the text put in, where the tool gives one (a survivor's id in the baseline names it);
 //       "killedBy": where given, the ids of the tests that caught it, which "testFiles" names
 //         ({ "<file>": { "tests": [{ "id" }] } }), read by test-record.mjs alone.
@@ -32,6 +35,11 @@ import { own } from "./own-mend.mjs";
 const FORM = "the form the core's scripts/strength-report.mjs sets out at its top";
 export const CAUGHT = ["Killed", "Timeout"];
 export const SURVIVED = ["Survived", "NoCoverage", "Ignored"];
+
+// The open schema has no separate status for a completed dispatch with missing candidates.
+export const EXCLUDED = "Not measured: a candidate failed or timed out on unchanged code under the network cut";
+export const statusOf = m => m.status === "Pending" && m.statusReason === EXCLUDED ? "Unmeasured" : m.status;
+export const RESTORE = "restore the missing prerequisites or use a local fixture so the tests pass on unchanged code, then rerun the measurement";
 
 export class Refused extends Error {}
 export const refuse = (what, mend) => { throw new Refused(own`${what}. Mend: ${mend}`); };
@@ -62,16 +70,18 @@ export function faultsOf(text, wanted, root = ".") {
     if (typeof f?.source !== "string" || !Array.isArray(f.mutants) || !f.mutants.every(aMutant)) refuse(`the mutation tool's report holds ${file} in a form the check does not read`, `have the tool write ${FORM}: each file a "source" and "mutants", each with "mutatorName", "location" and "status"`);
     for (const m of f.mutants) {
       if (wanted && !wanted.get(file)?.has(m.location.start.line)) continue;
-      out.push({ file, line: m.location.start.line, column: m.location.start.column, end: `${m.location.end.line}:${m.location.end.column}`, id: idOf(file, f.source, m), status: m.status, mutatorName: m.mutatorName, original: originalOf(f.source.split(/\r?\n/u), m.location), replacement: m.replacement ?? "" });
+      out.push({ file, line: m.location.start.line, column: m.location.start.column, end: `${m.location.end.line}:${m.location.end.column}`, id: idOf(file, f.source, m), status: statusOf(m), mutatorName: m.mutatorName, original: originalOf(f.source.split(/\r?\n/u), m.location), replacement: m.replacement ?? "" });
     }
   }
   return out;
 }
 
-// The counts of a run, and its line: caught, survived, not run.
+// A percentage among eligible tests alone can suggest complete coverage.
 export function counted(faults, pendingLabel = "not run (the tool's budget)") {
   const n = statuses => faults.filter(f => statuses.includes(f.status)).length;
-  const caught = n(CAUGHT), survived = n(SURVIVED), pending = n(["Pending"]), judged = caught + survived;
+  const caught = n(CAUGHT), survived = n(SURVIVED), pending = n(["Pending"]), unmeasured = n(["Unmeasured"]), judged = caught + survived;
   const share = judged ? `${Math.round((1000 * caught) / judged) / 10}%` : "none judged";
-  return { caught, survived, pending, line: `${caught} of ${judged} faults put in on purpose were caught (${share})${survived ? `, ${survived} survived` : ""}${pending ? `, ${pending} ${pendingLabel}` : ""}` };
+  const result = unmeasured ? `${caught} caught, ${survived} survived, ${unmeasured} not measured (excluded tests)`
+    : `${caught} of ${judged} faults put in on purpose were caught (${share})${survived ? `, ${survived} survived` : ""}`;
+  return { caught, survived, pending, unmeasured, line: result + (pending ? `, ${pending} ${pendingLabel}` : "") };
 }
