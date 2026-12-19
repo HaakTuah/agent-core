@@ -751,12 +751,12 @@ consideration. No run is requested yet. Only the owner starts it from a clean re
 core checkout. The command `node tests/worker-pilot.mjs --live` uses existing ChatGPT
 quota, with a 90-second timeout and a configured 20,000-token budget.
 Use Node 22 or newer and an already signed-in, trusted native Codex client that supports
-app-server v2 experimental environments, dynamic tools and rollout budgets. Use private
+app-server v2 experimental environments, isolated dynamic tools and rollout budgets. Use private
 local temporary space. On Linux the command looks for the native client as for Discovery.
 On Windows it looks under the usual global npm installation in AppData (x64 or Arm64).
 For another location append the absolute path of the trusted installation's native
 `codex` or `codex.exe`. Keep the executable with its matching `codex-code-mode-host`
-on builds that require it. In an offline test with Codex 0.172.0-alpha.2, the built-in
+on builds that require it. In an earlier offline test with Codex 0.172.0-alpha.2, the built-in
 `gpt-6.2-sol` catalog exposed `stamp` through `functions.exec`. With the executable
 alone no call reached the controller. With the companion beside it the exact call
 arrived and the next request included the receipt. The exchange was scripted without a model.
@@ -765,9 +765,13 @@ No wrapper, setup, login, trust change, background service or automatic rerun.
 Only this pilot and the offline `adviser-remark` discovery test add three per-process
 overrides to the base restrictions. Before starting a thread both require `config/read`
 to report `agents.enabled`, `features.view_image` and `features.goals` explicitly `false`.
-The networked client opens a fresh ephemeral thread without an execution environment.
-It must report an idle thread, read-only access, no tool network, no instructions, hooks or MCP servers,
-and the required restrictions before the command sends a generated challenge. Only
+The pilot alone requests [isolated dynamic tools](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/README.md#isolated-dynamic-tools-experimental)
+on a fresh ephemeral thread with fixed base and developer instructions, no execution
+environment and only the standalone `stamp` function. Older servers may ignore the request.
+The pilot withholds the challenge unless the `thread/start` result includes
+`isolatedDynamicTools: true`. This acknowledgment alone cannot establish what the model received.
+The client must also report an idle thread, read-only access, no tool network, empty
+instruction sources, hooks and MCP servers, and the required restrictions. Only
 an exact `stamp` request can make the controller write a fixed file in the empty temporary
 folder. The model must return the fresh receipt from that action. Exit 0 requires the
 same thread and turn throughout, active status without pending approval or user input,
