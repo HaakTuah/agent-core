@@ -11,8 +11,16 @@ export function stopped(refs) {
   return refs.some(r => r.ref === stop);
 }
 
-// A newer lease acknowledges the last wake. A hand-over replaces its expectation with a
-// claim due within the term for a named successor, or no expectation for an open release.
+// Null marks an invalid expectation. Compare the end of the recorded interval, or the look's time.
+export function wakeIsLate(lease, end) {
+  if (lease.expect === undefined) return false;
+  const due = wakeTime(lease.expect);
+  if (due === null || due <= lease.at) return null;
+  return end > due + SKEW;
+}
+
+// A hand-over replaces the current expectation with a claim due within the term
+// for a named successor, or no expectation for an open release.
 export function overdue(lease, now) {
   if (!lease) return null;
   if (lease.at > now || lease.noteAt > now) throw new Error("the lease changed after the look started");
@@ -20,8 +28,7 @@ export function overdue(lease, now) {
     if (!lease.stranded) return null;
     return `The hand-over to ${lease.handedTo} at ${new Date(lease.noteAt).toISOString()} has no recorded claim within its term.`;
   }
-  if (lease.expect === undefined) return null;
-  const due = wakeTime(lease.expect);
-  if (due === null || due <= lease.at) throw new Error("invalid expected wake on the latest lease");
-  return now > due + SKEW ? `${lease.holder} expected a wake at ${lease.expect}. No later lease or hand-over is recorded.` : null;
+  const late = wakeIsLate(lease, now);
+  if (late === null) throw new Error("invalid expected wake on the latest lease");
+  return late ? `${lease.holder} expected a wake at ${lease.expect}. No later lease or hand-over is recorded.` : null;
 }
