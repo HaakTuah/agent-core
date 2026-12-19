@@ -32,7 +32,7 @@ const based = (...envs) => envs.some(e => typeof e?.STRENGTH_BASE === "string" &
 
 // A nonempty prefix supplies this command only. A bare assignment or export applies on later lines.
 // The grammar keeps comments and quoted data out of commands and joins adjacent text, even after empty quotes.
-function runsWithBase(run, script, earlier) {
+function runsWithBase(run, check, earlier) {
   if (!run.includes("strength.mjs")) return false;
   let next = earlier, lastRow;
   for (const { row, words, prefix = 0 } of locatedCommands(run)) {
@@ -49,15 +49,14 @@ function runsWithBase(run, script, earlier) {
     const base = assignments.findLast(arg => arg.startsWith("STRENGTH_BASE="));
     if (exported || prefix === args.length) {
       if (base !== undefined) next = base !== "STRENGTH_BASE=";
-    } else if (args.length === at + 2 && args[at] === "node" && args[at + 1] === script
+    } else if (args.length === at + 2 && args.slice(at).join(" ") === check
       && (base === undefined ? earlier : base !== "STRENGTH_BASE=")) return true;
   }
   return false;
 }
 
-function strengthRuns(p) {
+function strengthRuns(p, check) {
   readable(p, text => text.includes("strength.mjs"));
-  const check = `${copyAt(p)}scripts/strength.mjs`;
   return Object.values(p.workflows).some(({ yaml }) => onPullRequests(yaml?.on) && Object.values(yaml.jobs ?? {})
     .some(job => stepsOf(job).some(step => typeof step?.run === "string"
       && runsWithBase(step.run, check, based(step.env, job.env, yaml.env)))));
@@ -72,9 +71,10 @@ export function strengthNamed(p) {
   if (!tool) return `The manifest has no row *mutation tool*: ${row}. Until then the measure does not run, and nothing fails for it.`;
   if (tool.none !== undefined && !tool.none) return `The manifest's row *mutation tool* says \`none\` with no reason: ${row}; where the owner turns the measure off, the owner gives the reason after \`none\` instead.`;
   if (tool.none !== undefined) return tool.none.startsWith("no tests yet") && testsStand(p) ? `The manifest's row *mutation tool* says \`none\`: no tests yet, and the project has tests now: ${row}.` : null;
-  if (strengthRuns(p)) return null;
+  const check = `node ${copy}scripts/strength.mjs`;
+  if (strengthRuns(p, check)) return null;
   const folder = folderOf(tool.command), install = folder ? `the install of the tool, \`${installIn(folder)}\`, then ` : "";
-  return `The manifest names a mutation tool and no workflow runs it: in the job that runs the tests on a pull request, after them, add ${install}a step \`node ${copy}scripts/strength.mjs\` with \`STRENGTH_BASE\` set to the pull request's base (\`origin/<its base branch>\`, fetched first). A change to a workflow, it passes two security reviews (floor rule 3).`;
+  return `The manifest names a mutation tool and no workflow runs it: in the job that runs the tests on a pull request, after them, add ${install}a step \`${check}\` with \`STRENGTH_BASE\` set to the pull request's base (\`origin/<its base branch>\`, fetched first). A change to a workflow, it passes two security reviews (floor rule 3).`;
 }
 
 // The project's tracked test files, as the shape check's config names them, else as the starter kit's does, so that a
