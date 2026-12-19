@@ -16,6 +16,7 @@ import { aRepository, oneLine, parseBounded } from "./guards.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { started } from "./started.mjs";
 import { own } from "./own-mend.mjs";
+import { writtenOut } from "./reading.mjs";
 
 const DAY = 864e5, WEEK = 7 * DAY, MOST = 3650;
 
@@ -58,7 +59,7 @@ export function read(repo, days, now = Date.now(), gh = ghApi) {
 // The lines it prints.
 export const report = (found, merged, days) => [
   `${merged} pull request(s) merged into the default branch in the last ${days} days; ${found.length} file(s) two of them added to within a week:`,
-  ...found.map(f => `  ${oneLine(f.file)}  (#${f.pulls.join(", #")})`),
+  ...found.map(f => `  ${writtenOut(oneLine(f.file))}  (#${f.pulls.join(", #")})`),
 ];
 
 // The repository and the days to read, from the command line, or why they cannot be.

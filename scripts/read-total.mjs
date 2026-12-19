@@ -23,7 +23,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { counted } from "./file-size.mjs";
-import { FLOOR, FLOOR_WHEN, HERE, MODULES, STEPS, attributeArgs, attributeSourceAvailable, budget, gather, kindsOf, reading, shown, taken, testSpecs, testsByPath, textOf } from "./reading.mjs";
+import { FLOOR, FLOOR_WHEN, HERE, MODULES, STEPS, attributeArgs, attributeSourceAvailable, budget, displayedPath as shown, gather, kindsOf, reading, taken, testSpecs, testsByPath, textOf, writtenOut } from "./reading.mjs";
 import { matchTestPaths } from "./reading-pathspec.mjs";
 import { movedMap } from "./moved.mjs";
 import { asText, parseBounded } from "./guards.mjs";
@@ -31,7 +31,7 @@ import { guard } from "./mend.mjs";
 import { ownText } from "./own-read.mjs";
 import { guardProcess, REVISION, SAFE } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
-import { own as ownMend } from "./own-mend.mjs";
+import { own as ownMend, shownThrough } from "./own-mend.mjs";
 import { pullNumberOf } from "./pull-number.mjs";
 guardProcess();
 
@@ -52,8 +52,8 @@ export const CUT = { lines: 3, share: 0.25, long: 40, rename: 0.9 };
 const QUIET = { GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1", GCM_INTERACTIVE: "never" };
 const git = (args, encoding = "utf8", cwd = ROOT) => gitExec(["--no-optional-locks", ...SAFE, "-c", "core.quotePath=false", ...args],
   { cwd, encoding, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...QUIET } });
-// Each line printed, its control characters written out, so that no name a pull request gives starts a line of its own.
-const safe = s => asText(String(s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/gu, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)); // (as text alone; #1348)
+// Show marks as in the reading report, keeping each line text alone (#1348, #1414).
+const safe = s => asText(writtenOut(String(s)));
 
 // What the total read reads at most, on either tree: a file of this many bytes (past it, its size alone is counted, and
 // its text is not read), this many bytes of all the files' text together, this many rule files and kinds of task, this
@@ -359,6 +359,7 @@ function own() {
 }
 
 if (guard(import.meta.url)) {
+  shownThrough(safe);
   const args = process.argv.slice(2), at = flag => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : undefined; };
   const known = ["--compare", "--from", "--candidates", "--line"];
   const bad = args.find((a, i) => a.startsWith("--") ? !known.includes(a) : !["--compare", "--from"].includes(args[i - 1]));

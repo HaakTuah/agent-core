@@ -488,11 +488,14 @@ export function kindsOf(lib) {
   return new Map([...out].sort(([a], [b]) => a.localeCompare(b)));
 }
 
-// A changed path as it is printed: as it is spelled, or, where it holds a control character (a line break, an escape)
-// or a bidirectional formatting one (U+202A to U+202E, U+2066 to U+2069), in quotes with that character written out,
-// so that no path's name reads as a line of this script's own, nor shows its text reordered (#1382).
-const WRITTEN_OUT = /[\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu;
-export const shown = p => (/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(p) ? JSON.stringify(p).replace(WRITTEN_OUT, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`) : p);
+// Keep the existing JSON quoting rule (#1382). In reports also write out direction marks and invisible
+// characters, including the joiners that are meaningful in prose (#1414). Never use this spelling to open a file.
+const QUOTED = /[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/u;
+const WRITTEN_OUT = new RegExp(String.raw`${QUOTED.source}|[\u061c\u200b-\u200f\u2060\ufeff]`, "gu");
+export const writtenOut = text => text.replace(WRITTEN_OUT, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+export const shown = p => QUOTED.test(p) ? writtenOut(JSON.stringify(p)) : p;
+export const displayedPath = p => writtenOut(shown(p));
+
 // What the changed paths call for, whatever the role: [{ file, why }], each file once, by the first path that called it.
 // Its tries spend `within`, the reading's budget (a budget of its own where none is given); a file called once it is
 // spent says so, as PAST.
@@ -507,7 +510,7 @@ export function calledByPaths(lib, paths, own = [], within = budget(), isTest = 
     for (const p of patterns) { const g = within.over ? null : patternOf(String(p), within); if (g === null) return paths[0]; made.push(g); }
     return paths[ready.findIndex(n => made.some(g => tried(g, n, within)))];
   };
-  const why = (hit, rest = "") => `${within.over ? PAST : `the path ${shown(hit)}`}${rest}`;
+  const why = (hit, rest = "") => `${within.over ? PAST : `the path ${displayedPath(hit)}`}${rest}`;
   const byKind = (rules, rest) => {
     const of = new Map();
     for (const r of rules) if (!kinds.has(r.kind)) { if (!of.has(r.kind)) of.set(r.kind, []); of.get(r.kind).push(r.path); }
@@ -606,27 +609,28 @@ const IMPORT_HOPS = 4;
 
 // What is wrong, one line each with its mend, with how the core's roles and modules say when they are read.
 const FORM = "the kind `<a word>`, the path `<a path>` or the tool `<its name>`";
-function roleFaults(f, r, exists) {
-  const found = [];
+function roleFaults(file, r, exists) {
+  const f = displayedPath(file), found = [];
   if (!WORD.test(r.name)) found.push(ownMend`${f}: its name is no word a session can give as its role. Mend: name the file in small letters, digits and hyphens`);
-  if (!r.when?.roles.includes(r.name)) found.push(ownMend`${f} does not say when it is read. Mend: open it, under its title, with a paragraph that begins "Read" and holds "the role \`${r.name}\`"`);
+  if (!r.when?.roles.includes(r.name)) found.push(ownMend`${f} does not say when it is read. Mend: open it, under its title, with a paragraph that begins "Read" and holds "the role \`${writtenOut(r.name)}\`"`);
   if (!r.start) found.push(ownMend`${f} names no file its role reads at its start. Mend: give it a paragraph that opens "**${START}**" and names each shared file in backticks, by its path in the core`);
   for (const g of r.start ?? []) {
-    if (!exists(g)) found.push(ownMend`${f} names ${g}, which is no file of the core. Mend: name the file as it now stands, or take it out`);
+    if (!exists(g)) found.push(ownMend`${f} names ${displayedPath(g)}, which is no file of the core. Mend: name the file as it now stands, or take it out`);
     if (g === FLOOR) found.push(ownMend`${f} names ${FLOOR}, which every role reads whatever its file names. Mend: take it out of the line`);
   }
   return found;
 }
-function moduleFaults(f, w, named) {
+function moduleFaults(file, w, named) {
+  const f = displayedPath(file);
   if (!w) return [ownMend`${f} does not say when it is read. Mend: open it, under its title, with a paragraph that begins "Read" and says when, in words the reading script matches: ${FORM}; or have a role's file name it`];
-  const found = w.kinds.filter(k => !WORD.test(k)).map(k => ownMend`${f}: \`${k}\` is no kind the script can match. Mend: write the kind as one word of small letters, digits and hyphens`);
+  const found = w.kinds.filter(k => !WORD.test(k)).map(k => ownMend`${f}: \`${writtenOut(k)}\` is no kind the script can match. Mend: write the kind as one word of small letters, digits and hyphens`);
   const tool = w.tools.length + w.others.length;
   if (!(w.kinds.length + w.paths.length + tool) && !named) found.push(ownMend`${f} says "Read" but not when in words the reading script matches, and no role's file names it. Mend: add to its opening paragraph ${FORM}, or name it on a role's line "${START}"`);
   if (w.start && !named && !tool) found.push(ownMend`${f} says it is read at the start, and no role's file names it. Mend: name it on the line "${START}" of each role that reads it then (roles/), or say when a task calls for it`);
   // where a file stands says whom it is for (core-changes/rules.md, "Where a file stands says whom it is for"): the core's own folder holds what the core alone reads, and no other what it alone reads
-  const own = f.startsWith(`${HERE}/`);
+  const own = file.startsWith(`${HERE}/`);
   if (own && !w.core) found.push(ownMend`${f} stands in ${HERE}/, which holds what the core alone reads, and its opening does not say it is read in the core alone. Mend: where only the core reads it, open it "Read in the core by" whom and when; where a project reads it too, move it to the folder of those who read it (roles/shared/, tasks/ or tools/), its pointers with it`);
-  if (!own && w.core) found.push(f.startsWith(`${THERE}/`) ? ownMend`${f} says it is read in the core alone, and stands in ${THERE}/, which a project alone reads. Mend: move it to ${HERE}/, its pointers with it; or, where a project reads it, say when without "in the core"` : ownMend`${f} says it is read in the core alone, and stands where every project reads it. Mend: move it to ${HERE}/, its pointers with it; or, where a project reads it too, say when without "in the core"`);
+  if (!own && w.core) found.push(file.startsWith(`${THERE}/`) ? ownMend`${f} says it is read in the core alone, and stands in ${THERE}/, which a project alone reads. Mend: move it to ${HERE}/, its pointers with it; or, where a project reads it, say when without "in the core"` : ownMend`${f} says it is read in the core alone, and stands where every project reads it. Mend: move it to ${HERE}/, its pointers with it; or, where a project reads it too, say when without "in the core"`);
   return found;
 }
 export function faults(lib, exists) {
@@ -792,7 +796,7 @@ function alone(argv, dir, prefix, lib, all) {
     return found.length ? 1 : 0;
   }
   if (!argv.includes("--kinds")) return null;
-  for (const [k, files] of kindsOf(lib)) console.log(`${k.padEnd(16)} ${files.map(f => `${prefix}${f}`).join(", ")}`);
+  for (const [k, files] of kindsOf(lib)) console.log(`${writtenOut(k).padEnd(16)} ${files.map(f => displayedPath(`${prefix}${f}`)).join(", ")}`);
   return 0;
 }
 
@@ -807,7 +811,7 @@ function located(dir) {
   if (prefix === null) { console.error(ownMend`FAIL: the core's roles/ and floor/ are not here as a real folder and file, none of them or the folders above them a link. Mend: run it from the project's root, where core-manifest.md names the core's path, or from the core's own root; where the core's copy is a link, put the copy itself in its place`); return 1; }
   const manifest = prefix ? regular(dir, "core-manifest.md") : null; // (leftOut reads none as no line)
   const all = library(dir, prefix);
-  failed(all.links.map(l => ownMend`FAIL: ${shown(l)} is a symbolic link where the core's rules stand, and is read as nothing. Mend: put the file or folder itself in its place, or take the link out`));
+  failed(all.links.map(l => ownMend`FAIL: ${displayedPath(l)} is a symbolic link where the core's rules stand, and is read as nothing. Mend: put the file or folder itself in its place, or take the link out`));
   if (all.links.length) return 1;
   return { prefix, all, manifest };
 }
@@ -833,7 +837,7 @@ async function main(argv) {
   if (got.error) { console.error(`FAIL: ${got.error}`); return 1; }
   const held = new Set([...got.start, ...(got.loaded ?? []), ...got.task.map(c => c.file)]);
   got.task.push(...required.filter(c => !held.has(c.file)));
-  print(role, got, at, tools.length > 0, changedNotes(argv, { diff, prefix, config, self }, task.notes));
+  print(role, got, f => displayedPath(at(f)), tools.length > 0, changedNotes(argv, { diff, prefix, config, self }, task.notes));
   if (argv.includes("--changed")) await reportSystems(dir, core, diff, target, task.issues);
   return 0;
 }

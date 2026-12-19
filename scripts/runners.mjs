@@ -32,6 +32,7 @@ import { loadSync } from "./packages.mjs";
 import { started } from "./started.mjs";
 import { LONGEST } from "./yaml-keys.mjs";
 import { own } from "./own-mend.mjs";
+import { writtenOut } from "./reading.mjs";
 
 const WHERE = ["hosted", "self-hosted", "local"];
 const ON = ["pull_request", "pull_request_target", "push", "merge_group"];
@@ -227,7 +228,7 @@ function saidOf(s, priv, unread) {
   const mend = s.unlisted ? "; mend: run this script from the project's root, and there make .github/workflows a folder of the checkout's own that can be listed, not a link"
     : s.unreadFiles ? `; mend: make each workflow named below a file of the checkout's own, not a link that leads out of it, of at most ${LONGEST} bytes, whose YAML parses` : "";
   return [`where the tests run: ${PLACES[s.where]}${whereBy}${s.unknown && !s.whereRow ? ` (${why}, so taken as the owner's own${mend})` : ""}`, `who pays: ${s.billed ? "minutes billed" : "the host's free minutes"}${paidBy}`,
-    ...unread.length ? [`workflows not read: ${unread.map(f => oneLine(f).slice(0, 60)).join(", ")}`] : []];
+    ...unread.length ? [`workflows not read: ${unread.map(f => writtenOut(oneLine(f)).slice(0, 60)).join(", ")}`] : []];
 }
 
 // The floor rule 18 advice for a public repository whose jobs may run on a runner of the owner's own, or null.
