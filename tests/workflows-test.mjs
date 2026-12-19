@@ -627,9 +627,46 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     JSON.stringify({ shell: tests.jobs.suites.defaults?.run?.shell, changedTiming: timing.filter(s => !clockScript(s)).map(s => s.id), unlisted: online.filter(r => !(r in ONLINE)), missing: Object.keys(ONLINE).filter(r => !online.includes(r)) }));
   ok(timing.length === 2 && timing.every(s => !clockScript({ ...s, run: `${s.run}\ntrue\n` })),
     "adding even a silent command to either timing step makes its script ineligible for the bash exception (#770, #1954)");
-  const setups = ["suites", "upgrade"].map(job => tests.jobs[job].steps.filter(s => s.uses?.startsWith("actions/setup-node@")));
-  ok(setups.every(steps => steps.length === 1 && steps[0]["timeout-minutes"] === 5 && !steps[0]["continue-on-error"]),
-    "Node setup in the suites and upgrade matrices has a five-minute step limit and fails the job if setup fails (#3025)", JSON.stringify(setups));
+  const nodeFiles = { suites: "${{ matrix.node }}", upgrade: ".node-version" };
+  const afterNode = {};
+  for (const [job, file] of Object.entries(nodeFiles)) {
+    const jobSteps = tests.jobs[job].steps;
+    const setups = jobSteps.filter(s => s.uses?.startsWith("actions/setup-node@"));
+    const setup = setups[0];
+    ok(setups.length === 1 && setup.id === "node_setup" && !Object.hasOwn(setup, "if") && setup.with?.["node-version-file"] === file
+      && !Object.hasOwn(setup.with, "node-version")
+      && setup["timeout-minutes"] === 5 && !setup["continue-on-error"],
+      `Node setup in ${job} always uses its pinned version file, has a five-minute step limit and fails the job if setup fails (#3025)`, JSON.stringify(setups));
+    afterNode[job] = jobSteps.slice(jobSteps.indexOf(setup) + 1).filter(s => s.id !== "job_timeout_warning");
+  }
+  const afterSetup = (step, { event_name, matrix, RUN }, outcome, state) => holds(step.if, {
+    matrix, github: { event_name }, runner: { os: matrix.os === "windows-latest" ? "Windows" : "Linux", arch: "X64" }, env: { RUN },
+    steps: { node_setup: { outcome } },
+  }, state);
+  const ranWithoutNode = [];
+  for (const [job, rows] of Object.entries({ suites, upgrade: upgrades })) {
+    const events = ["pull_request", "push", "schedule", "workflow_dispatch"];
+    for (const [i, matrices] of [rows.pull, ...rows].entries()) for (const matrix of matrices) {
+      for (const [outcome, state] of [["failure", { failed: true }], ["skipped", {}], ["cancelled", { cancelled: true }], [undefined, {}]]) {
+        for (const step of afterNode[job]) {
+          const event_name = events[i];
+          if ([undefined, "all"].some(RUN => afterSetup(step, { event_name, matrix, RUN }, outcome, state)))
+            ranWithoutNode.push({ job, event_name, matrix, outcome, step: step.name ?? step.run });
+        }
+      }
+    }
+  }
+  ok(!ranWithoutNode.length, "neither matrix runs workload after failed, skipped, cancelled or missing Node setup (#3025)", JSON.stringify(ranWithoutNode.slice(0, 5)));
+  for (const [job, context, script] of [
+    ["suites", { event_name: "push", matrix: { os: "ubuntu-latest", node: ".node-least", parts: "second" } }, "tests/own-inputs-test.mjs"],
+    ["upgrade", { event_name: "pull_request", matrix: { os: "ubuntu-latest", part: "staged" }, RUN: "all" }, "tests/staged-first-test.mjs"],
+    ["upgrade", { event_name: "schedule", matrix: { os: "windows-latest", part: "older" }, RUN: "all" }, "tests/staged-first-test.mjs"],
+  ]) {
+    const step = afterNode[job].find(s => s.run?.includes(script));
+    ok(step && afterSetup(step, context, "success", {}) && afterSetup(step, context, "success", { failed: true })
+      && !afterSetup(step, context, "success", { cancelled: true }),
+      `${job} still runs ${script} after successful setup and an ordinary failure, and stops on job cancellation (#3025)`, JSON.stringify(context));
+  }
   // (each test file a pull request adds or changes is run on its base in a step of its own, on pull requests, offline as
   // the tests run, in one job alone, with a limit of its own past the runs' budget of 300 s, before the suites' time mark
   // starts; #1109)
@@ -644,7 +681,7 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   const bare = e => String(e).replace(/^\$\{\{|\}\}$/gu, "");
   const jobs = event => evaluate(bare(tests.jobs.suites.strategy.matrix.include), { github: { event_name: event }, inputs: { only: "" }, needs: { pick: { outputs: { suites: "[]" } } } });
   const cap = (matrix, event) => evaluate(bare(tests.jobs.suites["timeout-minutes"]), { matrix, github: { event_name: event } });
-  const runsFirst = jobs("pull_request").filter(matrix => firsts.length === 1 && holds(bare(firsts[0].if), { matrix, github: { event_name: "pull_request" }, runner: { os: matrix.os === "windows-latest" ? "Windows" : "Linux" } }));
+  const runsFirst = jobs("pull_request").filter(matrix => firsts.length === 1 && afterSetup(firsts[0], { event_name: "pull_request", matrix }, "success", {}));
   ok(runsFirst.length === 1 && jobs("push").some(m => JSON.stringify(m) === JSON.stringify(runsFirst[0]))
     && runsFirst.every(m => cap(m, "pull_request") >= cap(m, "push") + firsts[0]["timeout-minutes"]),
     "the job that runs the base's step on a pull request has that step's limit added to the limit it has on a push, so the step never takes the suites' time (#2219)",
@@ -723,7 +760,7 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     const windows = matrix.os === "windows-latest", pull = event === "pull_request" && !windows && matrix.node === ".node-version";
     const measures = pull && matrix.parts === "writes", verifies = measures || (pull && matrix.parts === "rest");
     const runs = (step, { RUN = "all", outcome = "success", cancelled = false, failed = false } = {}) => holds(step.if, {
-      matrix, github: { event_name: event }, runner: { os: windows ? "Windows" : "Linux" }, env: { RUN }, steps: { mutation: { outcome } },
+      matrix, github: { event_name: event }, runner: { os: windows ? "Windows" : "Linux" }, env: { RUN }, steps: { mutation: { outcome }, node_setup: { outcome: "success" } },
     }, { failed, cancelled });
     const eligible = s => s === base ? verifies : measures;
     if ((measures && !runs(passedStep)) || mutation.some(s => runs(s) !== eligible(s) || runs(s, { failed: true }) !== eligible(s) || runs(s, { cancelled: true }))
@@ -764,7 +801,7 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     && release.jobs.upgrade["runs-on"] === "windows-latest" && upgradeStep
     && release.jobs.upgrade.if === "${{ needs.main.outputs.commits != '[]' }}"
     && [release.jobs.release.needs].flat().includes("upgrade") && !Object.keys(release.on).some(e => e.startsWith("pull_request"))
-    && /^\$\{\{ runner\.os == 'Linux' && (matrix\.part != '[\w ]+' && )?\(env\.RUN == 'all' \|\| contains\(env\.RUN, ' tests\/upgrade-test\.mjs '\)\) \}\}$/.test(String(testsUpgrade?.if)),
+    && /^\$\{\{ steps\.node_setup\.outcome == 'success' && runner\.os == 'Linux' && (matrix\.part != '[\w ]+' && )?\(env\.RUN == 'all' \|\| contains\(env\.RUN, ' tests\/upgrade-test\.mjs '\)\) \}\}$/.test(String(testsUpgrade?.if)),
     "the upgrade test runs on Windows in the release workflow alone, once a day where minutes are free and before each release, never in a pull request's run (tasks/tests.md, \"A test that guards only what a release brings runs where the release is made\")",
     JSON.stringify({ schedule: release.on.schedule, if: release.jobs.upgrade?.if, tests: testsUpgrade?.if }));
   // (#1240: the parts the release workflow's job runs on Windows are each a part the test takes and a suite with its own mark,
