@@ -12,7 +12,7 @@
 //
 //   node tests/parse-errors-test.mjs
 import fs from "node:fs";
-import os from "node:os";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SEEK, parseBounded } from "../scripts/guards.mjs";
@@ -21,8 +21,9 @@ import { load } from "../scripts/parser.mjs";
 import { LARGEST, budgetOf, parseWithin } from "../scripts/tree-walk.mjs";
 import { parseToml } from "../scripts/toml.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
-import { check, duplicateKeys, failuresOf, outside, repoRoot, toRead, trackedJson } from "../scripts/json-keys.mjs";
+import { check, duplicateKeys, failuresOf, toRead, trackedJson } from "../scripts/json-keys.mjs";
 import { mended } from "../scripts/mend.mjs";
+import { ownMendOf } from "../scripts/own-mend.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -217,48 +218,73 @@ for (const [text, lines, what] of [
   const says = failuresOf("twice.json", '{\n  "mark": 1,\n  "mark": 2\n}\n').join("\n");
   ok(says.includes('twice.json holds the key "mark" twice') && says.includes("lines 2 and 3") && mended(says), "a key twice is failed with its file, key, lines and mend", says);
   ok(!failuresOf("x\u001b[31m.json", '{"a": 1, "a": 2}').join("\n").includes("\u001b"), "a file's name is said with its control characters written out");
+  const fullName = `${"x".repeat(85)}-é?.json`;
+  const shown = failuresOf(fullName.replace("?", "\u001b"), '{"a": 1, "a": 2}')[0];
+  ok(shown.startsWith(`FAIL ${fullName} holds the key`) && !shown.includes("\u001b") && shown.split(fullName).length === 2 && mended(shown),
+    "a long name is shown once with Unicode intact and its control character made safe", shown);
   ok(failuresOf("long.json", `{"${"k".repeat(200)}": 1, "${"k".repeat(200)}": 2}`).join("\n").length < 700, "a long key is cut in what is said");
 }
 {
   // A link is not read, so a key of a file outside the repository is never said; nor a dated record or a lock file.
   const dir = scratchDir("json-keys-");
-  {
-    fs.mkdirSync(path.join(dir, "repo", "sub"), { recursive: true });
-    fs.writeFileSync(path.join(dir, "outside.json"), '{"a": 1, "a": 2}');
-    fs.writeFileSync(path.join(dir, "repo", "sub", "kept.json"), '{"a": 1}');
-    let linked = true;
-    try { fs.symlinkSync(path.join(dir, "outside.json"), path.join(dir, "repo", "link.json")); } catch { linked = false; }
-    const read = toRead(path.join(dir, "repo"), ["sub/kept.json", "link.json", "archive/x.json", "words/y.json", "a/package-lock.json", ""]);
-    ok(read.join() === "sub/kept.json", `a link, a dated record and a lock file are not read${linked ? "" : " (no link could be made here)"}`, read.join());
-    // a file named by its absolute path is read as itself, from whatever root, and named from the root, never by the
-    // folders above it; only the files read are counted, and a folder named is told with its mend
-    fs.writeFileSync(path.join(dir, "twice.json"), '{"a": 1, "a": 2}');
-    const named = check(path.join(dir, "repo"), [path.join(dir, "twice.json"), "sub/kept.json", "gone.json", "sub"]);
-    ok(named.read === 2 && named.failures.length === 2 && named.failures[0].includes("FAIL twice.json ") && !named.failures.join().includes(dir) && mended(named.failures[1]) && named.failures[1].includes("FAIL sub is a folder"),
-      "a file named by its absolute path is read and named from the root, or by its own name outside it, a file not there is not counted, and a folder named is told with its mend", JSON.stringify(named));
-    // a link that loops is said as unreadable with its mend, and the files after it are still read
-    if (linked) {
-      fs.symlinkSync("loop.json", path.join(dir, "repo", "loop.json"));
-      const looped = check(path.join(dir, "repo"), ["loop.json", path.join(dir, "twice.json")]);
-      ok(looped.read === 1 && looped.failures.length === 2 && looped.failures[0].includes("FAIL loop.json ") && mended(looped.failures[0]) && looped.failures[1].includes("FAIL twice.json "),
-        "a link that loops is said as unreadable, with its mend, and the files named after it are still checked", JSON.stringify(looped));
-    }
-    // the root named as itself by its absolute path is said by its own name, never by the folders above it
-    const rooted = check(path.join(dir, "repo"), [path.join(dir, "repo"), "."]);
-    ok(rooted.read === 0 && rooted.failures.length === 2 && rooted.failures.every(f => f.includes("FAIL repo is a folder") && !f.includes(dir)), "the root named as itself, by its absolute path or as \".\", is said by its own name", JSON.stringify(rooted));
-    // a read that fails otherwise (here a file past the bound of what is read, made sparse so that it costs no disk, on every platform) is said by the file's name from the root, with its mend
-    fs.writeFileSync(path.join(dir, "repo", "sub", "big.json"), ""); fs.truncateSync(path.join(dir, "repo", "sub", "big.json"), 64 * 2 ** 20 + 1);
-    const blocked = check(path.join(dir, "repo"), ["sub/big.json"]);
-    ok(blocked.read === 0 && blocked.failures.length === 1 && blocked.failures[0].includes("FAIL sub/big.json could not be read") && !blocked.failures[0].includes(dir) && mended(blocked.failures[0]), "a file that cannot be read is said by its name from the root with its mend, never thrown with its whole path", JSON.stringify(blocked));
-    // a folder whose name starts with two dots is inside the root, and named from it
-    fs.mkdirSync(path.join(dir, "repo", "..d"), { recursive: true });
-    fs.writeFileSync(path.join(dir, "repo", "..d", "twice.json"), '{"a": 1, "a": 2}');
-    const dotted = check(path.join(dir, "repo"), ["..d/twice.json"]);
-    ok(dotted.failures.length === 1 && dotted.failures[0].includes("FAIL ..d/twice.json "), "a file in a folder named with two dots is named from the root", JSON.stringify(dotted));
-    // outside a repository the check fails with its mend, having read nothing
-    const top = repoRoot(dir);
-    ok(top === null ? mended(outside(dir)) && outside(dir).includes("no git repository") && !outside(dir).includes(os.tmpdir()) : top !== path.join(dir, "repo"), "a folder in no git repository is told, and its failure says the mend", String(top));
+  fs.mkdirSync(path.join(dir, "repo", "sub"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "outside.json"), '{"a": 1, "a": 2}');
+  fs.writeFileSync(path.join(dir, "repo", "sub", "kept.json"), '{"a": 1}');
+  let linked = true;
+  try { fs.symlinkSync(path.join(dir, "outside.json"), path.join(dir, "repo", "link.json")); } catch { linked = false; }
+  const read = toRead(path.join(dir, "repo"), ["sub/kept.json", "link.json", "archive/x.json", "words/y.json", "a/package-lock.json", ""]);
+  ok(read.join() === "sub/kept.json", `a link, a dated record and a lock file are not read${linked ? "" : " (no link could be made here)"}`, read.join());
+  // a file named by its absolute path is read as itself, from whatever root, and named from the root, never by the
+  // folders above it; only the files read are counted, and a folder named is told with its mend
+  fs.writeFileSync(path.join(dir, "twice.json"), '{"a": 1, "a": 2}');
+  const named = check(path.join(dir, "repo"), [path.join(dir, "twice.json"), "sub/kept.json", "gone.json", "sub"]);
+  ok(named.read === 2 && named.failures.length === 2 && named.failures[0].includes("FAIL twice.json ") && !named.failures.join().includes(dir) && mended(named.failures[1]) && named.failures[1].includes("FAIL sub is a folder"),
+    "a file named by its absolute path is read and named from the root, or by its own name outside it, a file not there is not counted, and a folder named is told with its mend", JSON.stringify(named));
+  // a link that loops is said as unreadable with its mend, and the files after it are still read
+  if (linked) {
+    fs.symlinkSync("loop.json", path.join(dir, "repo", "loop.json"));
+    const looped = check(path.join(dir, "repo"), ["loop.json", path.join(dir, "twice.json")]);
+    ok(looped.read === 1 && looped.failures.length === 2 && looped.failures[0].includes("FAIL loop.json ") && mended(looped.failures[0]) && looped.failures[1].includes("FAIL twice.json "),
+      "a link that loops is said as unreadable, with its mend, and the files named after it are still checked", JSON.stringify(looped));
   }
+  // the root named as itself by its absolute path is said by its own name, never by the folders above it
+  const rooted = check(path.join(dir, "repo"), [path.join(dir, "repo"), "."]);
+  ok(rooted.read === 0 && rooted.failures.length === 2 && rooted.failures.every(f => f.includes("FAIL repo is a folder") && !f.includes(dir)), "the root named as itself, by its absolute path or as \".\", is said by its own name", JSON.stringify(rooted));
+  // a read that fails otherwise (here a file past the bound of what is read, made sparse so that it costs no disk, on every platform) is said by the file's name from the root, with its mend
+  fs.writeFileSync(path.join(dir, "repo", "sub", "big.json"), ""); fs.truncateSync(path.join(dir, "repo", "sub", "big.json"), 64 * 2 ** 20 + 1);
+  const blocked = check(path.join(dir, "repo"), ["sub/big.json"]);
+  ok(blocked.read === 0 && blocked.failures.length === 1 && blocked.failures[0].includes("FAIL sub/big.json could not be read") && !blocked.failures[0].includes(dir) && mended(blocked.failures[0]), "a file that cannot be read is said by its name from the root with its mend, never thrown with its whole path", JSON.stringify(blocked));
+  // a folder whose name starts with two dots is inside the root, and named from it
+  fs.mkdirSync(path.join(dir, "repo", "..d"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "repo", "..d", "twice.json"), '{"a": 1, "a": 2}');
+  const dotted = check(path.join(dir, "repo"), ["..d/twice.json"]);
+  ok(dotted.failures.length === 1 && dotted.failures[0].includes("FAIL ..d/twice.json "), "a file in a folder named with two dots is named from the root", JSON.stringify(dotted));
+  const longName = `${"é".repeat(60)}${"x".repeat(40)}-full.json`;
+  fs.mkdirSync(path.join(dir, "away"));
+  fs.writeFileSync(path.join(dir, longName), '{"outside": 1, "outside": 2}');
+  fs.writeFileSync(path.join(dir, "away", longName), '{"other": 1, "other": 2}');
+  const sameName = check(path.join(dir, "repo"), [path.join(dir, longName), "sub/kept.json", path.join(dir, "away", longName)]);
+  ok(sameName.read === 3 && sameName.failures.length === 2 &&
+    sameName.failures[0].startsWith(`FAIL ${longName} (argument 1) holds the key "outside" twice`) &&
+    sameName.failures[1].startsWith(`FAIL ${longName} (argument 3) holds the key "other" twice`) &&
+    sameName.failures.every(line =>
+      !line.includes(dir) && !line.includes("away") && ownMendOf(line)?.startsWith("keep the key once")),
+    "same-named outside files use full basenames and distinguish their arguments without exposing folders", sameName.failures.join("\n"));
+
+  const isolated = path.join(fs.realpathSync(dir), "outside-work");
+  fs.mkdirSync(isolated);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/iu.test(name)));
+  const run = (...args) => spawnSync(process.execPath, [path.join(root, "scripts", "json-keys.mjs"), ...args], {
+    cwd: isolated, env: { ...env, GIT_CEILING_DIRECTORIES: path.dirname(isolated) }, encoding: "utf8", timeout: 30_000,
+  });
+  const noRepo = run();
+  ok(noRepo.status === 1 && noRepo.stdout === "" && noRepo.stderr.startsWith("FAIL outside-work is in no git repository") &&
+    noRepo.stderr.includes("Mend: run the check from inside the repository, or name the files to read") &&
+    !noRepo.stderr.includes(path.dirname(isolated)) && mended(noRepo.stderr),
+    "the CLI with no files outside a repository exits 1 and gives the mend", `${noRepo.status} ${noRepo.stdout}${noRepo.stderr}`);
+  const given = run(path.join(dir, "repo", "sub", "kept.json"));
+  ok(given.status === 0 && given.stderr === "" && given.stdout.trim() === "ok   1 JSON files hold no key twice in one object",
+    "the CLI outside a repository reads a named file", `${given.status} ${given.stdout}${given.stderr}`);
 }
 {
   const said = trackedJson(root).flatMap(f => failuresOf(f, fs.readFileSync(path.join(root, f), "utf8")));
