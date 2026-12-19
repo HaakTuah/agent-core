@@ -61,14 +61,14 @@ export { leads } from "./sync-notes.mjs";
 
 // The project at `root`, as the checks read it: its files as git lists them (committed or not, ignored ones left out),
 // a file's text (null where it is not there), its manifest's slots and differences, and its workflows' YAML.
-export function project(root) {
-  const { listed, read, safe, unread } = ownFiles(root);
+export function project(root, { listed, read, safe, unread } = ownFiles(root)) {
   const manifest = read("core-manifest.md") ?? "";
   const differences = differencesOf(manifest);
   const workflows = Object.fromEntries(listed.filter(f => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f)).map(f => {
+    const text = read(f);
     let yaml = null;
-    try { yaml = parseYaml(read(f)); } catch { /* (a workflow this reader cannot read: a check that needs it says so) */ }
-    return [f.slice(".github/workflows/".length), { text: read(f), yaml }];
+    try { yaml = parseYaml(text); } catch { /* (a workflow this reader cannot read: a check that needs it says so) */ }
+    return [f.slice(".github/workflows/".length), { text, yaml }];
   }));
   return { root, files: listed, read, safe, unread, manifest, differences, workflows };
 }

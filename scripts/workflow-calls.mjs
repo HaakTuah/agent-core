@@ -35,5 +35,5 @@ export function given(p, name, key) {
 // The calls to the core's core.yml that run a part of its one job (#376) with the input `key`: a call that gives none
 // runs no such part, and is left out; one that gives no text is not read.
 export const folded = (p, key) => given(p, "core.yml", key).filter(({ value }) => value !== undefined && value !== null && value !== "" && value !== false);
-// The copy's folder, from the manifest (core-path.mjs), "core/" where it names none.
-export const copyAt = p => { try { return (p.root && corePath(p.root)) || "core/"; } catch { return "core/"; } };
+// A base snapshot carries the copy path from its own manifest, independent of the checkout.
+export const copyAt = p => { try { return p.copyPath ?? ((p.root && corePath(p.root)) || "core/"); } catch { return "core/"; } };

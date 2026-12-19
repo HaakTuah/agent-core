@@ -2,7 +2,7 @@
   `scripts/step-checks-ready.mjs`, `scripts/step-checks-batch.mjs`, `scripts/step-checks-system.mjs`, `scripts/step-checks-tool-files.mjs`, `scripts/copy-runs.mjs`, `scripts/step-checks-shape.mjs`,
   `scripts/step-checks-workflow-text.mjs`, `scripts/step-checks-jobs.mjs`, `scripts/step-checks-lookup.mjs`,
   `scripts/step-checks-hostile.mjs`, `scripts/step-checks-host.mjs`, `scripts/host.mjs`, `tests/host-test.mjs`, `scripts/step-checks-moved.mjs`, `scripts/moved.mjs`, `scripts/moved.json`, `scripts/step-checks-packages.mjs`, `scripts/step-checks-modules.mjs`, `scripts/step-marks-start.mjs`, `scripts/step-checks-fetched.mjs`,
-  `scripts/steps/`, `scripts/sync-notes.mjs`, `scripts/sync.mjs`, `scripts/fresh.mjs`, `scripts/kit-paths.mjs`, `scripts/check-configs.mjs`,
+  `scripts/steps/`, `scripts/sync-notes.mjs`, `scripts/sync.mjs`, `scripts/fresh.mjs`, `scripts/kit-paths.mjs`, `tests/converge-config-paths-test.mjs`, `tests/converge-inputs-test.mjs`, `scripts/check-configs.mjs`,
   `scripts/workflow-calls.mjs`, `scripts/step-paths.mjs`, `scripts/step-commands.mjs`, `scripts/own-runs.mjs`,
   `scripts/steps-stage.mjs`, `scripts/stage-helpers.mjs`, `scripts/stages/`, `scripts/bash-commands.mjs`,
   `scripts/own-files.mjs`, `scripts/runners.mjs`, `scripts/read-nothing.mjs`, `scripts/core-reading.mjs`, `scripts/attached.mjs`, `scripts/adoption.mjs`,
