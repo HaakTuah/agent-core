@@ -149,7 +149,7 @@ async function recordCmd(get) {
   if (!steps) return;
   const stepsOfRule = key => checksOf(key, h.named).flatMap(by => stepsOf(by, steps));
   const all = rules(ROOT, { agents: true }), files = checkFiles(all.flatMap(r => checksOf(r.key, h.named)));
-  try { c = await counts({ repo, ...span, owner: get("--owner") ?? repo.split("/")[0], gh: ghApi, all, files, numbers: h.numbers, stepsOfRule, steps, known: new Set(Object.entries(steps).flatMap(([w, list]) => list.map(x => `${w}#${x.name}`))) }); }
+  try { c = await counts({ repo, ...span, owner: get("--owner") ?? repo.split("/")[0], gh: ghApi, requireTotals: true, all, files, numbers: h.numbers, stepsOfRule, steps, known: new Set(Object.entries(steps).flatMap(([w, list]) => list.map(x => `${w}#${x.name}`))) }); }
   catch (e) { return fail(own`the counts for ${repo} could not be recorded: ${String(e.message).split("\n")[0]}. Mend: run --record where gh answers for the owner's account once the results are available`); }
   Object.assign(open(record, get("--model")), span, c, { recorded: true });
   writeRecord(record);
