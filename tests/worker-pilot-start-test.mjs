@@ -47,7 +47,7 @@ async function exchange(order, success = false, snapshot = null) {
       const { id, method, params: { input } } = sent.at(-1);
       assert.equal(method, "turn/start");
       const turn = { id: turnId, status: "inProgress", error: null, items: [] };
-      const reply = { id, result: { turn } };
+      const reply = { id, result: { turn: structuredClone(turn) } };
       const start = event("turn/started", { turn: structuredClone(turn) });
       const user = { type: "userMessage", id: "user", content: input };
       const begin = item("started", structuredClone(user)), done = item("completed", user);
@@ -140,6 +140,22 @@ console.log("ok   only matching passive pilot starts can precede the turn reply"
 // Check the same wire contract in each supported position of the reply.
 const early = (s, u, r) => [active, s, u, r];
 for (const order of [early, (s, u, r) => [active, s, r, u], (s, u, r) => [r, active, s, u]]) {
+  // Exercise each v2 view independently on both starts and on completion.
+  for (const view of ["notLoaded", "summary", "full", "unknown", null, {}, 1]) {
+    const loaded = view === "summary" || view === "full";
+    for (const which of ["reply", "notification"]) {
+      for (const populated of [false, true]) await exchange((s, u, r) => {
+        const turn = which === "reply" ? r.result.turn : s.params.turn;
+        turn.itemsView = view;
+        if (populated) turn.items = [u.params.item];
+        return order(s, u, r);
+      }, loaded || (view === "notLoaded" && !populated));
+    }
+    await exchange(order, view === "full", t => { t.itemsView = view; });
+  }
+  await exchange(order, true, t => { t.itemsView = "notLoaded"; t.items = []; });
+  await exchange(order, true, t => { t.itemsView = "summary"; t.items = [t.items[2]]; });
+  await exchange(order, false, t => { t.itemsView = "full"; t.items.pop(); });
   await exchange((s, u, r) => {
     for (const t of [s.params.turn, r.result.turn]) Object.assign(t, { rootTurnId: turnId, clientTurnId: null });
     return order(s, u, r);

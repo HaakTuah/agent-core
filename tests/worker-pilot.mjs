@@ -74,17 +74,28 @@ function session(cwd, send, end, report) {
     send(turnRequest(requestId, threadId, job.brief));
   }
 
-  // This direct request supplies no client IDs or parent. A snapshot may
-  // omit items. Any non-user items it does report must echo completed work.
+  // This direct request supplies no client IDs or parent. Check v2 TurnItemsView
+  // on every snapshot. Older messages can omit the view and echo only some items.
   function snapshot(value, atEnd) {
     try {
       requireThat(Array.isArray(value.items) && value.clientTurnId == null
         && (value.rootTurnId === undefined || value.rootTurnId === value.id));
-      if (atEnd && value.itemsView === "summary") requireThat(same(value.items, [answered]));
+      switch (value.itemsView) {
+        case undefined: break;
+        case "notLoaded": return requireThat(empty(value.items));
+        case "summary":
+          if (atEnd) return requireThat(same(value.items, [answered]));
+          break;
+        case "full":
+          if (atEnd) requireThat(value.items.length === completed.size);
+          break;
+        default: throw new Error();
+      }
       const seen = new Set();
       for (const item of value.items) {
+        requireThat(!seen.has(item.id));
         if (item.type === "userMessage") requireThat(item.clientId == null);
-        else requireThat(atEnd && !seen.has(item.id) && same(completed.get(item.id), item));
+        else requireThat(atEnd && same(completed.get(item.id), item));
         seen.add(item.id);
       }
     } catch (error) {
