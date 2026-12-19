@@ -196,16 +196,6 @@
     "not run: tests/trial-setups-test.mjs -> not run:": "#692, point 13, step 9: it proves each setup's tree from the trial's start commit, which only a full clone holds (a host's whole history), so in a shallow checkout, the suites' jobs among them, it says `not run:` and asserts the patches' paths alone."
   },
   "listed": {
-    "function: scripts/licence-commands.mjs#atCommand": {
-      "lines": 43,
-      "depth": 2,
-      "branches": 51
-    },
-    "function: scripts/licence-commands.mjs#commands": {
-      "lines": 34,
-      "depth": 1,
-      "branches": 29
-    },
     "not run: tests/before-ready-run-test.mjs -> not run:": true,
     "not run: tests/code-scan-test.mjs -> not run:": true,
     "not run: tests/core-moved-test.mjs -> not run:": true,
