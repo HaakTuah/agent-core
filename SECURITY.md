@@ -502,6 +502,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      plus 1 before the pair, 25 seconds for the pair, 120 seconds for setup, 4096 bytes
      and 5 seconds per Git status.
      hostile tests: `tests/worker-executor-test.mjs`, `tests/worker-checkout-test.mjs`, `tests/worker-transport-test.mjs`.
+   - the pruning's GitHub Actions runs and jobs (`scripts/pruning-pages.mjs`, `scripts/pruning-read.mjs`).
+     Recording requires consistent totals, unique positive safe IDs, stable sampled runs and coverage of attempts.
+     limits: 500 run requests including splits of filtered searches above 1,000 results down to 1 UTC second,
+     50 job pages per run, 100 rows per page, 256 MiB per gh response and 200 JSON nesting levels. No separate
+     timeout on gh calls. hostile tests: `tests/pruning-pages-test.mjs`, `tests/check-cost-test.mjs`.
    - a GitHub Actions jobs export supplied on standard input (`scripts/ci-observations.mjs`). Numeric job, run and
      attempt IDs, commit hashes, final conclusions and timestamps supply observations. Job names, commands, paths and
      runner details are ignored. limits: 64 MiB across all the pages, 200 JSON nesting levels, no network requests. hostile tests:

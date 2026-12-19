@@ -51,7 +51,7 @@ await assert.rejects(counts({ repo: "demo/core", from, to, requireTotals: true,
   gh: () => JSON.stringify({ workflow_runs: [] }) }), badRuns);
 const at = ms => "2026-12-17T00:30:00." + ms + "Z";
 const within = read([runs(["099", "100", "199", "200"].map((ms, i) => ({ ...fail, id: i + 1, created_at: at(ms) }))),
-  jobs([job]), jobs([{ ...job, id: 8 }])], { from: at("100"), to: at("200"), requireTotals: true });
+  jobs([{ ...job, run_id: 2 }]), jobs([{ ...job, id: 8, run_id: 3 }])], { from: at("100"), to: at("200"), requireTotals: true });
 assert.equal(within.fired[key], 2);
 assert.match(within.calls[1], /runs\/2\/jobs/u);
 assert.match(within.calls[2], /runs\/3\/jobs/u);
@@ -63,6 +63,27 @@ assert.throws(() => read([runs([fail]), jobs(hundred(job), 5001)]), badJobs);
 assert.throws(() => read([runs([fail]), jobs([{ ...job, run_id: 43 }])]), badJobs);
 assert.throws(() => read([runs([fail]), ...Array(50).fill({ jobs: Array(100).fill({ steps: [] }) })]), badJobs);
 
+// The record needs each job once over the entire span and evidence of each attempt.
+const strict = (...pages) => read(pages, { requireTotals: true });
+const linked = { ...job, run_id: 42 }, other = { ...job, run_id: 43 };
+const pair = runs([fail, { ...fail, id: 43 }]);
+assert.throws(() => strict(pair, jobs([linked]), jobs([other])), badJobs);
+assert.throws(() => strict(pair, jobs([job]), jobs([job])), badJobs);
+assert.equal(strict(pair, jobs([linked]), jobs([{ ...other, id: 8 }])).fired[key], 2);
+for (const change of [{ run_id: undefined }, { run_attempt: 2 }, { run_attempt: 0 }, { steps: undefined }, { steps: {} }])
+  assert.throws(() => strict(runs([fail]), jobs([{ ...linked, ...change }])), badJobs);
+for (const path of [undefined, " ", 5]) assert.throws(() => strict(runs([{ ...fail, path }])), badRuns);
+for (const run_attempt of [undefined, null, "2", -1, 1.5])
+  assert.throws(() => strict(runs([{ ...pass, run_attempt }])), badRuns);
+const later = { ...linked, id: 8, run_attempt: 2, conclusion: "success", steps: [] };
+for (const list of [[], [later], [linked], [linked, { ...later, run_attempt: undefined }]])
+  assert.throws(() => strict(runs([retry]), jobs(list)), badJobs);
+assert.equal(strict(runs([retry]), jobs([later, linked])).fired[key], 1);
+assert.deepEqual(strict(runs([{ ...pass, conclusion: "skipped" }])).fired, {});
+assert.deepEqual(strict(runs([{ ...fail, conclusion: "cancelled" }]), jobs([])).fired, {});
+assert.deepEqual(strict(runs([fail]), jobs([{ ...linked, steps: [] }])).fired, {});
+assert.deepEqual(strict(runs([fail]), jobs([{ ...linked, conclusion: "skipped", steps: undefined }])).fired, {});
+
 // A single day can exceed the 1,000-result search limit. Split by whole UTC seconds.
 // Each parent response has only its first page. Jobs must be fetched once per selected run.
 const n = 1001, noon = "2026-12-17T12:00:00Z", before = "2026-12-17T11:59:59Z";
@@ -70,6 +91,12 @@ const rows = Array.from({ length: n }, (_, i) => ({ ...([499, 500].includes(i) ?
 const parent = runs(rows.slice(-100), n);
 const pages = list => Array.from({ length: Math.ceil(list.length / 100) }, (_, i) => runs(list.slice(i * 100, i * 100 + 100), list.length));
 const left = pages(rows.slice(0, 500)), right = pages(rows.slice(500));
+for (const change of [{ run_attempt: 2, conclusion: "failure" }, { status: "in_progress", conclusion: null },
+  { run_attempt: 2 }, { path: "other" }, { conclusion: "failure" }]) {
+  const moved = runs([{ ...rows.at(-1), ...change }, ...rows.slice(-100, -1)], n);
+  assert.throws(() => strict(moved, ...left, ...right), badRuns);
+}
+assert.equal(strict(parent, ...left, ...right, jobs([{ ...job, run_id: 500 }]), jobs([{ ...job, id: 8, run_id: 501 }])).fired[key], 2);
 const split = read([parent, ...left, ...right, jobs([job]), jobs([{ ...job, id: 8 }])]);
 assert.equal(split.fired[key], 2);
 assert.ok(split.calls[1].includes("created=" + from + ".." + before));

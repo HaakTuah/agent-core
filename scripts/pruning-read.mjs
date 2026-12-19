@@ -7,7 +7,7 @@ import { KINDS, NUMBER } from "./outcomes.mjs";
 import { sinceIncluding, timeOf } from "./moment.mjs";
 import { DIRECT } from "./pruning-record.mjs";
 import { ROOT } from "./rules.mjs";
-import { jobsOf, runsOf } from "./pruning-pages.mjs";
+import { checkRun, jobsOf, runsOf } from "./pruning-pages.mjs";
 import { dayOf, shallowGap } from "./shallow.mjs";
 import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -165,8 +165,8 @@ function requireFinal(run, row, what) {
   if (active(row) || !row.conclusion) throw new Error(`run ${run.id} has no final ${what} result. Retry --record once the run and its jobs finish`);
 }
 
-function stepsIn(run, gh, repo, requireTotals) {
-  const jobs = jobsOf(repo, run, gh, requireTotals);
+function stepsIn(run, gh, repo, requireTotals, jobIds) {
+  const jobs = jobsOf(repo, run, gh, requireTotals, jobIds);
   return jobs.flatMap(job => {
     // With no job metadata, only a finished run with final step results supplies evidence.
     if ("status" in job || "conclusion" in job || "completed_at" in job || !job.steps?.length) requireFinal(run, job, "job");
@@ -181,20 +181,19 @@ function stepsIn(run, gh, repo, requireTotals) {
 export function runsRead({ repo, from, to, gh, known, steps, requireTotals }) {
   const start = Date.parse(from), end = Date.parse(to);
   const fireRevisions = {}, unreadFires = new Set();
-  const fired = {}, ran = {};
-  const read = x => typeof x.path === "string" && x.path.length && Number.isInteger(x.id)
-    && (active(x) || !["success", "skipped"].includes(x.conclusion) || x.run_attempt > 1);
-  const runs = runsOf(repo, start, end, gh, requireTotals).filter(read).filter(run => {
+  const fired = {}, ran = {}, jobIds = new Set();
+  const runs = runsOf(repo, start, end, gh, requireTotals).filter(run => {
     // GitHub's query has whole-second precision. Assign all attempts by the run's creation time.
     const created = timeOf(run.created_at);
     if (created === null) throw new Error(`run ${run.id} has no readable created_at`);
     if (!(created >= start && created < end)) return false;
+    if (requireTotals) checkRun(run);
     requireFinal(run, run, "workflow");
-    return true;
+    return !["success", "skipped"].includes(run.conclusion) || run.run_attempt > 1;
   });
   const blobs = steps?.[blobsOf]?.(runs);
   for (const run of runs) {
-    for (const x of stepsIn(run, gh, repo, requireTotals)) {
+    for (const x of stepsIn(run, gh, repo, requireTotals, jobIds)) {
       requireFinal(run, x, "step");
       const match = runStep(steps, run, x?.name, blobs);
       if (x?.conclusion === "failure") {
