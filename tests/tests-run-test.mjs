@@ -127,6 +127,9 @@ try {
     "a test that fails fails the step, the others run though, and it is named with its mend", out);
   // A child can supply a status, never words for the annotation (#3028).
   const terms = "tests/personal-terms-test.mjs";
+  const mapped = fs.readFileSync(path.join(made, MAP), "utf8"), assigned = JSON.parse(mapped);
+  ok(assigned.default !== "terms" && Object.keys(assigned.parts).filter(f => assigned.parts[f] === "terms").join() === terms,
+    "only the personal-terms fixture uses the terms part's failure reports");
   const reported = (status, file = terms) => {
     fs.writeFileSync(path.join(made, file), `console.log("::error::invented"); process.exitCode = ${status};\n`);
     return runner("terms " + defaultPart, { RUN: ` ${file} ` });
@@ -141,6 +144,15 @@ try {
   ok(plain.every(r => r.status === 1 && r.stderr.includes("failed, its own lines above. Mend: ")),
     "ordinary failures, unknown statuses and other tests have no terms report");
   ok(reported(0).status === 0, "a passing fixture still passes");
+  const moved = "tests/zz-scratch-fails-test.mjs";
+  delete assigned.parts[terms];
+  assigned.parts[moved] = "terms";
+  fs.writeFileSync(path.join(made, MAP), JSON.stringify(assigned));
+  const inPart = reported(65, moved), outside = reported(65);
+  ok(inPart.status === 1 && inPart.stderr.includes("Fixture reports failed checks for 5 s limit.") &&
+    outside.status === 1 && outside.stderr.includes("failed, its own lines above. Mend: "),
+    "only the assigned part carries the report, regardless of the file name");
+  fs.writeFileSync(path.join(made, MAP), mapped);
   // (a test renamed: it runs in the default part until its line moves, which the check asks, outside .github/ too)
   fs.renameSync(path.join(made, "tests/versions-test.mjs"), path.join(made, "tests/versions-renamed-test.mjs"));
   const renamed = report(made);
