@@ -219,6 +219,21 @@ const PLACES = { hosted: "the host's runners", "self-hosted": "a runner of the o
 const WHEN = { merge: "on each pull request, before its merge, every merge going live (the manifest's *users get*, `merges` where no row says)", hourly: "once an hour, where it moved", nightly: "once a night, where it moved", release: "before each release, on that computer" };
 
 // The lines that say what was read, and from where.
+const WORKFLOW_NAME_LIMIT = 60;
+function shortWorkflowName(file) {
+  const name = oneLine(file), full = writtenOut(name);
+  if (full.length <= WORKFLOW_NAME_LIMIT) return full;
+
+  // Leave room for the ellipsis and append each displayed character whole.
+  let prefix = "";
+  for (const character of name) {
+    const piece = writtenOut(character);
+    if (prefix.length + piece.length >= WORKFLOW_NAME_LIMIT) break;
+    prefix += piece;
+  }
+  return `${prefix}…`;
+}
+
 function saidOf(s, priv, unread) {
   const whereBy = s.whereRow ? `, as the manifest's row *test runners* says (read: ${s.whereRead})` : "";
   const paidBy = s.billedRow ? ", as the manifest's row *billed minutes* says"
@@ -228,7 +243,7 @@ function saidOf(s, priv, unread) {
   const mend = s.unlisted ? "; mend: run this script from the project's root, and there make .github/workflows a folder of the checkout's own that can be listed, not a link"
     : s.unreadFiles ? `; mend: make each workflow named below a file of the checkout's own, not a link that leads out of it, of at most ${LONGEST} bytes, whose YAML parses` : "";
   return [`where the tests run: ${PLACES[s.where]}${whereBy}${s.unknown && !s.whereRow ? ` (${why}, so taken as the owner's own${mend})` : ""}`, `who pays: ${s.billed ? "minutes billed" : "the host's free minutes"}${paidBy}`,
-    ...unread.length ? [`workflows not read: ${unread.map(f => writtenOut(oneLine(f)).slice(0, 60)).join(", ")}`] : []];
+    ...unread.length ? [`workflows not read: ${unread.map(shortWorkflowName).join(", ")}`] : []];
 }
 
 // The floor rule 18 advice for a public repository whose jobs may run on a runner of the owner's own, or null.
