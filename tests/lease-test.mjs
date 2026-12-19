@@ -5,7 +5,7 @@
 // old, only the owner's account's comments and the lease issue it opened under the lease's title count, a session
 // gh signs in as another account writes nothing, where no lease can stand the wake goes on, the issue is locked as it
 // opens, the newest comments are read however many stand, the lease comment and the note it writes read back as written, and the
-// scheduled look's reader reports a lease renewed by two sessions and wakes over an hour apart while builders ran.
+// scheduled look's reader reports a lease renewed by two sessions and lease records over an hour apart with builders at the earlier wake.
 // Every repository, account and session is invented; GitHub is a stand-in. Node's own modules.
 //
 //   node tests/lease-test.mjs
@@ -257,7 +257,7 @@ const run = (argv, s) => { const out = []; const code = main(argv, { host: s.hos
   ok(faults(entries(lease("session_a", T0 - 60 * MIN), note("session_b", T0 - 50 * MIN), lease("session_b", T0 - 40 * MIN)), from).length === 0, "a hand-over between them is no fault");
   ok(faults(entries(lease("session_a", T0 - 5 * HOUR), lease("session_b", T0 - 40 * MIN)), from).length === 0, "a stale lease claimed is no fault");
   const late = faults(entries(lease("session_a", T0 - 150 * MIN, 2), lease("session_a", T0 - 20 * MIN, 0)), from);
-  ok(late.length === 1 && late[0].includes("apart while 2 builders ran"), "wakes over an hour apart while builders ran are reported", JSON.stringify(late));
+  ok(late.length === 1 && late[0].includes(`130 minutes apart (${iso(T0 - 150 * MIN)} to ${iso(T0 - 20 * MIN)}). The earlier lease lists 2 builders running.`), "a long gap reports its recorded times and the builder count at the earlier wake", JSON.stringify(late));
   ok(faults(entries(lease("session_a", T0 - 150 * MIN, 0), lease("session_a", T0 - 20 * MIN, 0)), from).length === 0, "with no builder running a long gap is no fault");
   ok(faults(entries(lease("session_a", T0 - 50 * HOUR, 2), lease("session_a", T0 - 48 * HOUR, 2)), from).length === 0, "what is older than the look's reach is not reported");
   const host = cs => () => ({ issues: o => (o === OWNER ? [{ number: 7 }] : []), comments: () => cs });

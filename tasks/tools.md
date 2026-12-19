@@ -187,8 +187,9 @@ orchestrator holds the queue. Nothing changes it. The newest lease comment on th
 It does not mean a builder needs a lease or a wake runs on the owner's computer (floor rule 8).
 Reason: a wake can revive a second orchestrator, reload a cold context at extra cost or never arrive.
 Held in part by `scripts/lease.mjs` and its tests. The daily look reports competing renewals,
-hour-plus gaps while builders ran, expected wakes over five minutes late and named hand-overs
-unclaimed after the term. It can miss an unrecorded wake or an outdated hand-off.
+hour-plus gaps with builders listed at the earlier wake, and named hand-overs unclaimed after
+the term. It reports expected wakes with no lease or hand-over by the end of the five-minute
+grace period, even if one is recorded later. It can miss an unrecorded wake or an outdated hand-off.
 
 **Each tool's part** (#397). Each tool has a part under `tools/` named by its column
 in the core's table. Whoever changes it keeps support claims within the documentation.

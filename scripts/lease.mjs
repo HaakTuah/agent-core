@@ -31,8 +31,8 @@
 //     wakes save the holder it replaced, takes the lease.
 //   - For the scheduled look (`dueIssue`, look.mjs): over the last LOOK_HOURS, a lease renewed by two sessions (a lease
 //     of one session while another's was fresh, with no hand-over note between that names it or any), and a holder's
-//     wakes more than COLD_MINUTES apart while it had builders running. Also any outstanding
-//     expected wake or named hand-over, even where nobody woke again (lease-wake.mjs).
+//     lease records more than COLD_MINUTES apart with builders recorded at the earlier wake. Also any
+//     overdue expected wake, even after another record, or outstanding named hand-over (lease-wake.mjs).
 //   - --expect records a justified wake with the lease. It never schedules or authorises one.
 // It writes on the host only the lease comment, the hand-over note, the lease issue and its lock, and only where it is
 // run with --session or --hand-over. Comments are read from the newest back, at most PAGES pages, never failing past
@@ -48,7 +48,7 @@ import { CORE } from "./core-address.mjs";
 import { aLogin, aRepository, oneLine, parseBounded } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
 import { LIST } from "./labels.mjs";
-import { overdue, stopped, wakeTime } from "./lease-wake.mjs";
+import { overdue, stopped, wakeIsLate, wakeTime } from "./lease-wake.mjs";
 import { timeOf } from "./moment.mjs";
 import { ownerOf, plainEnv } from "./releases.mjs";
 import { readOwn } from "./own-read.mjs";
@@ -178,20 +178,37 @@ function conflict(held, note, claim) {
   return null;
 }
 
-// Report claims against another's fresh lease or named hand-over and wakes more than
-// COLD_MINUTES apart while builders ran. The previous lease may have expired before the note.
-export function faults(entries, from) {
+// An interval ends at the next record. Count its time and the builder count at the earlier wake.
+function wakeGap(earlier, next) {
+  if (earlier?.kind !== "lease" || next.kind === "incomplete") return null;
+  if (wakeIsLate(earlier, next.at)) {
+    const record = next.kind === "lease" ? `lease for ${next.session}` : `hand-over to ${next.to}`;
+    return `${earlier.session} expected a wake at ${earlier.expect}. The next lease or hand-over was a ${record} recorded at ${iso(next.at)}.`;
+  }
+  if (next.kind === "lease" && earlier.session === next.session && earlier.builders > 0 && next.at - earlier.at > COLD_MINUTES * MINUTE) {
+    const builders = `${earlier.builders} builder${earlier.builders === 1 ? "" : "s"}`;
+    return `${next.session}'s lease records are ${ago(earlier.at, next.at)} minutes apart (${iso(earlier.at)} to ${iso(next.at)}). The earlier lease lists ${builders} running.`;
+  }
+  return null;
+}
+
+// Keep claim conflicts and recorded wake intervals in order, including the first interval that ends within the look.
+export function faults(history, from) {
   const out = [];
-  let held = null, note = null;
-  for (const e of entries) {
-    if (e.kind === "hand-over") { note = e; continue; }
-    if (e.at >= from) {
-      const clash = conflict(held, note, e);
+  let held = null, note = null, earlier = null;
+  for (const record of history) {
+    if (record.at >= from) {
+      const clash = record.kind === "lease" && conflict(held, note, record);
       if (clash) out.push(clash);
-      if (held?.session === e.session && held.builders > 0 && e.at - held.at > COLD_MINUTES * MINUTE) out.push(`${e.session}'s wakes ${ago(held.at, e.at)} minutes apart while ${held.builders} builder${held.builders === 1 ? "" : "s"} ran`);
+      const gap = wakeGap(earlier, record);
+      if (gap) out.push(gap);
     }
-    held = e;
-    note = null;
+    if (record.kind === "hand-over") note = record;
+    if (record.kind === "lease") {
+      held = record;
+      note = null;
+    }
+    earlier = record;
   }
   return out;
 }
@@ -315,6 +332,7 @@ export const frame = () => [
 ].join("\n");
 
 const iso = t => new Date(t).toISOString().replace(/\.\d{3}Z$/u, "Z");
+const hasLeaseLine = record => record?.lines.some(line => /^(?:Lease|Hand-over):/u.test(line));
 
 // Use the same bounded history to choose an issue, read it and decide a claim. Continue
 // past ordinary remarks and hand-overs to the last holder, even outside the look window.
@@ -330,7 +348,7 @@ function leaseReader(h, owner, now) {
       return found;
     });
     const entries = entriesOf(rows, owner);
-    const last = rows.findLast(c => authored(c, owner)?.lines.some(l => /^(?:Lease|Hand-over):/u.test(l)));
+    const last = rows.findLast(c => hasLeaseLine(authored(c, owner)));
     const uncertain = !!last && !entryOf(last, owner);
     if (!entries.length && uncertain) throw new Error("no readable lease or hand-over among the owner's lease records");
     const view = { rows, entries, uncertain };
@@ -363,9 +381,19 @@ export const noHistoryFinding = (title, rows) => rows.short
   ? { title, body: null, unread: "the lease comments stopped short of the look's reach" }
   : { title, body: null };
 
+// An incomplete owner record could hide the end of an interval. Keep it in the look's history alone.
+function historyOf(rows, owner, now) {
+  return rows.flatMap(comment => {
+    const entry = entryOf(comment, owner);
+    if (entry) return entry.at <= now ? [entry] : [];
+    const unread = authored(comment, owner);
+    return hasLeaseLine(unread) && unread.at <= now ? [{ kind: "incomplete", at: unread.at }] : [];
+  }).sort((a, b) => a.at - b.at);
+}
+
 // Historical failures stand independently of the latest expectation and stop switch.
-function findings(entries, now, stopped) {
-  const found = faults(entries.filter(e => e.at <= now), now - LOOK_HOURS * HOUR);
+function findings(entries, history, now, stopped) {
+  const found = faults(history, now - LOOK_HOURS * HOUR);
   try {
     const pending = overdue(holding(entries, now), now);
     if (pending && !stopped()) found.push(pending);
@@ -385,8 +413,11 @@ export function dueIssue(ctx, host = undefined) {
     if (timeOf(ctx.at) === null || !aLogin(ctx.owner)) throw new Error("missing lease evidence, look time or owner");
     if (!issue) return null;
     if (unread(rows, entries)) return { title: TITLE, owner: true, body: `The orchestrator's lease (#${issue.number}; \`node core/scripts/lease.mjs\`) cannot be read: the comments it reads hold no lease of the owner's account, so no wake can hold the lease and none stops another. For the owner: hide or delete the comments after the newest lease and lock #${issue.number}, or close it so the next wake opens a fresh one.` };
-    const found = findings(entries, now, stopped);
+    const history = historyOf(rows, ctx.owner, now);
+    const found = findings(entries, history, now, stopped);
     if (!found.length && uncertain) throw new Error("the latest lease or hand-over is incomplete");
+    if (!found.length && history.some(record => record.kind === "incomplete" && record.at >= now - LOOK_HOURS * HOUR))
+      throw new Error("lease or hand-over history is incomplete");
     if (!found.length) return noHistoryFinding(TITLE, rows);
     return {
       title: TITLE, owner: false,
