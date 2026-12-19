@@ -137,6 +137,52 @@ const ranFor = base => /ran the step for main/u.test(run(based, description("x\n
 ok(ranFor("main") && !ranFor("trial/692-B"),
   "a step for a pull request into main runs for a base that is main and is skipped for a base that is a trial branch");
 
+// #2697: the inventory sees the committed merge, even where the builder already staged the repair.
+{
+  const dir = repo("inventory"), check = "tests/mend-test.mjs";
+  for (const job of ["own-description", "size"]) write(dir, `.github/workflows/${job}.yml`, `jobs:\n  ${job}:\n    steps: []\n`);
+  write(dir, "scripts/core-path.mjs", fs.readFileSync(path.join(path.dirname(script), "core-path.mjs")));
+  write(dir, "inventory/a.md", "old\n");
+  write(dir, "old", "x");
+  write(dir, check, `import fs from "node:fs";
+if (fs.existsSync("base-only") && !fs.existsSync("staged")) {
+  console.error("FAIL missing claim. Mend: update the inventory");
+  process.exitCode = 1;
+}`);
+  const commit = name => { git(dir, "add", "-A"); git(dir, "commit", "-qm", name); };
+  commit("start");
+  git(dir, "branch", "change");
+  write(dir, "base-only", "x"); commit("new base");
+  const branch = name => git(dir, "checkout", "-qb", name, "change");
+  branch("content"); write(dir, "old", "edited"); commit("content");
+  branch("added"); write(dir, "new", "x"); commit("added");
+  branch("moved"); git(dir, "mv", "old", "moved"); commit("moved");
+  branch("deleted"); git(dir, "rm", "old"); commit("deleted");
+  branch("claim"); write(dir, "inventory/a.md", "other\n"); commit("claim");
+  write(dir, "staged", "x"); git(dir, "add", "staged");
+  const args = [description("body"), "--base", "main"];
+  // Use the checkout's own entry point, with its YAML reader, without committing the tools to the fixture.
+  for (const f of ["scripts", ".packages/package.json", ".packages/package-lock.json", ".packages/node_modules/.package-lock.json", ".packages/node_modules/yaml"])
+    fs.cpSync(path.join(path.dirname(script), "..", f), path.join(dir, f), { recursive: true });
+  const local = () => spawnSync(process.execPath, ["scripts/before-ready.mjs", ...args], { cwd: dir, env, encoding: "utf8" });
+  const result = local();
+  ok(result.status === 1 && result.stderr.includes("FAIL missing claim") && mended(result.stderr) && trees(dir) === 1,
+    "the merge includes the new base, ignores the staged repair and fails with the inventory's mend", result.stderr);
+  ok(run(dir, ...args).status === 0, "an entry point outside this checkout cannot run its test");
+  for (const change of ["deleted", "moved", "added", "content"]) {
+    git(dir, "checkout", "-q", change);
+    const x = local();
+    ok(change === "content" ? x.status === 0 : x.status === 1 && x.stderr.includes("FAIL missing claim"),
+      `inventory runs on a changed path set alone and skips ordinary edits (${change})`, x.stderr);
+  }
+  git(dir, "commit", "-qm", "repair", "--", "staged");
+  const repaired = local();
+  ok(repaired.status === 0 && repaired.stdout.includes(check), "the inventory test runs and passes once the repair is committed", repaired.stderr);
+  git(dir, "rm", check); git(dir, "commit", "-qm", "missing test");
+  const missing = local();
+  ok(missing.status === 1 && missing.stderr.includes(check) && mended(missing.stderr), "a missing inventory test stops readiness with its mend", missing.stderr);
+}
+
 // no case needed the default stand-in: each asked gh only through a stand-in of its own, or not at all
 if (standIn) ok(!fs.existsSync(asked), "no case asked gh outside the stand-ins it set up", fs.existsSync(asked) ? fs.readFileSync(asked, "utf8") : "");
 done("the checks before ready run on the core's form");
