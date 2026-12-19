@@ -2,6 +2,7 @@
 // Last line: yes
 // Done: Refuse missing, shared or contradictory namespace evidence and require an empty pinned tree.
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -9,6 +10,31 @@ import { readAppServer } from "../scripts/qualify-local-codex.mjs";
 
 const privateNamespaces = ["mnt", "pid", "ipc"];
 const namespaces = ["net", ...privateNamespaces];
+
+const home = "/fixturehome";
+const status = ["--json-status-fd", "3", "--unshare-pid", "--as-pid-1", "--unshare-ipc",
+  "--die-with-parent", "--new-session", "--cap-drop", "ALL"];
+const isolated = [...status,
+  "--ro-bind", "/usr/lib", "/usr/lib", "--ro-bind-try", "/usr/lib64", "/usr/lib64",
+  "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+  "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", home];
+
+export function launch(args, role, stop, source) {
+  const env = { PATH: "/usr/bin", GIT_ALLOW_PROTOCOL: "", HOME: home, CODEX_HOME: home, LANG: "C.UTF-8", NODE_V8_COVERAGE: undefined };
+  const flags = role === "host" ? status : role === "client" && source.local ? isolated.filter(arg => arg !== "--as-pid-1") : isolated;
+  const child = spawn("/usr/bin/bwrap", [...flags, ...args], { cwd: "/", env, stdio: ["pipe", "pipe", "ignore", "pipe"] });
+  requirePipes(child, true, false);
+  for (const stream of [child, ...child.stdio.filter(Boolean)]) stream.on("error", stop);
+  const cwd = role === "client" ? source.project : ["host", "bridge", "controller"].includes(role) ? "/" : "/tmp/project";
+  const scope = observeLauncher(child, cwd, stop, role, source);
+  const closed = new Promise(resolve => child.on("close", async (code, signal) => {
+    if (role === "client" && source.local) await scope.reaped();
+    const clean = scope.close(code, signal) && code === 0;
+    const { before, beforeExit, afterExit } = scope.processes;
+    resolve(clean && (role === "host" ? before === "bare" && beforeExit === "bare" : afterExit === "empty"));
+  }));
+  return { child, scope, closed };
+}
 
 // Node can return a child without pipes before emitting the launch error.
 // Reject before arming callbacks that need a complete exchange. The caller
@@ -75,7 +101,7 @@ function onlyPath(root, dir, local = false) {
 
 // Check the PID 1 named on bubblewrap's private status pipe.
 function verify(launcher, start, project, network, role, source) {
-  const native = role === "native", client = role === "client";
+  const native = role === "native" || role === "controller", client = role === "client";
   const pid = start["child-pid"];
   const proc = "/proc/" + pid;
   const status = fs.readFileSync(proc + "/status", "utf8").split("\n");
@@ -88,14 +114,25 @@ function verify(launcher, start, project, network, role, source) {
     assert.equal(link, key + ":[" + start[key + "-namespace"] + "]");
     assert.notEqual(link, own(key));
   }
-  if (!client) assert.equal(fs.readlinkSync(proc + "/ns/net"), network);
+  if (!client && role !== "host") assert.equal(fs.readlinkSync(proc + "/ns/net"), network);
   assert.equal(fs.readlinkSync(proc + "/cwd"), project);
-  if (!client || !source.local) sameFile(client ? source.binary : native ? "/client" : process.execPath, proc + "/exe");
+  if (role === "host") sameFile("/reader/host", proc + "/exe");
+  else if (!client || !source.local) sameFile(client ? source.binary : native ? "/client" : process.execPath, proc + "/exe");
   const interfaces = fs.readFileSync(proc + "/net/dev", "utf8").trimEnd().split("\n").slice(2);
   assert.equal(interfaces.length, 1);
   assert.match(interfaces[0], /^\s*lo:/u);
   const root = proc + "/root";
-  if (native || client || role === "supervisor") {
+  if (role === "host") {
+    assert.deepEqual(fs.readdirSync(root), ["host"]);
+    assert.deepEqual(fs.readFileSync(proc + "/cmdline", "utf8").split("\0"), ["/host", "--listen", "grpc+stdio://", ""]);
+    sameFile("/reader/host", root + "/host");
+    assert.ok(["", "PWD=/\0"].includes(fs.readFileSync(proc + "/environ", "utf8")));
+    const mounts = fs.readFileSync(proc + "/mountinfo", "utf8").trimEnd().split("\n").map(line => line.split(" "));
+    assert.deepEqual(mounts.map(row => row[4]).sort(), ["/", "/host"]);
+    assert.ok(mounts.every(row => row[5].startsWith("ro,")));
+    return;
+  }
+  if (native || client || role === "supervisor" || role === "bridge") {
     if (client) {
       assert.equal(fs.statfsSync(root + "/fixturehome").type, 0x01021994);
       if (source.local) localMounts(proc, root, source);
@@ -105,6 +142,15 @@ function verify(launcher, start, project, network, role, source) {
     }
     const extra = native || client ? [] : ["node", "reader"];
     assert.deepEqual(fs.readdirSync(root).sort(), ["client", "dev", "fixturehome", "lib", "lib64", ...extra, "proc", "tmp", "usr"].sort());
+    if (role === "bridge") {
+      sameFile(source.host, root + "/reader/host");
+      sameFile(source.client, root + "/client");
+      return;
+    }
+    if (role === "controller") {
+      assert.deepEqual(fs.readFileSync(proc + "/cmdline", "utf8").split("\0"), [...source, ""]);
+      return;
+    }
     if (role === "supervisor") assert.deepEqual(fs.readdirSync(root + "/tmp"), [path.basename(project)]);
     // Follow the actual cwd even across the split executor's renamed mount.
     for (const file of ["", "/AGENTS.md", "/.git", "/.codex", "/.codex/hooks.json"]) {
@@ -161,7 +207,7 @@ export function observeLauncher(child, project, stop, role = false, source = pro
     if (!start) {
       const pid = message?.["child-pid"];
       assert.ok(Number.isSafeInteger(pid) && pid > 1 && pid <= 4194304);
-      assert.ok((role === "native" ? privateNamespaces : namespaces).every(key => Number.isSafeInteger(message[key + "-namespace"])));
+      assert.ok((["native", "controller"].includes(role) ? privateNamespaces : namespaces).every(key => Number.isSafeInteger(message[key + "-namespace"])));
       start = message;
       ready.resolve(true);
     } else {
@@ -177,6 +223,11 @@ export function observeLauncher(child, project, stop, role = false, source = pro
       processes[phase] = "unknown";
       assert.ok(!invalid && !output.ended && exit === undefined);
       verify(child.pid, start, project, network, role, source);
+      // The bare host has no procfs. The bridge pins and checks its entire outer tree.
+      if (role === "host") {
+        processes[phase] = "bare";
+        return;
+      }
       tree ??= pinTree(start, reaper);
       if (expected) assert.ok(role === "supervisor" && phase === "beforeExit");
       processes[phase] = tree.sample(false, expected);

@@ -26,7 +26,7 @@ export function baseArgs() {
     ...["shell_tool", ...off].flatMap(name => ["-c", "features." + name + "=false"])];
 }
 
-// Pilot and adviser-remark discovery only. The multi_agent flags alone can leave delegation available.
+// The multi_agent flags alone can leave delegation available.
 const restricted = [["features", "view_image"], ["features", "goals"], ["agents", "enabled"]];
 export function restrictedArgs(...settings) {
   return [...baseArgs(), ...settings, ...restricted.flatMap(([section, key]) => ["-c", section + "." + key + "=false"])];
