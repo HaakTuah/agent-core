@@ -15,8 +15,7 @@ import { KIT as SHAPE, plainPath, where as shapeAt } from "./shape.mjs";
 
 // Where the kit writes the shape check's baseline.
 const SHAPE_BASELINE = "checks/shape-baseline.json";
-// A path of a file inside the project, in the form the shape check reads one (no quote, backslash or control
-// character can stand in it, so it lands in the kit's JSON and YAML as it is), else null.
+// A path of a file inside the project in the form the shape check reads, else null.
 const plainFile = s => plainPath(s) && !s.endsWith("/") ? s : null;
 
 // The shape check's baseline in the project `p`, at the path its config names for it where that is a plain path inside

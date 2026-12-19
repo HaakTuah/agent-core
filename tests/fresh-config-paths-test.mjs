@@ -48,16 +48,26 @@ for (const priv of [false, true]) {
   const pm = project(dir);
   found = differences(pm, fresh(pm));
   ok(!found.length, `${name}: its checks' configs moved to config/${priv ? "" : ", the NuGet check's to a file of its own,"} with the calls and text that name them: no difference`, found.join("\n"));
+  const paths = configs(pm);
+  const nugetWorkflow = `.github/workflows/${priv ? "core" : "nuget"}.yml`;
+  const nugetLine = `      ${priv ? "nuget" : "config"}: checks/licences.json`;
+  const nuget = ownPaths(pm, { ...paths, nuget: "config/" })(nugetWorkflow, nugetLine);
+  ok(nuget === nugetLine, `${name}: a NuGet config path that names a folder keeps the kit's path`, nuget);
+  if (!priv) {
+    const manifest = pm.manifest.replace("`config/shape.json`", "`../shape.json`");
+    const shapeLine = "The shape check reads `checks/shape.json`.";
+    const shape = ownPaths({ ...pm, manifest }, paths)("core-manifest.md", shapeLine);
+    ok(shape === shapeLine, `${name}: a shape config path outside the project keeps the kit's path`, shape);
+  }
   // (a config lost from where the calls name it, and, in a private project, core.yml's one job without its sizes, which
   // then reads the marks from the manifest's slot: each listed at the project's path)
   fs.rmSync(at("config/shape-baseline.json"));
   if (priv) rewrite(".github/workflows/core.yml", t => t.replace(/^\s*sizes: .*\n/m, ""));
   const pl = project(dir);
   found = differences(pl, fresh(pl));
-  // (a path the project's call gives that is no plain file path, a quote in it, keeps the kit's: it lands in the kit's
-  // JSON and YAML as text)
+  // (an invalid copies config or baseline path keeps the kit's path)
   if (!priv) {
-    const odd = ownPaths(pm, { ...configs(pm), copies: 'x.json", "k": "', baseline: "config/" });
+    const odd = ownPaths(pm, { ...paths, copies: 'x.json", "k": "', baseline: "config/" });
     const line = '  "baseline": "checks/copies-baseline.json", "config": "checks/copies.json"';
     ok(odd("checks/copies.json", line) === line, `${name}: a path that is no plain file path keeps the kit's`, odd("checks/copies.json", line));
   }
