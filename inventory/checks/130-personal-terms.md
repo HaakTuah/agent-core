@@ -1,4 +1,4 @@
-- `.github/workflows/personal-terms.yml`, `tests/personal-terms-test.mjs`, `scripts/history-addresses.mjs`,
+- `.github/workflows/personal-terms.yml`, `tests/personal-terms-test.mjs`, `tests/terms-report-test.mjs`, `scripts/history-addresses.mjs`,
   `tests/history-addresses-test.mjs`: fails a pull request whose files, commits, title, description or branch hold a
   term of the secret `PERSONAL_TERMS`, or a commit of its own whose address is no no-reply one; the sync's report
   counts, once, those the default branch already holds, by the form the core's workflow holds (#460, point 2).
