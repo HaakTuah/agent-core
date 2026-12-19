@@ -30,9 +30,13 @@ The [workflow call](../README.md#how-a-project-takes-the-core) gives the pin and
   (`core/scripts/core-moved.mjs`, with `--dry`) and syncs first where the core has moved ("Sessions" in
   `roles/shared/work-flow.md`), so that issue is the backstop for the days no session starts.
 - **Only a sync PR moves those pins.** When one workflow calls both `queue-only.yml` and `security-review.yml`,
-  a change to either moves both pins together. A standalone call moves only when its own workflow changes.
-  `core.yml` fails a call pinned
-  where it differs from the core's pin.
+  a change to either moves both pins together. A standalone call moves to the new pin only if its workflow
+  changed. On a repeat sync an unchanged workflow can return to its pin on the project's `main`.
+  The sync reports the local commit used for all calls, preferring `origin/main` over `main`.
+  It does not check upstream freshness. If that commit is behind, start again from an up-to-date clone.
+  A missing or ambiguous pin uses the branch's own pin. An unreadable file is reported and stops `--entries`.
+  `core.yml` checks the called workflow against the copy's pin. For project-owned workflows,
+  `pure-sync.mjs` checks that edits only move pins to the new commit and all pins are on the core's `main`.
 - **A sync changes nothing of the project's own,** and the core tested its scripts before the sync brings them, on a
   project of each of the last two releases synced to the change (`core-changes/projects.md`, "Nothing locks a
   project"): so the project's own suites run on one only for what they take from the copy (all of them where they run
