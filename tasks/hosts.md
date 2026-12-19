@@ -40,11 +40,13 @@ existing assignments and authority. Check actual waits and running work before r
   records. In the receiving workspace, reconstruct what the task needs from an authorized checkpoint.
   For example, fetch the branch from the verified repository, compare the fetched commit with the PR's
   current head and check the diff and file contents against the task. Even a matching head can lack a fix
-  or its test.
-- Keep unfinished work and evidence safe from overwrite or cleanup. Say what was recovered. Treat work
-  the recipient could not read back as still at risk, even if the sender could. Reconcile gaps with the
-  originals or redo missing work and affected verification within scope. Hold only what depends on the gap.
-- Read individual results behind a summary and keep their attribution. Count only what they prove for the
+  or its test. Check confidential gaps through the private procedure below. Notes can point to evidence
+  but cannot replace it or carry project files.
+- Protect unfinished work and evidence from overwrite or cleanup. What the recipient could not read
+  back stays at risk, even if the sender could. Flag gaps in the existing hand-off, telling the sender
+  before cleanup where possible. Reconcile with the originals or redo missing work and affected
+  verification within scope. Hold only what depends on the gap.
+- Look behind summaries. Read individual results at source and keep their attribution. Count only what they prove for the
   current base, head, inputs and scope. Reuse them across sessions or machines where the environment meets the
   check or review's requirements. Keep conflicting results with their sources and leave disputed coverage
   unresolved until verified. After any change keep earlier findings and list the checks or reviews still due.
