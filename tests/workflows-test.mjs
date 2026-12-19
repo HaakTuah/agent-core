@@ -1,6 +1,8 @@
 // Checks the workflow check (scripts/workflows.mjs): the forbidden trigger is found however it is written,
 // a key given twice in one mapping is found however the mapping is written (yaml-keys.mjs) and fails only where the
 // base did not hold it, and the core's own workflows pass. Run by the core's tests workflow (.github/workflows/tests.yml).
+// Last line: yes
+// Done: reject workflow regressions covered below, including an offline part named by a suite step but absent from Linux.
 //
 //   node tests/workflows-test.mjs
 import { PARTS } from "../scripts/trial-fixtures.mjs";
@@ -561,6 +563,24 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   // it stood within a slow runner's time of it, #1941; and each job's suite has its time mark on its system)
   const linuxParts = suites ? [".node-version", ".node-least"].map(n => suites[0].filter(x => x.node === n).flatMap(x => x.parts.split(" ")).sort().join()) : [];
   const jobOf = part => suites[0].filter(x => x.node === ".node-version" && x.parts.split(" ").includes(part)).map(x => x.suite);
+  // tests-named checks the runner's map. A separate step such as core can lose its part on both Nodes
+  // and still leave their lists equal. Only step conditions name the parts here. Windows halves are in env.
+  const missingParts = (steps, rows) => {
+    const words = new Set(rows.flatMap(row => row.parts.split(" ")));
+    const required = new Set();
+    for (const step of steps) {
+      for (const [, part] of String(step.if).matchAll(/\bmatrix\.parts\s*(?:,|==)\s*'([^']+)'/giu)) required.add(part);
+    }
+    return [...required].filter(part => part !== "network" && !words.has(part));
+  };
+  const missing = missingParts(tests.jobs.suites.steps, suites?.[0] ?? []);
+  ok(!missing.length, "each offline part named by a suite step has a Linux job (#1448)", `missing: ${missing.join(", ")}`);
+  const sample = [{ if: "contains(matrix.parts, 'core') || contains(matrix.parts, 'next')" },
+    { if: "matrix.parts == 'third'" }, { if: "contains(matrix.parts, 'network')" }];
+  ok(!missingParts(sample, [{ parts: "next core" }, { parts: "third" }]).length
+    && missingParts(sample, [{ parts: "next score" }, { parts: "third" }]).join() === "core"
+    && missingParts(sample, [{ parts: "core" }]).join() === "next,third",
+    "parts must be whole words, including both alternatives and a part tested by equality, with network separate (#1448)");
   const shapeMarks = JSON.parse(fs.readFileSync(path.join(wfDir, "..", "shape.json"), "utf8")).suites;
   ok(suites && linuxParts.length === 2 && linuxParts[0] === linuxParts[1] && new Set(linuxParts[0].split(",")).size === linuxParts[0].split(",").length
     && jobOf("steps").length === 1 && jobOf("writes").length === 1 && jobOf("steps")[0] !== jobOf("writes")[0]
