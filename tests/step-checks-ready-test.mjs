@@ -1,5 +1,7 @@
 // Sync step 080 must not mistake a reusable workflow's caller for its check (#1404), or
 // promise that changing a stand-in alone can match an unknown suite check (#1403).
+import { Unread } from "../scripts/workflow-calls.mjs";
+import { pathsLetThrough } from "../scripts/workflow-run.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 import { coreCall, inMemory } from "../scripts/steps-kit.mjs";
 import step from "../scripts/steps/080-a-sync-and-the-project-s-own-suites.mjs";
@@ -59,4 +61,28 @@ for (const [kind, jobs, name] of [
   ok(check(named(name), stand) === null && possible(check(named(name), stand, paths.slice(1))),
     `the exact check on both sides resolves the ${kind} case only with full path coverage`);
 }
+
+// #3040: a later exclusion can remove all or part of an ignored pattern.
+const ordered = (...tail) => check(bare, bare, [...paths, ...tail]);
+for (const [exclude, file] of [
+  ["!core/**", "core/a.js"], ["!core/*.js", "core/a.js"], ["!core/a.js", "core/a.js"],
+  ["!**/a.js", "core/sub/a.js"], ["!cor[e]/**", "core/a.js"], ["!core-manifest.*", paths[1]],
+  ["!co+re/**", "core/a.js"], ["!core-/?manifest.md", paths[1]], ["!core\\/a.js", "core/a.js"],
+  ["!.github/workflows/**", paths[2]], ["!core-manifest.md", paths[1]],
+]) {
+  const mend = ordered(exclude);
+  ok(!pathsLetThrough([...paths, exclude], [file]) && possible(mend) && mend.includes("exclusion")
+    && mend.includes("required checks"), `${exclude} leaves ${file} uncovered and calls only for stand-in advice`, mend);
+}
+ok(ordered() === null && ordered("!docs/**") === null && ordered("!.github/workflows/other.yml") === null,
+  "an unrelated exclusion leaves every ignored path covered");
+ok(ordered("!core/**", "core/**") === null && ordered("!core/*.js", "core/*.js") === null
+  && ordered("!core/a.js", "core/**") === null, "a later inclusion can restore coverage");
+ok(possible(ordered("!core/**", "core/*.js")) && possible(ordered("!core/**", "core/**", "!core/private/**")),
+  "restoring only part of a directory or excluding part again leaves the step open");
+ok(ordinary(check(bare, named("other"), [...paths, "!core/**"])),
+  "an unrelated job starting on a pin still gets ordinary advice");
+let unread;
+try { ordered({ pattern: "!core/**" }); } catch (e) { unread = e; }
+ok(unread instanceof Unread && !unread.message.includes("!core/**"), "a non-text path is unread without quoting it");
 done("step-checks-ready");
