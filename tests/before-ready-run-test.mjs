@@ -141,7 +141,10 @@ ok(ranFor("main") && !ranFor("trial/692-B"),
 {
   const dir = repo("inventory"), check = "tests/mend-test.mjs";
   for (const job of ["own-description", "size"]) write(dir, `.github/workflows/${job}.yml`, `jobs:\n  ${job}:\n    steps: []\n`);
-  write(dir, "scripts/core-path.mjs", fs.readFileSync(path.join(path.dirname(script), "core-path.mjs")));
+  const entry = "core-changes/ready-inventory.mjs";
+  fs.cpSync(path.join(path.dirname(script), "../core-changes"), path.join(dir, "core-changes"), { recursive: true });
+  for (const file of ["core-path", "git-entry", "guards", "own-mend", "own-read", "revision", "tool-hooks"])
+    write(dir, `scripts/${file}.mjs`, fs.readFileSync(path.join(path.dirname(script), `${file}.mjs`)));
   write(dir, "inventory/a.md", "old\n");
   write(dir, "old", "x");
   write(dir, check, `import fs from "node:fs";
@@ -181,6 +184,9 @@ if (fs.existsSync("base-only") && !fs.existsSync("staged")) {
   git(dir, "rm", check); git(dir, "commit", "-qm", "missing test");
   const missing = local();
   ok(missing.status === 1 && missing.stderr.includes(check) && mended(missing.stderr), "a missing inventory test stops readiness with its mend", missing.stderr);
+  git(dir, "rm", "-r", "core-changes"); git(dir, "commit", "-qm", "missing entry");
+  const absent = local();
+  ok(absent.status === 1 && absent.stderr.includes(entry) && mended(absent.stderr), "a missing core-only entry also stops readiness with its mend", absent.stderr);
 }
 
 // no case needed the default stand-in: each asked gh only through a stand-in of its own, or not at all

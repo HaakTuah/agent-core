@@ -129,21 +129,14 @@ function behind(tree) {
   } catch { return false; }
 }
 
-// A moved path counts at both ends. An uncertain diff also runs the test. Use the actual base:
-// the temporary checkout may already contain the head, in which case git made no merge commit.
-function inventoryChanged(tree, base) {
-  const changed = (...args) => gitSync(["diff", "--quiet", "--no-renames", base, "HEAD", ...args], { cwd: tree }).status !== 0;
-  return changed("--diff-filter=AD") || changed("--", "INVENTORY.md", "inventory");
-}
-
 // The checks the host runs, in the merge's worktree `tree`; the names of those that failed.
 function checks({ top, tree, scratch, made, project, body, env }) {
   const failed = [];
   if (env.PR_HARDENING !== "true") console.log("note no pull request labels read here. The host checks the hardening label. Set PR_HARDENING=true to try that case.");
-  const run = (name, cmd, cmdArgs, more = {}, quiet = false) => {
+  const run = (name, cmd, cmdArgs, more = {}) => {
     console.log(`== ${name}`);
     // (a step runs the project's code, which the core did not write, so it is given no mark: own-mend.mjs)
-    if (spawnSync(cmd, cmdArgs, { cwd: tree, env: { ...withoutMark(env), ...more }, stdio: ["ignore", quiet ? "ignore" : "inherit", "inherit"] }).status !== 0) failed.push(name);
+    if (spawnSync(cmd, cmdArgs, { cwd: tree, env: { ...withoutMark(env), ...more }, stdio: ["ignore", "inherit", "inherit"] }).status !== 0) failed.push(name);
   };
   if (project) {
     const text = path.join(scratch, "description.md");
@@ -155,12 +148,12 @@ function checks({ top, tree, scratch, made, project, body, env }) {
   let steps;
   try { steps = stepsOf(tree, { body, created: env.PR_CREATED, base: env.BASE_SHA, baseRef: env.BASE_REF }); } catch (e) { const { what, mend } = ownParts(e.message); console.error(mend !== null && behind(tree) ? own`FAIL ${what}. The script run here is not the merge's own, which differs from it, so the base may have moved past this branch and know it already (or this file holds an edit not committed). Mend: bring the branch up to date with the base, a merge made here is enough, commit what is changed, and run this again; if it fails the same: ${mend}` : `FAIL ${e.message}`); return ["the steps"]; }
   // A copy never runs the enclosing repository's tests, even if its manifest is missing.
-  if (path.relative(CORE_ROOT, top) === "" && coreItself(tree) && inventoryChanged(tree, env.BASE_SHA)) {
-    const test = "tests/mend-test.mjs";
-    if (ownText(path.join(tree, test), { root: tree, linked: false, head: 1 }) === null) {
-      console.error(own`FAIL ${test} is missing or unsafe. Mend: restore the inventory test as a regular file in the core.`);
-      failed.push(test);
-    } else run(test, process.execPath, [test], {}, true); // failures go to stderr
+  if (path.relative(CORE_ROOT, top) === "" && coreItself(tree)) {
+    const check = "core-changes/ready-inventory.mjs";
+    if (ownText(path.join(tree, check), { root: tree, linked: false, head: 1 }) === null) {
+      console.error(own`FAIL ${check} is missing or unsafe. Mend: restore the inventory check as a regular file in the core.`);
+      failed.push(check);
+    } else run(check, process.execPath, [check]);
   }
   if (!answers(env)) console.log(own`note gh could not read the repository, so every line check of the description that reads the base through GitHub was not run: each says so below as \"is not asked here\", and the host runs it. Mend: give gh a token that reads the repository (GH_TOKEN, or gh auth login) and run this again`);
   for (const s of steps) {
