@@ -18,7 +18,8 @@
 // order, in minutes from now (start-end). Above, review frees at minute 30, CI is done (0-0) and the
 // earlier merge clears at 40. Count all active work across bases for review and CI, only default-branch
 // work for a serial merge turn. Cover repeated use with one interval. Merge bookings cannot overlap.
-// Each unplaced turn needs one uninterrupted gap.
+// Each unplaced turn needs one uninterrupted gap. Without a merge window, check the measured turn
+// at the earliest estimated arrival. Keep that start unplaced for subsequent candidates.
 // With an unknown review or CI window, allow for the peak across all known bookings at that stage.
 // Omitted commitments count conservatively. Merge after known checks and reviews finish.
 // Give --reviews and --ci as simultaneous slots if using windows for that stage anywhere in the call,
@@ -138,8 +139,8 @@ function windows(value, stage) {
 }
 
 // Count the peak jointly occupied, not the number of jobs touching the interval.
-function forecast(name, capacity, total, window, jobs = window?.jobs) {
-  if (!window && !jobs?.length) return { demand: total, unknown: total, peak: 0, text: `${name} ${capacity ?? "unknown"}` };
+function forecast(name, capacity, total, window, jobs) {
+  if (!window && !jobs.length) return { demand: total, text: `${name} ${capacity ?? "unknown"}` };
   if (capacity === undefined || jobs.length > total) refuse(`${name} needs capacity and at most one window per active commitment`, usage);
   const events = [];
   for (const job of jobs) {
@@ -151,9 +152,8 @@ function forecast(name, capacity, total, window, jobs = window?.jobs) {
     peak = Math.max(busy, peak);
   }
   const unknown = total - jobs.length, demand = unknown + peak;
-  const load = name === "Merge" ? `${peak} overlap` : `${demand}/${capacity}`;
   const when = window ? `${window.start}-${window.end} min` : "peak";
-  return { demand, unknown, peak, text: `${name} ${load} at ${when} (${unknown} unplaced)` };
+  return { demand, text: `${name} ${demand}/${capacity} at ${when} (${unknown} unplaced)` };
 }
 
 function deliveryPlan(v, open, branch) {
@@ -181,18 +181,17 @@ function workload(v, open, branch) {
   const ci = forecast("CI", v.ci, active, v.ciWindow, v.jobs.ciWindow);
   // With a missing stage estimate, keep shared work in the measured throughput fallback only.
   const shared = other + plan.assigned;
-  const merge = forecast("Merge", 1, active - shared, v.mergeWindow);
-  return { active, observed, review, ci, merge, shared,
+  return { active, observed, review, ci, shared,
     text: `${ready} ready, ${drafts} drafts into default branch, ${other} into other branches, ${v.complete.size} identified for promotion, ${v.building} without PRs, ${v.parked.size} parked${plan.text}` };
 }
 
 // A measured turn stands in for missing stage evidence. With no timing, require room at both stages to
 // grow active work. Promotion can continue in parallel. Priority changes order, never actual reservations.
-function decision(v, work, ahead, arrival) {
+function decision(v, work, { ahead, arrival, merge }) {
   if (v.late && !v.urgent) return "ready wait past the mark";
   if (work.review.demand >= (v.reviews ?? Infinity)) return "review capacity committed";
   if (work.ci.demand >= (v.ci ?? Infinity)) return "CI capacity committed";
-  if (work.merge.peak) return "merge turn committed";
+  if (merge.overlap) return "merge turn committed";
   if (v.exempt && work.observed) return null;
   if (ahead === null || arrival === null) return work.active && !work.observed ? "finish active work or supply capacity evidence" : null;
   return ahead <= arrival ? null : "finish work ahead";
@@ -202,13 +201,25 @@ function earliestMerge(v, lane) {
   return Math.max(lane ?? 0, v.reviewWindow?.end ?? 0, v.ciWindow?.end ?? 0);
 }
 
+// A missing estimate cannot rule out a conflict with a booking that has not cleared on arrival.
+function mergeForecast(v, total, arrival, turn) {
+  const jobs = v.jobs.mergeWindow, window = v.mergeWindow;
+  if (jobs.length > total) refuse("Merge needs at most one window per active commitment", usage);
+  const unknown = total - jobs.length;
+  const end = window?.end ?? (arrival !== null && turn > 0 ? arrival + turn : null);
+  const overlap = jobs.some(job => (arrival === null || job.end > arrival) && (end === null || job.start < end));
+  const text = window ? `. Merge ${Number(overlap)} overlap at ${arrival}-${window.end} min (${unknown} unplaced)` :
+    jobs.length ? `. Merge ${jobs.length} booked (${unknown} unplaced)` : "";
+  return { unknown, overlap, text };
+}
+
 // Pack whole estimated turns into each gap before the candidate. Use the median's own tenths of a
 // minute so an exact fit stays exact. Turns still unplaced follow the last earlier reservation.
-function finishAhead(window, remaining, turn) {
+function finishAhead(jobs, arrival, remaining, turn) {
   const size = Math.round(turn * 10);
   let end = 0;
-  for (const job of window?.jobs ?? []) {
-    if (job.start >= window.start) break;
+  for (const job of jobs) {
+    if (arrival === null || job.start >= arrival) break;
     const fit = Math.floor((job.start - end) * 10 / size);
     remaining = Math.max(0, remaining - fit);
     end = job.end;
@@ -224,11 +235,12 @@ function timing(v, work, m) {
   const lane = v.lane ?? medianOf(m.built, floor ? lowerTenth : undefined);
   const earliest = earliestMerge(v, lane);
   const arrival = v.mergeWindow?.start ?? (earliest > 0 ? earliest : lane);
-  const remaining = work.merge.unknown + (work.observed ? 0 : work.shared);
-  const ahead = turn > 0 ? finishAhead(v.mergeWindow, remaining, turn) : null;
-  const wait = turn > 0 ? `${remaining} × ${turn} min a merge (median of ${m.read})${v.mergeWindow ? " around existing bookings" : ""} = ${ahead} min ahead` : "merge time unknown";
+  const merge = mergeForecast(v, work.active - work.shared, arrival, turn);
+  const remaining = merge.unknown + (work.observed ? 0 : work.shared);
+  const ahead = turn > 0 ? finishAhead(v.jobs.mergeWindow, arrival, remaining, turn) : null;
+  const wait = turn > 0 ? `${remaining} × ${turn} min a merge (median of ${m.read})${merge.text ? " around existing bookings" : ""} = ${ahead} min ahead` : "merge time unknown";
   const duration = v.lane ? `${lane} min to ready (--lane)` : measuredDuration(lane, floor, m.starts);
-  return { arrival, ahead, text: `${wait}, ${duration}${v.mergeWindow ? `. ${work.merge.text}` : ""}` };
+  return { arrival, ahead, merge, text: `${wait}, ${duration}${merge.text}` };
 }
 
 function measuredDuration(lane, floor, starts) {
@@ -248,7 +260,7 @@ function verdict(v, open, history) {
   const m = history();
   const work = workload(v, open, m.branch);
   const time = timing(v, work, m);
-  const reason = decision(v, work, time.ahead, time.arrival);
+  const reason = decision(v, work, time);
   const evidence = `${work.text}. ${time.text}. ${work.review.text}, ${work.ci.text}`;
   const priority = v.exempt ? ` (${v.exempt} #${v.urgent ?? v.pr})` : "";
   const result = reason ? `hold: ${reason}` : v.exempt ? "start: priority" : "start: room for work";
@@ -286,7 +298,6 @@ export function main(argv, { gh = ghApi, say = console.log } = {}) {
   const history = () => (sample ??= measure({ repo: v.repo, gh, timingOnly: true, readStarts }));
   const jobs = Object.fromEntries(stages.map(key => [key, v[key]?.jobs ?? []]));
   const results = candidates.map(c => {
-    if (c.mergeWindow) c.mergeWindow.jobs = jobs.mergeWindow;
     const result = verdict({ ...c, building, jobs }, open, history);
     if (result.start && c.exempt !== "open-pr") {
       building++;
