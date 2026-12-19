@@ -242,30 +242,35 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2 # the merge a pull request's run checks out, and its parents, for the selection and comparisons
+      # (require Node setup to pass, including on checks that continue after ordinary failures, #3025)
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        id: node_setup
+        timeout-minutes: 5 # (a stalled download used the whole job's limit, #3025)
         with:
           node-version-file: ${{ matrix.node }}
       - name: The core's packages, installed from its lock files for the suites, the parser's among them (#654, #719)
+        if: ${{ steps.node_setup.outcome == 'success' }}
         id: install
         shell: bash
         run: node scripts/printer.mjs node scripts/install.mjs all
       - name: The type checkers, for the type check that the sync's step 832 runs when the steps-write test writes it (#1110)
-        if: ${{ contains(matrix.parts, 'writes') }}
+        if: ${{ steps.node_setup.outcome == 'success' && contains(matrix.parts, 'writes') }}
         shell: bash
         run: node scripts/printer.mjs node scripts/install.mjs types # (refused before npm runs where it could reach past npm's registry, as each install's is)
       - name: zizmor, actionlint and ShellCheck, which the workflow check and its test run, fetched at their pins outside the repository (scripts/workflow-tools.sh; #580, #590)
-        if: ${{ contains(matrix.parts, 'second') || contains(matrix.parts, 'third') }}
+        if: ${{ steps.node_setup.outcome == 'success' && (contains(matrix.parts, 'second') || contains(matrix.parts, 'third')) }}
         timeout-minutes: 5
         continue-on-error: true
         shell: bash
         run: node scripts/printer.mjs bash scripts/workflow-tools.sh >> "$GITHUB_ENV"
       - name: lychee, which the pointer check runs, fetched at its pin outside the repository (scripts/lychee.sh; #582)
-        if: ${{ contains(matrix.parts, 'third') }}
+        if: ${{ steps.node_setup.outcome == 'success' && contains(matrix.parts, 'third') }}
         timeout-minutes: 5
         continue-on-error: true
         shell: bash
         run: node scripts/printer.mjs bash scripts/lychee.sh >> "$GITHUB_ENV"
       - name: The suites this change can reach (on main, and in a re-run, every one, but none where the merged head passed this tree whole)
+        if: ${{ steps.node_setup.outcome == 'success' }}
         env:
           SELECT_BASE: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 && 'HEAD^1' || '' }}
           # (on a push's first run, in the jobs on the pin, which a pull request also runs, all on Linux: the check whose
@@ -279,19 +284,19 @@ jobs:
       # script of its own, as the tools' fetches are, at the pins its header names: the wheels of the code scan's engine, and
       # Betterleaks' archive for the personal-terms check's tests; #772)
       - name: The code scan's engine, its wheels fetched at their pins for its test (Linux, where the suites run with the network cut off)
-        if: ${{ runner.os == 'Linux' && contains(matrix.parts, 'scans') && (env.RUN == 'all' || contains(env.RUN, ' tests/code-scan-test.mjs ')) }}
+        if: ${{ steps.node_setup.outcome == 'success' && runner.os == 'Linux' && contains(matrix.parts, 'scans') && (env.RUN == 'all' || contains(env.RUN, ' tests/code-scan-test.mjs ')) }}
         timeout-minutes: 5
         shell: bash
         run: node scripts/printer.mjs bash scripts/test-downloads.sh wheels >> "$GITHUB_ENV"
       - name: Betterleaks' release, its archive fetched at the check's pin for the tests of the personal-terms check (Linux, where the suites run with the network cut off)
-        if: ${{ runner.os == 'Linux' && runner.arch == 'X64' && (contains(matrix.parts, 'terms') || contains(matrix.parts, 'hostile')) && (env.RUN == 'all' || contains(env.RUN, ' tests/personal-terms-test.mjs ') || contains(env.RUN, ' tests/copy-left-out-test.mjs ')) }}
+        if: ${{ steps.node_setup.outcome == 'success' && runner.os == 'Linux' && runner.arch == 'X64' && (contains(matrix.parts, 'terms') || contains(matrix.parts, 'hostile')) && (env.RUN == 'all' || contains(env.RUN, ' tests/personal-terms-test.mjs ') || contains(env.RUN, ' tests/copy-left-out-test.mjs ')) }}
         timeout-minutes: 5
         shell: bash
         run: node scripts/printer.mjs bash scripts/test-downloads.sh archives >> "$GITHUB_ENV"
       # (only the parts projects and hostile: the system's temp folder, a short name under the home folder on another drive
       # than the checkout, is what the other Windows parts still test their scripts against; #882)
       - name: Scratch folders of the parts projects and hostile on the runner's own drive, where git writes a tree three times faster than under the system's temp folder (#951)
-        if: ${{ runner.os == 'Windows' && (contains(matrix.parts, 'projects') || contains(matrix.parts, 'hostile')) }}
+        if: ${{ steps.node_setup.outcome == 'success' && runner.os == 'Windows' && (contains(matrix.parts, 'projects') || contains(matrix.parts, 'hostile')) }}
         run: echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV" && echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       # (each test file a pull request adds or changes, run on its base and said, never failing the step: with the network
       # cut off, as the tests run, so not in the selection's step, which reaches it; in one job alone, third on
@@ -299,105 +304,106 @@ jobs:
       # job's limit on a pull request adds to its suites' (#2219); and before the suites' time mark starts, which it is no
       # part of; scripts/test-first.mjs; tasks/tests.md, "A test is seen to fail first"; #1109)
       - name: The tests this pull request adds or changes, run on its base, each said as failing there or proving nothing of the change
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && matrix.os == 'ubuntu-latest' && matrix.node == '.node-version' && matrix.parts == 'third' }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && github.event_name == 'pull_request' && matrix.os == 'ubuntu-latest' && matrix.node == '.node-version' && matrix.parts == 'third' }}
         timeout-minutes: 7
         env:
           SELECT_BASE: HEAD^1
         run: node scripts/printer.mjs node scripts/test-first.mjs
       - name: The second the suites start at, for their time mark
+        if: ${{ steps.node_setup.outcome == 'success' }}
         run: echo "SUITES_START=$(date +%s)" >> "$GITHUB_ENV"
       # (each test of tests/ that no line here runs itself, in the part tests/parts.json gives it, or its default there, each
       # file a run of its own though another failed, of those the selection named: adding or renaming a test changes no
       # file here; the steps below that run a test by name are those that take more than their path, and the network's;
       # scripts/tests-run.mjs, held by scripts/tests-named.mjs; #1133)
       - name: The tests of this job's parts, each file a run of its own
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' }}
         env:
           PARTS: ${{ matrix.parts }}
         run: node scripts/printer.mjs node scripts/tests-run.mjs "$PARTS"
       - name: The NuGet check's fetch before the restore, against each package's content hash
-        if: ${{ !cancelled() && contains(matrix.parts, 'network') && (env.RUN == 'all' || contains(env.RUN, ' tests/nuget-fetch-test.mjs ')) }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && contains(matrix.parts, 'network') && (env.RUN == 'all' || contains(env.RUN, ' tests/nuget-fetch-test.mjs ')) }}
         run: node tests/nuget-fetch-test.mjs
       - name: The NuGet check's whole job, where its restore must succeed (it asks NuGet's registry; #772)
-        if: ${{ !cancelled() && contains(matrix.parts, 'network') && (env.RUN == 'all' || contains(env.RUN, ' tests/nuget-gate-network-test.mjs ')) }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && contains(matrix.parts, 'network') && (env.RUN == 'all' || contains(env.RUN, ' tests/nuget-gate-network-test.mjs ')) }}
         run: node tests/nuget-gate-network-test.mjs
       - name: The signature check's mend for an npm too old for it, followed as worded (it installs npm and a package from npm's registry; #1262)
-        if: ${{ !cancelled() && contains(matrix.parts, 'network') && (env.RUN == 'all' || contains(env.RUN, ' tests/npm-mend-test.mjs ')) }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && contains(matrix.parts, 'network') && (env.RUN == 'all' || contains(env.RUN, ' tests/npm-mend-test.mjs ')) }}
         run: node tests/npm-mend-test.mjs
       # (on every pull request, whatever the selection: a hostile test added, which the selection would run alone, is what
       # it finds)
       - name: The core's own inputs, each named with its hostile tests (SECURITY.md, rule 5)
-        if: ${{ !cancelled() && contains(matrix.parts, 'second') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && contains(matrix.parts, 'second') }}
         run: node tests/own-inputs-test.mjs
       - name: The copy of the core's check (core.yml), its own job on scratch projects
-        if: ${{ !cancelled() && contains(matrix.parts, 'core') && (env.RUN == 'all' || contains(env.RUN, ' tests/core-yml-test.mjs ')) }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && contains(matrix.parts, 'core') && (env.RUN == 'all' || contains(env.RUN, ' tests/core-yml-test.mjs ')) }}
         env:
           PART: ${{ contains(matrix.parts, 'faults') && 'faults' || contains(matrix.parts, 'places') && 'places' || 'all' }}
         run: node tests/core-yml-test.mjs --part "$PART"
       - name: The starter kit on a .NET project, cloned as Windows clones it, and built
-        if: ${{ !cancelled() && contains(matrix.parts, 'network') && (env.RUN == 'all' || contains(env.RUN, ' tests/init-dotnet-test.mjs ')) }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && contains(matrix.parts, 'network') && (env.RUN == 'all' || contains(env.RUN, ' tests/init-dotnet-test.mjs ')) }}
         run: node tests/init-dotnet-test.mjs
       - name: The pointers in the core's own floor and modules lead somewhere, and their Markdown links and the headings they name, by lychee
-        if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && contains(matrix.parts, 'third') }}
         run: node scripts/printer.mjs node scripts/pointers.mjs --core
       - name: What holds each rule names only rules that stand, and each rule a pull request adds or changes names what holds it (#2471)
-        if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && contains(matrix.parts, 'third') }}
         env:
           HOLDERS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }} # the merge's first parent, which the checkout holds; empty on a push to main, where nothing is new
         run: node scripts/printer.mjs node scripts/holders.mjs ${HOLDERS_BASE:+--base "$HOLDERS_BASE"}
       - name: The core takes each of its own modules, or its AGENTS.md gives its reason
-        if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && contains(matrix.parts, 'third') }}
         run: node scripts/printer.mjs node scripts/own-modules.mjs
       - name: Each test of the core runs in this workflow
-        if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && contains(matrix.parts, 'third') }}
         run: node scripts/printer.mjs node scripts/tests-named.mjs
       - name: Each slot of the core's README carries its mark, read by a reader that stands here or with a default
-        if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && contains(matrix.parts, 'third') }}
         run: node scripts/printer.mjs node scripts/manifest-reads.mjs --core
       - name: Each agent tool's entry file here pulls in what the core's own AGENTS.md names
-        if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && contains(matrix.parts, 'third') }}
         run: node scripts/printer.mjs node scripts/entry-files.mjs --core
       - name: What the core offers one agent tool it offers each, a cell for each tool
-        if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && contains(matrix.parts, 'third') }}
         run: node scripts/printer.mjs node scripts/tools-offer.mjs
       - name: Each tool's skill of a module the core reads on need stands here as the starter kit writes it
-        if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && contains(matrix.parts, 'third') }}
         run: node scripts/printer.mjs node scripts/own-skills.mjs
       - name: Every module and role of the core says when it is read, in words the reading script matches
-        if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && contains(matrix.parts, 'third') }}
         run: node scripts/printer.mjs node scripts/reading.mjs --check
       - name: None of the core's own workflows names the forbidden trigger or is no YAML, and zizmor and actionlint find nothing in them
-        if: ${{ !cancelled() && contains(matrix.parts, 'third') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && contains(matrix.parts, 'third') }}
         run: node scripts/printer.mjs node scripts/workflows.mjs --core
       - name: What the core's own workflows and scripts use, each to its list
-        if: ${{ !cancelled() && contains(matrix.parts, 'licences') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && contains(matrix.parts, 'licences') }}
         run: node scripts/printer.mjs node scripts/licences.mjs .github/licences.json
       - name: Every package of the core's own lock files at one exact version, from npm's registry (floor rule 7)
-        if: ${{ !cancelled() && contains(matrix.parts, 'licences') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && contains(matrix.parts, 'licences') }}
         run: node scripts/printer.mjs node scripts/exact-versions.mjs .github/licences.json
       - name: Each package new to the core's own lock files looked up in its registry, npm's or PyPI's (floor rule 15; once, on Linux)
-        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'licences') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'licences') }}
         env:
           LOOKUP_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }} # the merge's first parent, which the checkout holds (#1231); empty on a push to main, where nothing is new
         shell: bash
         run: node scripts/printer.mjs node scripts/lookup.mjs .github/licences.json
       - name: The week's wait on each package the lock files bring or update (floor rule 7; once, on Linux)
-        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'licences') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'licences') }}
         shell: bash
         run: node scripts/printer.mjs node scripts/week-wait.mjs # (asks npm's registry for each date, which the test of the lock file's form, run with the network cut off, does not)
       - name: The registry's signature on each of the core's own installed packages (floor rule 7; once, on Linux)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'licences') }} # (only where the install passed)
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && steps.install.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'licences') }} # (only where the install passed)
         working-directory: .packages
         # (in each install's folder, with its own settings and every package of its lock, never a workspace root above it;
         # an install whose lock names no package has no node_modules/, and nothing to verify)
         shell: bash
         run: for d in . parser; do if [ -d "$d/node_modules" ]; then (cd "$d" && npm audit signatures --prefix=.); fi; done # (bash -e: the first that fails fails the step)
       - name: Every tool the core's own agents load is listed (floor topic 15)
-        if: ${{ !cancelled() && contains(matrix.parts, 'licences') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && contains(matrix.parts, 'licences') }}
         run: node scripts/printer.mjs node scripts/agent-tools.mjs .github/licences.json --core
       - name: Verify both parents of the checked merge before comparing with its base
         id: verify_merge
-        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && (contains(matrix.parts, 'rest') || matrix.strength) && github.event_name == 'pull_request' }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && (contains(matrix.parts, 'rest') || matrix.strength) && github.event_name == 'pull_request' }}
         # The PR head may itself be a merge. Bind this checkout to the event's merge and its second parent.
         # The first parent is the base actually tested, even when the event's base differs (#1231, #2948).
         env:
@@ -410,7 +416,7 @@ jobs:
             exit 1
           fi
       - name: No new copy in the core's own code, rule files and descriptions, and its baseline only shrinks (once, on Linux)
-        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
         env:
           COPIES_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: node scripts/printer.mjs node scripts/copies.mjs .github/copies.json
@@ -419,35 +425,35 @@ jobs:
       # check run, whose baseline only shrinks against the merge's first parent; #589)
       - name: oxlint, from its lock file, with no install scripts (once, on Linux)
         id: lint
-        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
         shell: bash
         run: node scripts/printer.mjs node scripts/install.mjs lint # (its lock file, package list and .npmrc refused before npm runs where they could reach past npm's registry, as each install's are)
       - name: oxlint's packages, the registry's signature on each (once, on Linux)
-        if: ${{ !cancelled() && steps.lint.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && steps.lint.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
         shell: bash
         run: npm audit signatures --prefix=tests/lint # (only where the install passed, as the core's other installs' are checked, floor rule 7)
       - name: No new finding of the general linter in the core's scripts, and its baseline only shrinks (once, on Linux)
-        if: ${{ !cancelled() && steps.lint.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && steps.lint.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
         env:
           LINT_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: node scripts/printer.mjs node scripts/lint.mjs .github/lint.json
       - name: Oxlint reports the floor's text-as-code forms (once, on Linux)
-        if: ${{ !cancelled() && steps.lint.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && steps.lint.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
         run: node tests/lint-test.mjs --real
       # (the core's type check, TypeScript's compiler with Node's types, and Pyright, which a project's Python is checked
       # by, tools that only run: installed from their own lock file in .packages/types/ as the linter is, its signatures checked, then the check run, whose baseline only shrinks
       # against the merge's first parent; #1110)
       - name: The type checkers, TypeScript's compiler with Node's types and Pyright, from their lock file, with no install scripts (once, on Linux)
         id: types
-        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
         shell: bash
         run: node scripts/printer.mjs node scripts/install.mjs types # (refused before npm runs where it could reach past npm's registry, as each install's is)
       - name: The type check's packages, the registry's signature on each (once, on Linux)
-        if: ${{ !cancelled() && steps.types.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && steps.types.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
         shell: bash
         run: npm audit signatures --prefix=.packages/types # (only where the install passed, floor rule 7)
       - name: No new type error in the core's scripts, and its baseline only shrinks (once, on Linux)
-        if: ${{ !cancelled() && steps.types.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && steps.types.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
         env:
           TYPES_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: node scripts/printer.mjs node scripts/types.mjs .github/types.json
@@ -456,25 +462,26 @@ jobs:
       # whose baseline only shrinks against the merge's first parent; #591)
       - name: knip, from its lock file, with no install scripts (once, on Linux)
         id: unused
-        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
         shell: bash
         run: node scripts/printer.mjs node scripts/install.mjs unused # (its lock file, package list and .npmrc refused before npm runs where they could reach past npm's registry, as each install's are)
       - name: knip's packages, the registry's signature on each (once, on Linux)
-        if: ${{ !cancelled() && steps.unused.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && steps.unused.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
         shell: bash
         run: npm audit signatures --prefix=tests/unused # (only where the install passed, as the core's other installs' are checked, floor rule 7)
       - name: No new export nothing imports in the core's scripts, and its baseline only shrinks (once, on Linux)
-        if: ${{ !cancelled() && steps.unused.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && steps.unused.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && contains(matrix.parts, 'rest') }}
         env:
           UNUSED_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: node scripts/printer.mjs node scripts/unused.mjs tests/unused-config/unused.json
       - name: Each choice record the change adds is argued in full, one that stood before listed (once, on Linux)
-        if: ${{ !cancelled() && runner.os == 'Linux' && contains(matrix.parts, 'rest') }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && runner.os == 'Linux' && contains(matrix.parts, 'rest') }}
         env:
           CHOICES_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: node scripts/printer.mjs node scripts/choices.mjs
       # (a job past its mark is said as a warning, never a failure, #733, point 5)
       - name: The suites measured against their time mark
+        if: ${{ steps.node_setup.outcome == 'success' }}
         env:
           SUITE: ${{ matrix.suite }}
         run: node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite "$SUITE" --since "$SUITES_START"
@@ -485,19 +492,19 @@ jobs:
       # install scripts (floor rules 7 and 15), and its run tested with it)
       - name: Stryker, from its lock file, with no install scripts (once, on Linux)
         id: mutation
-        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && matrix.strength && github.event_name == 'pull_request' }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && matrix.strength && github.event_name == 'pull_request' }}
         shell: bash
         run: node scripts/printer.mjs node scripts/install.mjs mutation # (its lock file, package list and .npmrc refused before npm runs where they could reach past npm's registry, as each install's are)
       - name: Stryker's packages, the registry's signature on each (once, on Linux)
-        if: ${{ !cancelled() && steps.mutation.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && matrix.strength && github.event_name == 'pull_request' }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && steps.mutation.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && matrix.strength && github.event_name == 'pull_request' }}
         working-directory: tests/mutation
         shell: bash
         run: npm audit signatures --prefix=. # (only where the install passed, as the core's other installs' are checked, floor rule 7)
       - name: Stryker's run as a mutation tool, with Stryker itself (once, on Linux)
-        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && matrix.strength && github.event_name == 'pull_request' && (env.RUN == 'all' || contains(env.RUN, ' tests/stryker-test.mjs ')) }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && matrix.strength && github.event_name == 'pull_request' && (env.RUN == 'all' || contains(env.RUN, ' tests/stryker-test.mjs ')) }}
         run: node tests/stryker-test.mjs --tool tests/mutation
       - name: How strong the tests are, on the lines the pull request changes (once, on Linux)
-        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.node == '.node-version' && matrix.strength && github.event_name == 'pull_request' }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && runner.os == 'Linux' && matrix.node == '.node-version' && matrix.strength && github.event_name == 'pull_request' }}
         env:
           STRENGTH_BASE: HEAD^1
           MUTATE_BUDGET: "240"
@@ -551,16 +558,20 @@ jobs:
           persist-credentials: false
           fetch-depth: 0 # the history and the release tags: the last two releases, for the upgrade test
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        id: node_setup
+        timeout-minutes: 5
         with:
           node-version-file: .node-version
       - name: The core's packages, installed from its lock files for the upgrade test, the parser's among them (#654, #719)
+        if: ${{ steps.node_setup.outcome == 'success' }}
         run: node scripts/printer.mjs node scripts/install.mjs all
       - name: The tests this change can reach (on main, and in a re-run, every one)
+        if: ${{ steps.node_setup.outcome == 'success' }}
         env:
           SELECT_BASE: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 && 'HEAD^1' || '' }}
         run: node scripts/printer.mjs node scripts/select.mjs .github/shape.json --env RUN --first off # (the suites' third part runs them on the base)
       - name: Run the core install and upgrade fixtures
-        if: ${{ runner.os == 'Linux' && matrix.part != 'staged' && (env.RUN == 'all' || contains(env.RUN, ' tests/upgrade-test.mjs ')) }}
+        if: ${{ steps.node_setup.outcome == 'success' && runner.os == 'Linux' && matrix.part != 'staged' && (env.RUN == 'all' || contains(env.RUN, ' tests/upgrade-test.mjs ')) }}
         env:
           PART: ${{ matrix.part }}
         run: node scripts/printer.mjs node scripts/shape.mjs .github/shape.json --suite upgrade -- node tests/upgrade-test.mjs --part "$PART"
@@ -568,7 +579,7 @@ jobs:
       # each and the steps case, a job of its own on Windows, and on Linux the first, the second, the third and the steps
       # case, each under the mark, in the job "staged"; none after the upgrade test's parts; #715, #937, #2392)
       - name: The staged cases, each read as set, kept and broken; what is due, and when they hold a release
-        if: ${{ !cancelled() && (runner.os != 'Linux' || matrix.part == 'staged') && (env.RUN == 'all' || contains(env.RUN, ' tests/staged-first-test.mjs ') || contains(env.RUN, ' tests/staged-second-test.mjs ') || contains(env.RUN, ' tests/staged-third-test.mjs ') || contains(env.RUN, ' tests/staged-steps-test.mjs ')) }}
+        if: ${{ !cancelled() && steps.node_setup.outcome == 'success' && (runner.os != 'Linux' || matrix.part == 'staged') && (env.RUN == 'all' || contains(env.RUN, ' tests/staged-first-test.mjs ') || contains(env.RUN, ' tests/staged-second-test.mjs ') || contains(env.RUN, ' tests/staged-third-test.mjs ') || contains(env.RUN, ' tests/staged-steps-test.mjs ')) }}
         env:
           STAGED: ${{ matrix.part == 'staged' && 'first second third steps' || matrix.part == 'older' && 'first' || matrix.part == 'newer' && 'second' || matrix.part == 'third' && 'third' || matrix.part == 'steps' && 'steps' || 'first second third steps' }}
         run: | # (each part its own run and its own measure, words of the matrix's alone; every part runs though one failed)
@@ -631,7 +642,7 @@ jobs:
             exit 1
           fi
           if [ "$SUITES" != success ] || [ "$UPGRADE" != success ]; then
-            echo "::error::a suite, the upgrade test or a staged case failed. Mend: read the failing job above, whose" \
-              "failing line says its own mend, and fix that in this pull request"
+            echo "::error::a suite, upgrade or staged job did not succeed. Mend: read the first failing step in the job log." \
+              "If Node setup hit a transient download error, re-run the job once. Fix the cause of a test failure in this pull request."
             exit 1
           fi
