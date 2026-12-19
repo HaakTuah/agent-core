@@ -20,7 +20,8 @@
 //         against it, "Pending" where the tool did not run it (its budget), and "CompileError" or "RuntimeError" where
 //         the fault left the code unable to compile or start, counted as neither, as any other is: the open schema's
 //         whole set (below). Pending with the exact statusReason EXCLUDED below means a restricted
-//         run could not judge the fault. It never gets the budget exception;
+//         run could not judge the fault. It never gets the budget exception. LOST marks an
+//         invalid result even if the run then stopped before other faults started;
 //       "replacement": the text put in, where the tool gives one (a survivor's id in the baseline names it);
 //       "killedBy": where given, the ids of the tests that caught it, which "testFiles" names
 //         ({ "<file>": { "tests": [{ "id" }] } }), read by test-record.mjs alone.
@@ -38,6 +39,7 @@ export const SURVIVED = ["Survived", "NoCoverage", "Ignored"];
 
 // The open schema has no separate status for a completed dispatch with missing candidates.
 export const EXCLUDED = "Not measured: a candidate failed or timed out on unchanged code under the network cut";
+export const LOST = "A reported survivor lacks a valid dispatch record";
 export const statusOf = m => m.status === "Pending" && m.statusReason === EXCLUDED ? "Unmeasured" : m.status;
 export const RESTORE = "restore the missing prerequisites or use a local fixture so the tests pass on unchanged code, then rerun the measurement";
 
@@ -70,6 +72,7 @@ export function faultsOf(text, wanted, root = ".") {
     if (typeof f?.source !== "string" || !Array.isArray(f.mutants) || !f.mutants.every(aMutant)) refuse(`the mutation tool's report holds ${file} in a form the check does not read`, `have the tool write ${FORM}: each file a "source" and "mutants", each with "mutatorName", "location" and "status"`);
     for (const m of f.mutants) {
       if (wanted && !wanted.get(file)?.has(m.location.start.line)) continue;
+      if (m.statusReason === LOST) refuse(LOST, "check the dispatcher's working folder and rerun the mutation command");
       out.push({ file, line: m.location.start.line, column: m.location.start.column, end: `${m.location.end.line}:${m.location.end.column}`, id: idOf(file, f.source, m), status: statusOf(m), mutatorName: m.mutatorName, original: originalOf(f.source.split(/\r?\n/u), m.location), replacement: m.replacement ?? "" });
     }
   }

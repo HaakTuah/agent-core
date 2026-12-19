@@ -25,7 +25,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseBounded } from "./guards.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
-import { CAUGHT, EXCLUDED } from "./strength-report.mjs";
+import { CAUGHT, EXCLUDED, LOST } from "./strength-report.mjs";
 import { chosen } from "./stryker-choice.mjs";
 
 // A place in a file as the report writes it: Stryker plans from 0, the report counts lines and columns from 1.
@@ -52,7 +52,7 @@ export function catchers(plan, id) {
 // Only the dispatch of this fault can establish which candidates were unavailable.
 function missed(plan, id) {
   const record = dispatchRecord(plan, id);
-  if (typeof record?.excluded !== "boolean") return { problem: `no complete test list for fault ${id}` };
+  if (typeof record?.excluded !== "boolean") return { problem: LOST };
   return record.excluded && process.env.CORE_OFFLINE ? { problem: EXCLUDED } : null;
 }
 

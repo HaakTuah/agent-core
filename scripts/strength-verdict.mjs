@@ -171,10 +171,11 @@ const said = f => `${f.mutatorName}: "${collapse(f.original, 40)}" ${f.replaceme
 // counting even budget stops against its room. A listed allowance can still suffice.
 function gaps(lines, faults, still, baseline, c) {
   const unrun = still.filter(f => f.status === "Pending").length;
-  if (c.pending) lines.push(`${c.pending} faults on the changed lines were not run (the tool's budget): they are not held here, and the next whole run reads them.`);
-  if (unrun) lines.push(`${unrun} faults on lines this pull request left alone, of a kind it adds to or lowers, were not run (the tool's budget), even in a second run on their lines alone: a survivor on a changed line is not failed for them, and an entry is not lowered past them.`);
+  if (c.pending) lines.push(`${c.pending} faults on the changed lines were not run (the tool's budget): the next whole run reads them.`);
+  if (unrun) lines.push(`${unrun} faults on lines this pull request left alone, of a kind it adds to or lowers, were not run (the tool's budget), even in a second run on their lines alone: an entry is not lowered past them.`);
   const all = [...faults, ...still], unknown = all.filter(f => f.status === "Unmeasured");
   if (!unknown.length) return false;
+  if (c.pending || unrun) lines.push("For each kind with excluded tests, the upper bound includes faults not run within the budget on both changed and unchanged lines.");
   const high = tally([...holding(all), ...unknown]), room = totals(baseline.listed);
   const over = unknown.some(f => high.get(kindOf(f.id)) > (room.get(kindOf(f.id)) ?? 0));
   if (over) lines.push(own`FAIL: ${unknown.length} faults not measured because tests were excluded. The baseline cannot be verified. Mend: ${RESTORE}`);

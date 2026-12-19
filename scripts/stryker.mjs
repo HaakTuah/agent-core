@@ -14,7 +14,7 @@
 //   git as they do in the project;
 // - the budget: past it Stryker is stopped, with every test it was running, and the faults it had not run stand in
 //   the report as not run ("Pending"), since its reporter (stryker-plugin.mjs, beside this file) writes the report as
-//   the run goes;
+//   the run goes. Before that first snapshot there is no evidence and the command fails;
 // - the report, in the open form strength.mjs reads, at the path given;
 // - what is measured, as stryker-choice.mjs, beside this file, says: Stryker is told each file in a plain alphabet and
 //   no lines, the plug-in picks the files and lines named, each compared as written, and a run is refused, leaving
@@ -50,7 +50,7 @@ import { MIB, coreText, readOwn } from "./own-read.mjs";
 import { catchers, catchesAt, whole } from "./stryker-plugin.mjs";
 import { ACTIVE } from "./stryker-vm.mjs";
 import { linesOf, miscounted, partsOf, told, untaken } from "./stryker-choice.mjs";
-import { CAUGHT, Refused, SURVIVED, refuse, statusOf } from "./strength-report.mjs";
+import { CAUGHT, LOST, Refused, SURVIVED, refuse, statusOf } from "./strength-report.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -268,22 +268,25 @@ export function attributed(result, plan, c = counted(result), left = []) {
 
 // The reporter distinguishes a completed dispatch with exclusions from a launch problem.
 export function checkDispatch(result, ended, every, warn = console.warn) {
-  for (const file of Object.values(result.files)) {
-    const problem = file.mutants.find(m => m.statusReason && statusOf(m) !== "Unmeasured")?.statusReason;
-    if (!problem) continue;
-    if (ended) refuse(problem, rerun(every));
-    warn(own`warning: ${problem}. Mend: ${rerun(every)}`);
-    return;
+  if (!ended && (!result || !Object.keys(result.files).length)) refuse("the budget ran out before a complete fault plan was recorded", "rerun with enough time for Stryker to plan the faults, or unset MUTATE_BUDGET");
+  if (!result) refuse("Stryker wrote no report", rerun(every));
+  let problem;
+  for (const file of Object.values(result.files)) for (const m of file.mutants) {
+    // A later unreadable miss must not be hidden by an earlier command timeout.
+    if (m.statusReason === LOST) refuse(LOST, rerun(every));
+    if (m.statusReason && statusOf(m) !== "Unmeasured") problem ??= m.statusReason;
   }
+  if (!problem) return;
+  if (ended) refuse(problem, rerun(every));
+  warn(own`warning: ${problem}. Mend: ${rerun(every)}`);
 }
 
 // What the run says once it ends: the tests left out, and the counts, of every status the report holds, each as the
 // strength check counts it (strength-report.mjs): a fault Stryker passed over among those that survived.
 function said(report, { asIs, ended, files, every, plan }) {
-  if (!fs.existsSync(report)) fs.writeFileSync(report, EMPTY);
-  const result = parseBounded(readOwn(report, { root: path.dirname(report), bound: 64 * MIB }));
-  const c = counted(result), all = Object.values(c).reduce((a, b) => a + b, 0), left = leftOut(asIs);
+  const result = fs.existsSync(report) ? parseBounded(readOwn(report, { root: path.dirname(report), bound: 64 * MIB })) : null;
   checkDispatch(result, ended, every);
+  const c = counted(result), all = Object.values(c).reduce((a, b) => a + b, 0), left = leftOut(asIs);
   if (every && ended) {
     const final = attributed(result, plan, c, left);
     if (final.testFiles) {
@@ -292,7 +295,6 @@ function said(report, { asIs, ended, files, every, plan }) {
     } else console.log("no tests named for the record because a fault did not finish");
   }
   if (left.length) console.log(`left out, failing or past ${LONGEST} s as they stand: ${left.join(", ")}${process.env.CORE_OFFLINE ? " (the network is cut off here, so a test that reaches it may be among them)" : ""}`);
-  if (!ended && !all) console.log("the budget ran out before Stryker had planned its faults: nothing was measured");
   const n = statuses => statuses.reduce((a, s) => a + (c[s] ?? 0), 0), others = Object.keys(c).filter(s => ![...CAUGHT, ...SURVIVED, "Pending", "Unmeasured"].includes(s));
   console.log(`stryker: ${all} faults in ${files} files: ${n(CAUGHT)} caught, ${n(SURVIVED)} survived${c.Ignored ? ` (${c.Ignored} passed over by Stryker, so run against no test)` : ""}${c.Unmeasured ? `, ${c.Unmeasured} not measured (excluded tests)` : ""}, ${c.Pending ?? 0} not run${ended ? "" : " (the budget)"}${others.length ? `, ${n(others)} counted as neither (${others.join(", ")})` : ""}; the report is written`);
 }
