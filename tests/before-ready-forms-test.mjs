@@ -106,7 +106,7 @@ function steps(mode) {
         run: ${mode === "interrupt" ? "exit 7" : "echo first-ran"}
       - name: second
         env: { STEP: second }
-        run: echo second-ran
+        run: ${mode === "interrupt" ? "node -e 'setTimeout(() => {}, 3000)'" : "echo second-ran"}
       - name: last
         run: echo last-ran
 `);
