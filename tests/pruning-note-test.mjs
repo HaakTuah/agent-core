@@ -148,4 +148,46 @@ const huge = list({ ...many, all: unheld.map(r => R(r.file, r.lead.repeat(40))) 
 assert.ok(huge.join("\n").length < 65536 && huge.includes("  - N410"));
 const past = list({ ...many, all: Array.from({ length: 7000 }, (_, i) => R("tasks/b.md", `Rule ${i}`)) });
 assert.ok(past.join("\n").length < 65536 && past[0].includes("--full") && past[1].includes("7000 not judged"));
+
+// #3124. The short and detailed notes must both keep a lead from the previous span.
+const check = ".github/workflows/own.yml#C";
+const checkSpan = (at, checks, unreadWeak = []) => ({ at, checks, unreadWeak, recorded: true });
+const before = checkSpan("2026-09-01", { [check]: { weak: 2 } }, [3]);
+const now = checkSpan("2026-11-01", {});
+const costsIn = (prunings, full = false) => list({ ...input, record: { prunings }, full });
+const detail = lines => lines.find(l => l.startsWith(`- Check ${check}:`));
+for (const verbose of [false, true]) {
+  const rows = costsIn([now, before], verbose);
+  assert.match(detail(rows), /no current row.*previously weak on 2 PRs.*[Ww]eigh.*maintained tool/u);
+  assert.ok(rows.some(l => l.includes("0 steps, 0 failures")));
+  const empty = { ...now, unreadFires: [] };
+  const historical = costsIn([empty, { at: before.at, checks: before.checks }], verbose);
+  assert.ok(historical.some(l => l.includes("Previous") && l.includes("unreadWeak unavailable") && l.includes("unreadFires unavailable")));
+  assert.ok(historical.some(l => l.includes("Current") && l.includes("unreadWeak empty") && l.includes("unreadFires empty")));
+  const partial = costsIn([before, { ...now, unreadWeak: null, unreadFires: ["unknown"] }], verbose);
+  assert.ok(partial.some(l => l.includes("Current") && l.includes("unreadWeak unavailable") && l.includes("unreadFires") && l.includes("failures")));
+  assert.ok(partial.some(l => l.includes("Previous") && l.includes("unassigned") && l.includes("unreadFires unavailable")));
+  assert.ok(rows.some(l => l.includes("unassigned") && l.includes("unreadWeak")));
+}
+assert.match(detail(costsIn([before, checkSpan(now.at, undefined)])), /current counts unread.*previously weak on 2 PRs/u);
+assert.match(detail(costsIn([checkSpan(before.at, {}), checkSpan(now.at, before.checks)])), /weak on 2 PRs.*[Ww]eigh/u);
+assert.equal(detail(costsIn([before, now, checkSpan("2026-12-01", {})])), undefined);
+
+// Even in disjoint time windows, the same PR can have a new finding in each.
+const row = { [check]: { weak: 1, fired: 1, stopped: 1, wrongly: 2, rounds: 1 } };
+for (const from of ["2026-09-15", "2026-10-01"]) {
+  const spans = [
+    { ...before, checks: row, from: "2026-09-01T00:00:00Z", to: "2026-10-01T00:00:00Z" },
+    { ...now, checks: row, from: from + "T00:00:00Z", to: "2026-12-01T00:00:00Z" },
+  ];
+  const copy = structuredClone(spans), lines = costsIn(spans);
+  assert.match(detail(lines), /1 stop identifier, 2 reports.*weak on 1 PR.*previously weak on 1 PR.*verify.*distinct PRs/u);
+  assert.doesNotMatch(lines.join("\n"), /2 of the 1|weak on 2 PRs|NaN|undefined/u);
+  assert.match(lines.join("\n"), /most stops were wrong is unknown.*count each distinct stopped PR once/u);
+  assert.deepEqual(spans, copy);
+}
+const partial = costsIn([{ ...now, checks: { ...row, [".github/workflows/tests.yml#A and B"]: { fired: 4 } }, unreadFires: ["unresolved"] }]);
+assert.match(partial.join("\n"), /2 steps, 5 failures, 2 \+ unread check\/report pairs.*1 \+ unread check\/stop identifier pairs/u);
+assert.ok(partial.some(l => l.includes("unreadFires")) && !partial.some(l => l.includes("unresolved")));
+
 console.log(`Pruning note ${text.length} characters, detailed list ${full.length}. Mixed note ${batch.length}. All assertions passed.`);

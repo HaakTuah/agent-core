@@ -163,7 +163,7 @@ export function list(input) {
   const absent = "- No pruning is recorded yet: nothing to answer (`node scripts/pruning.mjs --due`).";
   if (!now) return note(full, refs => [...first(refs), absent], [absent]);
   const goes = [], cheaper = [], early = [], unread = [], unjudged = [], seen = ever(p, since, steps);
-  const texts = ruleTexts(all);
+  const texts = ruleTexts(all), checks = costLines(p, steps);
   let stays = 0;
   for (const r of all) {
     const j = judged(r, { named, numbers, cases, steps, starts, toolStarts, called, hooks, now, seen, texts });
@@ -184,7 +184,7 @@ export function list(input) {
     "- A failed step counts toward change. A shared step cannot identify which check failed. An intervention alone cannot show harm prevented. Silence cannot rule out deterrence. Compare the outcome with and without the rule in staged cases and examine what correction reports attribute to it. Say where the benefit remains unknown.",
     ...(refs ? decisions(rows, refs, now, numbers) : rows.map(x => lineOf(x.r, x, numbers[x.r.key], now))),
     `- Stays: ${stays} rule${stays === 1 ? "" : "s"} read on need, with no check that costs, that change what happens and reach the session, however rarely they fire.`,
-    ...costLines(p),
+    ...checks,
     ...(now.to ? [`- Runs created from ${now.from} up to but excluding ${now.to}.`] : []),
     ...overlapNote(p),
     ...closing({ all, numbers, now, early, unjudged, unread }, refs),
