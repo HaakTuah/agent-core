@@ -1,9 +1,10 @@
 {
   "rule": "tasks/tools.md: Files pass between sessions through a pushed branch, never in a message",
-  "holder": "check: scripts/tool-hooks.mjs",
+  "holder": "check: scripts/tool-hooks.mjs, in part",
   "behind": [
     "#2323"
   ],
   "number": "check fires; outcome: fast",
-  "moment": "fires before the post"
+  "moment": "task",
+  "noCheck": "A repository check cannot see what sessions sent each other. Message size alone cannot show whether they passed a file by branch."
 }

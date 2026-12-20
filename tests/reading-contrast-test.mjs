@@ -4,9 +4,12 @@ import { unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { gitExec } from "../scripts/git-entry.mjs";
+import { named } from "../scripts/holders.mjs";
 import { projectIn } from "../scripts/holders-scratch.mjs";
+import { CORE_ROOT, coreText } from "../scripts/own-read.mjs";
 import { contrast, inputEvidence } from "../scripts/reading-contrast.mjs";
 import { sha256 } from "../scripts/replay-record.mjs";
+import { rulesOf } from "../scripts/rules.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 const start = "floor/security.md", module = "tasks/example.md";
@@ -25,6 +28,24 @@ function setup(files = {}, holds = { [key]: holder }) {
   });
 }
 const a = setup(), hidden = setup({ [module]: opening, ["hidden/" + module]: note });
+
+test("#3125: the message size check covers only part of the visible file hand-off rule", () => {
+  const file = "tasks/tools.md";
+  const { behind, moments } = named(CORE_ROOT);
+  const handoff = rulesOf(file, coreText(file)).find(rule => behind[rule.key]?.includes("#2323"));
+  assert.ok(handoff);
+  const { planned: { A, R }, observed } = contrast(CORE_ROOT, CORE_ROOT, {
+    tool: "codex", kinds: ["test"], paths: [], named: [file], applicable: [handoff.key],
+  });
+  for (const { rules: [rule] } of [A, R]) {
+    assert.equal(rule.advance, "task");
+    assert.deepEqual(rule.checks.map(({ by, coverage, onFailure }) => [by, coverage, onFailure]),
+      [["scripts/tool-hooks.mjs", "partial", "unknown"]]);
+  }
+  assert.equal(observed, null);
+  assert.equal(moments[handoff.key], "task");
+  assert.match(handoff.text, /Held,? in part,? by/u);
+});
 
 test("a rule moving from the required tool part to a task-only module changes its timing", () => {
   const part = "tools/codex.md", extra = "tools/extra.md";
