@@ -13,6 +13,21 @@ guardProcess();
 
 export const VITEST_FAILED = 42;
 
+// An alias can redirect the entry without changing the reported module ID.
+// Vitest resolves the file and can then load it by its Vite URL. Ask Vite about
+// both names before running any project. Aliases on imports remain in effect.
+async function checkEntry(id, { config, environments }) {
+  const url = id.startsWith(config.root + "/") ? id.slice(config.root.length) : path.posix.join("/@fs/", id);
+  const targets = Object.values(environments);
+  if (!targets.length) throw new Error("no Vite environment");
+  for (const { pluginContainer } of targets) {
+    for (const name of [id, url]) {
+      const resolved = await pluginContainer.resolveId(name);
+      if (resolved?.id !== id || resolved.external) throw new Error("no exact Vitest entry");
+    }
+  }
+}
+
 // A suite can pass without running a case (all skipped, or passWithNoTests).
 function executed(module) {
   for (const test of module.children.allTests()) {
@@ -53,6 +68,7 @@ async function run(bin, file) {
     else await ctx.init();
     const specs = ctx.getModuleSpecifications(id);
     if (!specs.length || specs.some(s => s.moduleId !== id || !s.taskId)) throw new Error("no exact Vitest specification");
+    for (const spec of specs) await checkEntry(id, spec.project.vite);
     const tasks = specs.map(s => s.taskId);
     return outcome(id, tasks, await ctx.runTestSpecifications(specs));
   } finally { await ctx.close(); }

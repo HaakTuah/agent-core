@@ -109,7 +109,7 @@ async function once(test, seconds, env) {
   let at = null;
   const started = pid => { if (groups) fs.writeFileSync(at = path.join(groups, String(pid)), ""); };
   const receipt = (code, byte) => byte === code && (code === 0 || code === VITEST_FAILED) ? "" :
-    "check vitest/node support, remove ? or # from paths and confirm tests ran in every selected project";
+    "check vitest/node support, remove ? or # from paths, check aliases for redirected test files and confirm tests ran in every selected project";
   const r = await run(argsOf(runner, test), process.cwd(), seconds, env, started, 0, runner.length ? receipt : undefined);
   if (at) fs.rmSync(at, { force: true });
   return r;
