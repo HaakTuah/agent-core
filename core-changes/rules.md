@@ -47,11 +47,14 @@ Read in the core by whoever writes or changes a rule, or a size cap: the kind `r
   people rely on at work), where they are built (the cloud, the owner's own computer), who can read them (anyone, the
   owner alone) and how they release (every merge, a tagged build). A rule reads true in each, what differs is a slot,
   and what holds for one kind alone goes in a module of its own once its lines earn one ("A fact earns a module of its
-  own by the measure"). `scripts/general.mjs` fails a word in the floor or the
-  modules that fits only some (`scripts/general.json`); a word a project finds untrue for it joins that list in the PR
-  that rewords it. The owner is never "he" or "his" in new text: the same check reads each line a PR adds under
-  `archive/` and `reports/` for a gendered pronoun, a line quoted with `>` (the owner's own words) and a record moved
-  word for word aside, while the older records stay as they were.
+  own by the measure"). Nothing changes it. In the floor or the modules, use words that fit every project they cover.
+  When a project finds a word untrue for it, add the word to the list in `scripts/general.json` in the PR that rewords it.
+  In new text, including additions under `archive/` and `reports/`, never use a gendered pronoun such as "he" or "his"
+  for the owner. For example, write "the owner" or, where unambiguous, "they". Leave older records as they were.
+  The owner's own words quoted with `>` and records moved word for word do not count as new text.
+  Reason: projects differ and an owner may be anyone.
+  Held in part by `scripts/general.mjs`, which checks the listed words and reads added lines under `archive/` and
+  `reports/` for gendered pronouns.
 - **A fact earns a module of its own by the measure** (#692, point 3). By default a line that holds for one fact about
   a project alone (a private repository, a host other than GitHub, an agent tool) or one kind of project (a product
   that is sold) stands in the module whose task it serves, beside the lines that hold everywhere. The one condition that
