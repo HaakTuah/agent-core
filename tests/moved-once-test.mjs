@@ -71,6 +71,31 @@ ok(Object.keys(expected).every(f => read(f) === expected[f]) && !movedPaths(proj
   "whole imports cover all parts once, the step is done and a repeat writes nothing", read("AGENTS.md"));
 ok(wordsKept(imports, expected) && !wordsKept(imports, { ...expected, "AGENTS.md": "@core/tasks/tests.md\n" }),
   "a writer that imports only the primary file has lost part of the reading");
+// A folder can replace a bare pointer, never a code example or the file a rule cites (#1430).
+const topic = "`core/floor/topics.md`", folder = "`core/floor/topics/`", far = "in the project ".repeat(16);
+const blocks = ["````md", "~~~"].map(open => [open, "```", topic, open.replace("md", "")].join("\r\n"));
+const citations = [`topic 5 of ${topic}`, `Rule #10 of ${topic}`, `${topic}, § 3`, `Point 4, i.e. in ${topic}`,
+  `Rule 7 ${far}of ${topic}`, `${topic} ${far}under section 2`];
+const cases = [...blocks, `    read ${topic}`, ...citations, `${topic}’s limits`];
+const note = i => `notes/topics${i}.md`;
+cases.forEach((example, i) => put(note(i), `${example}\r\n\r\nSee ${topic}.\r\n`));
+const many = `See ${topic}\n`.repeat(30000);
+put("notes/pointers.md", many + "for Rule 9.\n" + topic);
+gitSync(["add", "-A"], { cwd: dir });
+writeMoved(project(dir), new Set());
+cases.forEach((example, i) => ok(read(note(i)) === `${example}\r\n\r\nSee ${folder}.\r\n`,
+  `the example or citation stays and the next pointer moves (${example.split("\r")[0].slice(0, 32)})`, read(note(i))));
+ok(read("notes/pointers.md") === many + "for Rule 9.\n" + folder,
+  "a final citation protects all 30000 pointers in its sentence but leaves the next one free");
+ok(movedPaths(project(dir))?.includes(note(0)) && !writeMoved(project(dir), new Set()).length,
+  "a repeat leaves unresolved folder references for the step's mend");
+cases.forEach((_, i) => put(note(i), ""));
+put("notes/pointers.md", "");
+const across = `~~~~\n${agents}\n${topic}\n~~~~\n\n1.  Paths\n\n    `;
+put("AGENTS.md", imports["AGENTS.md"] + across + topic);
+writeMoved(project(dir), new Set());
+ok(read("AGENTS.md") === expected["AGENTS.md"] + across + folder,
+  "a fence spans the untouched core after imports expand, but four spaces in a list can still be prose", read("AGENTS.md"));
 const sample = "\n~~~\n@core/tasks/test-writing.md\n~~~\n";
 const reads = text => ({ "AGENTS.md": text });
 const longFence = "~~~~\n~~~\n@core/tasks/test-writing.md\n~~~~\n";

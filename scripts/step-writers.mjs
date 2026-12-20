@@ -5,7 +5,7 @@
 // check that did not run to its end), it throws `Unwritten` before it writes anything. It never writes a word of a
 // project's rule text but a pointer's path and the manifest's module lines, nor a file with changes not yet committed
 // (`held`), nor through a link. The writers that run a check's own writer run the project's copy of it, as the steps
-// read them. Git, Node and the installed Markdown reader for a split file's headings.
+// read them. Git, Node and the installed Markdown reader for headings and code blocks.
 import fs from "node:fs";
 import path from "node:path";
 import { leadsOut } from "./guards.mjs";
@@ -240,8 +240,11 @@ export function writeMoved(p, busy) {
     const text = p.read(f) ?? "", c = partCut(f, text);
     if (!c) continue;
     const split = splitReferences(f, text, copy, moves, cache);
-    const own = (t, last) => movedIn(f === marks ? marksMoved(t) : split(t, last), map, oldPath, c[1]?.split("\n").map(l => l.replace(/\r$/u, "")), f);
-    let next = c.length === 3 ? `${own(c[0])}${c[1]}${own(c[2], true)}` : own(text);
+    // A fence can span the core's part. Read the file whole after imports expand, but write only the project's parts.
+    const parts = c.map((t, i) => i === 1 ? t : f === marks ? marksMoved(t) : split(t, i === 2));
+    const alone = leadsAlone(f, parts.join("")), core = c[1]?.split("\n").map(l => l.replace(/\r$/u, ""));
+    let next = movedIn(parts[0], map, oldPath, core, alone);
+    if (parts.length === 3) next += parts[1] + movedIn(parts[2], map, oldPath, core, alone, parts[0].length + parts[1].length);
     if (oldPath && readsOldAlone(p, f, copy)) next = next.split(atCopy(MOVED_GLOB, copy)).join(atCopy(`${MOVED_GLOB}, ${MOVED_GLOBS}`, copy));
     if (next !== text) writes.push([f, next]);
   }
@@ -254,11 +257,11 @@ export function writeMoved(p, busy) {
 // A file's text with each old path it names written as the file it now is (or its folder), where its move is an exact
 // one, and a pull-in (an import, Kiro's `#[[file:`) this writes into one that a line above, or the core's part
 // (`part`, its lines), already makes left out.
-function movedIn(text, map, oldPath, part = [], f = "") {
+function movedIn(text, map, oldPath, part = [], alone, offset = 0) {
   if (!oldPath) return text;
-  const write = sep => (all, old, at, whole) => {
+  const write = sep => (all, old, at) => {
     const key = old.split(sep).join("/");
-    return !map[key].endsWith("/") || (sep === "/" && leadsAlone(f, whole, at, all.length)) ? `core${sep}${map[key].replaceAll("/", sep)}` : all;
+    return !map[key].endsWith("/") || (sep === "/" && alone(offset + at, all.length)) ? `core${sep}${map[key].replaceAll("/", sep)}` : all;
   };
   // (a path spelled with "\\", as a Windows project writes one, is written with "\\", and one inside a string with each
   // backslash doubled, as C#, JSON or Python write it, with each doubled; #2265, point 4)
