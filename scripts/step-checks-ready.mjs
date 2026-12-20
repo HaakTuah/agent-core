@@ -123,6 +123,13 @@ function checkNames(w) {
   return { exact, starts };
 }
 
+// A prefix on either side can overlap a full name or another prefix (#1361, point 20).
+function mayShareCheck(a, b) {
+  return [...a.exact].some(n => b.exact.has(n) || b.starts.some(prefix => n.startsWith(prefix)))
+    || a.starts.some(prefix => [...b.exact].some(n => n.startsWith(prefix))
+      || b.starts.some(other => prefix.startsWith(other) || other.startsWith(prefix)));
+}
+
 // Only paths can exclude, and it needs at least one positive pattern. An
 // unsupported filter is unread, never absent or vacuously covered.
 const positive = pattern => !pattern.startsWith("!");
@@ -166,28 +173,26 @@ export function suitesOnPins(p) {
   readable(p, text => /paths(-ignore)?\s*:/.test(text));
   const selects = runFiles(p, "select.mjs");
   const workflows = Object.entries(p.workflows).map(([file, w]) => {
-    const on = w.yaml?.on?.pull_request;
-    return { file, ...pathFilters(on ?? {}), ...checkNames(w) };
+    const { only, ignore } = pathFilters(w.yaml?.on?.pull_request ?? {});
+    const skippedPins = new Set(ignore ? pins.filter(pin => pathsLetThrough(ignore, [pin])) : []);
+    return { file, only, ignore, skippedPins, ...checkNames(w) };
   });
   const suites = workflows.filter(w => w.ignore);
-  const shares = w => suites.filter(s => s.file !== w.file && [...w.exact].some(name => s.exact.has(name)));
-  // A prefix on either side can overlap a full name or another prefix (#1361, point 20).
-  const mayShare = w => suites.some(s => s.file !== w.file && (
-    w.starts.some(a => [...s.exact].some(n => n.startsWith(a)) || s.starts.some(b => a.startsWith(b) || b.startsWith(a)))
-    || [...w.exact].some(n => s.starts.some(b => n.startsWith(b)))));
-  const standsIn = w => {
-    const own = w.only && coveredPaths(w.only);
-    return own && w.exact.size > 0 && w.starts.length === 0
-      && shares(w).some(s => s.ignore.every(x => own.has(x)) && [...w.exact].every(n => s.exact.has(n)));
-  };
-  const reported = workflows.filter(item => !pins.includes(`.github/workflows/${item.file}`) && !selects.includes(`.github/workflows/${item.file}`) && !standsIn(item)).flatMap(item => {
-    const { file: f, only, ignore } = item;
-    const possible = only && (shares(item).length > 0 || mayShare(item));
-    // For advice alone, remember every pin a positive rule could have covered,
-    // including through a glob. For ordinary suites the last match still decides.
+  const reported = workflows.flatMap(item => {
+    const { file: f, only, ignore, skippedPins, exact, starts } = item;
+    const file = `.github/workflows/${f}`;
+    if (pins.includes(file) || selects.includes(file)) return [];
+    const matchingSuites = only ? suites.filter(s => mayShareCheck(item, s)) : [];
+    const possible = matchingSuites.length > 0;
+    if (possible && exact.size > 0 && starts.length === 0) {
+      const covered = coveredPaths(only);
+      if (matchingSuites.some(s => [...exact].every(n => s.exact.has(n)) && s.ignore.every(x => covered.has(x)))) return [];
+    }
+    // Consider pins the matching suite skips, even if the stand-in never included them,
+    // and pins the stand-in could start on before exclusions. Ordinary suites use the last match.
     const rules = possible ? only.filter(positive) : only;
-    const by = rules ? pins.filter(c => pathsLetThrough(rules, [c]))
-      : ignore ? pins.filter(c => !pathsLetThrough(ignore, [c])) : [];
+    const by = rules ? pins.filter(pin => matchingSuites.some(s => s.skippedPins.has(pin)) || pathsLetThrough(rules, [pin]))
+      : ignore ? pins.filter(pin => !skippedPins.has(pin)) : [];
     return by.length ? [[`\`.github/workflows/${shown(f)}\` (${by.map(shown).join(", ")})`, possible]] : [];
   });
   if (!reported.length) return null;
