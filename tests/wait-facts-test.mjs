@@ -158,6 +158,12 @@ const look = (pulls, options) => {
   const owner = ["by:look", "needs-owner", "other"];
   const ordinary = look([lane(1, "the owner: go on?")], host());
   const stale = look([fresh(1, "#7")], host());
+  const created = [];
+  keepIssues({ repo, say: () => {}, carrier: "test", at: recent }, new Map(), { number: 9 }, [{ ...stale, what: stale.body }], {},
+    (method, route, payload) => created.push({ method, route, payload }));
+  ok(created.length === 2 && created[0].method === "POST" && created[0].route === base + "/issues"
+    && created[0].payload.title === TITLES.idle && created[0].payload.labels.join() === "queued,by:look"
+    && created[0].payload.body.includes("#1: the named item closed"), "new wait advice opens only the existing queued idle issue");
   const updated = change(stale, ordinary.body, owner);
   ok(updated.labels?.join() === "by:look,other,queued" && updated.body.includes("#1: the named item closed"),
     "a new stale wait returns an open idle issue to the orchestrator with the body update");
