@@ -89,12 +89,13 @@ comes from", and `core-changes/parts.md`, "Nothing duplicates the host".
   the checks' configs, the manifest's), written in projects of each kind the upgrade test holds, and the test fails
   where a reader cannot read it or reads another meaning. Nothing changes it. The trigger is a pull request that adds a
   script that writes a file, or a reader of what one writes, or changes the form either takes: its builder adds the
-  round trip in the same pull request, in `tests/round-trip-test.mjs` or the writer's own test, and lists the script
-  there, or names it there with why it writes nothing a reader of the core reads in a project. It does not mean that a
-  property-testing library is added, nor that a project is asked anything. Reason: on 22 November 2026 only the upgrade
-  test, a run of whole projects, found that the core's YAML reader could not read the `core.yml` the one process wrote.
+  round trip in the same pull request, in `tests/round-trip-test.mjs` or the writer's own test, and lists the script in
+  `WRITERS` in `tests/round-trip-writers.mjs`, or in `ELSEWHERE` there with why it writes nothing a reader of the core
+  reads in a project. It does not mean that a property-testing library is added, nor that a project is asked anything.
+  Reason: on 22 November 2026 only the upgrade test, a run of whole projects, found that the core's YAML reader could
+  not read the `core.yml` the one process wrote.
   Held by `tests/round-trip-test.mjs`, in `.github/workflows/tests.yml`, which fails a script that writes a file and
-  stands in neither of its lists, and a writer whose round trip did not run; that a new reader brings its round trip,
+  stands in neither list, and a writer whose round trip did not run; that a new reader brings its round trip,
   by none.
 - **The host is read and written by the look** (#1092). By default a step of the sync notes whose state is the host's,
   not a file's (a label, a setting, the look's own record, an account's right), is told done by a check of what the host
