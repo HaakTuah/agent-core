@@ -1,10 +1,13 @@
 // Shared by the tests of the checks a builder runs before ready (tests/before-ready-run-test.mjs, tests/before-ready-forms-test.mjs): the
 // counted `ok`, the script's path, and a scratch folder with git and a stand-in for gh that reaches no real service.
 // Nothing here is a case.
+// Last line: yes
+// Done: keep the caller's Git and GitHub settings out of the fixture commands, including standalone runs.
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { gitEnv } from "./revision.mjs";
 import { scratchDir } from "./scratch-core.mjs";
 import { foregroundMaintenance } from "./scratch-git.mjs";
 
@@ -20,7 +23,8 @@ export const tmp = scratchDir("before-ready-");
 // that answers "no" and keeps what it was asked, which no case should have needed
 export const fake = (name, code) => { const d = path.join(tmp, name); fs.mkdirSync(d); fs.writeFileSync(path.join(d, "gh"), `#!/bin/sh\n${code}\n`, { mode: 0o755 }); return d; };
 export const asked = path.join(tmp, "gh-asked.txt");
-const noSignIn = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GH_|GITHUB_)/u.test(k)));
+const inherited = Object.entries(process.env).filter(([k]) => !/^(?:GIT|GH|GITHUB)_/iu.test(k));
+const noSignIn = gitEnv({ ...Object.fromEntries(inherited), GIT_ALLOW_PROTOCOL: "file" });
 fs.mkdirSync(path.join(tmp, "gh-config"));
 export const standIn = process.platform === "win32" ? "" : fake("gh-default", `printf '%s\\n' "$*" >> "${asked}"\nexit 1`);
 export const env = { ...noSignIn, ...(standIn && { PATH: `${standIn}${path.delimiter}${process.env.PATH}` }), GH_HOST: "gh.invalid", GH_CONFIG_DIR: path.join(tmp, "gh-config"), GH_PROMPT_DISABLED: "1", GIT_AUTHOR_NAME: "test", GIT_AUTHOR_EMAIL: "test@example.invalid", GIT_COMMITTER_NAME: "test", GIT_COMMITTER_EMAIL: "test@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
