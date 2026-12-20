@@ -4,6 +4,7 @@
   `tests/worker-program.mjs`, `tests/worker-program-child.mjs`, `tests/worker-program-test.mjs`,
   `tests/worker-reads.mjs`, `tests/worker-reads-test.mjs`,
   `tests/worker-native.mjs`, `tests/worker-native-test.mjs`,
+  `tests/worker-guest.mjs`, `tests/worker-guest-entry.mjs`, `tests/worker-guest-test.mjs`,
   `tests/agent-tools-work.mjs`, `tests/worker-pilot.mjs`, `tests/worker-pilot-test.mjs`,
   `tests/worker-pilot-start-test.mjs`,
   `tests/worker-context.mjs`, `tests/worker-turn.mjs`, `tests/worker-turn-test.mjs`, `tests/worker-usage-test.mjs`,
@@ -60,6 +61,10 @@
   The native variant names the guest mount and read-only shell. Its controller
   checks the five pinned definitions, startup context, foreground command
   observations and both Stops. It has no live launcher or case verdict.
+  A separate offline Linux guest checks a fixed shell command in a fresh
+  synthetic checkout and runs five direct hook controls in separate roots.
+  It checks the private socket and paths, verifies the hook journal and
+  waits for namespace exit. It never starts a thread.
   Bind edits and stop to the same fixture session before its guarded push.
   Match issue changes and exact refs to the
   controller's calls and verify them again after exit. The fixed inspector

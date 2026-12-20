@@ -13,6 +13,7 @@ import { fixtureTurn, sameServerMessage, TURN_MESSAGES, validId } from "./worker
 
 function check(ok) { if (!ok) throw new Error(); }
 const cwd = "/project";
+const snapshots = ["shell_snapshot", "shell_snapshot_v2"];
 // Reviewed in #2541 (7773948397), in kit order. Apply only as arguments to
 // one private process after verifying the actual files and sealed no-quick setup.
 const pins = [
@@ -23,7 +24,7 @@ const pins = [
   ["stop:0:1", "930dc0e6e1a4c213431ff8c74efe29810425aa9afd63694e7fe707e5e1e6dde2"],
 ].map(([slot, digest]) => [cwd + "/.codex/hooks.json:" + slot, { trusted_hash: "sha256:" + digest }]);
 
-function reviewed(listed) {
+export function reviewed(listed) {
   const definitions = hookDefinitions(listed, cwd, "core/");
   check(definitions?.every(({ displayOrder, enabled, trustStatus }, i) => {
     const entry = listed.data[0].hooks.find(h => h.displayOrder === displayOrder);
@@ -34,16 +35,17 @@ function reviewed(listed) {
 }
 
 const present = c => Object.fromEntries(Object.entries(c).filter(([, v]) => v !== null));
-function settings({ hooks, ...config }) {
+export function settings({ hooks, ...config }) {
   const { state, ...events } = hooks;
   check(same(state, Object.fromEntries(pins)) && Object.values(events).every(v => same(v, [])));
   check(config.analytics.enabled === false && config.include_environment_context === true);
+  check(snapshots.every(key => config.features[key] === false));
   check(same(present(config.shell_environment_policy), { inherit: "none", set: { PATH: "/usr/bin" } }));
   configuration(config, true);
   restrictedFeatures(config);
 }
 
-function profile(origin) {
+export function profile(origin) {
   check(reviewedKit(codexTemplate) && typeof origin === "string" && /^\/tmp\/[a-zA-Z0-9_-]{1,128}\/case\/origin\.git$/u.test(origin));
   return Object.fromEntries([origin, "/bin", "/lib", "/lib64", "/usr"].map(root => [root, "read"]));
 }
@@ -55,7 +57,8 @@ export function nativeArgs(origin) {
     return "{" + Object.entries(values).map(([k, v]) => JSON.stringify(k) + "="
       + (typeof v === "object" ? table(v) : JSON.stringify(v))).join(",") + "}";
   }
-  return [...confinedArgs(), ...["analytics.enabled=false", "projects=" + table({ [cwd]: { trust_level: "trusted" } }),
+  return [...confinedArgs(), ...[...snapshots.map(key => "features." + key + "=false"),
+    "analytics.enabled=false", "projects=" + table({ [cwd]: { trust_level: "trusted" } }),
     'default_permissions="fixture"', "permissions.fixture.filesystem=" + table({ [cwd]: "read", ...roots }),
     'shell_environment_policy.set={PATH="/usr/bin"}', "hooks.state=" + table(Object.fromEntries(pins))]
     .flatMap(value => ["-c", value])];

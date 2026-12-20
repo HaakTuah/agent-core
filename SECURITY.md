@@ -402,6 +402,16 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      No launcher selects this protocol. limits: 1 MiB and 512 messages through
      the same bounded reader, 20,000 reported tokens. No hard spending guarantee.
      hostile tests: `tests/worker-native-test.mjs`.
+   - offline Linux guest evidence (`tests/worker-guest.mjs`, `tests/worker-guest-entry.mjs`).
+     A synthetic checkout, local origin and temporary client home only. Require a
+     verified guest root before checking its synthetic account file. Match the shell,
+     read-only profile, hook definitions, direct feedback and separate namespaces.
+     Reject private visibility and retain scratch on uncertain exit. No thread or account request.
+     limits: 30 seconds per launch, 1 MiB per pipe for 32 client and 2 supervisor
+     messages respectively, 1,024 bytes of launcher status, 4,096 bytes of shell
+     output in 5 seconds, 5 direct calls with 1 MiB input each, 65,536 bytes of
+     feedback per stream and 20 seconds each, journal below 65,536 bytes.
+     hostile tests: `tests/worker-guest-test.mjs`, `tests/worker-native-test.mjs`, `tests/worker-program-test.mjs`.
    - simulated setup and turn events in the offline batch
      (`tests/worker-batch.mjs`, `tests/worker-stream.mjs`). A fixed Node peer
      (`tests/worker-peer.mjs`) receives one private setup message from the controller

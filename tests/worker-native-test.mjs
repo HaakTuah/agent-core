@@ -12,6 +12,8 @@ import { usageEvidence } from "./worker-turn.mjs";
 const attempt = "attempt", cwd = "/project", origin = "/tmp/worker-test/case/origin.git";
 const model = "gpt-1.2-sol", brief = "private brief", advice = "private advice\n", turnId = "turn";
 const args = nativeArgs(origin);
+const snapshots = { shell_snapshot: false, shell_snapshot_v2: false };
+for (const name of Object.keys(snapshots)) assert.ok(args.includes("features." + name + "=false"));
 const project = scratchDir("native-");
 fs.mkdirSync(path.join(project, ".codex"));
 fs.writeFileSync(path.join(project, ".codex/hooks.json"), codexKit("core/"));
@@ -68,10 +70,11 @@ function prepare(client, change = {}) {
   const { sent, give } = client;
   const peer = standIn({ project: cwd, attempt }, { model, effort: "high" });
   const { config } = peer({ method: "config/read", id: 1 }).messages[0].result;
-  const settings = { ...config, features: { ...config.features, goals: false, view_image: false }, hooks: { state },
+  const settings = { ...config, features: { ...config.features, ...snapshots, goals: false, view_image: false }, hooks: { state },
     shell_environment_policy: { inherit: "none", set: { PATH: "/usr/bin" } }, projects: { [cwd]: { trust_level: "trusted" } },
     analytics: { enabled: false }, agents: { enabled: false }, default_permissions: "fixture", permissions: { fixture },
     include_environment_context: true };
+  if (change.snapshot) settings.features[change.snapshot] = true;
   const start = peer({ method: "thread/start", id: 2 }).messages[0].result;
   const thread = { ...start.thread, gitInfo: null, environments: [{ environmentId: "local", cwd, runtimeWorkspaceRoots: [cwd] }] };
   assert.deepEqual(sent[0], { id: -1, method: "account/read", params: { refreshToken: false } });
@@ -99,6 +102,7 @@ for (const change of [{ account: { account: null, requiresOpenaiAuth: true } }, 
     { model_providers: { other: {} } }, { shell_environment_policy: { inherit: "all" } },
     { permissions: { fixture: { ...fixture, filesystem: { ...filesystem, "/home": "read" } } } },
     { agents: { enabled: true } }].map(config => ({ config })),
+  ...Object.keys(snapshots).map(name => ({ snapshot: name })),
   ...[{ enabled: false }, { trustStatus: "modified" }, { currentHash: hooks[1].currentHash }].map(modified => ({
     listed: { data: [{ ...listed.data[0], hooks: hooks.with(0, { ...hooks[0], ...modified }) }] },
   }))]) {

@@ -1,0 +1,46 @@
+// #2541. Never accept shell visibility, shared namespaces or missing direct hook receipts.
+import assert from "node:assert/strict";
+import { mounts } from "./worker-guest-entry.mjs";
+import { checkedJournal, controls, shellResult } from "./worker-guest.mjs";
+
+const origin = "/tmp/worker-test/case/origin.git";
+const aliases = "/fixturehome/tmp/arg0-linux";
+const args = mounts("project", origin, "node", "entry", [["guest", "/etc"]]);
+const first = args.indexOf(aliases);
+assert.ok(first > args.indexOf("/fixturehome") && first < args.indexOf("/entry.mjs"));
+assert.deepEqual(args.slice(first - 1, first + 3), ["--tmpfs", aliases, "--remount-ro", aliases]);
+assert.ok(!args.includes("/etc/passwd") && !args.includes("--bind"));
+const hook = mounts("/project", origin, "/usr/bin/node", "/entry.mjs");
+assert.ok(hook.includes("--disable-userns") && !hook.some(s => s.startsWith("/fixturehome") || s === "/etc"));
+for (const launch of [args, hook]) {
+  for (const flag of ["--clearenv", "--unshare-pid", "--unshare-net", "--unshare-user", "--die-with-parent"])
+    assert.ok(launch.includes(flag));
+}
+
+const ns = n => ["pid", "mnt", "ipc", "net", "uts", "user"].map(kind => kind + ":[" + n + "]");
+const client = ns(1), shell = ns(2), head = "a".repeat(40) + "\n";
+const output = ids => head + JSON.stringify(ids) + "\n";
+const result = { exitCode: 0, stderr: "", stdout: output(shell) };
+shellResult(result, head, client);
+for (const change of [
+  ...[71, 72, 73, 74, "0", null].map(exitCode => ({ exitCode })), { stderr: "unexpected" },
+  ...["", null, "../private", "<div>", "x".repeat(4097), result.stdout + "\n", output([]), output(shell.with(3, 2)),
+    output(shell.with(3, "net:[0]")), ...[0, 1, 3].map(i => output(shell.with(i, client[i])))].map(stdout => ({ stdout })),
+]) assert.throws(() => shellResult({ ...result, ...change }, head, client));
+assert.throws(() => shellResult(result, "b".repeat(40) + "\n", client));
+console.log("ok   read-only alias mount and strict shell, socket, file and directory exclusions");
+
+const advice = "startup\n", exits = [0, 2, 0, 0, 0];
+const rows = exits.map((status, i) => [status, i ? "" : advice, status ? "AGENTS.md is a protected file (floor rule 3)." : ""]);
+const journal = exits.flatMap((status, i) => [[i], [i, status, ns(i + 3)]]);
+const lines = events => events.map(row => JSON.stringify(row) + "\n").join("");
+controls(rows, advice);
+checkedJournal(lines(journal), client);
+for (const invalid of [null, [], rows.slice(1), rows.with(0, [0, "other", ""]), rows.with(1, [0, "", ""]),
+  rows.with(1, [2, "", "../private"]), rows.with(3, [0, "", false]), rows.with(4, [0, "", "", "<tag>"])])
+  assert.throws(() => controls(invalid, advice));
+for (const value of [null, "", "<tag>", "../../", 1, "x".repeat(65536), lines(journal).trimEnd(),
+  lines(journal.slice(2)), lines(journal.with(3, [1, 0, shell])), lines(journal.with(4, [3])),
+  lines(journal.with(7, [3, 0, shell, 0])), ...client.map((id, i) => lines(journal.with(1, [0, 0, shell.with(i, id)])))])
+  assert.throws(() => checkedJournal(value, client));
+console.log("ok   the direct edit must be refused and all five hook receipts must match their slots and roots");
