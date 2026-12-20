@@ -129,15 +129,19 @@ ok(together.commits === 3 && same(together.pairs, [{ files: ["p", "q"], together
 ok(same(m.changedTogether.pairs, [{ files: ["engine/dice.mjs", "engine/rules.mjs"], together: 3, share: 1 }]) && m.changedTogether.mostChanged[0].file === "engine/rules.mjs", "a file outside the code read counts in no pair");
 
 // A whole run, in a project that holds the core's copy: its own code alone, its history and its suites.
-const dir = scratchDir("code-shape-test-");
-const outside = scratchDir("code-shape-outside-"); // what a link leads to, beside the project
-try {
-  const git = (...args) => execFileSync("git", [...foregroundMaintenance, ...args], { cwd: dir, stdio: "ignore" });
+function init(cwd) {
+  const git = (...args) => execFileSync("git", [...foregroundMaintenance, ...args], { cwd, stdio: "ignore" });
   git("init", "-q");
   git("config", "user.email", "test@example.invalid");
   git("config", "user.name", "Test");
   git("config", "commit.gpgsign", "false"); // the machine's own git settings sign and hook nothing here
-  git("config", "core.hooksPath", path.join(dir, ".no-hooks"));
+  git("config", "core.hooksPath", path.join(cwd, ".no-hooks"));
+  return git;
+}
+const dir = scratchDir("code-shape-test-");
+const outside = scratchDir("code-shape-outside-"); // what a link leads to, beside the project
+try {
+  const git = init(dir);
   fs.mkdirSync(path.join(dir, "core/scripts"), { recursive: true });
   for (const f of ["code-shape.mjs", "code-shape-lexer.mjs", "code-shape-readers.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "started.mjs", "core-path.mjs", "own-read.mjs", "core-address.mjs", "guards.mjs", "own-mend.mjs", "javascript-functions.mjs", "shape-input.mjs", "tree-walk.mjs", "parser.mjs", "await-reply.mjs", "parser-worker.mjs", "packages.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
   // (the copy's packages, as the sync installs them: the core's own, copied, since the core's reader reads nothing through a
@@ -168,8 +172,7 @@ try {
   // (another repository whose manifest names its copy of the core elsewhere: that copy is left out, not core/)
   const vendored = scratchDir("code-shape-vendored-");
   try {
-    const vgit = (...args) => execFileSync("git", args, { cwd: vendored, stdio: "ignore" });
-    vgit("init", "-q"); vgit("config", "user.email", "test@example.invalid"); vgit("config", "user.name", "Test"); vgit("config", "commit.gpgsign", "false"); vgit("config", "core.hooksPath", path.join(vendored, ".no-hooks"));
+    const vgit = init(vendored);
     fs.writeFileSync(path.join(vendored, "core-manifest.md"), `Core: ${CORE} at ${"a".repeat(40)}, copied whole under vendor/core/ (never edited here).\n`);
     fs.mkdirSync(path.join(vendored, "vendor/core/scripts"), { recursive: true });
     fs.writeFileSync(path.join(vendored, "vendor/core/scripts/x.mjs"), "export const x = 1;\n");
