@@ -39,9 +39,18 @@ function serve({ port, flag }) {
     return p;
   };
   const answer = reply => { port.postMessage(reply); Atomics.store(flag, 0, 1); Atomics.notify(flag, 0); };
-  port.on("message", ({ key, args, line, batch, cwd, ignore, close, ended }) => {
+  port.on("message", ({ key, args, line, batch, cwd, ignore, close, ended, drain }) => {
     // (each process closed, to be started again when asked: what git read at its start, the objects packed since and the replace objects, is read anew)
-    if (close) { for (const other of live.values()) other.child.stdin.end(); live.clear(); return; }
+    if (close) {
+      for (const other of live.values()) other.child.stdin.end();
+      live.clear();
+      if (drain) {
+        // Let the worker's loop empty after collecting every child, including readers already retired.
+        port.unref();
+        process.once("beforeExit", () => answer({ ended: true }));
+      }
+      return;
+    }
     // (the one process `ended` names stopped, and answered once it has exited: one that runs in a working tree holds
     // its folder, which Windows will not delete while it runs. Its input is closed, on which git exits, since a kill on
     // Windows may stop only the launcher `git` is there and leave the git it started; killed only where it has not
@@ -114,6 +123,12 @@ function ask(key, args, line, batch, { cwd, ignore = false } = {}) {
       worker.unref();
       port1.unref();
       channel = { port: port1, flag };
+      // The unreferenced worker would otherwise leave Git's exits to the caller's supervisor (#3063).
+      // Give all readers together one second at shutdown, never another query timeout.
+      process.once("exit", () => {
+        if (channel) talk(channel, { close: true, drain: true }, 1000);
+        channel = false;
+      });
     } catch { channel = false; }
   }
   return channel ? exchange({ key, args, line, batch, cwd, ignore }) : { failed: true };

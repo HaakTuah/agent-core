@@ -152,9 +152,7 @@ const forged = textAt(over, "HEAD", "forged"), afterwards = [1, 2, 3].map(() => 
 delete process.env.GIT_OBJECTS_TEXT_MAX;
 ok(forged === show(over, "HEAD:forged") && afterwards.every(t => t === "ok\n") && size > 100000, "a text past the bound is read by the single call, and what is read after it is read right");
 
-// The worker's reading of git's output, given in pieces as a pipe gives it: nothing is answered before the body and its line's end
-// are all there, a body past the bound is answered by its header alone and its process closed (it is still writing the body, which
-// would be read as the answer to the next question), and a line that is no header is "missing".
+// A partial body must not answer yet. A body over the bound ends that reader.
 const oid = "a".repeat(40), fed = (chunks, batch = true) => {
   const p = { chunks: [], have: 0, head: null, batch }, replies = [], retired = [];
   for (const c of chunks) { p.chunks.push(Buffer.from(c)); p.have += Buffer.byteLength(c); settle(p, r => replies.push(r), () => retired.push(true)); }
@@ -174,8 +172,21 @@ ok(past.replies.length === 1 && past.replies[0].body === undefined && past.repli
 
 // A root given as a relative path is the same repository, and a caller started with flags a worker refuses (--eval, --input-type) still reads.
 ok(textAt(path.relative(process.cwd(), dir), "HEAD", "d/f") === "in a folder\n" && objectAt(path.relative(process.cwd(), dir), "HEAD", "a")?.type === "blob", "a root given as a relative path is read through the batch");
-const printed = execFileSync(process.execPath, ["--input-type=module", "-e", `import { textAt } from ${JSON.stringify(new URL("../scripts/git-objects.mjs", import.meta.url).href)}; console.log(JSON.stringify(textAt(${JSON.stringify(dir)}, "HEAD", "d/f")));`], { encoding: "utf8", env });
+// Snapshot Git's exits while the caller still lives (#3063).
+const trace = path.join(base, "readers.jsonl");
+const printed = execFileSync(process.execPath, ["--input-type=module", "-e", `
+  import fs from "node:fs";
+  import { objectAt, textAt } from ${JSON.stringify(new URL("../scripts/git-objects.mjs", import.meta.url).href)};
+  const root = ${JSON.stringify(dir)}, log = process.env.GIT_TRACE2_EVENT;
+  objectAt(root, "HEAD", "a");
+  console.log(JSON.stringify(textAt(root, "HEAD", "d/f")));
+  process.once("exit", () => fs.copyFileSync(log, log + ".end"));
+`], { encoding: "utf8", env: { ...env, GIT_TRACE2_EVENT: trace }, timeout: 30000 });
 ok(printed.trim() === JSON.stringify("in a folder\n"), "a caller started with --input-type and --eval reads through its worker (a worker that failed would be waited on for two minutes)");
+const events = fs.readFileSync(trace + ".end", "utf8").trim().split("\n").map(line => JSON.parse(line));
+const readers = events.filter(e => e.event === "start" && e.argv.includes("cat-file"));
+ok(readers.length === 2 && readers.every(r => events.some(e => e.sid === r.sid && e.event === "atexit" && e.code === 0)),
+  "both Git readers finish before their caller exits");
 
 // What git ignores in the working tree is what `git check-ignore -q` says there, run as the check ran it (the machine's own
 // settings as they are): a file or a folder a pattern names, one a negation brings back, a tracked file a pattern
