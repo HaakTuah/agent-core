@@ -123,11 +123,24 @@ function checkNames(w) {
   return { exact, starts };
 }
 
+// Only paths can exclude, and it needs at least one positive pattern. An
+// unsupported filter is unread, never absent or vacuously covered.
+const positive = pattern => !pattern.startsWith("!");
+function pathFilters(on) {
+  const keys = ["paths", "paths-ignore"].filter(key => Object.hasOwn(on, key));
+  if (!keys.length) return {};
+  if (keys.length > 1) throw new Unread("a pull request uses both paths and paths-ignore");
+  const [key] = keys, list = on[key], only = key === "paths";
+  if (!Array.isArray(list) || !list.length || !list.every(p => typeof p === "string" && p && p !== "!")
+    || !(only ? list.some(positive) : list.every(positive)))
+    throw new Unread(`a pull request has an unsupported ${key} filter`);
+  return only ? { only: list } : { ignore: list };
+}
+
 // Read backwards: a later identical inclusion restores an exclusion. Two literal paths
 // overlap only if equal. For a glob, prove separation by a different fixed first component
 // or leave the step open. A ? after the slash can make even that slash optional.
 function coveredPaths(paths) {
-  if (!paths.every(p => typeof p === "string")) throw new Unread("a pull request paths filter contains a non-text pattern");
   const covered = new Set(), seen = new Set(), excluded = new Set(), globs = new Set();
   for (const rule of paths.toReversed()) {
     const negative = rule.startsWith("!"), pattern = negative ? rule.slice(1) : rule;
@@ -154,25 +167,27 @@ export function suitesOnPins(p) {
   const selects = runFiles(p, "select.mjs");
   const workflows = Object.entries(p.workflows).map(([file, w]) => {
     const on = w.yaml?.on?.pull_request;
-    return { file, only: on?.paths, ignore: on?.["paths-ignore"], ...checkNames(w) };
+    return { file, ...pathFilters(on ?? {}), ...checkNames(w) };
   });
-  const suites = workflows.filter(w => Array.isArray(w.ignore));
+  const suites = workflows.filter(w => w.ignore);
   const shares = w => suites.filter(s => s.file !== w.file && [...w.exact].some(name => s.exact.has(name)));
   // A prefix on either side can overlap a full name or another prefix (#1361, point 20).
   const mayShare = w => suites.some(s => s.file !== w.file && (
     w.starts.some(a => [...s.exact].some(n => n.startsWith(a)) || s.starts.some(b => a.startsWith(b) || b.startsWith(a)))
     || [...w.exact].some(n => s.starts.some(b => n.startsWith(b)))));
   const standsIn = w => {
-    const own = Array.isArray(w.only) ? coveredPaths(w.only) : null;
-    return own !== null && w.exact.size > 0 && w.starts.length === 0
+    const own = w.only && coveredPaths(w.only);
+    return own && w.exact.size > 0 && w.starts.length === 0
       && shares(w).some(s => s.ignore.every(x => own.has(x)) && [...w.exact].every(n => s.exact.has(n)));
   };
   const reported = workflows.filter(item => !pins.includes(`.github/workflows/${item.file}`) && !selects.includes(`.github/workflows/${item.file}`) && !standsIn(item)).flatMap(item => {
     const { file: f, only, ignore } = item;
-    const possible = Array.isArray(only) && (shares(item).length > 0 || mayShare(item));
-    // A possible stand-in may list the very pin that a later rule excludes.
-    const by = Array.isArray(only) ? pins.filter(c => pathsLetThrough(only, [c]) || (possible && only.includes(c)))
-      : Array.isArray(ignore) ? pins.filter(c => !pathsLetThrough(ignore, [c])) : [];
+    const possible = only && (shares(item).length > 0 || mayShare(item));
+    // For advice alone, remember every pin a positive rule could have covered,
+    // including through a glob. For ordinary suites the last match still decides.
+    const rules = possible ? only.filter(positive) : only;
+    const by = rules ? pins.filter(c => pathsLetThrough(rules, [c]))
+      : ignore ? pins.filter(c => !pathsLetThrough(ignore, [c])) : [];
     return by.length ? [[`\`.github/workflows/${shown(f)}\` (${by.map(shown).join(", ")})`, possible]] : [];
   });
   if (!reported.length) return null;
