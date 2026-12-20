@@ -33,6 +33,7 @@ Each issue in a row gets its own PR.
 | Issue | Who | Waits on |
 | --- | --- | --- |
 | #2649, #2697 | rule builder | |
+| #3063 | rule builder | |
 | #534 | rule builder; examples and reuse | |
 | #534 | builder; ccusage and costs | |
 | #534 | builder; CI costs | |
@@ -62,7 +63,6 @@ Each issue in a row gets its own PR.
 | #2350 | rule builder; pair | #2251 |
 | #1758 | strongest builder at high; a step a PR, in order; pair | |
 | #204 | builder; it changes what a builder and the orchestrator read at their start | |
-| #2529 | builder | |
 | #1822, #2224 | rule builder; pair | |
 
 ### Reviews, lanes and the adviser
@@ -111,8 +111,6 @@ They read and change no rule.
 | #2079, #2083, #2166, #2182, #2194, #2196, #2211, #2212, #2254, #2282's 1, 2, 8, 11 and 13, #2327, #2363, #2034, #2521, #2524, #2540 | builder | #2211, #2212: #2254 |
 | #390, #391, #452, #565, #1529, #1961, #2045 | builder; the look's issues | |
 | #555, #556 | builder | #534's tools, #556 for its linter rules |
-| #557 | builder | #556 |
-| #558 | builder | #557 |
 | #884, #685 | builder; `tests.yml` naming each split's new suite | |
 | #1064 | builder; splits weighed, meaning kept | |
 | #449 | middle builder | after #1118's open batches |
