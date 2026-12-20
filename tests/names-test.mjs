@@ -68,7 +68,7 @@ try {
   put("src/new.ts", "export {};\n");
   commit();
   t = check({ POINTERS_BASE: listed });
-  ok(t.status === 1 && /^FAIL: a broken pointer: README\.md:5: `docs\/gone\.md`/m.test(t.out) && /^note .*`lib\/gone\.ts` .*base held it/m.test(t.out) && /^note .*`npm run lint` .*base held it/m.test(t.out), "where the base holds a list, a name it lists is noted and one it does not fails", t.out);
+  ok(t.status === 1 && /^FAIL: a broken pointer: README\.md:5: `docs\/gone\.md`/m.test(t.out) && /^note .*`lib\/gone\.ts` .*base held it/m.test(t.out) && /^note .*`npm run lint` .*base held it/m.test(t.out), "round trip for pointers.mjs: where the base holds a list, a name it lists is noted and one it does not fails", t.out);
   // (the manifest's row *descriptions* names what is read: a folder's Markdown files; one naming none is said)
   put("docs/guide.md", "# Guide\n\nSee `src/older.ts`.\n");
   put("core-manifest.md", "# Manifest\n\n| Slot | Value |\n| --- | --- |\n| *descriptions* | `docs/` |\n");

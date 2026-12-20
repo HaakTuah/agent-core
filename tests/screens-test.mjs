@@ -130,7 +130,7 @@ try {
   r = run(["found.json", "--first"]);
   ok(r.code === 0 && fs.existsSync(path.join(dir, "checks/screens-baseline.json")), "--first writes the first baseline", r.out);
   r = run(["found.json"]);
-  ok(r.code === 0, "what the baseline lists fails nothing", r.out);
+  ok(r.code === 0, "round trip for screens.mjs: what the baseline lists fails nothing", r.out);
   git("add", "-A"); git("commit", "-qm", "base");
   fs.writeFileSync(path.join(dir, "found.json"), found(["home"], { "values: home: #f00 in the button": true, "values: home: 13px in the title": true }));
   r = run(["found.json"]);

@@ -270,7 +270,7 @@ try {
     const row = k.crlf ? tool?.none !== undefined && tool.none.length > 0 && !/^no (?:tests|code) yet/u.test(tool.none) : tool?.command?.[1] === "core/scripts/stryker.mjs";
     const folder = path.join(p.dir, stryker.folder), kept = fs.existsSync(path.join(folder, "package.json"));
     ok(done.status === 0 && row && step === null && (k.crlf ? !kept : JSON.parse(fs.readFileSync(path.join(folder, "package.json"), "utf8")).devDependencies?.[stryker.package] === stryker.version && fs.readFileSync(path.join(folder, ".npmrc"), "utf8") === NPMRC),
-      `round trip, ${k.name}: the row and the package list written are read back by the strength check's reader and the step's`, `${done.out}\n${JSON.stringify(tool)}\n${step}`);
+      "round trip for mutation-tools.mjs: " + `${k.name}: the row and the package list written are read back by the strength check's reader and the step's`, `${done.out}\n${JSON.stringify(tool)}\n${step}`);
   }
 }
 

@@ -109,7 +109,7 @@ try { process.chdir(projectOf()); inProject = command("--check", { ...at, projec
 ok(/run node core\/scripts\/queue\.mjs --clear/u.test(inProject), "and in a project by its copy's (Codex's finding on #757)");
 ok(/run node lib\/core\/scripts\/queue\.mjs --clear/u.test(command("--check", { ...at, project: "lib/core/" }).out) && fileAt(slot("lib/core/QUEUE.md"), [], "lib/core/") === null && fileAt(slot("docs/PLAN.md"), [], "lib/core/") === "docs/PLAN.md" && fileAt(slot("lib/core-manifest.md"), [], "lib/") === null && fileAt(slot("Lib/x.md"), [], "lib/") === null, "a copy the manifest places elsewhere is read where it stands: its mend names its path, and the progress file is never inside it, nor inside the library that carries it (Codex's review of c2c351c; the fallback reviewer's check of 3c0720b)");
 r = command("--clear", at);
-ok(r.status === 0 && /took out the lines of #10/u.test(r.out) && file === cleared(queue, closed) && command("--check", at).status === 0, "--clear writes the queue without them, and the check then passes", r.out);
+ok(r.status === 0 && /took out the lines of #10/u.test(r.out) && file === cleared(queue, closed) && command("--check", at).status === 0, "round trip for queue.mjs: --clear writes the queue without them, and the check then passes", r.out);
 for (const bad of [command("--other", at), command(undefined, { ...at, read: () => null })]) ok(bad.status === 1 && mended(bad.out), "an option it does not know, or no queue where it runs, fails, saying the mend", bad.out);
 
 // the issues a line names first, read whole in every spelling, a row's and an item's (the fallback reviewer's second
