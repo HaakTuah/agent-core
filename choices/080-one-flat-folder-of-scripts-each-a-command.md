@@ -5,5 +5,9 @@
   flat, with no import cycle: `reports/2026-11-14-how-code-is-put-together.md`).
 - Changed on 17 November 2026 (#527, the path's second step): each test stands in `tests/`, which the copy leaves out,
   under its script's name; the folder of scripts stays flat.
-- Reopens it: `scripts/` passes 150 files of code, or the shape check (`scripts/shape.mjs`) finds a cycle between them.
-- Trips when: `files > 150`, `cycles > 0`
+- Kept on 30 November 2026 (#453). A folder per system would mean rewriting about 3,900 references here
+  and editing protected files in every project for no measured gain. The commands stay at the top of
+  `scripts/`. Its subfolders are `holders/`, `model-checks/`, `schemas/`, `staged/`, `stages/` and `steps/`.
+- Reopens it: the shape check (`scripts/shape.mjs`) reads more than 510 files of code directly in `scripts/`
+  or finds an import cycle anywhere it checks.
+- Trips when: `topscripts > 510`, `cycles > 0`

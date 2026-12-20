@@ -85,8 +85,8 @@ ok(r.status === 1 && /Mend: name a regular file inside the project/.test(r.stder
 r = run(path.join(here, ".."));
 ok(r.status === 0 && /`CHOICES\.md`: \d+ records, read whole on \d{4}-\d\d-\d\d/.test(r.stdout) && !/names no sign/.test(r.stdout), "the core's own records each name their sign and the day of their pass", r.stdout + r.stderr);
 
-const reads = { listed: 4, read: 200, found: { read: { files: 151, functions: 150, imports: 50, unnamed: 0 }, entries: new Map([["cycle: a.js -> b.js", true], ["function: a.js#f", {}]]) } };
-ok(JSON.stringify(Object.fromEntries(Object.entries(MEASURES).map(([k, [, of]]) => [k, of(reads)]))) === JSON.stringify({ files: 151, functions: 150, imports: 50, listed: 4, debt: 2, cycles: 1, unnamed: 0 }),
+const reads = { listed: 4, read: 200, found: { read: { files: 151, functions: 150, imports: 50, unnamed: 0 }, readers: new Map(), entries: new Map([["cycle: a.js -> b.js", true], ["function: a.js#f", {}]]) } };
+ok(JSON.stringify(Object.fromEntries(Object.entries(MEASURES).map(([k, [, of]]) => [k, of(reads)]))) === JSON.stringify({ files: 151, topscripts: 0, functions: 150, imports: 50, listed: 4, debt: 2, cycles: 1, unnamed: 0 }),
   "each measure is read from what the shape check reads");
 const thin = { ...reads, listed: 1, read: 3000 };
 ok(MEASURES.debt[1](thin) > 0 && tripped(parse("## Choice: a\nTrips when: `debt > 0`\n"), thin).length === 1 && /reads 0\.033 the share/.test(trippedBody("d.md", tripped(parse("## Choice: a\nTrips when: `debt > 0`\n"), thin), parse(""), "")),
@@ -112,6 +112,20 @@ ok(/`docs\/choices\.md`/.test(trip.body ?? "") && /- `one 'folder' @someone`: `f
   "where a condition holds, the look keeps an issue naming the choice in a code span, the condition, the number read, what names no measure, and what its session does; its labels are the session's to change", trip.body);
 putIn("docs/choices.md", sign("`files > 2`"));
 ok(signs({ manifest: "", root: measuredProject }).body === null && !signs({ manifest: "", root: measuredProject }).unread, "once no condition holds (the sign written anew), the look closes the issue");
+putIn("checks/shape.json", JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src", "scripts"], tests: ["tests"] }));
+putIn("scripts/run.mjs", "");
+putIn("scripts/package.json", "{}");
+putIn("scripts/steps/one.mjs", "");
+putIn("src/scripts/other.mjs", "");
+putIn("tests/run-test.mjs", "");
+putIn("docs/choices.md", sign("`topscripts > 1`, `cycles > 0`"));
+const atMark = signs({ manifest: "", root: measuredProject });
+ok(atMark.body === null && !atMark.unread, "only code directly in scripts/ counts toward its mark, and equality leaves the issue closed", atMark.body);
+putIn("scripts/types.d.mts", "");
+putIn("docs/choices.md", sign("`topscripts > 1`, `files > 6`"));
+const overMark = signs({ manifest: "", root: measuredProject });
+ok(/`topscripts > 1`, and it reads 2 files of code directly in scripts\//.test(overMark.body ?? "") && /`files > 6`, and it reads 7 files/.test(overMark.body),
+  "the next file of code trips the sign while the whole count still includes nested code and tests", overMark.body);
 putIn("docs/choices.md", sign("`cycles > 0`"));
 putIn("src/b.js", "import { a } from \"./a.js\";\nexport const b = 1;\nexport const c = () => a;\n");
 ok(/`cycles > 0`, and it reads 2 imports that lie on a cycle/.test(signs({ manifest: "", root: measuredProject }).body ?? ""), "a cycle the code holds now trips a sign that names cycles");

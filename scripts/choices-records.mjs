@@ -46,6 +46,7 @@ export const plain = text => String(text ?? "").replace(/[\u0000-\u001f\u007f-\u
 // the shape check reads on every run (shape.mjs, survey()), never a command.
 export const MEASURES = {
   files: ["files of code the shape check reads", r => r.found.read.files],
+  topscripts: ["files of code directly in scripts/", r => [...r.found.readers.keys()].filter(file => path.posix.dirname(file) === "scripts").length],
   functions: ["functions it reads", r => r.found.read.functions],
   imports: ["imports it reads", r => r.found.read.imports],
   listed: ["old breaches its baseline lists", r => r.listed],
