@@ -171,8 +171,8 @@ if (fs.existsSync("base-only") && !fs.existsSync("staged")) {
   const result = local();
   ok(result.status === 1 && result.stderr.includes("FAIL missing claim") && mended(result.stderr) && trees(dir) === 1,
     "the merge includes the new base, ignores the staged repair and fails with the inventory's mend", result.stderr);
-  // Keep the entry point's alias as Node can keep a short Windows temp path that Git expands.
-  const alias = path.join(tmp, "INVENT~1");
+  // Model a short path that Node keeps and Git expands. Use a junction name that cannot be an 8.3 alias.
+  const alias = path.join(tmp, "linked-inventory-checkout");
   fs.symlinkSync(dir, alias, "junction");
   const aliased = local(["--preserve-symlinks", "--preserve-symlinks-main", path.join(alias, "scripts/before-ready.mjs")]);
   ok(aliased.status === 1 && aliased.stderr.includes("FAIL missing claim") && mended(aliased.stderr) && trees(dir) === 1,
