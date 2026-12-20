@@ -17,6 +17,9 @@
   "scripts/fresh.mjs": {
     "eslint(no-unused-vars)": 2
   },
+  "scripts/guards.mjs": {
+    "eslint(no-useless-escape)": 1
+  },
   "scripts/holders.mjs": {
     "eslint(no-unused-vars)": 1
   },
@@ -45,17 +48,13 @@
     "eslint(no-unused-vars)": 1
   },
   "scripts/nuget.mjs": {
-    "eslint(no-unused-vars)": 1,
-    "eslint(no-useless-escape)": 6
+    "eslint(no-unused-vars)": 1
   },
   "scripts/outcomes.mjs": {
     "unicorn(no-useless-fallback-in-spread)": 1
   },
   "scripts/queue-form.mjs": {
     "unicorn(no-useless-spread)": 1
-  },
-  "scripts/review-record.mjs": {
-    "eslint(no-useless-escape)": 2
   },
   "scripts/select-csharp.mjs": {
     "unicorn(no-useless-spread)": 1
@@ -93,8 +92,11 @@
   "scripts/step-checks-tests.mjs": {
     "eslint(no-useless-escape)": 6
   },
-  "scripts/sync.mjs": {
-    "eslint(no-unused-vars)": 1
+  "scripts/test-record.mjs": {
+    "eslint(no-useless-escape)": 1
+  },
+  "scripts/usage-attempts.mjs": {
+    "eslint(no-useless-escape)": 1
   },
   "scripts/workflow-tools.mjs": {
     "eslint(no-unused-vars)": 1
