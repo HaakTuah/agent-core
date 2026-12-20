@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Last line: yes
-// Done: bound local steps and clean up on interruption only where the temporary work is still ours.
+// Done: limit step inputs and time, and clean up on interruption only where the temporary work is still ours.
 // The description and size checks, run by a builder on its own machine before it marks its pull request ready
 // (roles/shared/work-flow.md, "A description is written in as few edits as the work allows"; #1413, point 6), on the
 // description it is about to write, so that a failure is mended before the host runs them. It makes the merge the
@@ -14,7 +14,7 @@
 //     with the inputs the project's own calls to the core's workflows give it (--from-calls), and never the package
 //     checks, which install or restore the change's packages.
 // The host alone has the event's labels. Set PR_HARDENING=true to try the labelled case here.
-// It runs the branch's own steps with the session's environment, so it is for the builder's own branch, never another's.
+// Only for the builder's own branch. Steps run as the builder, with the inputs in before-ready-env.mjs.
 // It fails a repository that tracks both the core's own script and a manifest with a "Core:" line (core-both.mjs, #1843).
 // Only committed work is read: what is not committed is said, never read. A worktree Git cannot remove is reported;
 // the merge's author is a name of this script's, no one's. Git and Node's own modules, and the YAML reader.
@@ -36,7 +36,7 @@ import { addWorktree, recordScratch, removeOwnedScratch, removeWorktree } from "
 import { guardProcess } from "./revision.mjs";
 import { gitExec, gitSync } from "./git-entry.mjs";
 import { own, ownParts } from "./own-mend.mjs";
-import { withoutMark } from "./guards.mjs";
+import { hostEnv, localEnv } from "./before-ready-env.mjs";
 guardProcess();
 
 // The jobs the host runs on the core's own pull requests that this reads: own-description.yml's and size.yml's.
@@ -200,23 +200,25 @@ function behind(tree) {
 }
 
 // The checks the host runs, in the merge's worktree `tree`; the names of those that failed.
-async function checks(session, { top, tree, scratch, made, project, body, env }) {
+async function checks(session, { top, tree, scratch, made, project, body, created, base, baseRef }) {
   const { failed } = session;
-  if (env.PR_HARDENING !== "true") console.log("note no pull request labels read here. The host checks the hardening label. Set PR_HARDENING=true to try that case.");
-  const run = async (name, cmd, cmdArgs, more = {}) => {
+  const repo = repoOf(top);
+  if (process.env.PR_HARDENING !== "true") console.log("note no pull request labels read here. The host checks the hardening label. Set PR_HARDENING=true to try that case.");
+  const run = async (name, cmd, cmdArgs, inputs) => {
     console.log(`== ${name}`);
-    // (a step runs the project's code, which the core did not write, so it is given no mark: own-mend.mjs)
-    if (!await bounded(session, name, cmd, cmdArgs, { cwd: tree, env: { ...withoutMark(env), ...more }, stdio: ["ignore", "inherit", "inherit"] })) failed.push(name);
+    const env = localEnv("GH_TOKEN" in inputs || "PR_CREATED" in inputs ? hostEnv(repo, inputs) : inputs);
+    if (!await bounded(session, name, cmd, cmdArgs, { cwd: tree, env, stdio: ["ignore", "inherit", "inherit"] })) failed.push(name);
   };
   if (project) {
     const text = path.join(scratch, "description.md");
     fs.writeFileSync(text, body, { flag: "wx" });
     recordScratch(made, text);
-    await run("the copies and description checks (checks.mjs)", process.execPath, [path.join(tree, corePath(tree) || "core/", "scripts/checks.mjs"), "copies", "description", "--from-calls", "--description", text, "--base", "HEAD^1"]);
+    await run("the copies and description checks (checks.mjs)", process.execPath, [path.join(tree, corePath(tree) || "core/", "scripts/checks.mjs"), "copies", "description", "--from-calls", "--description", text, "--base", "HEAD^1"],
+      { PR_CREATED: created, BASE_SHA: base, PR_HARDENING: process.env.PR_HARDENING, GH_TOKEN: process.env.GH_TOKEN });
     return;
   }
   let steps;
-  try { steps = stepsOf(tree, { body, created: env.PR_CREATED, base: env.BASE_SHA, baseRef: env.BASE_REF }); } catch (e) { const { what, mend } = ownParts(e.message); console.error(mend !== null && behind(tree) ? own`FAIL ${what}. The script run here is not the merge's own, which differs from it, so the base may have moved past this branch and know it already (or this file holds an edit not committed). Mend: bring the branch up to date with the base, a merge made here is enough, commit what is changed, and run this again; if it fails the same: ${mend}` : `FAIL ${e.message}`); failed.push("the steps"); return; }
+  try { steps = stepsOf(tree, { body, created, base, baseRef }); } catch (e) { const { what, mend } = ownParts(e.message); console.error(mend !== null && behind(tree) ? own`FAIL ${what}. The script run here is not the merge's own, which differs from it, so the base may have moved past this branch and know it already (or this file holds an edit not committed). Mend: bring the branch up to date with the base, a merge made here is enough, commit what is changed, and run this again; if it fails the same: ${mend}` : `FAIL ${e.message}`); failed.push("the steps"); return; }
   // Git can expand a short Windows path that Node keeps. Require the same checkout on disk.
   let ownCheckout;
   try { ownCheckout = fs.realpathSync.native(CORE_ROOT) === fs.realpathSync.native(top); } catch {
@@ -230,9 +232,9 @@ async function checks(session, { top, tree, scratch, made, project, body, env })
     if (ownText(path.join(tree, check), { root: tree, linked: false, head: 1 }) === null) {
       console.error(own`FAIL ${check} is missing or unsafe. Mend: restore the inventory check as a regular file in the core.`);
       failed.push(check);
-    } else await run(check, process.execPath, [check]);
+    } else await run(check, process.execPath, [check], { BASE_SHA: base });
   }
-  const answers = env.GITHUB_REPOSITORY && await bounded(session, "gh", "gh", ["api", `repos/${env.GITHUB_REPOSITORY}`], { env, stdio: "ignore" });
+  const answers = repo && await bounded(session, "gh", "gh", ["api", `repos/${repo}`], { env: localEnv(hostEnv(repo, { GH_TOKEN: process.env.GH_TOKEN })), stdio: "ignore" });
   if (!answers) console.log(own`note gh could not read the repository, so every line check of the description that reads the base through GitHub was not run: each says so below as \"is not asked here\", and the host runs it. Mend: give gh a token that reads the repository (GH_TOKEN, or gh auth login) and run this again`);
   for (const s of steps) {
     if (s.host) { console.log(`== ${s.name}\nnote read on the host alone, from the pull request's comments: a raise of a cap there asks its "Leanness check:" comment`); continue; }
@@ -265,8 +267,8 @@ async function preflight(session, { top, name, base, head, body, created }) {
     try { addWorktree(copies, top, tree, base); } catch (e) { console.error(own`FAIL git could not make a worktree for the merge (${String(e.stderr ?? e.message).trim()}). Mend: check the free space and the path git names, and run this again.`); failed.push("the worktree"); return failed; }
     const merge = gitSync(["-C", tree, ...KEEP_TREES, "-c", "user.name=before-ready", "-c", "user.email=before-ready@example.invalid", "-c", "commit.gpgsign=false", "merge", "-q", "--no-ff", "--no-edit", head], { encoding: "utf8" });
     if (merge.status !== 0) { console.error(own`FAIL the branch does not merge into ${name} without a conflict. Mend: bring the branch up to date with ${name}, mend the conflict, commit, and run this again.`); failed.push("the merge"); return failed; }
-    const env = { ...process.env, PR_BODY: body, PR_CREATED: created, BASE_SHA: base, BASE_REF: name.replace(/^(refs\/(remotes\/origin|heads)|origin)\//u, ""), GITHUB_REPOSITORY: repoOf(top) };
-    await checks(session, { top, tree, scratch, made, project: fs.existsSync(path.join(top, MANIFEST)) && !coreItself(top), body, env });
+    const baseRef = name.replace(/^(refs\/(remotes\/origin|heads)|origin)\//u, "");
+    await checks(session, { top, tree, scratch, made, project: fs.existsSync(path.join(top, MANIFEST)) && !coreItself(top), body, created, base, baseRef });
   } catch (e) {
     if (!(e instanceof Stopped)) throw e;
     console.error(e.message);
