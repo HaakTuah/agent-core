@@ -13,9 +13,9 @@
   `tests/worker-companion.mjs`, `tests/worker-companion-test.mjs`,
   `tests/worker-local-test.mjs`, `tests/worker-executor-test.mjs`, `tests/worker-checkout-test.mjs`, `tests/worker-edits.mjs`,
   `tests/worker-envelope.mjs`, `tests/worker-transport.mjs`, `tests/worker-receipt.mjs`, `tests/worker-transport-test.mjs`:
-  check the kit and optional discovery. The core entry adds Windows fixtures. A separate live pilot
-  checks a synthetic model request, one fixed controller action and the receipt in a single ephemeral
-  thread. *Runs:* local qualification and the live pilot run on the owner's computer by request.
+  check the kit and optional discovery. The core entry adds Windows fixtures. The offline pilot
+  checks one fixed controller action and its receipt in a simulated thread. The live pilot is deferred.
+  *Runs:* local qualification runs on the owner's computer by request.
   The controller checks the sealed local origin, entry file and pinned stand-ins.
   The controller and fixed reader compare kit files and expected absence before delivery.
   The offline stand-in answers the shared preflight for authentication, configuration, budget and
