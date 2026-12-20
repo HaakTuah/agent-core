@@ -209,6 +209,26 @@ const look = (pulls, options) => {
     return writes[0].payload;
   };
   const owner = ["by:look", "needs-owner", "other"];
+  const note = "Hand-off: head " + other + ".", wait = "Waits on: #7", current = "Current head: " + sha;
+  const open = () => host({ issue: { ...issue, state: "open" } });
+  for (const [body, flag, why] of [
+    [note + "\n  " + wait, true, "an indented wait"],
+    [note + "\r\t" + wait, true, "a tab after a bare carriage return"],
+    [note + "\r\n<!--\n" + wait + "\n-->\r\n" + wait, true, "only one visible wait"],
+    [note + "\n" + wait + "\n" + current + "\n  " + wait, false, "a correction before an indented final wait"],
+    [note + "\n  " + wait + "\n" + wait, false, "two visible waits, first indented"],
+    [wait + "\n" + note + "\n" + wait, false, "a visible wait before the hand-off too"],
+    [note + "\n" + wait + ", " + current, false, "a competing head on the wait line"],
+    [note + "\n" + wait + "\n" + current, false, "a competing head after the wait"],
+  ]) {
+    const pull = { ...fresh(1, ""), body, firstParents: [other] };
+    const api = open(), wake = inspect([pull], api);
+    const daily = look([pull, lane(2, "the owner: proceed?")], open());
+    const update = change(daily, "", owner);
+    ok(Boolean(wake.report) === flag && !wake.unread && api.calls.join() === base + "/issues/7"
+      && (flag ? daily.body.includes(wake.report) : !daily.body.includes("#1:")), "both reports respect " + why);
+    ok(flag ? update.labels?.join() === "by:look,other,queued" : !update.labels, "idle issue routing respects " + why);
+  }
   const ordinary = look([lane(1, "the owner: go on?")], host());
   const stale = look([fresh(1, "#7")], host());
   const created = [];

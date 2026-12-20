@@ -11,10 +11,13 @@ import { own } from "./own-mend.mjs";
 export const WAITS = "Waits on:";
 const FORMS = [["nothing", /^nothing(?![\w-])/iu], ["a review", /^a review(?![\w-])/iu], ["checks", /^checks(?![\w-])/iu], ["item", /^(?:[\w-]+\/\w[\w.-]*)?#[1-9]\d{0,8}(?![\w-])/u], ["the owner", /^the owner: \S[^?]*\?/iu]];
 
+// The form check uses the last line. A hand-off needs a single visible one.
+export const waitLines = body => textOf(body).split(/\r\n|\r|\n/u).map(l => l.trim()).filter(l => l.startsWith(WAITS));
+
 // What a description says it waits on: its last line that starts with "Waits on:", as { said, kind }, kind null where
 // the line is in none of the forms; null where there is no such line.
 export function waitsOn(body) {
-  const line = textOf(body).split(/\r\n|\r|\n/u).map(l => l.trim()).filter(l => l.startsWith(WAITS)).at(-1);
+  const line = waitLines(body).at(-1);
   if (line === undefined) return null;
   const said = line.slice(WAITS.length).trim();
   return { said, kind: FORMS.find(([, form]) => form.test(said))?.[0] ?? null };

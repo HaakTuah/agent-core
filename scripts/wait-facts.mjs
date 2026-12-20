@@ -3,7 +3,7 @@
 import { ghCall, readPages } from "./gh-pages.mjs";
 import { aBranch, aCommit, aRepository, parseBounded, seen } from "./guards.mjs";
 import { sinceIncluding, timeOf } from "./moment.mjs";
-import { WAITS, waitsOn } from "./pr-waits.mjs";
+import { WAITS, waitLines, waitsOn } from "./pr-waits.mjs";
 
 const ask = route => parseBounded(ghCall([route], { timeout: 30000, killSignal: "SIGKILL", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] }));
 export const BODY_BYTES = 256 * (1 << 10);
@@ -119,10 +119,9 @@ export const HAND_OFF = /^(?:[-*] |#{1,6} )?(?:\*\*)?Hand-off:/mu;
 // hash could supersede it. A different head alone does not prove ancestry.
 function pastHead({ body, ref, sha, firstParents }) {
   if (!body.includes("Hand-off:")) return false;
-  const parts = seen(body).split(HAND_OFF);
-  if (parts.length !== 2) return false;
-  const [note, ...waits] = parts[1].split("\n" + WAITS);
-  if (waits.length !== 1) return false;
+  const [before, note, extra] = seen(body.replace(/\r\n?/gu, "\n")).split(HAND_OFF);
+  if (!note || extra !== undefined || waitLines(before).length || waitLines(note).length !== 1) return false;
+  // The wait may itself name a correction. Keep the entire visible text after the claim.
   const claim = /^(?:\*\*)? (?:Branch `([^`\n]+)`, )?(?:[Cc]urrent )?[Hh]ead(?: is|:)? (`?)([a-f0-9]{40})\2(?=\. |\.?(?:\n|$))/u.exec(note);
   if (!claim || (claim[1] && claim[1] !== ref)) return false;
   if (/\b[0-9a-f]{7,40}\b/iu.test(note.slice(claim[0].length)) || claim[3] === sha) return false;
