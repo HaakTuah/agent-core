@@ -202,6 +202,14 @@ export function told({ name, sha, tip, before, asks }, dir) {
   return { staged, trialed };
 }
 
+// A retry can find the tag already made. Give the next batch's mend only if main still names this commit.
+function nothingToRelease(dir, at, cut) {
+  const [latest] = releasesIn(dir);
+  if (cut && at === latest.sha && tried(dir) === at)
+    return own`No new tag. ${latest.name} already tags ${at.slice(0, 7)}, the commit main's trial record still names. Mend: When the next trial is due, try the release on a newer commit of main and record that trial.`;
+  return `the newest release, ${latest.name}, already stands on the commit a release would stand on, or on a later one that ships the same: nothing to release`;
+}
+
 function main(argv) {
   const fail = msg => { console.error(`FAIL: ${msg}`); process.exitCode = 1; };
   if (!inTheCore()) return fail("run it in the core's own repository: a project cuts no release");
@@ -215,14 +223,7 @@ function main(argv) {
   try {
     fetchCore(dir);
     const release = next(dir, at);
-    if (!release) {
-      const [latest] = releasesIn(dir);
-      // A retry can find the tag already made. Give the next batch's mend only if main still names this commit.
-      if (cut && at === latest.sha && tried(dir) === at) {
-        console.log(own`No new tag. ${latest.name} already tags ${at.slice(0, 7)}, the commit main's trial record still names. Mend: When the next trial is due, try the release on a newer commit of main and record that trial.`);
-      } else console.log(`the newest release, ${latest.name}, already stands on the commit a release would stand on, or on a later one that ships the same: nothing to release`);
-      return;
-    }
+    if (!release) return console.log(nothingToRelease(dir, at, cut));
     const { name, sha } = release;
     const { staged, trialed } = told(release, dir);
     if (!cut) { console.log(older(name, sha)); console.log("Not cut: the release workflow cuts it by itself once the trial's record for it merges on main."); return; }

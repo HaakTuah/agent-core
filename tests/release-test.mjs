@@ -75,11 +75,11 @@ record(tip);
 dir = fetched();
 ok(tried(dir) === tip && next(dir).sha === tip && next(dir).tip !== tip, "the preview stands on the commit the trial's record on main names", JSON.stringify(next(dir)));
 // Run the cut against the scratch core only. An earlier run can reach the cut after the tag or a newer record (#1465).
-const repeat = at => {
+const repeat = (at, preview = false) => {
   const env = { ...process.env, GIT_ALLOW_PROTOCOL: "file", ...scratchGitConfig([
     ["safe.bareRepository", "explicit"], [`url.${core.replaceAll("\\", "/")}.insteadOf`, `https://github.com/${CORE}`]
   ]) };
-  const args = ["--cut", "--at", at, "--head", git(core, "rev-parse", "main"), "--runs", "-", "--full", "-", "--head-runs", "-"];
+  const args = preview ? ["--at", at] : ["--cut", "--at", at, "--head", git(core, "rev-parse", "main"), "--runs", "-", "--full", "-", "--head-runs", "-"];
   return spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/release.mjs", import.meta.url)), ...args], { encoding: "utf8", env });
 };
 const superseded = repeat(c4);
@@ -97,6 +97,9 @@ ok(tried(dir) === c4 && next(dir).sha === git(core, "rev-parse", "main"), "or wh
 const tags = git(core, "tag"), stale = repeat(c4);
 ok(stale.status === 0 && stale.stdout.includes(`release-5 already tags ${c4.slice(0, 7)}`) && /Mend: When the next trial is due, try the release on a newer commit of main and record that trial/.test(stale.stdout)
   && git(core, "tag") === tags, "a record still naming the newest release explains how to get a new tag without failing a duplicate cut", stale.stderr || stale.stdout);
+const preview = repeat(c4, true);
+ok(preview.status === 0 && /nothing to release/.test(preview.stdout) && !/Mend:/.test(preview.stdout),
+  "previewing the same commit gives no cut instructions", preview.stderr || preview.stdout);
 // (what the release says of the commit tried: the trial's record and the staged cases' newest verdicts, read on main's
 // newest commit, a verdict on a commit after the one tried, a fix it lacks, never standing for it)
 // (a run the commit tried holds itself stands whatever commit it names, one of a branch merged whole into one commit too)
