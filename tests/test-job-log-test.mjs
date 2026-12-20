@@ -269,6 +269,30 @@ const scriptLog = (commands, output) => log(["##[group]Run " + commands[0],
 const block = stepsOf(flow.replace("run: " + one, "run: |\n          echo first\n          " + one), tests);
 const clean = { ...laterSolo, completed_at: "2026-11-16T12:00:07Z" };
 const post = { ...laterOther, name: "Post cleanup", started_at: "2026-11-16T12:00:08Z" };
+// Distinct scripts can share their first line. Require both the echo and the step's own window.
+const two = { ...job, steps: [clean, { ...post, name: "Second" }] };
+function scripts(first, last) {
+  const steps = [first, last].map((run, i) => ({ name: two.steps[i].name, run: "echo first\n" + run }));
+  return stepsOf(JSON.stringify({ jobs: { suite: { steps } } }), tests);
+}
+const sameTitle = (a, b, last = more) => scriptLog(["echo first", one], a).replaceAll(":01.952", ":06.952") + "\n" +
+  scriptLog(["echo first", last], b).replaceAll(":01.952", ":08.952");
+const distinctScripts = scripts(one, more);
+for (const [a, b] of [[mark, "ok"], ["ok", mark]]) {
+  const distinct = audit([two], sameTitle(a, b), distinctScripts);
+  assert.deepEqual(distinct.runs.map(r => [r.test, r.passed, r.seconds]), [
+    ["tests/d-test.mjs", a === mark ? null : true, a === mark ? 0 : 2],
+    ["tests/a-test.mjs", b === mark ? null : true, b === mark ? 0 : 1]]);
+  assert.deepEqual(distinct.asked, result.asked);
+  assert.deepEqual(distinct.warnings, []);
+}
+const touchingScripts = { ...two, steps: [clean, { ...two.steps[1], started_at: clean.completed_at }] };
+for (const uncertain of [audit([two], sameTitle("ok", mark), scripts(more, one)),
+  audit([two], sameTitle("ok", mark, one), scripts(one, one)),
+  audit([touchingScripts], sameTitle("ok", mark), distinctScripts)]) {
+  assert.deepEqual(uncertain.runs, []);
+  assert.equal(uncertain.warnings.length, 1);
+}
 const after = log(["##[group]Cleanup", "##[endgroup]"]).replaceAll(":01.952", ":08.952");
 const cleaned = (output, cleanup = after) => audit([{ ...job, steps: [clean, post] }],
   scriptLog([one], output).replaceAll(":01.952", ":06.952") + "\n" + cleanup);

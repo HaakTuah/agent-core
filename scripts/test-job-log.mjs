@@ -91,12 +91,28 @@ function launches(job, steps) {
     const run = steps.commands?.get(step.name);
     previous = current;
     if (run) {
-      const title = heading(run);
       current.run = run;
-      wanted.set(title, wanted.has(title) ? null : current);
+      wanted.set(step, current);
     }
   }
   return wanted;
+}
+
+// A shared first line can locate a script only in disjoint windows. The
+// full echo still has to agree. Advance through each title's steps once.
+function byHeading(wanted) {
+  const groups = Map.groupBy(wanted.values(), match => heading(match.run));
+  for (const [title, group] of groups) {
+    if (new Set(group.map(m => m.run)).size !== group.length ||
+        group.some((m, i) => i && m.start < group[i - 1].until)) groups.delete(title);
+    else group.reverse();
+  }
+  return (title, at) => {
+    const group = groups.get(title);
+    if (!group) return;
+    while (group.length > 1 && at >= group.at(-1).until) group.pop();
+    return group.at(-1);
+  };
 }
 
 // The final second can be shared. There a distinct next command must actually
@@ -119,6 +135,7 @@ function sharedMarker(pending, at) {
 
 function separate(log, wanted) {
   const pending = new Set();
+  const find = byHeading(wanted);
   let active;
   for (const [raw] of log.matchAll(/[^\n]+/gu)) {
     const parsed = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{1,9}Z) (.*)\r?$/u.exec(raw);
@@ -126,9 +143,9 @@ function separate(log, wanted) {
     const [, stamp, line] = parsed;
     if (line.startsWith(NOT_RUN)) sharedMarker(pending, timeOf(stamp));
     if (line.startsWith(GROUP)) {
-      const next = wanted.get(line.slice(GROUP.length));
+      const at = timeOf(stamp);
+      const next = find(line.slice(GROUP.length), at);
       if (active) {
-        const at = timeOf(stamp);
         if (!active.next || at === null || at < active.next.start) active.invalid = true;
         active.following = next;
         pending.add(active);
@@ -140,7 +157,7 @@ function separate(log, wanted) {
   // Verify later commands first so shared-second boundaries require a
   // consistent sequence, including any repeated or missing headings.
   for (const match of [...wanted.values()].reverse()) {
-    if (match) match.confirmed = consistent(match);
+    match.confirmed = consistent(match);
   }
   return true;
 }
@@ -186,7 +203,7 @@ function separateResults(log, wanted, singles, steps, results) {
   if (!wanted?.size || !separate(log, wanted)) return 0;
   let read = 0;
   for (const step of singles) {
-    const match = wanted.get(heading(steps.commands.get(step.name)));
+    const match = wanted.get(step);
     if (!match?.confirmed) continue;
     read++;
     if (match.skipped) results.set(step, [{ test: steps.get(step.name), conclusion: "skipped", seconds: 0 }]);
