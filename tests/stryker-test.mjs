@@ -22,7 +22,7 @@ import { argsOf, asItStands, attributed, counted, dispatch, optionsOf, stopTests
 import { handed } from "../scripts/stryker-vm.mjs";
 import { counted as countedFaults, faultsOf } from "../scripts/strength-report.mjs";
 import { OWNER, inTime, linkedAway, removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
-import { signalShutdown } from "./stryker-signal-fixture.mjs";
+import { signalShutdown, signalSiblingControl } from "./stryker-signal-fixture.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500).replace(/\n/g, "\n     ")}`}`); } };
@@ -400,6 +400,17 @@ try {
     if (process.platform !== "win32") {
       const signal = await signalShutdown(repoOf("signal-repo", "test/a-test.mjs"), { scratch, script: SCRIPT, tool: TOOL });
       ok(signal === "", "a run stopped by a signal stops Stryker with it, and takes its working copy away", signal);
+      const controls = name => fs.mkdtempSync(path.join(scratch, name));
+      const missing = await signalShutdown(repoOf("signal-missing-repo", "test/a-test.mjs"), { scratch: controls("no-start-"), script: SCRIPT, tool: path.join(scratch, "missing-tool") });
+      ok(missing === "the fixture launcher failed before recording both a mutation plan and a test start", "the signal fixture identifies a failed tool launch", missing);
+      let missed = 0;
+      const unseen = await signalShutdown(repoOf("signal-unseen-repo", "test/a-test.mjs"), {
+        scratch: controls("no-observation-"), script: SCRIPT, tool: TOOL,
+        acceptObservation: () => { missed++; return false; },
+      });
+      ok(missed > 0 && unseen === "the fixture started work but its live owned groups could not be verified before SIGTERM", "the signal fixture fails when a real live observation is unavailable", unseen);
+      const sibling = await signalSiblingControl(repoOf("signal-sibling-repo", "test/a-test.mjs"), controls("survivor-"));
+      ok(sibling === "an owned fixture process group still has running members", "the signal fixture rejects a surviving detached sibling of the marked test", sibling);
     }
     // (a test that runs the code in a vm context with no process in it: the fault reaches it, #1361, point 26)
     const w = repoOf("vm-repo", "test/a-test.mjs");
