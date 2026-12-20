@@ -36,8 +36,8 @@ import { notLinked, parseBaseline, unclaimed } from "./shape.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
-import { guardProcess, REVISION, SAFE } from "./revision.mjs";
-import { gitExec } from "./git-entry.mjs";
+import { guardProcess, REVISION } from "./revision.mjs";
+import { git } from "./shape-files.mjs";
 import { saysMend } from "./mend.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
@@ -179,7 +179,6 @@ function baseOf() {
   const name = process.env.SCREENS_BASE || "";
   if (!name) return null;
   if (!REVISION.test(name)) refuse(`SCREENS_BASE (${JSON.stringify(name).slice(0, 80)}) is no plain name of a commit or branch`, "set it to the pull request's base, such as origin/main");
-  const git = args => gitExec([...SAFE, ...args], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "ignore"] });
   try { git(["rev-parse", "--verify", "--quiet", `${name}^{commit}`]); } catch { refuse(`${name} is not a commit here`, `fetch it (git fetch origin ${name.replace(/^origin\//u, "")}), or set SCREENS_BASE to the pull request's base`); }
   // a file the base does not hold is null; one it holds and that cannot be read refuses, never reading as none
   const show = file => {

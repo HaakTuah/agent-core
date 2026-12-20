@@ -8,10 +8,11 @@
 // repository leaves nothing out. Every name is invented. Git, through the core's own entry to it, and Node's own modules.
 //
 //   node tests/shape-copy-left-out-test.mjs
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { parseConfig } from "../scripts/shape-config.mjs";
-import { codeListed, standing, standingAt, testsListed } from "../scripts/shape-files.mjs";
+import { codeListed, git as shapeGit, standing, standingAt, testsListed } from "../scripts/shape-files.mjs";
 import { measuredCode } from "../scripts/strength.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
@@ -64,6 +65,17 @@ const inCopy = (files, copy) => [...files].filter(f => f.startsWith(copy));
   const cwd = process.cwd();
   process.chdir(dir);
   try {
+    // #3102: the listing above failed on hosts refusing an unused input pipe. Both
+    // a pipe and the null device give EOF, so have Git pass its stdin to a probe.
+    const probe = ["-c", `alias.stdin-kind=!node -e 'const fs = require("node:fs"); fs.writeSync(1, String(fs.fstatSync(0).isCharacterDevice()))'`, "stdin-kind"];
+    ok(shapeGit(probe) === "true", "a shape read requests no input pipe");
+    ok(shapeGit(probe, { input: "" }) === "false", "even an empty explicit input keeps its pipe");
+    ok(shapeGit(probe, { stdio: "pipe" }) === "false", "explicit streams take precedence");
+    const bytes = fs.readFileSync("src/app.js");
+    ok(shapeGit(["hash-object", "--stdin"], { input: bytes }) === shapeGit(["hash-object", "src/app.js"]), "Git receives the caller's input bytes");
+    assert.throws(() => shapeGit(["rev-parse", "--verify", "--quiet", "HEAD^"]), { status: 1 });
+    assert.throws(() => shapeGit(["version"], { maxBuffer: 1 }), { code: "ENOBUFS" });
+
     const at = standingAt("HEAD", c);
     ok(inCopy(Object.keys(at.texts), "core/").length === 0 && inCopy(at.tests, "core/").length === 0 && "src/app.js" in at.texts && "package.json" in at.texts && at.tests.has("tests/app-test.js"),
       "standingAt reads a commit's files with the copy left out", () => JSON.stringify({ texts: Object.keys(at.texts), tests: [...at.tests] }));

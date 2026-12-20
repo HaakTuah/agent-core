@@ -19,7 +19,10 @@ guardProcess();
 
 // ---- the project's files ----
 
-export const git = (args, opts = {}) => gitExec([...SAFE, ...args], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "ignore"], ...opts });
+// A restricted host can refuse even an unused synchronous input pipe (#3102).
+export const git = (args, opts) => gitExec([...SAFE, ...args], {
+  encoding: "utf8", maxBuffer: 1 << 28, stdio: [opts?.input === undefined ? "ignore" : "pipe", "pipe", "ignore"], ...opts,
+});
 export const tolerant = read => { try { return read(); } catch { return null; } }; // (what the base cannot be read by holds nothing there)
 const lsFiles = (specs, root) => (specs.length ? git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...specs], { cwd: root }).split("\0").filter(Boolean) : []);
 // The files of the config's "code" and "tests" are the project's own alone: none in the copy of the core at `root`, which
