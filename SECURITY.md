@@ -60,8 +60,10 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      rules each role cites (`scripts/cited.mjs`, for the state report, a text read only where an account the host lets
      write gave it, or Codex on a pull request's lines); limits: 64 MB of an answer (256 MB
      for the look's, the count's and for the security-review check's and the code-review wait's), 20 pages of 100 for the tools reader and 50 for the look's, every page for the review checks,
-     whose jobs stop at 6 and 5 minutes, and for the count 500 pages of 100 of the comments, 50 of the merged pull
-     requests and a line read as a heading only within 300 characters; hostile tests: `tests/hostile-pr-comments-test.mjs`; for the closing attribution
+     whose jobs stop at 6 and 5 minutes. The count reads up to 50 pages of 100 closed pull requests for merges
+     and up to 500 pages of 100 comments from each list (`issues/comments` and `pulls/comments`). If page 500
+     of either list is full, the count reports the month unread (`scripts/gh-pages.mjs`). It reads a line as a
+     heading only within 300 characters. The hostile tests: `tests/hostile-pr-comments-test.mjs`; for the closing attribution
      line, `tests/tools-read-test.mjs`; for the order's own reading of names, `tests/stage-order-test.mjs`; and
      for the count, `tests/cited-test.mjs`.
    - the monthly outcomes report's existing PR descriptions, review comments, and commit lists (`scripts/usage-attempts.mjs`).
@@ -76,7 +78,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      changed records' context to distinguish binary evidence on either side from words),
      the licence check for standing model pins (`scripts/licences.mjs`, the raw NUL-separated Git diff
      from the base to the index, with both sides of candidate documentation read by object ID),
-     the selection of tests (`scripts/select.mjs`, its limits and `git show` reads also in `scripts/select-reach.mjs` and `scripts/select-copy.mjs`, and its reader of the folders a file lists `scripts/select-folders.mjs`, and for C# the files of C# and MSBuild git holds beside those the config reads and MSBuild's `<Using>` items, `scripts/select-csharp-project.mjs`), the tree a copy must be (`scripts/copy-tree.mjs`) and the lines
+     the selection of tests (`scripts/select.mjs`, its limits and `git show` reads also in `scripts/select-reach.mjs` and
+     `scripts/select-copy.mjs`, and its reader of the folders a file lists `scripts/select-folders.mjs`),
+     including the C# files each test reaches (`scripts/select-csharp.mjs`), code missing from the parser's tokens
+     (`scripts/select-csharp-text.mjs`), delegate declarations (`scripts/select-csharp-delegates.mjs`), what MSBuild
+     and solutions build (`scripts/select-csharp-compiles.mjs`), MSBuild's `<Using>` items and files Git tracks
+     beyond those the config reads (`scripts/select-csharp-project.mjs`), the tree a copy must be (`scripts/copy-tree.mjs`) and the lines
      a pull request adds under its manifest's "Differences" (`scripts/pr-reasons.mjs`), the numbers of the entries of
      `scripts/holders/` it adds or changes (`scripts/pr-number.mjs`, which reads a tree's regular files alone in four
      calls of git whatever their count, a link or a submodule refused with its mend), the rule files a checkout
@@ -122,10 +129,14 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      trials with at most 3 s per test invocation and 100 locations shown; and of all the files a pull request changes together, 4,000,000 characters and 1.5 s of reading, of any
      one file of JavaScript, TypeScript or Python it leaves as it was, 4,000,000 characters, 1.5 s to link the files and follow
      the links from each test, a string a file that lists a folder holds past twice the longest path and 64 more read as naming none, and 3 s for the whole of it, the project's own files read too, past which the selection
-     reads no more and runs the whole suite (`scripts/hurry.mjs`), as it does past 4,000,000 bytes of the files of C#
-     and MSBuild git holds beside, past 4,000,000 characters of the MSBuild files read for their `<Using>` items, and
-     past 4,000,000 characters of the changed files of C# read at the base by `git show`, a link, a file that is not
-     UTF-8 or a path with a control character among those held beside leaving every file of C# unsure; and of the selection's rules file (the manifest, or `AGENTS.md`), 1,048,576 bytes of
+     reads no more and runs the whole suite (`scripts/hurry.mjs`). The C# readers share these selection limits.
+     The whole suite also runs past 4,000,000 bytes of additional C#, MSBuild and solution files together,
+     4,000,000 characters of MSBuild files read for `<Using>` items or 4,000,000 characters of changed C# files
+     read at the base by `git show`. The selection marks every C# file unsure if Git tracks a link or submodule
+     anywhere, if Git cannot be queried or if an additional file cannot be read as UTF-8. Other triggers include
+     a control character in a path the reader checks, `Directory.Build.rsp`, a `*.*proj` file other than a `.csproj`,
+     a solution or filter that may build anything beyond the known `.csproj` files, or a file the SDK compiles
+     to C# (`.razor`, `.cshtml`, `.xaml` or `.axaml`). For the selection's rules file (the manifest, or `AGENTS.md`), 1,048,576 bytes of
      a regular file, read by the manifest's reader (`scripts/core-path.mjs`), which here refuses a link where the
      manifest's other readers follow one, past which, or where it is a link, it is read as no rules file; and of the
      shape check's config it names, 1,048,576 bytes of a regular file reached through no link, past which, or where it is no
@@ -136,7 +147,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      `tests/code-shape-functions-test.mjs`, `tests/shape-readers-csharp-test.mjs` and `tests/shape-readers-python-test.mjs`,
      for the words check `tests/general-test.mjs`, for standing model pins `tests/licence-weight-digests-test.mjs`, for changed systems `tests/system-coverage-test.mjs`,
      for the audit report `tests/dose-test.mjs` and `tests/audit-record-test.mjs`, for the
-     rules file and the config `tests/select-test.mjs`, for C# `tests/select-csharp-held-test.mjs`,
+     rules file and the config `tests/select-test.mjs`, for C# `tests/select-csharp-test.mjs`,
+     `tests/select-csharp-compile-test.mjs`, `tests/select-csharp-held-test.mjs`,
      `tests/select-csharp-msbuild-test.mjs`, `tests/select-csharp-unsure-test.mjs` and, timed,
      `tests/select-csharp-slow-test.mjs`, for the entries' numbers, `tests/pr-description-entries-test.mjs`, and for the look's reader
      `tests/look-order-test.mjs`, and for the extra strength trials `tests/strength-cases-test.mjs` and `tests/strength-test.mjs`.
