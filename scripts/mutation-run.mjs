@@ -51,9 +51,8 @@ export function testsAgainst({ texts, tests, testTexts, config }, every) {
 const live = new Set();
 export const stopAll = () => { for (const stop of live) stop(); };
 
-// A test file as a word that is never an option to node, nor to the vitest it starts: a path from where it runs, so that
-// a name which opens with the mark of an option is no option (#2440). To node it is that file; vitest reads it as a
-// filter, which also matches any other test file whose path holds it (#2480). A path that is already absolute stands as it is.
+// A test file as a word that is never an option to node (#2440). An absolute path stands as it is.
+// The Vitest adapter also takes this word as a literal path, never as a CLI filter (#2480).
 export const fileWord = file => (path.isAbsolute(file) ? file : `./${file}`);
 
 // One run of a test file in a working copy: "passed", "failed" or "timeout", and how long it took, in seconds. `test`
@@ -62,8 +61,9 @@ export const fileWord = file => (path.isAbsolute(file) ? file : `./${file}`);
 // `started` is told the test's process id as it starts (off Windows, its group's too). Given `tail`, a count of
 // bytes, it keeps that much of the end of the run's errors, as `err` (test-first.mjs reads what node could not import),
 // and once the run ends stops what it left running and lets its errors go, so that nothing it started holds the caller.
+// Without a tail, exitProblem can identify a runner's own failure, which is no test failure.
 /** @param {(pid: number) => void} [started] */
-export function run(test, cwd, limit, env = process.env, started = () => {}, tail = 0) {
+export function run(test, cwd, limit, env = process.env, started = () => {}, tail = 0, exitProblem = code => "") {
   return new Promise(done => {
     // (in a group of its own off Windows, so that a test past its time is stopped with what it started)
     const start = Date.now(), group = process.platform !== "win32", args = typeof test === "string" ? [fileWord(test)] : test;
@@ -86,7 +86,7 @@ export function run(test, cwd, limit, env = process.env, started = () => {}, tai
     live.add(stop);
     const timer = setTimeout(() => { stop(); end("timeout"); }, limit * 1000);
     child.on("error", e => end("failed", "code" in e ? String(e.code) : "unknown error"));
-    if (!tail) { child.on("exit", code => end(code === 0 ? "passed" : "failed")); return; }
+    if (!tail) { child.on("exit", code => end(code === 0 ? "passed" : "failed", exitProblem(code))); return; }
     child.stderr?.on("data", d => { err = (err + d).slice(-tail); });
     // (its errors read to their end, or, where something it started holds them open, a second after it exits)
     child.on("close", code => end(code === 0 ? "passed" : "failed"));

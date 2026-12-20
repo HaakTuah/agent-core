@@ -1,6 +1,6 @@
 // Stryker run as a *mutation tool* (tasks/test-strength.md, "How strong the tests are"; #581): the core's own, as its
 // AGENTS.md names it, and one any project whose code is JavaScript or TypeScript, and whose tests are files run by
-// `node <file>`, or by its own vitest (`vitest run <file>`, with --runner vitest; #1274), may name too, with Stryker
+// `node <file>`, or by its own vitest (via vitest/node, with --runner vitest; #1274, #2480), may name too, with Stryker
 // installed where it says. Stryker puts faults into the lines named. This script supplies:
 // - the tests: Stryker's command runner runs, for each fault, this script again (with --tests), which runs the tests
 //   that name the fault's file one after the other until one fails (for --every see below):
@@ -49,6 +49,7 @@ import { own } from "./own-mend.mjs";
 import { MIB, coreText, readOwn } from "./own-read.mjs";
 import { catchers, catchesAt, whole } from "./stryker-plugin.mjs";
 import { ACTIVE } from "./stryker-vm.mjs";
+import { VITEST_FAILED } from "./stryker-vitest.mjs";
 import { linesOf, miscounted, partsOf, told, untaken } from "./stryker-choice.mjs";
 import { CAUGHT, LOST, Refused, SURVIVED, refuse, statusOf } from "./strength-report.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -73,7 +74,7 @@ export function testsFor(map, active, readPlan = p => parseBounded(readOwn(p, { 
 
 // The folder the tests now running are named in by their process ids, each a group of its own off Windows, so that
 // the run that stops Stryker stops them too (stopTests), and the words node is given before a test's file (none, or
-// the project's vitest and run); both set from the map by dispatch.
+// the Vitest adapter and the project's vitest); both set from the map by dispatch.
 let groups = null, runner = [];
 
 // The words node is given to run one test: its file, after the preload that hands the fault switched on to the code
@@ -106,7 +107,9 @@ export function vitestAt(root) {
 // and all it started, named in `groups` while it runs.
 async function once(test, seconds, env) {
   let at = null;
-  const r = await run(argsOf(runner, test), process.cwd(), seconds, env, pid => { if (groups) fs.writeFileSync(at = path.join(groups, String(pid)), ""); });
+  const started = pid => { if (groups) fs.writeFileSync(at = path.join(groups, String(pid)), ""); };
+  const r = await run(argsOf(runner, test), process.cwd(), seconds, env, started, 0,
+    code => runner.length && code !== 0 && code !== VITEST_FAILED ? "check vitest/node support and exact test discovery" : "");
   if (at) fs.rmSync(at, { force: true });
   return r;
 }
@@ -146,7 +149,7 @@ export async function asItStands(test, asIs, run1 = once) {
 // The reporter checks that record since Stryker itself treats both exits alike.
 export async function dispatch(map, active, run1 = once) {
   groups = map.groups ?? null;
-  runner = map.runner ?? [];
+  runner = map.runner?.length ? [path.join(HERE, "stryker-vitest.mjs"), ...map.runner] : [];
   if (active === undefined || active === "") return 0;
   const caught = [], at = catchesAt(map.plan, active);
   let excluded = false;
@@ -348,7 +351,7 @@ async function main(argv) {
     fs.mkdirSync(scratch);
     recordScratch(made, scratch);
     const dir = copyOf(path.join(tmp, "copy"), copies);
-    const { configAt, asIs, took, plan } = setUp(scratch, { wanted, parts, project, every, report: out, prefix: program ? [program, "run"] : [] });
+    const { configAt, asIs, took, plan } = setUp(scratch, { wanted, parts, project, every, report: out, prefix: program ? [program] : [] });
     fs.rmSync(out, { force: true });
     const ran = await stryker(bin, configAt, dir, (until - Date.now()) / 1000);
     stopTests(path.join(scratch, "groups"));
