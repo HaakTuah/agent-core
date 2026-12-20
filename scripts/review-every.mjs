@@ -2,7 +2,7 @@
 // a checkout of the default branch. No PR field, proposed file or review can set policy.
 import { inputText, MIB, readOwn } from "./own-read.mjs";
 import { parseBounded } from "./guards.mjs";
-import { needsHistory } from "./review-score.mjs";
+import { needsHistory, sameCopy } from "./review-score.mjs";
 import { assessmentRecord } from "./review-assessment.mjs";
 import { own } from "./own-mend.mjs";
 import { started } from "./started.mjs";
@@ -55,6 +55,10 @@ export function missingOf({ codexDone, posted, late = posted, standing = posted 
 // An older module prints nothing and the workflow keeps the proof.
 if (started(import.meta.url)) {
   if (process.argv[2] === "--policy") console.log(policyOf() ?? "unknown");
+  if (process.argv[2] === "--score-manifest") {
+    const previous = Buffer.from(inputText({ bound: 2 * MIB }), "base64").toString("utf8");
+    if (sameCopy(previous, process.env.ROOT)) console.log("same");
+  }
   if (process.argv[2] === "--score-history") {
     try {
       const pages = parseBounded(inputText({ bound: 256 * MIB }));

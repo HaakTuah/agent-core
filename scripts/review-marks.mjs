@@ -29,7 +29,7 @@
 // Node's own modules only.
 import { blockingOf, codexFind, jobsIn, otherOf, postedKind, scoreOf, stanceOf } from "./review-record.mjs";
 import { named } from "./review-stands.mjs";
-import { scoreStop } from "./review-score.mjs";
+import { ROUTINE_SINCE, scoreStop } from "./review-score.mjs";
 import { WRITERS, asPosted, unreadBy } from "./review-writers.mjs";
 import { RIGHTS_UNREAD } from "./review-status.mjs";
 import { own } from "./own-mend.mjs";
@@ -39,7 +39,7 @@ export const MARKS_SINCE = "2026-11-18T00:00:00Z";
 // The day from which a posted review is asked its score too (#710): reviews posted before it was asked are not held.
 export const SCORE_SINCE = "2026-11-20T00:00:00Z";
 // #2043 point 2. Apply the trial dates to each post, even on an older PR.
-export const ROUTINE_SINCE = "2026-12-05T00:00:00Z";
+export { ROUTINE_SINCE };
 // The day from which a posted code review is asked its stance as a check reads it (#1118, the sweep's eighth batch):
 // reviews posted before the check came are not held.
 export const STANCE_SINCE = "2026-11-30T00:00:00Z";

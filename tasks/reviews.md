@@ -183,9 +183,11 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      Where the code and security statuses enforce review, both use `asPosted` in
      `core/scripts/review-writers.mjs` to check that the comment is unedited.
      The routine score trial ended (#2043, point 2). The check preserves the prior treatment
-     of posts before 20 December 2026 at 18:49:25 UTC in the core, or before the merge
-     that brought this change to a project's default branch. Without proof of that later
-     date the core's cutoff applies. A missing score stays unknown
+     of posts before 20 December 2026 at 18:49:25 UTC in the core. In a project the
+     exception ends at the first merge restoring scores on its default branch. It applies
+     only with proof the installed copy used the trial before that merge. A move, a
+     reinstall or unreadable history can require a fresh scored review even for an
+     older post. A missing score stays unknown
      (`-` in `scripts/replay-read.mjs`).
 4. **The design check:** the independent reader judges the work against the design and its
    "Readings taken" as the stand-in would. Complete it once before merge, on the draft where

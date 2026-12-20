@@ -254,6 +254,7 @@ const NOT_CHECKS = {
   "scripts/clean-merges.mjs": "run by security-review.yml as a proof alone: a merge it does not prove stops a review of an earlier commit, and the status says its own mend",
   "scripts/review-every.mjs": "security-review.yml uses --policy to decide whether to skip power classification and --score-history to request adoption evidence. Without proof the stricter checks apply. The two review checks decide their statuses and give their own mends.",
   "scripts/review-score.mjs": "security-review.yml dates the first merge of this module. Only the status checks run its policy and give its mends.",
+  "scripts/review-marks.mjs": "security-review.yml reads the previous reader's blob ID. Only the installed status checks run the reader and give its mends.",
   "scripts/power.mjs": "security-review.yml uses its output as evidence. Without that proof no later commit counts as light, and paired review uses the conservative classification for files that may run. The review statuses decide what is missing.",
   "scripts/queue-only.mjs": "run by own-security-review.yml as a proof alone: a pull request it does not prove gets its reviews as any other, the job passing and the status saying its own mend",
   ".github/workflows/preview.yml": "publishes a preview of a pull request's site",
