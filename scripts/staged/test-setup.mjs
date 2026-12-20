@@ -20,7 +20,10 @@ export { ok };
 export const s = scratch("staged-test-");
 // Run once per commit and options (#715). The kit's verdict fetches the scratch core,
 // whose main is the pin. Skipping the verdict would also skip the empty project's reading.
-keepKits(path.join(s.tmp, "kits"), { ...scratchEnv(s.core, s.tmp), GIT_NO_LAZY_FETCH: "1" });
+const kitEnv = { ...scratchEnv(s.core, s.tmp), GIT_NO_LAZY_FETCH: "1" };
+// Keep the install's cache and offline mode without inheriting npm credentials or other settings.
+for (const [key, value] of Object.entries(process.env)) if (/^npm_config_(cache|offline)$/iu.test(key)) kitEnv[key] = value;
+keepKits(path.join(s.tmp, "kits"), kitEnv);
 export const env = { ...s.env };
 let n = 0;
 // (the number the last case folder took, for a name that stands beside them)
