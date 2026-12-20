@@ -79,7 +79,7 @@ const lines = [group, "##[endgroup]", start, "ok  child output", pass, "---- tes
   "ran 3 tests of the parts rest third: 1 passed, 1 failed, 1 not run whole"];
 const log = list => list.map(line => stamp + line).join("\r\n");
 const body = log(lines);
-function audit(jobs, output) {
+function audit(jobs, output, named = steps) {
   const asked = [], warnings = [];
   const gh = (route, flag) => {
     if (route.includes("/workflows/")) return JSON.stringify({ workflow_runs: [{ id: 1, created_at: at }] });
@@ -88,7 +88,7 @@ function audit(jobs, output) {
     if (output instanceof Error) throw output;
     return typeof output === "function" ? output(route) : output;
   };
-  const runs = workflowRuns("org/test", "tests.yml", 30, steps, tests, gh, s => warnings.push(s));
+  const runs = workflowRuns("org/test", "tests.yml", 30, named, tests, gh, s => warnings.push(s));
   return { runs, asked, warnings };
 }
 
@@ -162,3 +162,95 @@ for (const other of [{ ...job, id: "../" }, { ...job, steps: [solo] }, { ...job,
   assert.deepEqual(audit([other], body).asked, []);
 }
 console.log("ok   #1615 runner results, retries, ambiguous batches and unreadable logs");
+
+// #2020. A non-run in a numbered, successful step must not turn a real failure into a flaky one.
+const direct = { ...solo, number: 2 }, only = { ...job, steps: [direct] };
+const launch = "##[group]Run node tests/d-test.mjs", header = [launch, "##[endgroup]"];
+const mark = NOT_RUN + " no tool", partial = log([...header, "ok  first case", mark, mark]);
+const skipped = audit([only, only], partial);
+assert.deepEqual(skipped.runs.map(r => [r.test, r.passed, r.seconds, r.cases]),
+  [["tests/d-test.mjs", null, 0, { passed: 0, failed: 0, notRun: 1 }]]);
+assert.deepEqual(skipped.asked, result.asked);
+assert.deepEqual(skipped.warnings, []);
+assert.deepEqual(audit([only], "\uFEFF" + partial.replaceAll("\r\n", "\n")).runs, skipped.runs);
+const broken = { ...only, id: 44, steps: [{ ...direct, conclusion: "failure" }] };
+const both = audit([broken, only], partial);
+assert.equal(both.asked.length, 1);
+const row = record({ tests, runs: both.runs, alone: null, named: new Set(), proof: new Set(), screens: new Set() }).at(-1);
+assert.deepEqual([row.real, row.flaky, row.last, row.seconds, row.cases], [1, 0, at, 5, { passed: 0, failed: 1, notRun: 1 }]);
+const laterSolo = { ...direct, started_at: "2026-11-16T12:00:05Z", completed_at: "2026-11-16T12:00:09Z" };
+const shared = { ...job, steps: [{ ...batch, number: 1 }, laterSolo] };
+const laterLog = partial.replaceAll(":01.952", ":06.952");
+const combined = audit([shared], body + "\n" + laterLog);
+assert.deepEqual(combined.asked, result.asked);
+assert.deepEqual(combined.runs.slice(0, 3), result.runs.slice(0, 3));
+assert.equal(combined.runs[3].passed, null);
+assert.deepEqual(combined.warnings, []);
+const laterOther = { ...laterSolo, number: 3, name: "Other" };
+const unrelated = log(["##[group]Run unrelated", "##[endgroup]", mark]).replaceAll(":01.952", ":06.952");
+const untouched = audit([{ ...job, steps: [direct, laterOther] }],
+  log([mark, launch, mark, "##[endgroup]", " " + mark, "ok " + mark]) + "\n" + unrelated);
+assert.deepEqual(untouched.runs, [result.runs[3]]);
+const pairSteps = stepsOf(flow + "      - name: Second\n        run: node tests/a-test.mjs\n", tests);
+const fast = { ...direct, started_at: stamp.slice(0, 19) + "Z", completed_at: stamp.slice(0, 19) + "Z" };
+const second = { ...fast, name: "Second", number: 3 };
+const close = { ...job, steps: [fast, second] };
+const otherHeader = [launch.replace("d-test", "a-test"), "##[endgroup]"];
+// A test can print a Run group before the next step starts in the same
+// second. Its marker must not disappear into an unverified boundary.
+const touching = { ...job, steps: [direct, { ...laterOther, name: "Second" }] };
+const overlap = items => audit([touching], log(header) + "\n" +
+  log([...items, ...otherHeader, "ok"]).replaceAll(":01.952", ":05.952"), pairSteps);
+const nested = "##[group]Run nested";
+for (const headings of [[nested], [otherHeader[0]], [otherHeader[0], nested], [...otherHeader, nested]]) {
+  const unmarked = overlap([...headings, "ok"]);
+  assert.equal(unmarked.runs[0].test, "tests/d-test.mjs");
+  assert.equal(unmarked.runs[0].passed, true);
+  const marked = overlap([...headings, mark]);
+  assert.deepEqual(marked.runs, unmarked.runs.slice(1));
+  assert.deepEqual(marked.asked, result.asked);
+  assert.equal(marked.warnings.length, 1);
+}
+assert.deepEqual(overlap([mark]).runs.map(r => r.passed), [null, true]);
+for (const [a, b] of [[mark, "ok"], ["ok", mark], [mark, mark]]) {
+  const adjacent = audit([close], log([...header, a, ...otherHeader, b]), pairSteps);
+  assert.deepEqual(adjacent.runs.map(r => r.passed), [a === mark ? null : true, b === mark ? null : true]);
+  assert.deepEqual(adjacent.asked, result.asked);
+  assert.deepEqual(adjacent.warnings, []);
+}
+for (const after of [{ ...second, name: "Post cleanup" }, { ...second, name: "Solo" }, { ...second, number: 2 },
+  { ...second, started_at: null }]) {
+  const uncertain = audit([{ ...job, steps: [fast, after] }], partial, pairSteps);
+  assert.deepEqual(uncertain.runs, []);
+  assert.equal(uncertain.warnings.length, 1);
+}
+// The older unnumbered job shape above retains its host records. A missing
+// number within a numbered job, or an invalid number, proves no success.
+for (const number of [null, 0, -1, "2", Number.MAX_SAFE_INTEGER + 1]) {
+  const invalid = audit([{ ...job, steps: [{ ...direct, number }] }], partial);
+  assert.deepEqual(invalid.runs, []);
+  assert.deepEqual(invalid.asked, []);
+  assert.equal(invalid.warnings.length, 1);
+}
+const missingNumber = audit([{ ...job, steps: [{ ...batch, number: 1 }, solo] }], body);
+assert.deepEqual(missingNumber.runs, result.runs.slice(0, 3));
+assert.equal(missingNumber.warnings.length, 1);
+const absent = audit([broken, only], new Error("private text"));
+assert.deepEqual(absent.runs.map(r => r.passed), [false]);
+assert.equal(absent.warnings.length, 1);
+const malformed = audit([{ ...only, steps: [null, direct] }, broken], partial);
+assert.deepEqual(malformed.runs, absent.runs);
+assert.deepEqual(malformed.asked, []);
+assert.equal(malformed.warnings.length, 1);
+for (const data of [new Error("private text"), [], [partial], "", partial + "\n" + partial, laterLog,
+  log([...header, "##[group]Run unrelated", "##[endgroup]", mark]),
+  partial.replace(launch, launch + " && echo other"), partial.replace(launch, "##[group]Run ../d-test.mjs"),
+  partial.replace(launch, "##[group]Run <tag>"), partial.replace("##[endgroup]", ""), partial.replaceAll("11-16", "02-30"),
+  partial.replaceAll("\r\n", "\u2028"), partial.replace(stamp, stamp.replace(":01.", ":04.")),
+  partial + "x".repeat(LOG_MAX)]) {
+  const uncertain = audit([only], data);
+  assert.deepEqual(uncertain.runs, []);
+  assert.equal(uncertain.warnings.length, 1);
+  assert.ok(!uncertain.warnings[0].includes("private text"));
+}
+console.log("ok   #2020 non-runs in separate steps, including a job shared with tests-run");

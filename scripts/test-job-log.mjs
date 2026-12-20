@@ -1,8 +1,9 @@
-// The core's tests-run step only (#1615). A job log includes earlier steps and arbitrary test output.
+// A job log includes earlier steps and arbitrary test output (#1615, #2020).
 // Require GitHub's command group and the runner's file pairs and final counts, including zero tests.
-// Never infer a file's result from the step's conclusion or print anything the log supplied.
+// Never infer a runner file's result from the step's conclusion or print anything the log supplied.
 import { jobLog, LOG_MAX } from "./job-log.mjs";
 import { NOT_RUN } from "./not-run.mjs";
+import { timeOf } from "./moment.mjs";
 
 export const RUNNER = 'node scripts/printer.mjs node scripts/tests-run.mjs "$PARTS"';
 const GROUP = "##[group]Run ";
@@ -21,7 +22,6 @@ function outcome(text) {
 
 // Keep only the runner's own report lines. A second command group makes the job ambiguous.
 function report(log) {
-  if (Buffer.byteLength(log) > LOG_MAX) return null;
   let active = false, found = false;
   const lines = [];
   for (const line of log.matchAll(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z (.*)$/gmu)) {
@@ -71,9 +71,123 @@ function verified(files, total, step, tests) {
   return rows;
 }
 
-// No guesses for interrupted, expired or ambiguous jobs. A failed log read leaves separate steps intact.
-export function runnerResults(job, step, steps, tests, gh, repo) {
-  if (!Number.isSafeInteger(job.id) || job.id <= 0 || job.steps.filter(s => steps.get(s.name) === RUNNER).length !== 1) return null;
-  try { return read(jobLog(gh, `repos/${repo}/actions/jobs/${job.id}/logs`), step, tests); }
-  catch { return null; }
+// The job log has commands, not step names. Match the exact launch in a numbered,
+// ordered step. Refuse repeated commands and any output that could belong to the
+// next step (even a cleanup step without a Run group). Host times have second precision.
+function launches(job, steps) {
+  const wanted = new Map();
+  let number = 0, last = 0, previous;
+  for (const step of job.steps ?? []) {
+    if (!Number.isSafeInteger(step.number) || step.number <= number) return null;
+    number = step.number;
+    if (step.conclusion === "skipped") continue;
+    const start = timeOf(step.started_at), end = timeOf(step.completed_at);
+    if (start === null || end === null || start < last || end < start) return null;
+    const current = { start, until: end + 1000, last: start };
+    if (previous) previous.next = current;
+    last = end;
+    const run = steps.commands?.get(step.name);
+    previous = current;
+    if (run) wanted.set(run, wanted.has(run) ? null : current);
+  }
+  return wanted;
+}
+
+// The final second can be shared. There a distinct next command must actually
+// follow the marker, in the job's order, to separate the two steps.
+function consistent(match) {
+  if (!match?.closed || match.invalid) return false;
+  const next = match.next;
+  return !next || (!match.sharedMarker && match.last < next.start) ||
+    (match.following === next && next.confirmed && match.last <= next.opened);
+}
+
+// Run headings can come from a test, even several before one marker. Check
+// every displaced command once at the first marker after it.
+function sharedMarker(pending, at) {
+  for (const match of pending) {
+    if (at === null || at < match.until) match.sharedMarker = true;
+  }
+  pending.clear();
+}
+
+function separate(log, wanted) {
+  const pending = new Set();
+  let active;
+  for (const [raw] of log.matchAll(/[^\n]+/gu)) {
+    const parsed = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{1,9}Z) (.*)\r?$/u.exec(raw);
+    if (!parsed) return false;
+    const [, stamp, line] = parsed;
+    if (line.startsWith(NOT_RUN)) sharedMarker(pending, timeOf(stamp));
+    if (line.startsWith(GROUP)) {
+      const next = wanted.get(line.slice(GROUP.length));
+      if (active) {
+        const at = timeOf(stamp);
+        if (!active.next || at === null || at < active.next.start) active.invalid = true;
+        active.following = next;
+        pending.add(active);
+      }
+      active = next;
+    } else if (!active || (line !== "##[endgroup]" && !line.startsWith(NOT_RUN))) continue;
+    if (active) observe(active, timeOf(stamp), line);
+  }
+  // Verify later commands first so shared-second boundaries require a
+  // consistent sequence, including any repeated or missing headings.
+  for (const match of [...wanted.values()].reverse()) {
+    if (match) match.confirmed = consistent(match);
+  }
+  return true;
+}
+
+function observe(match, at, line) {
+  if (at === null || at < match.last || at >= match.until) match.invalid = true;
+  match.last = at;
+  if (line.startsWith(GROUP)) {
+    if (match.opened !== undefined) match.invalid = true;
+    match.opened = at;
+  } else if (line === "##[endgroup]") match.closed = true;
+  else if (match.closed) match.skipped = true;
+}
+
+function download(job, gh, repo) {
+  if (!Number.isSafeInteger(job.id) || job.id <= 0) return null;
+  try {
+    const log = jobLog(gh, `repos/${repo}/actions/jobs/${job.id}/logs`);
+    return typeof log === "string" && Buffer.byteLength(log) <= LOG_MAX ? log.replace(/^\uFEFF/u, "") : null;
+  } catch { return null; }
+}
+
+function separateResults(log, wanted, singles, steps, results) {
+  if (!wanted?.size || !separate(log, wanted)) return 0;
+  let read = 0;
+  for (const step of singles) {
+    const match = wanted.get(steps.commands.get(step.name));
+    if (!match?.confirmed) continue;
+    read++;
+    if (match.skipped) results.set(step, [{ test: steps.get(step.name), conclusion: "skipped", seconds: 0 }]);
+    else results.delete(step); // Use the host's measured success only after checking its log.
+  }
+  return read;
+}
+
+// One bounded read even when a job contains both kinds of step.
+export function jobResults(job, steps, tests, gh, repo) {
+  const results = new Map(), all = job.steps ?? [];
+  const runners = all.filter(step => steps.get(step.name) === RUNNER);
+  const runner = runners.length === 1 && ["success", "failure"].includes(runners[0].conclusion) && runners[0];
+  // Keep the older, wholly unnumbered records. In a numbered job a missing
+  // or malformed number cannot turn an unverified result into a pass.
+  const numbered = all.some(step => Object.hasOwn(step, "number"));
+  const singles = numbered ? all.filter(s => s.conclusion === "success" && steps.has(s.name) && steps.get(s.name) !== RUNNER) : [];
+  for (const step of singles) results.set(step, []);
+  let gaps = singles.length + runners.filter(s => ["success", "failure"].includes(s.conclusion)).length;
+  const wanted = singles.length ? launches(job, steps) : null;
+  const log = (runner || wanted?.size) && download(job, gh, repo);
+  if (!log) return { results, gaps };
+  if (runner) {
+    const rows = read(log, runner, tests);
+    if (rows) { results.set(runner, rows); gaps--; }
+  }
+  gaps -= separateResults(log, wanted, singles, steps, results);
+  return { results, gaps };
 }
