@@ -171,6 +171,24 @@ ok(missing.problem && mended(`FAIL: ${missing.problem}`) && sessionsIn(fileURLTo
   const dueButUnclear = [{ independent: [] }, { local: ["status"] }, { local: ["failed", "pending", "status"] }];
   for (const partial of dueButUnclear)
     ok(advice(partial).includes("Verify unresolved") && !advice(partial).includes(release), "an unknown path, status alone or interrupted command proves neither progress nor exhaustion");
+  // Path loss and unrelated results cannot tell us what an interrupted operation did.
+  const interrupted = ["pending", "status", "unavailable"];
+  for (const later of [["unavailable"], ["lost", "lost", "lost"], ["failed"], ["result"], ["status"]]) {
+    const out = advice({ local: ["pending", ...later] });
+    ok(out.includes("Verify unresolved") && !out.includes(release) && !out.includes("Try"),
+      "preserve interrupted work until the outcome is checked at source");
+  }
+  const waiting = advice({ work: "wait", local: interrupted });
+  ok(waiting.includes("Respect the wait") && waiting.includes("Verify unresolved") && !waiting.includes(release),
+    "waiting keeps the outstanding operation visible without prompting takeover");
+  const productive = advice({ local: fresh, independent: interrupted, running: [3] });
+  ok(productive.includes("Verify unresolved") && productive.includes("Continue verified") &&
+    productive.includes("Keep live") && !productive.includes(release), "protect unrelated productive work while reconciling a missing result");
+  ok(advice({ local: ["failed", ...interrupted.slice(1)] }).includes(release),
+    "a confirmed failed attempt and subsequent loss leave no unresolved operation");
+  const confirmed = advice({ local: ["result", "status"] });
+  ok(!confirmed.includes("Verify unresolved") && confirmed.includes("Continue verified"),
+    "the verified result in place of pending restores execution");
   const missing = { assigned: [1, 2, 3, 4], ended: [], complete: false };
   for (const change of [missing, { complete: false }, { ended: [1, 3] }])
     ok(advice(change).includes("Reconcile") && !advice(change).includes(release), "reconcile even an empty inventory, absent worker or mismatched identity");

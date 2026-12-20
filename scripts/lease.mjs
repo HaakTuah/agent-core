@@ -140,17 +140,20 @@ export function holding(entries, now) {
   };
 }
 
+// Neither a fresh claimant nor a named successor may reuse a holder in readable history.
+const heldBefore = (entries, session) => entries.some(e => e.kind === "lease" && e.session === session);
+
 // What a wake of session `me` does: { act: "renew" | "claim" | "stop", why }.
 export function decide(entries, me, now) {
   const h = holding(entries, now);
   if (!h) return { act: "claim", why: "no lease stands" };
   // Never recycle a superseded holder, even after the successor goes stale.
-  if (h.holder !== me && entries.some(e => e.kind === "lease" && e.session === me))
+  if (h.holder !== me && heldBefore(entries, me))
     return { act: "stop", why: "another session already replaced this holder" };
   if (h.handedTo !== null) {
-    if (h.handedTo === me) return { act: "claim", why: "the lease was handed over to this session" };
     if (h.holder === me) return { act: "stop", why: "a hand-over note newer than this session's lease replaced it" };
     if (h.handedTo === "any") return { act: "claim", why: "the lease was handed over to the next that wakes" };
+    if (h.handedTo === me) return { act: "claim", why: "the lease was handed over to this session" };
     if (!h.stranded) return { act: "stop", why: `a hand-over note names ${h.handedTo}` };
     return { act: "claim", why: `the hand-over note to ${h.handedTo} is over ${TERM_HOURS} hours old and it never took the lease` };
   }
@@ -463,7 +466,7 @@ const WRONG = [
   [o => !Number.isInteger(o.builders) || o.builders < 0 || o.builders > 999, "--builders is a whole number of builders running"],
   [o => o.handOver !== null && o.handOver !== "any" && !SESSION.test(o.handOver), "--hand-over names a session, or any"],
   [o => o.handOver !== null && o.session !== null, "--hand-over and --session go apart"],
-  [o => o.from !== null && (!SESSION.test(o.from) || !o.handOver || o.from === o.handOver), "--from needs the current holder and --hand-over to a different session or any"],
+  [o => o.from !== null && (!SESSION.test(o.from) || !o.handOver || (o.handOver !== "any" && o.from === o.handOver)), "--from needs the current holder and --hand-over to a different session or any"],
   [o => o.repo !== null && !aRepository(o.repo), "--repo is owner/name"],
   [o => o.owner !== null && !aLogin(o.owner), "--owner is an account's login"],
 ];
@@ -537,6 +540,18 @@ function guardRelease(h, all, entries, from, now) {
     throw new Error("check workers, cancellation and stop switch before releasing the lease");
 }
 
+function handOver(h, o, all, issue, entries, now, print) {
+  const open = o.handOver === "any";
+  if (!open && heldBefore(entries, o.handOver)) {
+    console.error(own`FAIL: the named successor already held this lease. Mend: verify a fresh successor before handing over`);
+    return 1;
+  }
+  guardRelease(h, all, entries, o.from, now);
+  h.comment(issue.number, handOverText(o.handOver, OPENER, o.tool));
+  print(`Handed the lease (#${issue.number}) over to ${open ? "the next that wakes" : o.handOver}.`);
+  return 0;
+}
+
 // What a run with an issue (or none) does, once the host answers: prints its lines and gives its exit code.
 function run(h, o, now, print) {
   const here = standing(h, o, print);
@@ -562,12 +577,7 @@ function run(h, o, now, print) {
     print(noLease(UNREAD(issue)));
     return 0;
   }
-  if (o.handOver !== null) {
-    guardRelease(h, all, entries, o.from, now);
-    h.comment(issue.number, handOverText(o.handOver, OPENER, o.tool));
-    print(`Handed the lease (#${issue.number}) over to ${o.handOver === "any" ? "the next that wakes" : o.handOver}.`);
-    return 0;
-  }
+  if (o.handOver !== null) return handOver(h, o, all, issue, entries, now, print);
   if (o.session === null) { print([`The lease: #${issue.number}.`, ...said(holding(entries, now))].join("\n")); return 0; }
   return wake(h, issue, entries, o, now, print);
 }

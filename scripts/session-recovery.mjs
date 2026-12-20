@@ -9,6 +9,8 @@
 // For each path, in order since the incident: failed, lost (cannot resume), unavailable (no safe remedy),
 // pending (operation unresolved), result (current useful execution verified at source), or status (everything
 // else, including renewals). One failed entry per failed execution, including each unsuccessful remedy.
+// Keep each pending marker until you verify that operation at source. Replace it with its actual
+// outcome then. Later events (even useful execution elsewhere) cannot settle it.
 // When checked, add "checkpoint":"saved" or "gaps", "recipient":"verified" or "unnamed", "cancelled":true.
 // Omit unresolved facts. Never give text of evidence, identifiers from the host or settings.
 import path from "node:path";
@@ -71,8 +73,14 @@ function succession(s) {
 
 function advice(s) {
   const states = [execution(s.local), execution(s.independent)];
-  if (states.includes("productive")) return "Continue verified work. Keep failed paths separate.";
-  if (states.includes("unknown")) return "Verify unresolved execution at source. Do not infer a failure or retry blindly.";
+  const waiting = s.work === "wait";
+  const pending = s.local.includes("pending") || s.independent.includes("pending");
+  const guidance = [];
+  if (waiting) guidance.push("Respect the wait. No takeover.");
+  else if (states.includes("productive")) guidance.push("Continue verified work. Keep failed paths separate.");
+  if (pending || (!waiting && states.includes("unknown")))
+    guidance.push("Verify unresolved execution at source. Do not infer a failure or retry blindly.");
+  if (guidance.length) return guidance.join(" ");
   if (states.includes("recover")) return "Try only a remaining safe changed path within the limit. Require useful execution.";
   return workers(s) ? "No further retries. Prepare succession." : succession(s);
 }
@@ -82,8 +90,7 @@ function assessment(s) {
   if (s.work === "uncertain") return ["Resolve authority, interruption or missing evidence. No restart or hand-over."];
   const risk = capacity(s);
   const caution = risk && risk + " Checkpoint now and stop adding affected load.";
-  const action = s.work === "wait" ? "Respect the wait. No takeover." : advice(s);
-  return [caution, workers(s), action].filter(Boolean);
+  return [caution, workers(s), advice(s)].filter(Boolean);
 }
 
 export function recovery(file) {

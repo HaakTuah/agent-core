@@ -295,4 +295,27 @@ const unnamed = [old];
 run(unnamed, 1, ["--hand-over", "any", "--from", "first"]);
 run(unnamed, 2, wake("first"), 2);
 run(unnamed, 3, wake("other"));
+// A previous holder cannot accept a named transfer. Both paths must leave the lease claimable.
+const succession = [old];
+run(succession, 1, release);
+run(succession, 2, wake("next"));
+for (const guard of [["--from", "next"], []]) {
+  run(succession, 3, ["--hand-over", "first", ...guard], 1);
+  run(succession, 3, wake("first"), 2);
+  assert.match(run(succession, 3, wake("next")), /^Renewed/u);
+}
+run(succession, 4, ["--hand-over", "third", "--from", "next"]);
+run(succession, 5, wake("first"), 2);
+run(succession, 5, wake("next"), 2);
+run(succession, 5, wake("third"));
+
+// "any" as the destination is always open, even if a session has the same ID.
+const keyword = [];
+run(keyword, 1, wake("any"));
+run(keyword, 2, ["--from", "any", "--hand-over", "any"]);
+run(keyword, 3, wake("any"), 2);
+run(keyword, 4, wake("other"));
+run(keyword, 5, ["--from", "other", "--hand-over", "any"]);
+run(keyword, 6, wake("any"), 2);
+run(keyword, 7, wake("fresh"));
 console.log("ok   guarded hand-over, lost reply, independent look and resumption by one successor");
