@@ -24,6 +24,16 @@ export const write = (dir, f, text) => { fs.mkdirSync(path.dirname(at(dir, f)), 
 // The kit's mutation row told a reason other than "no tests yet", so that a stage that adds a test leaves the strength
 // step as it was.
 export const mutationReasonTold = dir => write(dir, "core-manifest.md", read(dir, "core-manifest.md").replace(/^(\| \*mutation tool\* \| `none`): no tests yet[^|\n]*\|/m, "$1: no mutation tool is named for this project's language yet |"));
+// The isolated network cannot recover between npm's fetch retries. Keep the real locked install so a warm cache works.
+export function installTypes(dir) {
+  const env = { ...process.env, TYPES_BASE: "" };
+  if (env.CORE_OFFLINE === "1") {
+    for (const name of Object.keys(env)) if (/^npm_config_fetch[-_]retries$/iu.test(name)) delete env[name];
+    env.npm_config_fetch_retries = "0";
+  }
+  spawnSync(process.execPath, ["core/scripts/install.mjs", "types"], { cwd: dir, encoding: "utf8", env });
+}
+
 // The type check's config, naming the project's own code as the step words it, and a baseline that holds no error, as
 // the check writes it for code with none: so that a stage that adds code of the project's own leaves the step of
 // scripts/steps/832-the-project-s-own-code-has-its-types-checked.mjs as it was (#1110); and Python's the same, where
