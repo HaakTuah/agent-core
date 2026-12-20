@@ -94,6 +94,15 @@ const two = [by(OWNER, `Code review: of ${A}.\nReviewer: Sonnet at high.\nNo blo
 const isolated = reviewsOf([two[0], two[1], ...two.slice(4)], OWNER);
 ok(isolated.group === "Sonnet at high" && same(isolated.cost, { answers: 10, input: 1, written: 2, read: 3, out: 4, into: 6, families: "Sonnet" }),
   "one review session on one head gives an estimate, excluding design checks and other accounts");
+const withHead = head => by(OWNER, two[1].body.replace(A, head));
+const formatted = by(OWNER, `\r\n  \r\n${withHead(A.toUpperCase()).body.replaceAll("\n", "\r\n")}\r\nBase: ${B}`);
+ok(same(reviewsOf([two[0], formatted], OWNER), isolated),
+  "review cost uses the first nonblank line, normalizes head casing and ignores the base on a later line");
+for (const head of [A.slice(0, 39), `${A}a`, `unknown.\nBase: ${A}`, `${A} and ${B}`, `${A} and ${A.toUpperCase()}`, B]) {
+  const unread = reviewsOf([two[0], withHead(head)], OWNER);
+  ok(unread.group === isolated.group && unread.cost === null,
+    "a missing, partial, multiple or inconsistent review head leaves attribution intact and cost unknown", head);
+}
 const helperAnswer = (id, model, input) => JSON.stringify({ type: "assistant", message: { id, model, usage: {
   input_tokens: input, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0,
 } } });
