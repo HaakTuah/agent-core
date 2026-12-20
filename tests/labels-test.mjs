@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { LIST, SENDERS, SEVERAL, SINCE, STATES, byAgent, cameOn, check, found, opens, report, strayViews, TEMPLATE_MOST, gather, templatesIn, toMake } from "../scripts/labels.mjs";
+import { LIST, SENDERS, SEVERAL, SINCE, STATES, byAgent, cameOn, check, found, opens, report, strayViews, TEMPLATE_MOST, gather, makeLabels, templatesIn, toMake } from "../scripts/labels.mjs";
 import { SENDERS as FILE_SENDERS, STATES as FILE_STATES } from "../scripts/inbox.mjs";
 import { handOverText, LABEL as LEASE, leaseText } from "../scripts/lease.mjs";
 import { shapeFaults } from "../scripts/schemas.mjs";
@@ -74,6 +74,12 @@ ok(todo.map(l => `${l.name}:${l.how}`).join() === "queued:set,later:set,by:look:
   "the labels to make: one missing; set: another colour, or a name in another case; another label untouched", JSON.stringify(todo));
 const all = Object.entries({ ...LIST.state, ...LIST.sender, ...LIST.mark }).map(([name, l]) => ({ name, ...l }));
 ok(toMake(all).length === 0, "every label as the list says: none to make");
+{
+  const calls = [], malformed = all.map(l => l.name === "queued" ? { ...l, color: [l.color] } : l);
+  makeLabels("o/r", (...args) => args[0] === "-X" ? calls.push(args) : JSON.stringify(malformed), () => {});
+  ok(calls.length === 1 && calls[0].slice(0, 3).join() === "-X,PATCH,repos/o/r/labels/queued" && calls[0].includes(`color=${LIST.state.queued.color}`),
+    "a non-text colour that looks right when coerced repairs only the listed label with its canonical colour", JSON.stringify(calls));
+}
 
 const owner = "someone", me = { login: "Someone" }, other = { login: "another" }, late = "2026-12-01T10:00:00Z", early = "2026-11-01T10:00:00Z";
 const L = (...n) => n.map(name => ({ name }));
@@ -334,6 +340,36 @@ for (const core of [false, true]) {
   ok(no?.items.join() === "#80,#84,#85,#87,#88,#91", `an open idea the stand-in's newest verdict, a sure no, decided is listed until it is closed or the owner's word follows it (the owner's word before it, or another account's after it, leaves it listed); a queued one is not, nor another account's the owner's own comment did not take up before the verdict (core: ${core})`, JSON.stringify(no));
 }
 ok(!check({ owner, have: all, issues: [idea(80)], comments: [{ ...noes[0], user: other }] }).some(f => f.what.startsWith("An idea the stand-in's sure no")), "another account's sure no decides nothing, so it is not listed");
+
+// An unread record cannot prove a correction or rule out later feedback. Keep independent findings.
+{
+  const later = "2026-12-02T10:00:00Z", bad = { id: 101, user: me, created_at: later, body: 7 };
+  const bug = { ...fix(95, "**What to read**", ["bug"]), assignees: [me] };
+  const snapshot = gather("o/r", SINCE, route => JSON.stringify(route.includes("/issues?") ? [bug]
+    : route.includes("/issues/comments?") ? [{ ...bad, issue_url: "https://api.github.com/repos/o/r/issues/95" }] : []));
+  const correction = check({ ...snapshot, owner, have: all });
+  ok(correction.length === 1 && /run the check again/.test(correction[0].what) && correction[0].items.join() === "#95 (comment 101 body unread)",
+    "a bug with missing provenance and unread owner evidence is neither verified nor known to lack the line", JSON.stringify(correction));
+  const checks = check({ owner, have: all, issues: [idea(80), idea(81), idea(82), idea(83), fix(84, "x"), fix(85, undefined)],
+    comments: [noes[0], { ...bad, issue: 80 }, said(80, late, "No opener."), { ...noes[0], issue: 81 }, { ...bad, issue: 81, user: other },
+      { ...noes[0], issue: 82 }, { ...bad, issue: 82, user: null, body: "Keep open." }, said(83, late, "The stand-in's verdict: yes."), { ...bad, issue: 83, body: null }] });
+  const items = word => checks.find(f => f.what.includes(word))?.items.join();
+  ok(items("sure no decided") === "#81" && items("opening line") === "#80" && !items("verdict marked")
+    && items("labelled correction") === "#84" && ["#80 (comment 101 body unread)", "#82 (comment 101 author unread)", "#83 (comment 101 body unread)", "#85 (issue body unread)"]
+      .every(item => checks.flatMap(f => f.items).includes(item)),
+    "unread feedback withholds closure and newest-verdict advice, preserving another issue's decision and independent findings", JSON.stringify(checks));
+  const thread = [yes, ...notes.get(1), bad];
+  const queued = check({ owner, have: all, issues: [issues[0], { ...issues[0], number: 2, labels: L("queued", "by:chat", "stand-in-yes") }],
+    notes: new Map([[1, thread], [2, [{ ...bad, body: { toString: 0 } }]]]) });
+  ok(queued.length === 1 && queued[0].items.join() === "#1 (comment 101 body unread),#2 (comment 101 body unread)",
+    "incomplete threads justify neither adding nor removing a mark, nor gathering a possibly superseded text", JSON.stringify(queued));
+  const undated = { ...bad, body: "A note.", created_at: {} };
+  const mixed = check({ owner, have: all, issues: [fix(86, "Correction: misread"), fix(87, "Correction: misread"), { ...fix(88, "x"), user: null }],
+    comments: [{ ...undated, issue: 86 }], notes: new Map([[86, [yes, undated]], [87, [note(early, "Brought in by: #2")]]]) });
+  ok(mixed.find(f => f.what.includes("labelled correction"))?.items.join() === "#86"
+    && mixed.find(f => f.what.includes("were unread"))?.items.join() === "#86 (comment 101 date unread),#88 (issue author unread)",
+    "a missing date prevents a decision once across both views, but correction lines can be checked in any order and in older notes", JSON.stringify(mixed));
+}
 
 // The script where gh gives no answer: it says so and fails nothing.
 if (process.platform !== "win32") {
