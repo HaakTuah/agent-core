@@ -158,8 +158,8 @@ Reason: a hard stop can lose the next step, and a marker alone cannot prove reco
 `scripts/stalled.mjs`, which marks a stalled lane whose newest commit that is no merge names none.
 
 **One orchestrator works a queue, by a lease, with its hand-off beside it**. Nothing changes it.
-The newest lease comment on the project's `orchestrator` issue names the holder's session, tool
-and builder count at the host's time.
+The newest lease comment on the `orchestrator` issue names the holder's session, tool
+and builder count at host time.
 - First at each wake run `node core/scripts/lease.mjs --session <id> --tool <tool> --builders <count>`.
   On "Stop:" delete all your wakes and stop. Another session's fresh lease (three hours, a first
   guess), or a hand-over naming another or replacing your lease, stops you. Otherwise claim or renew.
@@ -174,8 +174,9 @@ and builder count at the host's time.
 - Update the description, the sole current brief, at each change (builder start or stop,
   merge, order). Keep live lanes, PRs, waits, orders (even holds by message alone), next
   steps, evidence, remedies tried and reasons for waits or wakes. Follow "Owner decisions".
-  Past 20 KB, move only settled history to a note. Use one dated line of prose with source links.
-  No copied text or current-text markers. Keep older notes.
+  Past 20 KB, move only settled history to a signed note. Keep older notes.
+  Start each summary with YYYY-MM-DD. Use one dated line of prose in your own plain
+  words with source links, no copied text or current-text markers.
 - Whoever starts one (owner, adviser or predecessor, `tasks/ways.md`) first runs the script
   without arguments. Start only where it permits, after checking the stop switch, holds, work
   due and actual sessions. Never replace a holder with builders running. For a cold holder
@@ -190,9 +191,9 @@ It does not mean a builder needs a lease or a wake runs on the owner's computer 
 Reason: hand-offs are reread. A wake can revive a second orchestrator, reload a cold
 context at extra cost or never arrive.
 Held in part by `scripts/lease.mjs` and its tests. The daily look reports competing renewals,
-hour-plus gaps with builders listed at the earlier wake, and named hand-overs unclaimed after
-the term. It reports expected wakes with no lease or hand-over by the end of the five-minute
-grace period, even if one is recorded later. It can miss an unrecorded wake or an outdated hand-off.
+hour-plus gaps from wakes listing builders, named hand-overs unclaimed after the term
+and expected wakes lacking a lease or hand-over after five minutes' grace, even if recorded
+later. It can miss unrecorded wakes or stale hand-offs.
 
 **Each tool's part** (#397). Each tool has a part under `tools/` named by its column
 in the core's table. Whoever changes it keeps support claims within the documentation.

@@ -560,8 +560,9 @@ function handOffAdvice({ number, body }) {
   const bytes = Buffer.byteLength(body);
   if (bytes <= HAND_OFF_MARK) return "";
   return `\nHand-off #${number} is ${bytes} UTF-8 bytes, past the ${HAND_OFF_MARK}-byte mark. `
-    + "The holder keeps the description alone as the current brief, preserves older notes and moves only settled history to a note. "
-    + "Summarise in one dated line of prose with source links, no copied text or current-text markers.";
+    + "The holder keeps the description alone as the current brief, preserves older notes and moves only settled history to a signed note. "
+    + "Start each summary with YYYY-MM-DD. Use one dated line of prose in your own plain words "
+    + "with source links, no copied text or current-text markers.";
 }
 
 // What a run with an issue (or none) does, once the host answers: prints its lines and gives its exit code.
