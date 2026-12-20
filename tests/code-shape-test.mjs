@@ -13,6 +13,7 @@ import { CORE } from "../scripts/core-address.mjs";
 import { copied, checkout, tmp, OWN_SCRIPT } from "../scripts/core-path-scratch.mjs";
 import { javascriptFunctions } from "../scripts/javascript-functions.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
+import { foregroundMaintenance } from "../scripts/scratch-git.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
@@ -131,7 +132,7 @@ ok(same(m.changedTogether.pairs, [{ files: ["engine/dice.mjs", "engine/rules.mjs
 const dir = scratchDir("code-shape-test-");
 const outside = scratchDir("code-shape-outside-"); // what a link leads to, beside the project
 try {
-  const git = (...args) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
+  const git = (...args) => execFileSync("git", [...foregroundMaintenance, ...args], { cwd: dir, stdio: "ignore" });
   git("init", "-q");
   git("config", "user.email", "test@example.invalid");
   git("config", "user.name", "Test");

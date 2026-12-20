@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { MARK } from "../scripts/guards.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { root, scratchDir } from "../scripts/scratch-core.mjs";
+import { foregroundMaintenance } from "../scripts/scratch-git.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 600).replace(/\n/g, "\n     ")}`}`); } };
@@ -20,7 +21,7 @@ const script = fileURLToPath(new URL("../scripts/general.mjs", import.meta.url))
 const tmp = scratchDir("general-test-");
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
 Object.assign(env, { GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" });
-const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const git = (dir, ...args) => execFileSync("git", [...foregroundMaintenance, ...args], { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const config = { paths: ["floor", "tasks"], exempt: [], words: [
   { pattern: "\\bgames?\\b", say: "the project" },
   { pattern: "\\b(he|him|his|himself|she|her|hers|herself)\\b", say: "the owner", added: ["archive", "reports"] }],

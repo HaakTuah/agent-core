@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
 import { coreText } from "./own-read.mjs";
 import { scratchDir } from "./scratch-core.mjs";
+import { foregroundMaintenance } from "./scratch-git.mjs";
 
 // The workflows a project calls (`on: workflow_call`, core.yml apart, which the tests name themselves) that run a file of the core's copy, read from the
 // workflows themselves (#2235): each must read where the copy stands, as core.yml does, and none runs a fixed path.
@@ -29,6 +30,8 @@ export function checkout(dir, name, files, { commit = false } = {}) {
   for (const [file, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(at, file)), { recursive: true }); fs.writeFileSync(path.join(at, file), text); }
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/u.test(key))), GIT_CONFIG_GLOBAL: path.join(dir, "none"), GIT_CONFIG_NOSYSTEM: "1",
     GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" };
-  for (const args of [["init", "-q"], ["add", "-A"], ...(commit ? [["commit", "-qm", "base"]] : [])]) execFileSync("git", args, { cwd: at, env, stdio: "ignore" });
+  for (const args of [["init", "-q"], ["add", "-A"], ...(commit ? [["commit", "-qm", "base"]] : [])]) {
+    execFileSync("git", [...foregroundMaintenance, ...args], { cwd: at, env, stdio: "ignore" });
+  }
   return at;
 }
