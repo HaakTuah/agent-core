@@ -102,6 +102,35 @@ for (const pattern of [".github/workflows/*.yml", ".github/workflows/**", "**/co
 ok(possible(check(byExpression, named("ci mac / unit"), ["**", excludePin])),
   "possible shared names retain stand-in advice after exclusion");
 
+// #3066: a suite can skip a pin that no positive stand-in pattern ever included.
+const withoutPin = paths.slice(0, 2);
+const initialGap = check(bare, bare, withoutPin);
+ok(!pathsLetThrough(withoutPin, [pin]) && possible(initialGap) && initialGap.includes(pin)
+  && initialGap.includes("Preserve all required checks"), "a missing initial pin gets stand-in advice naming the pin", initialGap);
+ok(check(bare, bare, paths) === null && check(bare, named("other"), withoutPin) === null,
+  "including the pin clears the gap, and an unrelated job has no gap to report");
+ok(possible(check(suite, full, withoutPin)) && possible(check(full, suite, withoutPin))
+  && check(suite, named("other / unit"), withoutPin) === null,
+  "an uncertain name on either side can share a missing pin only if its prefix fits");
+ok(possible(filtered(bare, bare, [...withoutPin, ".github/workflows/*.yml"], { paths: withoutPin })),
+  "a suite can skip the initially missing pin through a glob");
+const suiteRuns = filtered(bare, bare, withoutPin, { paths: [paths[0]] });
+ok(suiteRuns?.includes("Started by such a file alone: `.github/workflows/suite.yml`") && !suiteRuns.includes("stand.yml"),
+  "a suite that runs on the pin gets ordinary advice and its matching workflow stays out", suiteRuns);
+
+const otherPin = ".github/workflows/copies.yml";
+const ignores = (jobs, list) => ({ on: { pull_request: { "paths-ignore": list } }, jobs });
+const twoPins = step.check(inMemory({
+  "core.yml": coreCall("core.yml"),
+  "copies.yml": coreCall("copies.yml"),
+  "suite.yml": ignores(bare, paths),
+  "other-suite.yml": ignores(named("other"), [...paths, otherPin]),
+  "stand.yml": { on: { pull_request: { paths: withoutPin } }, jobs: bare },
+}));
+ok(twoPins?.includes(`Started by such a file alone: \`.github/workflows/suite.yml\` (${otherPin}).`)
+  && twoPins.includes(`Check pin coverage in \`.github/workflows/stand.yml\` (${pin}).`),
+  "each pin is tied to the suite that both skips it and may share the check", twoPins);
+
 function rejects(ignore, trigger) {
   try { filtered(bare, bare, ignore, trigger); } catch (e) {
     return e instanceof Unread && !e.message.includes("untrusted");
