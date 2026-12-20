@@ -40,7 +40,8 @@ The [workflow call](../README.md#how-a-project-takes-the-core) gives the pin and
   It reports unreadable files and leaves their pins alone. Use regular files up to 256 K characters
   with direct calls at literal full pins. An unreadable ref or file also stops `--entries`,
   which still requires the exact repository spelling. The copy installs its own YAML reader.
-  Before running sync or its proof from a separate trusted clone, run `node scripts/install.mjs` there.
+  Before running sync or its proof from a separate trusted clone, run `node scripts/install.mjs all`
+  there. Rendering the kit can also require the shell parser for the project's own workflow steps.
   An ordinary sync then renders the kit's own workflows separately. For example, the kit's `look.yml`
   can take the new pin while a project-owned caller of the same unchanged workflow keeps its old pin.
   `core.yml` checks the called workflow against the copy's pin. For project-owned workflows,

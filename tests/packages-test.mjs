@@ -267,9 +267,10 @@ try {
   // (each script that loads a package, by the call that loads it; a script that loads one and has no case here fails)
   const CALLS = {
     "pr-speed.mjs": `speedCheck({ asked: true, queue: { manifest: "Floor: whole. Modules: all." }, at: "core/", body: "Fixes #1", read: () => ({ labels: ["speed"] }) })`,
+    "workflow-pins.mjs": `workflowPins("jobs: {}")`,
     "yaml-keys.mjs": `twice("a: 1\\n")`, "comment-only-yaml.mjs": `readYaml("a: 1\\n")`, "parse-yaml.mjs": `parseYaml("a: 1\\n")`, "markdown.mjs": "markdownReader()", "runners.mjs": `workflowsIn(".github/workflows")`, "toml.mjs": `parseToml("a = 1\\n")`, "schemas.mjs": `shapeFaults("copies", {})`, "workflows.mjs": `draftHoles("on: pull_request\\njobs: {}\\n")` };
   // (a reader whose caller goes on without the package, saying so as a warning: it answers null, and loads nothing)
-  const ANSWERS_NULL = new Set(["schemas.mjs"]);
+  const ANSWERS_NULL = new Set(["schemas.mjs", "workflow-pins.mjs"]);
   // (parseYaml throws where the package is not installed, and each of its callers says so as a failure or an unread file:
   // here as a check would, so its words are read as one)
   // (a script that stops for want of the package, in a copy, warns and fails nothing; the readers below, which
