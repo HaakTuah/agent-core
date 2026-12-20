@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { RUNS, RUNS_TOO } from "../scripts/runs-by-itself.mjs";
 import { BASE, edit } from "./comment-only-stage.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
-import { foregroundMaintenance } from "../scripts/scratch-git.mjs";
+import { foregroundMaintenance, scratchGitConfig } from "../scripts/scratch-git.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1200).replace(/\n/g, "\n     ")}`}`); } };
@@ -34,8 +34,9 @@ ok(["CLAUDE~1/settings.json", "GITHUB~1/workflows/x.yml", "a/b~2c/d", ".mcp.json
 // ---- the script end to end, on a pull request's branch ----
 const tmp = scratchDir("comment-only-test-");
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_|GITHUB_|RUNNER_|ACTIONS_|CI$)|TOKEN|SECRET|PASSWORD|CREDENTIAL/iu.test(name)));
+const config = [["core.autocrlf", "false"]];
 Object.assign(env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid",
-  GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1", GIT_ALLOW_PROTOCOL: "file", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.autocrlf", GIT_CONFIG_VALUE_0: "false" });
+  GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1", GIT_ALLOW_PROTOCOL: "file", ...scratchGitConfig(config) });
 const git = (dir, ...args) => execFileSync("git", [...foregroundMaintenance, ...args], { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const write = (dir, f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
 const origin = path.join(tmp, "origin.git"), work = path.join(tmp, "work");
@@ -155,7 +156,7 @@ r = run();
 ok(r.status === 1 && r.out.includes(`NOT ALONE ${WF}`) && r.out.includes("byte order mark"), "a byte order mark added before the first line: refused", r.out);
 // run from a folder below the root where git's diff.relative is set: the whole tree is read all the same
 branch("relative", () => write(work, WF, edit("echo hi", "echo bye")));
-const below = spawnSync(process.execPath, [script], { cwd: path.join(work, "tools"), env: { ...env, GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_1: "diff.relative", GIT_CONFIG_VALUE_1: "true" }, encoding: "utf8" });
+const below = spawnSync(process.execPath, [script], { cwd: path.join(work, "tools"), env: { ...env, ...scratchGitConfig([...config, ["diff.relative", "true"]]) }, encoding: "utf8" });
 ok(below.status === 1 && `${below.stdout}${below.stderr}`.includes(`NOT ALONE ${WF}: more than a comment`), "run from a folder below the root, with diff.relative set: the change outside that folder is read and refused", `${below.stdout}${below.stderr}`);
 // a file of the copy of the core under .github/, only a comment of it changed: refused as the copy, never read as YAML
 const copied = branch("copy", () => write(work, "core/.github/workflows/c.yml", "# the core's\nname: c\n"));
