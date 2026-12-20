@@ -1,0 +1,7 @@
+{
+  "rule": "floor/topics/workflows.md: Nothing duplicates the host",
+  "behind": ["#2251", "#2597"],
+  "moment": "task",
+  "number": "findings; outcome: fast",
+  "noCheck": "A feature name or plan cannot show that the host actually does the same job with the same protection for this repository."
+}
