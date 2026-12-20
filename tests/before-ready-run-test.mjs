@@ -101,6 +101,14 @@ fs.mkdirSync(path.join(sameCopy, "scripts")); fs.copyFileSync(script, path.join(
 git(sameCopy, "add", "-A"); git(sameCopy, "commit", "-q", "-m", "base");
 r = run(sameCopy, description("## What the owner can try\nNone.\n"), "--base", "HEAD");
 ok(r.status === 1 && /does not know the value of/u.test(r.out) && !/before adding it/u.test(r.out), "  and one where the merge's copy is the very one run does not either, the script being the merge's own", r.out);
+// An unsupported step in the second job must stop the whole plan before the first job starts (#1480).
+write(odd, ".github/workflows/own-description.yml", "jobs: { own-description: { steps: [{ run: echo first-ran }] } }\n");
+write(odd, ".github/workflows/size.yml", "jobs: { size: { steps: [{ uses: actions/checkout@v4, with: { path: elsewhere } }] } }\n");
+git(odd, "add", "-A"); git(odd, "commit", "-qm", "unsupported checkout");
+r = run(odd, body, "--base", "HEAD");
+ok(r.status === 1 && /FAIL .*size\.yml.*step 1.*uses.*Mend: add/u.test(r.out) && mended(r.out) &&
+  !r.out.includes("first-ran") && !r.out.includes("checks pass on the merge") && trees(odd) === 1,
+  "an unsupported setup fails before any command runs, names the step and leaves no worktree", r.out);
 ok(run(core).status === 1 && mended(run(core, "--base").out, { from: projectOf() }) && mended(run(core, path.join(tmp, "missing.md")).out, { from: projectOf() }) && mended(run(core, description("x"), "--created", "never").out, { from: projectOf() }),
   "with no description, a flag with no value, a file it cannot read or a time that is none, it fails with its mend");
 
