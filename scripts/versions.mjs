@@ -7,12 +7,14 @@
 // "how" (what a builder does to take it). Run monthly by the versions workflow (.github/workflows/versions.yml), which
 // opens an enhancement issue for each one behind. Node's own modules, npm, and PyPI's JSON API for a "pypi" entry. It
 // reads files of the project it is run in (its git root), the config's path from the directory it starts in.
+// The core's config also names ".node-least" as "nodeLeast" for the end of long-term support.
 //
 //   node <core>/scripts/versions.mjs <config>            one line each: up to date, or behind
 //   node <core>/scripts/versions.mjs <config> --issues   JSON: an issue's key, title and body for each one behind
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { readOwn } from "./own-read.mjs";
+import { nodeSupport } from "./node-support.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -108,16 +110,29 @@ export const issue = (e, to, config) => ({
   ].join("\n"),
 });
 
-if (started(import.meta.url)) {
-  const config = process.argv[2];
-  if (!config) { console.error("FAIL: name the config: node <core>/scripts/versions.mjs <config> [--issues]"); process.exit(1); }
-  const { entries } = parseBounded(readOwn(config, { root: path.dirname(config) }));
-  const root = gitExec(["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
-  const now = Date.now(), behind = [];
+export async function versionIssues(config, root, now, report, get = fetch) {
+  const { entries, nodeLeast } = parseBounded(readOwn(config, { root: path.dirname(config) }));
+  const behind = [];
   for (const e of current(entries, root)) {
     const to = newest(await times(e), e, now);
     if (to && later(to, e.version) > 0) behind.push(issue(e, to, config));
-    if (!process.argv.includes("--issues")) console.log(`${e.name}: ${e.version} in ${e.file}; newest at least ${e.days} days old: ${to}${to && later(to, e.version) > 0 ? " (behind)" : ""}`);
+    report?.(`${e.name}: ${e.version} in ${e.file}; newest at least ${e.days} days old: ${to}${to && later(to, e.version) > 0 ? " (behind)" : ""}`);
   }
-  if (process.argv.includes("--issues")) console.log(JSON.stringify(behind));
+  if (nodeLeast !== undefined) {
+    const support = await nodeSupport(nodeLeast, root, now, get);
+    if (support.issue) behind.push(support.issue);
+    report?.(support.summary);
+  }
+  return behind;
+}
+
+if (started(import.meta.url)) {
+  const config = process.argv[2];
+  if (!config) { console.error("FAIL: name the config: node <core>/scripts/versions.mjs <config> [--issues]"); process.exit(1); }
+  const root = gitExec(["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
+  const issues = process.argv.includes("--issues");
+  try {
+    const behind = await versionIssues(config, root, Date.now(), issues ? null : console.log);
+    if (issues) console.log(JSON.stringify(behind));
+  } catch (err) { console.error(err.message); process.exit(1); }
 }
