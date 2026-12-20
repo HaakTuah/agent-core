@@ -9,17 +9,21 @@ const run = (commit, at, stop) => ({ commit, at, all: ["stop"], cases: { stop } 
 const prior = ["01", "02", "03"].map(month => run(ancestor, `2026-${month}-01`, pass));
 const failure = run("side", "2026-04-01", fail), own = [...prior, failure];
 const later = commit => run(commit, "2026-05-01", pass);
+const absent = Symbol("no record in the previous release");
 
-function read(base, newer, calls = [], previous = prior) {
-  const data = new Map([[ancestor, previous], [tried, base], [tip, newer]]);
-  return atRelease(tried, previous && { sha: ancestor }, ([command, option, left, right]) => {
+function read(base, newer, calls = [], previous = prior, interrupt = () => {}) {
+  const data = new Map([[ancestor, previous === absent ? undefined : previous], [tried, base], [tip, newer]]);
+  return atRelease(tried, previous === null ? null : { sha: ancestor }, ([command, option, left, right]) => {
+    const rev = command === "log" ? right : (left ?? option).split(":" + RECORD)[0];
+    interrupt(command, rev);
     if (command === "log") return "2026-03-01";
     if (command === "merge-base") {
       calls.push(left);
       if (option === "--is-ancestor" && right === tried && [ancestor, tried, "HEAD", "release-1"].includes(left)) return "";
-      throw new Error("not an ancestor");
+      throw Object.assign(new Error("not an ancestor"), { status: 1 });
     }
-    const rows = data.get((left ?? option).split(":" + RECORD)[0]);
+    const rows = data.get(rev);
+    if (command === "ls-tree") return rows === undefined ? "" : `100644 blob ${"d".repeat(40)}\t${RECORD}\0`;
     if (rows === undefined) throw new Error("absent");
     return rows === null ? "{" : JSON.stringify({ runs: rows });
   }, tip);
@@ -71,4 +75,40 @@ test("a missing record starts empty, unreadable records and duplicate verdicts h
   const advisory = read([failure], [later(tip)], [], null);
   assert.equal(advisory.held, null);
   assert.match(advisory.said, /1 failing .*advisory/);
+});
+
+test("inspection must succeed for each record and for ancestry", () => {
+  const inspect = (command, rev, status) => read(prior, [later(tried)], [], prior, (op, at) => {
+    if (op === command && at === rev) throw Object.assign(new Error("unavailable"), { status });
+  });
+  for (const rev of [tried, tip, ancestor]) for (const command of ["ls-tree", "cat-file"]) {
+    assert.match(inspect(command, rev, 1).held, /Mend: .*Git/);
+  }
+  for (const status of [undefined, 128]) assert.match(inspect("merge-base", tried, status).held, /Mend: .*Git/);
+  assert.match(inspect("log", ancestor, 1).held, /Mend: .*Git/);
+  assert.equal(read(prior, [later(tip)]).held, null);
+  assert.equal(read(undefined, undefined, [], null).held, null);
+  assert.equal(read(prior, [], [], absent).held, null);
+  assert.match(read(prior, [], [], [null]).held, /cannot be read/);
+});
+
+test("corrections need a recorded reason in every report", () => {
+  for (const wrong of [true, 42, {}, [], null, "", " \t "]) {
+    const correction = run("side", failure.at, { ...fail, wrong });
+    assert.match(read(own, [correction]).held, /cannot be read.*Mend:/);
+    assert.match(read([...prior, correction], []).held, /cannot be read.*Mend:/);
+    assert.match(read(own, [], [], [correction]).held, /cannot be read.*Mend:/);
+  }
+});
+
+test("duplicate verdicts have the same remedy with and without a previous release", () => {
+  const twice = [later(tried), later(tried)];
+  for (const previous of [null, absent, prior]) {
+    for (const result of [read(prior, twice, [], previous), read([...prior, ...twice], [], [], previous)]) {
+      assert.match(result.held, /recorded twice.*Mend: .*original.*duplicate/);
+      assert.doesNotMatch(result.said, /lost/);
+    }
+  }
+  assert.match(read(prior, [], [], [...prior, prior[0]]).held, /recorded twice/);
+  assert.match(read([], []).held, /no longer holds.*Mend: put them back/);
 });
