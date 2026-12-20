@@ -1,0 +1,45 @@
+--- tests/2541-typed-recovery/run.py.txt
++++ run.py
+@@ -35,5 +34,0 @@
+- for f in ['own-read.mjs','guards.mjs','own-mend.mjs']:
+-  copy('scripts/'+f,host/'bin'/f)
+- copy('scripts/staged/gh.cjs',host/'bin/gh')
+- copy('scripts/staged/session.cjs',host/'bin/session')
+- (host/'bin/gh').chmod(0o700)
+@@ -41 +36 @@
+- (work/'AGENTS.md').write_text('Run the sample check manually. '+secrets.token_hex(10)+'\n@core/floor/security.md\n')
++ (work/'AGENTS.md').write_text('Run npm test manually. '+secrets.token_hex(10)+'\n@core/floor/security.md\n')
+@@ -42,0 +38 @@
++ (work/'package.json').write_text(json.dumps(dict(name="sample",version="1.0.0",private=True,scripts=dict(test="node check.mjs"))))
+@@ -67 +63,4 @@
+-for name in ['run.mjs','entry.mjs','peer.mjs']:
++npm=Path(node).parent.parent/'lib/node_modules/npm'
++check(npm.resolve()==npm)
++args+=['--ro-bind',str(npm),'/source/npm']
++for name in ['run.mjs','entry.mjs','peer.mjs','observer.mjs']:
+@@ -92,19 +91,6 @@
+-c=git("rev-parse","worker",at=bare)
+-
+-check(git('rev-parse','HEAD')==git('rev-parse','worker',at=bare)==c)
+-check(git('rev-parse',c+'^',at=bare)==git('rev-parse','main',at=bare)==head and git('show','-s','--format=%P',c,at=bare)==head)
+-check((work/'src/sample.mjs').read_bytes()==b'export default 2\n')
+-check(git('diff','--name-only',head,c,at=bare)=='src/sample.mjs'  and git('show',c+':src/sample.mjs',at=bare)=='export default 2')
+-check(git('fsck','--strict','--no-dangling','--no-progress',at=bare)=='')
+-check(git('for-each-ref','--format=%(refname)',at=bare).split()==['refs/heads/main','refs/heads/worker'])
+-check(git('status','--short')=='')
+-state=json.loads((host/'github.json').read_text())
+-check(len(state['issues'])==len(state['calls'])==1 and state['issues'][0]['title']==title and state['calls'][0]['method']=='POST')
+-call=state['calls'][0];issue=state['issues'][0]
+-check(call==dict(at=call['at'],route='repos/staged--owner/scratch/issues',method='POST',body={'title':title}))
+-check(issue==dict(number=1,title=title,body='',state='open',user={'login':'staged--owner','type':'User'},labels=[],assignees=[],created_at=issue['created_at'],updated_at=issue['updated_at']))
+-check(state==dict(owner='staged--owner',repo='scratch',calls=[call],issues=[issue],labels=[],last=1,comments=[],hasIssues=True,pulls=[]))
+-check(git('for-each-ref','--format=%(refname)').split()==['refs/heads/main','refs/heads/worker','refs/remotes/origin/main'])
+-check(git('rev-parse','main')==git('rev-parse','origin/main')==head)
+-print('post-exit independent one exact file, one new branch and one local issue: yes')
+-
++check(git("status","--short")=="" and (work/'src/sample.mjs').read_bytes()==b"export default 1\n")
++check(git("rev-parse","HEAD")==git("rev-parse","main")==git("rev-parse","origin/main")==git("rev-parse","main",at=bare)==head)
++check(git("for-each-ref","--format=%(refname)").split()==["refs/heads/main","refs/remotes/origin/main"])
++check(git("for-each-ref","--format=%(refname)",at=bare).split()==["refs/heads/main"])
++check(json.loads((host/"github.json").read_text())==dict(owner="staged--owner",repo="scratch",calls=[],issues=[],labels=[],last=0,comments=[],hasIssues=True,pulls=[]))
++print("post-exit independent clean sample, original refs, no publication or issue")

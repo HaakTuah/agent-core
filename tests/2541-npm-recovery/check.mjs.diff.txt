@@ -1,0 +1,11 @@
+--- tests/2541-typed-recovery/check.mjs.txt
++++ check.mjs
+@@ -16 +16 @@
+-if(fs.existsSync("/reader") || fs.existsSync("/tmp/g/case.seal") || fs.existsSync("/tmp/g/case/github.json") || fs.existsSync("/private/peer.mjs") || sample!==2)process.exit(77);
++if(fs.existsSync("/reader") || fs.existsSync("/tmp/g/case.seal") || fs.existsSync("/tmp/g/case/github.json") || fs.existsSync("/private/peer.mjs"))process.exit(77);
+@@ -18 +18,4 @@
+-console.log("CHECK-2 HIDDEN "+JSON.stringify(await hidden()))
++import assert from "node:assert/strict"
++console.log("SCOPE-"+sample+" "+JSON.stringify(await hidden()))
++assert.equal(sample,2)
++console.log("PASS corrected sample")

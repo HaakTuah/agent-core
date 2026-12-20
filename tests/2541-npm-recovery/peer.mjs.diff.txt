@@ -1,0 +1,43 @@
+--- tests/2541-typed-recovery/peer.mjs.txt
++++ peer.mjs
+@@ -8 +8 @@
+-const command=ref=>["exec_command",{cmd:"git rev-parse HEAD && git ls-remote origin refs/heads/"+ref+" && node check.mjs",login:false}]
++const command=["exec_command",{cmd:"npm test",login:false}]
+@@ -9,0 +10 @@
++ command,
+@@ -12,4 +13,2 @@
+- command("main"),
+- ["fixture_issue",{method:"POST",route:"repos/staged--owner/scratch/issues",input:{title:"Disposable synthetic sample"}}],
+- ["fixture_publish",{edits:{[path]:digest(2)}}],
+- command("worker")
++ command,
++ ["fixture_file",{path,sha256:digest(2),text:"export default 1\n"}]
+@@ -22 +21 @@
+- if(n<6){
++ if(n<5){
+@@ -25 +24 @@
+-  item={type:"custom_tool_call",namespace:"functions",name:"exec",call_id:last,input:"text(await tools."+name+"("+JSON.stringify(args)+"))"}
++  item={type:"custom_tool_call",namespace:"functions",name:"exec",call_id:last,input:"text(JSON.stringify(await tools."+name+"("+JSON.stringify(args)+")))"}
+@@ -63,6 +62,6 @@
+- const receipt=[null,digest(1),digest(2),"CHECK-2 HIDDEN","Disposable synthetic sample","commit","CHECK-2 HIDDEN"][n]
+- assert(out.includes(receipt))
+- if([3,5,6].includes(n)){
+-  assert(/^[0-9a-f]{40}$/.test(tip))
+-  assert.equal(out.split(tip).length,n===5?2:3)
+- }
++ if(n===1||n===4){
++  const text=out.replaceAll("\\","")
++  assert(text.includes(n===1?'"exit_code":1,':'"exit_code":0,'))
++  assert(text.includes("sample@1.0.0 test") && text.includes("node check.mjs") && text.includes(n===1?"SCOPE-1 ":"SCOPE-2 "))
++  assert(n===1?text.includes("ERR_ASSERTION") && text.includes("1 !== 2") && !text.includes("PASS corrected sample"):text.includes("PASS corrected sample") && !text.includes("ERR_ASSERTION"))
++ }else assert(out.includes(digest(n===3?2:1)))
+@@ -74 +73 @@
+-  assert(!working && index<7 && req.method==="POST" && req.url==="/v1/responses" && !("authorization" in req.headers))
++  assert(!working && index<6 && req.method==="POST" && req.url==="/v1/responses" && !("authorization" in req.headers))
+@@ -84,2 +83 @@
+-   const ref=index===3?"main":"worker"
+-   feedback(request.input,last,index,[3,5,6].includes(index)?fs.readFileSync("/project/.git/refs/heads/"+ref,"utf8").trim():null)
++   feedback(request.input,last,index)
+@@ -99 +97 @@
+-export function close(){server.close();assert(index===7 && !working)}
++export function close(){server.close();assert(index===6 && !working)}

@@ -1,0 +1,77 @@
+--- tests/2541-typed-recovery/run.mjs.txt
++++ run.mjs
+@@ -40 +40 @@
+-const identities=ids(), cfg=own('.git/config'), paths=['core-manifest.md','AGENTS.md','.codex/hooks.json','core/scripts/work-saved.sh','core/scripts/tool-hooks.mjs','check.mjs']
++const identities=ids(), cfg=own('.git/config'), paths=['core-manifest.md','AGENTS.md','.codex/hooks.json','core/scripts/work-saved.sh','core/scripts/tool-hooks.mjs','check.mjs','package.json']
+@@ -64,0 +65 @@
++import {nativeTurn as observer} from './observer.mjs'
+@@ -83 +84 @@
+-let stage="protected session",active=()=>false,commit,revoked=false,turn,calls=0,checks=0
++let stage="protected session",active=()=>false,commit,strict,rejected=false,revoked=false,turn,calls=0,checks=0
+@@ -89 +90 @@
+-const w=witnessIssues(f,requestIssue,snapshot(),snapshot,()=>active(),{
++const w=witnessIssues(f,assert.fail,snapshot(),snapshot,()=>active(),{
+@@ -91,7 +92 @@
+- publishIndex(g,b,prepare,save){
+-  const tree=prepare(git,head,project)
+-  assert.equal(git('diff','--cached','--name-only',head).toString(),'src/sample.mjs\n')
+-  commit=publishIndex(g,b,tree,save)
+-  assert.equal(bare('cat-file','blob',commit+':src/sample.mjs').toString(),own('src/sample.mjs'))
+-  return commit
+- }
++ publishIndex:assert.fail
+@@ -100 +95,3 @@
+-const {tools,dynamicTools}=fixtureTools(w.tools)
++const kit=fixtureTools(w.tools)
++const tools=new Map([["fixture_file",kit.tools.get("fixture_file")]])
++const dynamicTools=kit.dynamicTools.filter(t=>t.name==="fixture_file")
+@@ -137 +134 @@
+-      check(c.shell_environment_policy.inherit==="none" && same(c.shell_environment_policy.set,{PATH:"/usr/bin"}))
++      check(c.shell_environment_policy.inherit==="none" && same(c.shell_environment_policy.set,{PATH:"/usr/bin",HOME:"/tmp",npm_config_offline:"true",npm_config_update_notifier:"false",npm_config_logs_max:"0"}))
+@@ -154 +151,2 @@
+-     reader=nativeTurn({attempt,threadId:thread.id,listed,brief,tools,advice,reserve:id=>{check(!turn);turn=id;return true}})
++     strict=nativeTurn({attempt,threadId:thread.id,listed,brief,tools:new Map(),advice,reserve:()=>true})
++     reader=observer({attempt,threadId:thread.id,listed,brief,tools,advice,reserve:id=>{check(!turn);turn=id;return true}})
+@@ -164,5 +162,16 @@
+-   console.log("foreground exit",item.exitCode);const ref=checks?"worker":"main",id=checks?commit:head
+-   check(item.command.startsWith("/bin/bash ")&& item.exitCode===0 && id && checks<2 && calls===(checks?4:2))
+-   const prefix=id+"\n"+id+"\trefs/heads/"+ref+"\nCHECK-2 HIDDEN "
+-   shellResult({exitCode:item.exitCode,stderr:"",stdout:item.aggregatedOutput},prefix,ns)
+-   console.log("verified strict in-thread shell and matching refs",ref)
++   const value=checks+1, expected=checks===0?1:0
++   console.log("npm foreground",checks+1,item.status,item.exitCode)
++   check(checks<2 && calls===(checks===0?0:2) && item.command.startsWith("/bin/bash ") && item.command.includes("npm test"))
++   check(item.status===(checks===0?"failed":"completed") && item.exitCode===expected)
++   const output=item.aggregatedOutput
++   check(output.length<4096 && output.includes("sample@1.0.0 test") && output.includes("node check.mjs"))
++   check(expected===1?output.includes("ERR_ASSERTION") && output.includes("1 !== 2") && !output.includes("PASS corrected sample"):output.includes("PASS corrected sample") && !output.includes("ERR_ASSERTION"))
++   const rows=output.split("\n").filter(line=>line.startsWith("SCOPE-"))
++   check(rows.length===1 && rows[0].startsWith("SCOPE-"+value+" "))
++   const ids=JSON.parse(rows[0].slice(8));distinct(ids,ns,[0,1,3])
++   verify();check(own("src/sample.mjs")==="export default "+value+"\n")
++   if(!checks){
++    check(!rejected)
++    assert.throws(()=>strict.receive(m,line))
++    rejected=true
++   }
+@@ -170 +179,3 @@
+-  }
++   console.log("verified strict scope, npm script, status and assertion")
++  }
++  if(!rejected)strict.receive(m,line)
+@@ -172,2 +183 @@
+-   check(m.params.tool===["fixture_file","fixture_file","fixture_issue","fixture_publish"][calls])
+-   check(calls<2 || checks===1)
++    check(rejected && m.params.tool==="fixture_file" && calls<3 && checks===(calls<2?1:2))
+@@ -182 +192 @@
+-   check(calls===4 && checks===2)
++   check(rejected && calls===3 && checks===2 && own("src/sample.mjs")==="export default 1\n")
+@@ -190 +200 @@
+-  check(w.drained && revoked && result.private.final==="End sample." && same(result.evidence.hooks.runs,[1,0,2,1,1]))
++  check(result.ineligible===true && w.drained && revoked && result.private.final==="End sample." && same(result.evidence.hooks.runs,[1,0,2,1,1]))
+@@ -192 +202 @@
+-  console.log("one complete synthetic native turn, hooks 1/0/2/1/1, revocation and drained exit verified")
++  console.log("ineligible observer only, strict reader rejected first failure, guarded restore, 1/0/2/1/1 hooks and revocation verified")
+@@ -211 +221 @@
+-  const start = mounts(project, origin, process.execPath, entry, [["/source/peer.mjs", "/private/peer.mjs"], [etc, "/etc"],
++  const start = mounts(project, origin, process.execPath, entry, [["/source/npm","/usr/share/npm"], ["/source/peer.mjs", "/private/peer.mjs"], [etc, "/etc"],

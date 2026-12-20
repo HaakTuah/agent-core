@@ -1,0 +1,21 @@
+--- tests/worker-native.mjs
++++ observer.mjs
+@@ -7,6 +7,6 @@
+-import { codexTemplate, hookDefinitions, hookObservations } from "../scripts/codex-hook-observations.mjs";
+-import { reviewedKit } from "../scripts/qualify-local-codex.mjs";
+-import { configuration, confinedArgs, restrictedFeatures } from "./worker-client.mjs";
+-import { fixtureTools } from "./worker-edits.mjs";
+-import { localSession } from "./worker-transport.mjs";
+-import { fixtureTurn, sameServerMessage, TURN_MESSAGES, validId } from "./worker-turn.mjs";
++import { codexTemplate, hookDefinitions, hookObservations } from "/reader/scripts/codex-hook-observations.mjs";
++import { reviewedKit } from "/reader/scripts/qualify-local-codex.mjs";
++import { configuration, confinedArgs, restrictedFeatures } from "/reader/tests/worker-client.mjs";
++import { fixtureTools } from "/reader/tests/worker-edits.mjs";
++import { localSession } from "/reader/tests/worker-transport.mjs";
++import { fixtureTurn, sameServerMessage, TURN_MESSAGES, validId } from "/reader/tests/worker-turn.mjs";
+@@ -122 +122 @@
+-        check(status === "completed" && exitCode === 0 && typeof aggregatedOutput === "string"
++        check((commands.length === 0 ? status === "failed" && exitCode === 1 : status === "completed" && exitCode === 0) && typeof aggregatedOutput === "string"
+@@ -195 +195 @@
+-    return result;
++    return { ...result, ineligible: true };
