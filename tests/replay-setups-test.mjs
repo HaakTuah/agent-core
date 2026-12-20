@@ -565,8 +565,9 @@ ok(cli("--line", "12", "--at", "main", "--notes-before", "2026-12-05T00:00:00Z",
     "/issues/12/comments[?]": { login: "some-one", at: "2026-12-05T00:00:00Z", body: "Too late" },
   }));
   const built = path.join(tmp, "built");
-  const hostCli = (...args) => spawnSync(process.execPath, [path.join(root, "scripts", "replay.mjs"), "--notes-before", "2026-12-05T00:00:00Z", ...args],
+  const invoke = (...args) => spawnSync(process.execPath, [path.join(root, "scripts", "replay.mjs"), ...args],
     { cwd: source, encoding: "utf8", env: { ...env, GITHUB_REPOSITORY: "some-one/core" } });
+  const hostCli = (...args) => invoke("--notes-before", "2026-12-05T00:00:00Z", ...args);
   const lineAt = (name, at = base) => hostCli("--line", "12", "--at", at, "--name", name, "--tool", "c", "--model", "o", "--dir", built);
   const [madeA, madeA2, madeD, wrongC, notStart] = [lineAt("A"), lineAt("A2"), lineAt("D"), lineAt("C"), lineAt("B", later)];
   const builtIn = name => path.join(built, `${name}-line-12`);
@@ -600,11 +601,77 @@ ok(cli("--line", "12", "--at", "main", "--notes-before", "2026-12-05T00:00:00Z",
   for (const n of [...nums, 8, 9]) {
     routes[`/issues/${n}[?]`] = { number: n === 9 ? 3 : n, title: `Title ${n}`, body: `Body ${n}`, login: n === 8 ? "other" : "some-one", labels: [] };
     routes[`/issues/${n}/comments[?]`] = { jsonLines: [
-      { login: "some-one", at: "2026-12-04T00:00:00Z", body: `Note ${n}` },
+      { login: "some-one", at: "2026-12-04T00:00:00Z", updated_at: "2026-12-04T00:00:00Z", body: `Note ${n}` },
       { login: "other", at: "2026-12-04T00:00:00Z", body: "Outsider" },
       { login: "some-one", at: "2026-12-05T00:00:00Z", body: "Too late" },
     ] };
   }
+  // The host gives today's body, including edits. Guard both ways of making a new brief, never re-making a pinned one.
+  const opened = "2026-12-05T00:00:00Z", after = "2026-12-05T00:00:01Z";
+  const pull = { number: 13, title: "A change (#12, point 2)", body: "", created_at: opened, merged_at: after, merge_commit_sha: later };
+  const early = { login: "Some-One", at: "2026-12-04T00:00:00Z", updated_at: "2026-12-04T23:59:59Z", body: "Required scope" };
+  const host = (change, pr = pull, issue = {}) => fs.writeFileSync(ghData, JSON.stringify({ ...routes, "/pulls/13[?]": pr,
+    "/issues/12[?]": { ...routes["/issues/12[?]"], ...issue },
+    "/issues/12/comments[?]": { jsonLines: [...routes["/issues/12/comments[?]"].jsonLines, { ...early, ...change }] } }));
+  const setup = ["--setup", "13"], part = ["--line", "12", "--part", "step 2"];
+  const leak = (result, file) => result.stderr || (fs.existsSync(file) && fs.readFileSync(file, "utf8").includes("Later answer") ? "included later answer" : "");
+  for (const [args, id, heading] of [[setup, "13", "# Replay: build issue #12, point 2 on this copy"],
+    [[...part, "--notes-before", opened], idOf({ pr: null, line: 12, part: "step 2" }), "# Build issue #12, step 2"]]) {
+    const frozen = path.join(tmp, id + ".md"), back = path.join(tmp, id + "-late.md");
+    const build = (name, ...extra) => invoke(...args, "--at", base, "--name", name, "--tool", "c", "--model", "o", "--dir", built, ...extra);
+    const at = name => path.join(built, name + "-" + id);
+    host({});
+    const good = invoke(...args, "--write-brief", frozen);
+    const text = good.status === 0 ? fs.readFileSync(frozen, "utf8") : "";
+    ok(text.startsWith(heading + "\n") && text.includes("Required scope") && text.includes("Note 12") && !/Outsider|Too late/u.test(text),
+      `${id} includes the version edited one second before the cutoff`, good.stderr);
+    host({ updated_at: opened, body: "Later answer" });
+    const equal = invoke(...args, "--write-brief", back);
+    ok(equal.status === 1 && equal.stderr.includes("Mend:") && !fs.existsSync(back),
+      `${id} refuses the whole brief for an edit at the cutoff`, leak(equal, back));
+    host({ updated_at: after, body: "Later answer" }, pull, { body: "New issue wording" });
+    const late = build("A");
+    ok(late.status === 1 && late.stderr.includes("Mend:") && !fs.existsSync(at("A")),
+      `${id} makes no copy after a late edit`, leak(late, path.join(at("A"), "brief.md")));
+    const pinned = build("A2", "--brief", frozen);
+    ok(pinned.status === 0 && fs.readFileSync(path.join(at("A2"), "brief.md"), "utf8") === text
+      && JSON.parse(fs.readFileSync(path.join(at("A2"), "replay.json"), "utf8")).brief === sha256(text),
+      `${id} still uses the frozen bytes and digest after that edit`, pinned.stderr);
+    const rejectedPin = reason => {
+      const r = build("D", "--brief", frozen);
+      return r.status === 1 && r.stderr.includes(reason) && !fs.existsSync(at("D"));
+    };
+    host({}, pull, { login: "other" });
+    ok(rejectedPin("filed by another account"), `${id} still verifies ownership with a frozen brief`);
+    host({}, pull, { number: 7 });
+    ok(rejectedPin("another issue"), `${id} still verifies the returned issue number`);
+    if (args === setup) {
+      host({}, { ...pull, number: 14 });
+      ok(rejectedPin("whole merge commit"), "a frozen brief does not excuse the wrong pull number");
+    }
+    host({});
+    fs.writeFileSync(frozen, text.replace(/(point|step) 2/u, "$1 3"));
+    ok(rejectedPin("another build"), `${id} rejects another point or part`);
+    fs.writeFileSync(frozen, heading);
+    ok(rejectedPin("another build"), `${id} rejects a truncated heading`);
+  }
+  let caseNumber = 0;
+  const held = (...args) => {
+    const file = path.join(tmp, `unverified-${++caseNumber}.md`);
+    const r = invoke(...args, "--write-brief", file);
+    return r.status === 1 && r.stderr.includes("Mend:") && !fs.existsSync(file);
+  };
+  for (const change of [{ at: undefined }, { at: [early.at] }, { at: "2026-02-30T00:00:00Z" }, { updated_at: undefined },
+    { updated_at: [opened] }, { updated_at: "2026-12-04T19:00:00-05:00" }, { updated_at: "2026-12-03T00:00:00Z" }, { updated_at: "<bad>" }, { updated_at: "../file" },
+    { updated_at: "x".repeat(1000) }, { updated_at: "2026-12-04T24:00:00Z" }, { body: null }, { body: " " }, { login: [early.login] }, { login: "" }]) {
+    host(change);
+    ok(held("--line", "7,12", "--notes-before", opened), `a bad ${Object.keys(change)[0]} on the second issue cannot give a partial brief`);
+  }
+  for (const change of [{ created_at: undefined }, { created_at: "2026-02-30T00:00:00Z" }, { created_at: "2026-12-06T00:00:00Z" }, { merged_at: "unknown" }]) {
+    host({}, { ...pull, ...change });
+    ok(held(...setup), "the opening must be a real time no later than merge");
+  }
+  ok(held(...part, "--notes-before", "2026-02-30T00:00:00Z"), "a line needs a real cutoff");
   fs.writeFileSync(ghData, JSON.stringify(routes));
   const save = hostCli("--line", "12,7,19", "--write-brief", saved);
   const expected = ["# Build issues #12, #7, #19", "", "Build this in this repository; commit on this branch; push nowhere; post nothing.", "",
