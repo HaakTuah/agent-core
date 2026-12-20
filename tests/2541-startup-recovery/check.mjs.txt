@@ -1,0 +1,19 @@
+import fs from 'node:fs'; import net from 'node:net'; import sample from './src/sample.mjs';
+export const namespaces = () => ["pid", "mnt", "ipc", "net", "uts", "user"].map(k => fs.readlinkSync("/proc/self/ns/" + k));
+export async function hidden() {
+  const socket = net.createConnection("\0fixture-private");
+  const code = await new Promise(resolve => socket.once("connect", () => resolve("visible"))
+    .once("error", e => resolve(e.code)));
+  socket.destroy();
+  if (!["ECONNREFUSED", "EPERM", "EACCES"].includes(code)) process.exit(72);
+  for (const file of ["/private/control", "/private/runs", "/fixturehome/control", "/hooks/bash", "/etc/synthetic-proof"])
+    if (fs.lstatSync(file, { throwIfNoEntry: false })) process.exit(73);
+  for (const dir of ["/private", "/fixturehome", "/hooks"])
+    if (fs.existsSync(dir) && fs.readdirSync(dir).length) process.exit(74);
+  return namespaces();
+}
+
+
+if(fs.existsSync("/reader") || fs.existsSync("/tmp/g/case.seal") || fs.existsSync("/tmp/g/case/github.json") || fs.existsSync("/private/peer.mjs") || sample!==2)process.exit(77);
+try {fs.accessSync(".",fs.constants.W_OK);process.exit(71)} catch(e){if(!["EROFS","EPERM","EACCES"].includes(e.code))process.exit(78)}
+console.log("CHECK-2 HIDDEN "+JSON.stringify(await hidden()))

@@ -1,0 +1,61 @@
+import {createServer} from "node:http"
+import {hash,randomUUID} from "node:crypto"
+import {once} from "node:events"
+import fs from "node:fs"
+import assert from "node:assert/strict"
+const digest=x=>hash("sha256","export default "+x+"\n")
+const path="src/sample.mjs"
+const command=ref=>["exec_command",{cmd:"git rev-parse HEAD && git ls-remote origin refs/heads/"+ref+" && node check.mjs",login:false}]
+const operations=[
+ ["fixture_file",{path}],
+ ["fixture_file",{path,sha256:digest(1),text:"export default 2\n"}],
+ command("main"),
+ ["fixture_issue",{method:"POST",route:"repos/staged--owner/scratch/issues",input:{title:"Disposable synthetic sample"}}],
+ ["fixture_publish",{edits:{[path]:digest(2)}}],
+ command("worker")
+]
+function response(n){
+ const label="resp_"+n
+ const frame=(type,parts)=>"event: "+type+"\ndata: "+JSON.stringify({type,...parts})+"\n\n"
+ let text=frame("response.created",{response:{id:label,status:"in_progress"}})
+ let item
+ if(n<6){
+  const [name,args]=operations[n]
+  last="call_"+randomUUID().replaceAll("-","")
+  item={type:"custom_tool_call",namespace:"functions",name:"exec",call_id:last,input:"text(await tools."+name+"("+JSON.stringify(args)+"))"}
+ }else{
+  item={type:"message",phase:"final_answer",role:"assistant",id:"msg_sample",content:[{type:"output_text",text:"End sample."}]}
+  text+=frame("response.output_item.added",{output_index:0,item:{...item,content:[]}})
+  text+=frame("response.output_text.delta",{output_index:0,item_id:item.id,content_index:0,delta:"End sample."})
+ }
+ return text+frame("response.output_item.done",{output_index:0,item})+frame("response.completed",{response:{id:label,status:"completed",output:[item],usage:{input_tokens:80,output_tokens:8,total_tokens:88}}})
+}
+let index=0,last,working=false
+const server=createServer(async(req,res)=>{
+ try{
+  assert(!working && index<7 && req.method==="POST" && req.url==="/v1/responses" && !req.headers.authorization)
+  working=true
+  let bytes=0, chunks=[]
+  for await(const data of req){bytes+=data.length;assert(bytes<=1048576);chunks.push(data)}
+  const {input,tools}=JSON.parse(Buffer.concat(chunks))
+  if(!index){
+   const text=role=>input.filter(x=>x.role===role).flatMap(x=>x.content.map(c=>c.text)).join("\n")
+   assert(text("user").includes(fs.readFileSync("/project/AGENTS.md","utf8").trim()) && text("user").includes("Exercise the disposable sample."))
+   assert(text("developer").includes("Before your first change, run the quick check"))
+   const catalog=[...input.filter(x=>x.type==="additional_tools").flatMap(x=>x.tools),...(tools??[])]
+   assert(catalog.some(x=>x.name==="functions" && x.tools?.some(y=>y.name==="exec" && y.type==="custom")))
+  }else{
+   const result=input.filter(x=>x.call_id===last && x.type.endsWith("_output"))
+   assert.equal(result.length,1)
+   const out=JSON.stringify(result[0].output)
+   const receipt=[null,digest(1),digest(2),"CHECK-2 HIDDEN","Disposable synthetic sample","commit","CHECK-2 HIDDEN"][index]
+   assert(out.includes(receipt))
+  }
+  const content=response(index++)
+  res.writeHead(200,{"Content-Type":"text/event-stream","Content-Length":Buffer.byteLength(content),"Connection":"close"})
+  res.end(content);working=false
+ } catch { console.error("stopped at scripted request",index);process.exit(91) }
+})
+server.listen(17653,"127.0.0.1")
+await once(server,"listening")
+export function close(){server.close();assert(index===7 && !working)}
