@@ -76,8 +76,26 @@ const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); i
     "a clause quoted from inside a sentence of a script written without blanks is found: its edges fall on the segmenter's word boundaries");
   ok(!found("’s note is final", [readable("the owner’s note is final")]) && !found("-known plan is", [readable("a well-known plan is")]) && !found("final word of the owner’", [readable("the final word of the owner’s note")]) && found("final word of the owner’", [readable("the final word of the owner’ is given")]),
     "a piece that opens or ends with an apostrophe or hyphen joining a word in the text is cut inside that word, and no yes");
-  ok(found("we agree to this", [readable("Yes, _we agree to this_ and more")]) && found("we agree to this", [readable("said:we agree to this")]) && found("we agree to this", [readable("done.we agree to this")]) && !found("we approve release", [readable("only: we approve release.example, not an approval.")]) &&found("we agree to this", [readable("_we agree to this_")]) && !found("we agree to x86", [readable("we agree to x86_64")]) && !found("64 is what we want", [readable("x86_64 is what we want")]) && !found("5 MB is fine", [readable("the cap of 1.5 MB is fine")]) && !found("raise the cap to 1", [readable("raise the cap to 1.5 MB")]) && found("we agree to this", [readable("é_we agree to this")]) === false,
-    "a quote whose edge meets underscore emphasis, or a . or : with no blank after it, is found; x86_64 stays joined");
+  const line = "we agree to this", name = "64 is what we want", cap = "5 MB is fine";
+  ok(found(line, [readable("Yes, _we agree to this_ and more")]) && found(line, [readable("_we agree to this_")]) &&
+    found(line, [readable("said:we agree to this")]) && found(line, [readable("done.we agree to this")]) &&
+    !found("we approve release", [readable("only: we approve release.example, not an approval.")]),
+    "underscore emphasis can bound a quote, and a . or : after a word can introduce one");
+  ok(!found("we agree to x86", [readable("we agree to x86_64")]) && !found(name, [readable("x86_64 is what we want")]) &&
+    !found(line, [readable("é_we agree to this")]), "a name stays joined across an underscore");
+  ok(!found(cap, [readable("the cap of 1.5 MB is fine")]) && !found("raise the cap to 1", [readable("raise the cap to 1.5 MB")]),
+    "a quote cannot cut a decimal at either edge");
+  // #2470: a literal underscore and a marked digit stay with the token they belong to.
+  ok(!found(name, [readable("x86\\_64 is what we want")]) && !found(name, [readable("\\_64 is what we want")]) &&
+    found(name, [readable("_64 is what we want_")]), "only an unescaped underscore opens emphasis");
+  ok(!found(cap, [readable("1\u0301.5 MB is fine")]) && !found(cap, [readable("𝟙\u0301\u0302.5 MB is fine")]) &&
+    found(cap, [readable("x\u0301.5 MB is fine")]), "one or more marks on a digit keep a decimal joined");
+  ok(!found(line, [readable("की_we agree to this")]) && !found(line, [readable("we agree to this_\u0301a")]),
+    "a mark on the far side of either underscore keeps the word joined");
+  ok(!found(line, [readable("𝐚_we agree to this")]) && !found(line, [readable("we agree to this_𝐚")]),
+    "a supplementary letter keeps the word joined at either edge");
+  ok(!found(line, [readable("__we agree to this__")]) && !found(line, [readable("we agree to this__")]) &&
+    !found(line, [readable("__we agree to this")]), "neither edge of a quote can split a double underscore");
   // where the core lies, from the base's manifest alone, never the head's
   // (a base that holds `files`, and `manifest`'s text where it holds core-manifest.md, as git answers for HEAD^1)
   const git = (files, manifest = null) => args => args[0] === "show" ? (manifest === null ? { status: 1, stdout: "" } : { status: 0, stdout: manifest })

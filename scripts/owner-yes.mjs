@@ -93,23 +93,26 @@ const segmented = text => {
 // script written without blanks a clause has a letter next to it, so a boundary, not the want of a letter beside it, is
 // what makes it whole.
 const bound = (text, at) => at === text.length || segmented(text).containing(at)?.index === at;
+// Look back from the end to avoid scanning each prefix for a marked digit. Node 26 can also miss
+// a supplementary letter when the character class is followed directly by $.
+const RUN = "[\\p{L}\\p{N}\\p{M}]";
+const RUN_BEFORE = new RegExp(`(?<=${RUN})$`, "u"), RUN_AFTER = new RegExp(`^${RUN}`, "u");
 // Where the segmenter joins a word to a "_" (emphasis: _a quote_), or to a "." or ":" with no blank after it (said:a
-// quote), a boundary all the same: an "_" with no letter, digit, mark or "_" on its far side, or, at the piece's start
-// only, a "." or ":" after a word (at its end one would cut a token: release.example), never between two digits (1.5).
-// x86_64 stays joined. Read by code points.
-const WORD_END = /[\p{L}\p{N}\p{M}]$/u, WORDISH_END = /[\p{L}\p{N}\p{M}_]$/u, DIGIT_END = /\p{N}$/u, DIGIT_START = /^\p{N}/u;
+// quote), a boundary all the same: an unescaped "_" with no letter, digit, mark or "_" on its far side, or, at the
+// piece's start only, a "." or ":" after a word, never between digits (even marked). Read by code points.
+const DIGIT_END = /(?<=\p{N}\p{M}*)$/u, DIGIT_START = /^\p{N}/u;
 const markStart = (text, at) => {
   const m = text[at - 1], far = text.slice(0, at - 1);
-  if (m === "_") return !WORDISH_END.test(far);
-  return (m === "." || m === ":") && WORD_END.test(far) && !(DIGIT_END.test(far) && DIGIT_START.test(text.slice(at)));
+  if (m === "_") return !RUN_BEFORE.test(far) && !/[_\\]$/u.test(far);
+  return (m === "." || m === ":") && RUN_BEFORE.test(far) && !(DIGIT_END.test(far) && DIGIT_START.test(text.slice(at)));
 };
-const markEnd = (text, at) => text[at] === "_" && !/^[\p{L}\p{N}\p{M}_]/u.test(text.slice(at + 1));
+const markEnd = (text, at) => text[at] === "_" && text[at + 1] !== "_" && !RUN_AFTER.test(text.slice(at + 1));
 // Whether a word runs on across an edge through an apostrophe or hyphen that joins it (owner's, well-known), where the
 // segmenter may set a boundary: a joiner just outside the piece with a letter, digit or mark past it, or a joiner at the
 // piece's edge with one just outside. Read by code points.
-const RUN = "[\\p{L}\\p{N}\\p{M}]", JOIN = "['’\\-\u2010\u2011]";
-const JOINED_BEFORE = new RegExp(`${RUN}${JOIN}$`, "u"), RUN_BEFORE = new RegExp(`${RUN}$`, "u"), JOIN_START = new RegExp(`^${JOIN}`, "u");
-const JOINED_AFTER = new RegExp(`^${JOIN}${RUN}`, "u"), RUN_AFTER = new RegExp(`^${RUN}`, "u"), JOIN_END = new RegExp(`${JOIN}$`, "u");
+const JOIN = "['’\\-\u2010\u2011]";
+const JOINED_BEFORE = new RegExp(`${RUN}${JOIN}$`, "u"), JOIN_START = new RegExp(`^${JOIN}`, "u");
+const JOINED_AFTER = new RegExp(`^${JOIN}${RUN}`, "u"), JOIN_END = new RegExp(`${JOIN}$`, "u");
 const runsOn = (text, piece, at, end) => {
   const before = text.slice(Math.max(0, at - 3), at), after = text.slice(end, end + 3);
   return JOINED_BEFORE.test(before) || (JOIN_START.test(piece) && RUN_BEFORE.test(before)) ||
