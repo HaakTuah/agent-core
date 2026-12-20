@@ -2,6 +2,7 @@
 // bringing this module to a project's default branch ends its trial (#2043).
 // The workflow obtains that time from the host, never from the proposed tree.
 import { CORE, CORE_ID } from "./core-address.mjs";
+import { HOST_TIME, hostTime } from "./pr-waits.mjs";
 import { postedKind, scoreOf } from "./review-comments.mjs";
 
 const restored = Date.parse("2026-12-20T18:49:25Z");
@@ -11,9 +12,9 @@ export function scoreStop(pull, at = process.env.REVIEW_SCORES) {
   const repo = pull?.base?.repo;
   if (!Number.isSafeInteger(repo?.id) || repo.id <= 0 || repo.id === CORE_ID
       || typeof repo.full_name !== "string" || repo.full_name.toLowerCase() === CORE.toLowerCase()) return restored;
-  if (typeof at !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/u.test(at)) return restored;
+  if (typeof at !== "string" || !HOST_TIME.test(at)) return restored;
   const time = Date.parse(at);
-  return time > restored && new Date(time).toISOString() === at.slice(0, -1) + ".000Z" ? time : restored;
+  return time > restored && hostTime(time) === at ? time : restored;
 }
 
 // Avoid host calls when the cutoff cannot matter. The statuses themselves
