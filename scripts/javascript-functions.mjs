@@ -23,9 +23,8 @@
 // the shape check counts it and says so (shape.mjs, "lost").
 import path from "node:path";
 import { inputReads } from "./shape-input.mjs";
-import { inParser } from "./parser.mjs";
+import { inParser, readerFailure } from "./parser.mjs";
 import { LARGEST, budgetOf, parseWithin, walkFunctions } from "./tree-walk.mjs";
-import { own as ownMend, ownParts } from "./own-mend.mjs";
 
 // The grammar each file is read with, by its extension: TypeScript's own (where <T>x is a cast), TypeScript with JSX,
 // and JavaScript, whose grammar reads JSX wherever it stands.
@@ -40,10 +39,7 @@ export function javascriptTree(file, src, inputs = false) {
   if (src.length > LARGEST.javascript) return null;
   try { return inParser(import.meta.url, "read", grammarOf(file), src, inputs); } catch (e) {
     if (e?.kind === "read") return null;
-    // (the load's own mend where it gives one, packages.mjs's, which in a job names the install step: #719; told by the record, never by a marker in the words: #2449)
-    const mended = ownParts(e?.message).mend !== null;
-    if (e?.kind === "load") throw new Error(`The parser or JavaScript's grammars could not be loaded: ${mended ? e.message : ownMend`${e.message}. Mend: run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs parser; fi\` (in PowerShell, \`if (Test-Path core/scripts/install.mjs) { node core/scripts/install.mjs parser }\`; in the core, node scripts/install.mjs parser), which installs the parser's packages from its lock file, then run this again`}`);
-    throw e;
+    throw readerFailure(e, "javascript");
   }
 }
 

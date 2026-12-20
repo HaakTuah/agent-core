@@ -12,8 +12,8 @@
 // asks is said not read.
 //
 //   import { bashCommands } from "./bash-commands.mjs";   bashCommands(run) -> [[{ text, dynamic }, ...], ...]
-import { inParser } from "./parser.mjs";
-import { own, ownParts } from "./own-mend.mjs";
+import { inParser, readerFailure } from "./parser.mjs";
+import { own } from "./own-mend.mjs";
 
 /** The commands of `run` (read in the parser's thread: read, below). Where the parser could not be loaded, it throws,
  *  saying so with the install's mend. */
@@ -28,10 +28,7 @@ export function locatedCommands(run) {
   if (!READ.has(text)) {
     let found;
     try { found = inParser(import.meta.url, "read", text, true); } catch (e) {
-      // (the load's own mend where it gives one, packages.mjs's, which in a job names the install step: told by the record of the check's own mend, never by a marker in the words, which a value they show may hold; #2449)
-      const mended = ownParts(e?.message).mend !== null;
-      if (e?.kind === "load") throw new Error(`The parser or the grammar of bash could not be loaded: ${mended ? e.message : own`${e.message}. Mend: run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs parser; fi\` (in PowerShell, \`if (Test-Path core/scripts/install.mjs) { node core/scripts/install.mjs parser }\`; in the core, node scripts/install.mjs parser), which installs the parser's packages from its lock file, then run this again`}`);
-      throw e;
+      throw readerFailure(e, "bash");
     }
     if (READ.size >= READ_MOST) READ.clear();
     READ.set(text, found);

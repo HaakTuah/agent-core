@@ -20,7 +20,7 @@ import { awaitReply } from "./await-reply.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { installed, installedFile, unreached } from "./packages.mjs";
 import { guardProcess } from "./revision.mjs";
-import { WORD, own } from "./own-mend.mjs";
+import { WORD, own, ownParts } from "./own-mend.mjs";
 guardProcess();
 
 // Each language read, by the name a reader asks for, and its grammar's package and file.
@@ -44,6 +44,23 @@ const WAIT = 120000;
  *  where the thread signalled and left no reply to read. */
 export class ParserFailed extends Error {
   constructor(message, kind) { super(message); this.kind = kind; }
+}
+
+const READER_GRAMMAR = {
+  bash: "the grammar of bash", csharp: "C#'s grammar", javascript: "JavaScript's grammars", python: "Python's grammar",
+};
+
+/** Only a load failure needs the reader's name. Trust the recorded mend, never a marker in the message (#2449). */
+export function readerFailure(error, reader) {
+  if (error?.kind !== "load") return error;
+  let { message } = error;
+  if (ownParts(message).mend === null) {
+    // Keep both endings in the check's own words. A value after the marker would be quoted as data in the field.
+    const retry = reader === "csharp" ? "the check" : "this";
+    const install = `. ${WORD}run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs parser; fi\` (in PowerShell, \`if (Test-Path core/scripts/install.mjs) { node core/scripts/install.mjs parser }\`; in the core, node scripts/install.mjs parser), which installs the parser's packages from its lock file, then run ${retry} again`;
+    message = own(["", install], message);
+  }
+  return new Error(`The parser or ${READER_GRAMMAR[reader]} could not be loaded: ${message}`);
 }
 
 /** The parser loaded, in the thread that calls this: { parse(language, text, budget) }, a tree its caller frees with
