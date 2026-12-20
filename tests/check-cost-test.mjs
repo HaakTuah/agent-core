@@ -9,7 +9,7 @@ import path from "node:path";
 import { HARDENED, costLines, costs, filesOf, stepLines, weakOf, wronglyIn, wronglyOf } from "../scripts/check-cost.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { scratchHistory } from "../scripts/scratch-shallow.mjs";
-import { counts, runsRead } from "../scripts/pruning-read.mjs";
+import { counts, runsRead, stepsAt } from "../scripts/pruning-read.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -40,10 +40,6 @@ const flow = ["name: t", "jobs:", "  one:", "    name: A", "    steps:", "      
 ok(JSON.stringify(stepLines(flow, [{ name: "A" }, { name: "B" }, { name: "C" }, { name: "D" }])) === JSON.stringify([[6, 8], [11, 14], [18, 19], null]), "a step spans from its item's dash to its last line before the next item at its indent or less, the blank and comment lines after it left out, a job's own name not taken for it", JSON.stringify(stepLines(flow, [{ name: "A" }, { name: "B" }, { name: "C" }, { name: "D" }])));
 const keyed = ["      - uses: a@v1", "        with:", "          name: E", "      - name: \"E # one\" # the step", "        run: echo", "      - name: 'it''s'", "        run: echo"].join("\n");
 ok(JSON.stringify(stepLines(keyed, [{ name: "E # one" }, { name: "it's" }])) === JSON.stringify([[4, 5], [6, 7]]), "a name: nested under an item's own keys is not its name, and a quoted name keeps a # inside it", JSON.stringify(stepLines(keyed, [{ name: "E # one" }, { name: "it's" }])));
-const spanned = { [W]: [{ name: "A", run: "", lines: [6, 8] }, { name: "B", run: "", lines: [11, 14] }] }, findAt = (pr, line) => ({ ...codex(W, pr, sec), line });
-const inLines = weakOf([findAt(20, 8), findAt(21, 8), { ...findAt(22, null), original_line: 7 }, findAt(23, 9), findAt(24, 15)], { ...span, steps: spanned, known: new Set([A, B]) });
-ok(inLines[A] === 3 && !inLines[B], "a find on a workflow counts against the step whose lines hold it, its line or else its original line; one between steps or outside every step against none", JSON.stringify(inLines));
-
 // A direct reader posts once on the review's PR, including on a draft that gets a fix before merging.
 const file = "scripts/a.mjs", other = "core/scripts/b.mjs";
 const { src } = scratchHistory("direct-checks-", [
@@ -52,6 +48,10 @@ const { src } = scratchHistory("direct-checks-", [
   { day: "2026-10-03", subject: "fixed", files: { [file]: "fixed" } },
 ]);
 const [tip, head, base] = gitExec(["log", "--format=%H"], { cwd: src, encoding: "utf8" }).trim().split("\n");
+const spanned = await stepsAt(src), findAt = (pr, line) => ({ ...codex(W, pr, sec), side: "RIGHT", commit_id: head, line });
+const inLines = weakOf([findAt(20, 8), findAt(21, 8), { ...findAt(22, null), original_line: 7, original_commit_id: head }, findAt(23, 9), findAt(24, 15)], { ...span, steps: spanned, known: new Set([A, B]) });
+ok(inLines[A] === 3 && !inLines[B], "a find on a workflow counts against the step whose lines hold it, its line or else its original line; one between steps or outside every step against none", JSON.stringify(inLines));
+
 const atStart = "2026-10-02T12:00:00Z", atEnd = "2026-10-02T13:00:00Z";
 const body = [
   `Code review: ${head}`, `Base: ${base}`, "Reader: second", "Writers: author helper",

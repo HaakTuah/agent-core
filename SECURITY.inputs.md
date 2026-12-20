@@ -372,15 +372,18 @@
      are said unread and each finding is only noted; the base is written from git's own blobs, no link out of the project
      followed, no path out of its folder written and no attribute applied, and lychee is given only Markdown files whose names hold no control character; hostile tests:
      `tests/links-test.mjs`.
-   - workflow history for the pruning (`scripts/pruning-history.mjs`). Only the first-parent log supplies YAML blob
-     IDs. For a pull request a local batch checks that the head and base commits hold the same regular workflow
-     blob, with lazy fetch disabled. It takes full 40- or 64-digit hexadecimal commit IDs from a single matching
-     pull request and a matching local workflow path without line breaks. A saved revision is never passed to Git.
-     limits: 4 history queries and 1 run batch per span, 10 seconds each, 1 MiB of log and 4,096 changes, 1 MiB
-     per blob, 64 MiB per history batch and 64 MiB of text counting repeated blobs, 256 K characters and 5,000
-     steps per workflow version. The run batch has at most 4,096 distinct commit and path pairs and 1 MiB each
-     of input and output. Where history cannot identify a failed step, the affected rule needs other evidence or
-     stays unjudged. hostile tests: `tests/pruning-read-test.mjs`, `tests/pruning-history-test.mjs`.
+   - workflow history for the pruning (`scripts/pruning-history.mjs`, `scripts/check-cost.mjs`).
+     Only the first-parent log supplies YAML. A run needs the same regular blob on one PR's base
+     and head. A hosted finding needs its reviewed blob and a positive right-side line or range
+     within one step. Use the original coordinates and commit together, else the current pair.
+     Local batches take full 40- or 64-digit hexadecimal commit IDs and known workflow paths
+     without line breaks. No lazy fetch or saved revision passed to Git.
+     limits: 4 history queries and 1 batch each for runs and findings per span, 10 seconds each,
+     1 MiB of log and 4,096 changes, 1 MiB per blob, 64 MiB per history batch and 64 MiB of text
+     counting repeated blobs, 256 K characters and 5,000 steps per workflow version. Each lookup
+     batch takes at most 4,096 distinct commit and path pairs and 1 MiB each of input and output.
+     Unresolved findings stay unassigned. Unresolved failures leave affected rules unjudged
+     without other evidence. hostile tests: `tests/pruning-read-test.mjs`, `tests/pruning-history-test.mjs`.
    - Codex app-server hook data in memory for a disposable fixture (`scripts/codex-hook-observations.mjs`).
      Only the Unix kit commands match. Output omits commands, paths, IDs and entry text. limits: one directory,
      five definitions, 1,024 notifications, 64 entry kinds per notification, 256 characters per ID and 4,096 per
