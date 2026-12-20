@@ -1,6 +1,8 @@
 // Checks the workflow check (scripts/workflows.mjs): the forbidden trigger is found however it is written,
 // a key given twice in one mapping is found however the mapping is written (yaml-keys.mjs) and fails only where the
 // base did not hold it, and the core's own workflows pass. Run by the core's tests workflow (.github/workflows/tests.yml).
+// Last line: yes
+// Done: reject workflow regressions covered below, including an offline suite part without an eligible Linux job.
 //
 //   node tests/workflows-test.mjs
 import { PARTS } from "../scripts/trial-fixtures.mjs";
@@ -561,6 +563,164 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   // it stood within a slow runner's time of it, #1941; and each job's suite has its time mark on its system)
   const linuxParts = suites ? [".node-version", ".node-least"].map(n => suites[0].filter(x => x.node === n).flatMap(x => x.parts.split(" ")).sort().join()) : [];
   const jobOf = part => suites[0].filter(x => x.node === ".node-version" && x.parts.split(" ").includes(part)).map(x => x.suite);
+  // tests-named checks the runner's map. Separate steps can lose a part even while both Nodes' lists agree.
+  const partRef = String.raw`matrix\s*(?:\.\s*parts\b|\[\s*'parts'\s*\])`;
+  const partValue = String.raw`(?:${partRef}|\(\s*${partRef}\s*\))`;
+  const partWord = String.raw`'([\w-]+)'`;
+  const partPredicates = new RegExp(String.raw`\bcontains\s*\(\s*${partValue}\s*,\s*${partWord}\s*\)|${partValue}\s*==\s*${partWord}|'(?:[^']|'')*'`, "giu");
+  const modeled = (fields, path = "context") => new Proxy(fields, {
+    get(target, key) {
+      const property = `${path}.${String(key)}`;
+      if (!Object.hasOwn(target, key)) throw new Error(`unmodeled ${property}`);
+      const value = target[key];
+      return value && typeof value === "object" ? modeled(value, property) : value;
+    },
+  });
+  const someSelection = (allowed, check) => {
+    const visit = (index, enabled) => {
+      if (index === allowed.length) return check(enabled);
+      return visit(index + 1, [...enabled, false]) || (allowed[index] && visit(index + 1, [...enabled, true]));
+    };
+    return visit(0, []);
+  };
+  // A part can affect a step only if enabling its predicates changes the result with all others fixed.
+  const affectsStep = (check, predicates, part, allowed) => {
+    const selected = predicates.map(predicate => predicate.part === part);
+    return someSelection(allowed, enabled => enabled.some((on, i) => on && selected[i]) && check(enabled)
+      && !check(enabled.map((on, i) => on && !selected[i])));
+  };
+  const stepResult = ran => {
+    const outcome = ran ? "success" : "skipped";
+    return { outcome, conclusion: outcome };
+  };
+  const partCoverage = (steps, runs) => {
+    const groups = runs.map(({ ctx, node, rows }) => ({
+      ctx, node, jobs: rows.map(row => ({ row, actual: {}, fixed: {} })),
+    }));
+    const problems = new Set();
+    for (const [index, step] of steps.entries()) {
+      const predicates = [];
+      const condition = String(step.if ?? "success()").replace(partPredicates, (match, contains, equals) => {
+        const word = contains ?? equals;
+        if (!word) return match;
+        const part = word.toLowerCase();
+        const test = contains ? `contains(matrix.parts, '${part}')` : `matrix.parts == '${part}'`;
+        const slot = predicates.findIndex(predicate => predicate.test === test);
+        return `partMatches[${slot < 0 ? predicates.push({ part, test }) - 1 : slot}]`;
+      });
+      const parts = new Set(predicates.map(({ part }) => part).filter(part => part !== "network"));
+      const name = step.name ?? step.id ?? `step ${index + 1}`;
+      try {
+        for (const { ctx, jobs, node } of groups) {
+          const where = `${ctx.github.event_name} ${node}`.trim();
+          const checks = jobs.map(job => {
+            const { row, actual, fixed } = job;
+            // A reference left behind by the supported predicates must fail, including a computed key.
+            const matrix = { strength: null, ...row, get parts() { throw new Error("unsupported matrix.parts predicate"); } };
+            const checkWith = prior => partMatches => holds(condition, modeled({
+              ...ctx, matrix, partMatches, steps: prior, runner: { os: "Linux", arch: "X64" }, env: { RUN: "all" },
+            }), states[0]);
+            const matches = predicates.map(({ test }) => holds(test, { matrix: row }, states[0]));
+            // Only an actual row proves coverage. For applicability, vary the prerequisites this
+            // condition reads independently, except those fixed by the platform, event or other guards.
+            const varying = new Set();
+            const eligible = checkWith(new Proxy(actual, {
+              get(steps, id) {
+                if (!Object.hasOwn(fixed, id)) varying.add(id);
+                return steps[id];
+              },
+            }))(matches);
+            const ids = [...varying];
+            // One shared budget of 64 selections, independent of the number of earlier steps.
+            const choices = Array(predicates.length + ids.length).fill(true);
+            if (choices.length > 6) throw new Error("too many part predicates and variable prerequisites (maximum 6): split the condition");
+            const applies = enabled => {
+              const prior = { ...fixed };
+              ids.forEach((id, i) => { prior[id] = stepResult(enabled[predicates.length + i]); });
+              return checkWith(prior)(enabled.slice(0, predicates.length));
+            };
+            if (step.id) {
+              job.actual = { ...actual, [step.id]: stepResult(eligible) };
+              if (!someSelection(choices, enabled => applies(enabled) !== eligible)) {
+                job.fixed = { ...fixed, [step.id]: stepResult(eligible) };
+              }
+            }
+            return { check: checkWith(actual), applies, choices, matches, eligible, words: row.parts.toLowerCase().split(" ") };
+          });
+          for (const part of parts) {
+            if (!checks.some(({ words }) => words.includes(part))) {
+              problems.add(`${where}: missing ${part}`);
+              continue;
+            }
+            const covered = checks.some(({ words, eligible, check, matches }) =>
+              words.includes(part) && eligible && affectsStep(check, predicates, part, matches));
+            if (!covered && checks.some(({ applies, choices }) => affectsStep(applies, predicates, part, choices))) {
+              problems.add(`${where}: no eligible ${part} job for ${name}`);
+            }
+          }
+        }
+      } catch (error) {
+        problems.add(`${name}: cannot read part condition: ${error.message}`);
+      }
+    }
+    return [...problems];
+  };
+  const linuxRuns = [[pull("synchronize", false), suites?.pull], [context("push"), suites?.[0]], [context("workflow_dispatch"), suites?.[2]]]
+    .flatMap(([ctx, rows]) => [...Map.groupBy((rows ?? []).filter(row => row.os === "ubuntu-latest"), row => row.node)]
+      .map(([node, rows]) => ({ ctx, node, rows })));
+  const missing = partCoverage(tests.jobs.suites.steps, linuxRuns);
+  ok(suites && !missing.length, "each offline part named by a suite step has an eligible Linux job (#1448)", missing.join("\n     "));
+  const sample = [{ if: "contains(matrix['parts'], 'ALPHA') || contains((matrix.parts), 'beta')" },
+    { if: "matrix.parts == 'gamma'" }, { if: "contains(matrix.parts, 'network')" }];
+  /** @param {{id?: string, if?: string}[]} [steps] */
+  const sampleCoverage = (parts, steps = sample) => partCoverage(steps, [{ ctx: context("push"), node: "", rows: parts.map(parts => ({ parts })) }]);
+  ok(!sampleCoverage(["beta alpha", "gamma"]).length
+    && sampleCoverage(["beta alphabet", "gamma"]).join() === "push: missing alpha"
+    && sampleCoverage(["alpha", "gamma"]).join() === "push: missing beta"
+    && sampleCoverage(["alpha beta gamma"]).join() === "push: no eligible gamma job for step 2",
+    "whole words, both alternatives, equivalent part references and case pass when eligible, with equality matched against the whole row (#1448)");
+  ok(sampleCoverage(["alpha"], [{ if: "startsWith(matrix['parts'], 'alpha')" }]).join().includes("unsupported matrix.parts predicate"),
+    "an unsupported reference to matrix parts fails explicitly (#1448)");
+  const disjoint = [{ if: "(runner.os == 'Linux' && contains(matrix.parts, 'alpha')) || (runner.os == 'Windows' && contains(matrix.parts, 'beta'))" }];
+  const overlap = [{ if: "(matrix.parts == 'alpha' && contains(matrix.parts, 'alpha')) || contains(matrix.parts, 'beta')" }];
+  ok(!sampleCoverage(["alpha", "beta"], disjoint).length,
+    "a Linux alternative cannot make a Windows-only alternative applicable on Linux (#1448)");
+  ok(sampleCoverage(["alpha beta"], overlap).join() === "push: no eligible alpha job for step 1",
+    "a different eligible alternative cannot stand in for the part under test (#1448)");
+  const prerequisite = field => [{ id: "prepare" }, { if: `steps.prepare.${field} == 'success' && matrix.parts == 'alpha'` }];
+  ok(!sampleCoverage(["alpha"], prerequisite("conclusion")).length
+    && sampleCoverage(["alpha beta"], prerequisite("conclusion")).join() === "push: no eligible alpha job for step 2"
+    && sampleCoverage(["alpha beta"], prerequisite("unmodeled")).join().includes("unmodeled context.steps.prepare.unmodeled"),
+    "successful prerequisites expose outcome and conclusion, and unmodeled fields cannot hide missing eligibility (#1448)");
+  for (const field of ["outcome", "conclusion"]) {
+    const prepare = { id: "prepare", if: "contains(matrix.parts, 'alpha')" };
+    const consume = status => ({ if: `steps.prepare.${field} == '${status}' && contains(matrix.parts, 'beta')` });
+    ok(!sampleCoverage(["alpha beta"], [prepare, consume("success")]).length
+      && !sampleCoverage(["alpha", "beta"], [prepare, consume("skipped")]).length
+      && sampleCoverage(["alpha", "beta"], [prepare, consume("success")]).join() === "push: no eligible beta job for step 2"
+      && sampleCoverage(["beta", "alpha"], [prepare, consume("success")]).join() === "push: no eligible beta job for step 2",
+      `a prerequisite's ${field} depends on whether it ran in the same job (#1448)`);
+  }
+  const together = [{ id: "a", if: "contains(matrix.parts, 'alpha')" }, { id: "b", if: "contains(matrix.parts, 'beta')" },
+    { if: "steps.a.outcome == 'success' && steps.b.conclusion == 'success' && contains(matrix.parts, 'alpha')" }];
+  ok(!sampleCoverage(["alpha beta"], together).length
+    && sampleCoverage(["alpha", "beta"], together).join() === "push: no eligible alpha job for step 3"
+    && !sampleCoverage(["alpha", "beta"], [{ id: "a", if: "runner.os == 'Windows'" }, ...together.slice(1)]).length,
+    "separate jobs cannot supply two prerequisites together, and a Windows prerequisite stays inapplicable (#1448)");
+  const fallback = [...together.slice(0, 2),
+    { if: "steps.a.outcome == 'success' && steps.b.conclusion == 'skipped' && contains(matrix.parts, 'gamma')" }];
+  ok(!sampleCoverage(["alpha gamma", "beta"], fallback).length
+    && sampleCoverage(["alpha beta gamma"], fallback).join() === "push: no eligible gamma job for step 3"
+    && sampleCoverage(["alpha beta", "gamma"], fallback).join() === "push: no eligible gamma job for step 3",
+    "a fallback requiring a success and a skip needs both outcomes in its own job (#1448)");
+  const many = Array.from({ length: 7 }, (_, i) => `contains(matrix.parts, 'part${i}')`);
+  ok(sampleCoverage(["part0"], [{ if: many.join(" || ") }]).join().includes("too many part predicates"),
+    "a condition beyond the bounded search fails explicitly (#1448)");
+  const setup = { id: "setup", if: many[0] };
+  const requiring = count => [setup, { if: `steps.setup.outcome == 'success' && (${many.slice(0, count).join(" || ")})` }];
+  ok(!sampleCoverage(["part0 part1 part2 part3 part4"], requiring(5)).length
+    && sampleCoverage(["part0 part1 part2 part3 part4 part5"], requiring(6)).join().includes("variable prerequisites"),
+    "part predicates and variable prerequisites share the same search bound (#1448)");
   const shapeMarks = JSON.parse(fs.readFileSync(path.join(wfDir, "..", "shape.json"), "utf8")).suites;
   ok(suites && linuxParts.length === 2 && linuxParts[0] === linuxParts[1] && new Set(linuxParts[0].split(",")).size === linuxParts[0].split(",").length
     && jobOf("steps").length === 1 && jobOf("writes").length === 1 && jobOf("steps")[0] !== jobOf("writes")[0]
