@@ -50,7 +50,7 @@ ok(setOf(repo).has("scripts/count.mjs") && !plain(["scripts/count.mjs"], [setOf(
 ok(plain(["scripts/count.mjs", "tests/count-test.mjs", "reports/x.md"], [power]) && !plain(["scripts/count.mjs", "scripts/gate.mjs"], [power])
   && !plain(["scripts/count.mjs"], [new Set(), new Set(["scripts/count.mjs"])]) && !plain([], [power]),
   "a pull request is plain where every path stands outside power at the merge and at its parent, and it changes one");
-ok(["AGENTS.md", "core/AGENTS.md", "x/CLAUDE.md", "floor/security.md", "tasks/reviews.md", ".claude/settings.json", ".agents/a.md", "QUEUE.md", "setup/x.sh", "GEMINI.md"].every(f => KEPT.test(f))
+ok(["AGENTS.md", "SECURITY.inputs.md", "core/AGENTS.md", "x/CLAUDE.md", "floor/security.md", "tasks/reviews.md", ".claude/settings.json", ".agents/a.md", "QUEUE.md", "setup/x.sh", "GEMINI.md"].every(f => KEPT.test(f))
   && !["scripts/a.mjs", "tests/a-test.mjs", "CHOICES.md", "choices/a.md", "archive/instructions/issue-1.md", "reports/a.md", "EVIDENCE.md"].some(f => KEPT.test(f)),
   "rule text, settings, the queue and the README are kept on Opus; scripts, tests and records are not");
 

@@ -517,6 +517,9 @@ export function calledByPaths(lib, paths, own = [], within = budget(), isTest = 
     for (const [kind, patterns] of of) { const hit = first(patterns); if (hit !== undefined) kinds.set(kind, why(hit, rest(kind))); }
   };
   byKind(KINDS_BY_PATH, () => "");
+  // Rule 5 can name only this file at the root. A pattern without a slash would match in every folder.
+  const list = ready.findIndex(n => !paid(within, TRY + n.whole.length) || n.whole === "SECURITY.inputs.md");
+  if (list >= 0) for (const kind of ["input", "rule"]) kinds.set(kind, why(paths[list]));
   const test = ready.findIndex((n, i) => !paid(within, TRY + n.whole.length) || isTest(paths[i]));
   if (test >= 0) kinds.set("test", why(paths[test]));
   byKind(own, kind => `, of the kind ${kind} by the project's reading config`);

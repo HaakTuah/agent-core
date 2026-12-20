@@ -32,7 +32,7 @@ export const quick = (fn) => { const t = Date.now(); const r = fn(); return r &&
 // ---- what the tests of the readers of a project's configs share (tests/hostile-configs-*-test.mjs) ----
 // Hostile tests of one input the core names under floor rule 5 (floor/topics/input.md): a project's configs of the
 // core's checks (checks/copies.json, shape.json, sizes.json, licences.json), its core-manifest.md and its SECURITY.md's
-// rule 5, a file for each reader (SECURITY.md, rule 5, names them). Each reader is tried, as each case's shape allows,
+// rule 5 (including any separate input list), a file for each reader. Each reader is tried, as each case's shape allows,
 // with too long, the wrong type, markup, a path that leaves the project, a number out of range, and nothing at all; each
 // fails with its mend or reads the input as not there, and reads and writes nothing outside the project. Test data is
 // made up.

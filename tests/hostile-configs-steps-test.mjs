@@ -6,6 +6,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { STEPS, notDone } from "../scripts/steps.mjs";
+import { READ_MOST } from "../scripts/own-files.mjs";
+import { MIB } from "../scripts/own-read.mjs";
 import { BIG, configProject, timed } from "../scripts/hostile.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 
@@ -26,6 +28,49 @@ ok(reported(rule5(""), "as an item of its own") && reported(rule5("   Each messa
 [said, ms] = timed(() => rule5(Array.from({ length: BIG }, (_, i) => `   - input ${i}: hostile tests: \`t${i}.mjs\`.`).join("\n")));
 ok(reported(said, "input 49999") && ms < 5000, `steps.mjs: ${BIG} inputs named are each read in ${ms} ms, and reported`);
 const unread = n => n.length === 1 && n[0].mend.includes("could not read the project");
+{
+  const file = "SECURITY.inputs.md", at = path.join(p, file), pointer = "   Inputs in `SECURITY.inputs.md`.";
+  const entry = "   - a message with a version number, checked\r\n     limits: 1 KB, version 3; hostile tests: `a.md`.\r\n";
+  const read = text => { write(file, text); return rule5(pointer); };
+  ok(unread(rule5(pointer)), "a named list must be there");
+  ok(!read(entry).length && !rule5(entry).length, "an input with its tests and limits reads done either way");
+  for (const title of ["Untrusted input", "**Untrusted input, and its checks**."]) {
+    const titled = body => sec(`5. ${title}\r\n${body}\r\n7. Other\r\n`);
+    ok(!titled(entry).length && !titled(pointer).length, `the same item may move under ${title}`);
+    ok(reported(titled(entry + pointer), "only the pointer"), "the title does not excuse a mixed body");
+    write(file, "   - a message, hostile tests: `a.md`.\n");
+    ok(reported(titled(pointer), file, "limits:", "a message"), "a moved item still needs limits");
+    write(file, entry);
+  }
+  ok(["", "**Input** "].every(prefix => sec("5. " + prefix + pointer).length === 1),
+    "a declaration on the title line does not select the file");
+  ok(["None", entry, "**Input** - another input"].every(first => reported(sec("5. " + first + "\n" + pointer), "only the pointer")),
+    "inline answers on the numbered line cannot be hidden by a pointer");
+  ok(reported(read(entry + "   - a link\n"), file, "a link", "limits:", "hostile tests:") &&
+    reported(read(entry.replace(", version 3", "")), file, "newest version"), "the separate list names every input's tests, limits and version");
+  ok(["", "None", "FILL IN", pointer, "<p>example</p>"].every(text => read(text).length === 1),
+    "neither an empty list nor another pointer supplies the named inputs");
+  write(file, entry);
+  ok([pointer, "   None", entry].every(other => rule5(pointer + "\n" + other).length === 1),
+    "one source only, even when each list alone would pass");
+  fs.writeFileSync(path.join(outside, "tests/t.mjs"), entry);
+  write("other.md", entry);
+  ok(rule5("   Inputs in `../outside/tests/t.mjs`.").length === 1 && rule5("   Inputs in `other.md`.").length === 1 &&
+    !sec("5. None\n6. **Elsewhere**\n" + pointer).length, "no other path or marker under another rule selects a list");
+  ok(!read(entry.padEnd(MIB + 1)).length, "the step still checks lists above the audit's one MiB bound");
+  fs.truncateSync(at, READ_MOST + 1);
+  const tooLong = rule5(pointer);
+  ok(unread(tooLong) && tooLong.unread.includes(file), "the same byte limit and unread report as for SECURITY.md");
+  write(file, entry);
+  write(".gitignore", file + "\n");
+  ok(unread(rule5(pointer)), "an ignored file supplies no list");
+  fs.unlinkSync(path.join(p, ".gitignore"));
+  fs.rmSync(at);
+  fs.mkdirSync(at);
+  ok(unread(rule5(pointer)), "a directory supplies no list");
+  fs.rmdirSync(at);
+  // The link case stands with the other link checks in hostile-configs-manifest-link-test.mjs.
+}
 ok(unread(sec("")) && unread(sec(Buffer.from([0, 0xff, 0x35, 0x2e, 0]))), "steps.mjs: an empty SECURITY.md, or one of bytes, is reported as not read, never done");
 fs.rmSync(path.join(p, "SECURITY.md"));
 ok(unread(notDone(p, inputs)), "steps.mjs: a project with no SECURITY.md is reported as not read");

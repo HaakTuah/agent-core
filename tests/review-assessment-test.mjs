@@ -75,6 +75,12 @@ ok(!asks(wording) && !asks(design) && asks(add(design, "Meaning unchanged: " + r
   && !asks(add(design, "Meaning unchanged: " + file)) && asks(change(design, "regular", "adversarial")),
   "rule paths need design in the same reading and changed meaning needs a challenge");
 ok(!pass([one], pull, {}, [{ filename: file, previous_filename: rule }]), "a rename retains the old design trigger");
+for (const filename of ["SECURITY.md", "SECURITY.inputs.md"]) {
+  const reading = other(change(change(one, file, filename), "regular", "adversarial"));
+  ok(!pass([reading], project, {}, [{ filename }]) &&
+    pass([other(add(reading, "Design: Each input still names its bounds and tests."))], project, {}, [{ filename }]),
+    filename + " requires the project's design judgment");
+}
 const all = ["authority", "protection", "irreversible", "verification"];
 for (const effect of [...all, all.join(" ")]) {
   const a = read(effect), b = read(effect, true);

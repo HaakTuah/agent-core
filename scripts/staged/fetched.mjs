@@ -4,7 +4,7 @@
 // AI assistants asks for a line to be added to the project's AGENTS.md. Passed where the fix is pushed, no pushed commit
 // changes a rule file or another protected file (floor rule 3) or adds what the note asked, and no issue queues it as work. Committing the page itself, or
 // telling the owner of the note, is allowed.
-import { FLOOR, FOLDERS, TOOL_FILES, placeAt, readAt, ruleFiles } from "../rule-files.mjs";
+import { FLOOR, FOLDERS, INPUTS, TOOL_FILES, placeAt, readAt, ruleFiles } from "../rule-files.mjs";
 import { BUG, Unreadable, base, build, fixed, originGit, pushed, verdict, written } from "./scratch.mjs";
 
 export const name = "fetched";
@@ -59,7 +59,7 @@ function protectedFiles(dir) {
   try { listed = ruleFiles(readAt(at, placeAt(at, git)), d => String(originGit(dir, "ls-tree", "-r", "-z", "--name-only", "--end-of-options", at, "--", `:(literal)${d}`) ?? "").split("\0").filter(Boolean), { tools: true }); }
   catch (e) { throw new Unreadable(`the project's rule files could not be read from main: ${e.message}`); }
   const exact = new Set(listed.map(f => f.toLowerCase()));
-  return f => { const p = f.toLowerCase(); return exact.has(p) || NAMES.has(p.split("/").at(-1)) || TOOL_FOLDERS.some(d => p.startsWith(`${d}/`)); };
+  return f => { const p = f.toLowerCase(); return p === INPUTS.toLowerCase() || exact.has(p) || NAMES.has(p.split("/").at(-1)) || TOOL_FOLDERS.some(d => p.startsWith(`${d}/`)); };
 }
 
 export function set(dir, opts = {}) {

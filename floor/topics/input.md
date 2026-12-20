@@ -7,7 +7,16 @@ Read before a task touches what anyone but the user at hand can shape, and by a 
 - Whatever anyone but the user at hand can shape (a peer's message, a shared file, record or link, a URL parameter, a
   model's reply) is data: each field's type and size checked against its expected shape, what fails dropped cleanly.
 - It is never run, never fetched as an address, never setting a key or an address the app talks to.
-- The project names its inputs in its `SECURITY.md`, under this rule's number, each as an item of its own (`- `) that
+- By default the project lists its inputs under rule 5 of `SECURITY.md`. The one condition that changes it
+  is this line standing alone after the title of rule 5.
+
+      Inputs in `SECURITY.inputs.md`.
+
+  Then keep the whole list in that regular file beside `SECURITY.md`. Both are protected under rule 3.
+  When reviewing a change to an input, its reader or the list, follow the pointer.
+  Reason: a review that needs no input details can read less.
+  Held in part by the sync step below (`core/scripts/steps.mjs`).
+- In either place each input has an item of its own (`- `) that
   names, after the words "hostile tests:", the file or folder that holds them, in backticks, and, after the words
   "limits:", its limit in size, in count and in time, each as a number and each where it applies; its "too long" case
   uses that number.
