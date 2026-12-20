@@ -4,7 +4,7 @@
 // network (floor rule 8: no live call, no real package): what a requirements file in PyPI's lock form holds and what PyPI
 // says. The check run on a project whose licence config names one under "pypi" is lookup-run-test.mjs's. Run: node
 // tests/lookup-pypi-test.mjs
-import { lookUp, newPackages, YOUNG } from "../scripts/lookup.mjs";
+import { changedLines, lookUp, newPackages, YOUNG } from "../scripts/lookup.mjs";
 import { pep440, pypiFacts, pypiHashes, pypiPackages } from "../scripts/lookup-pypi.mjs";
 import { NOW, ago } from "./lookup-stage.mjs";
 import { mended } from "../scripts/mend.mjs";
@@ -195,6 +195,15 @@ r = await one(pkg("digestless-moss", { hashes: [sha("a")] }));
 ok(r.failures.length === 1 && /PyPI lists for no file of version 1\.1\.0/u.test(r.failures[0]), `where PyPI lists no sha256 for the version's files, its hashes fail (${r.failures})`);
 
 // (#1388, point 1: a line the pull request changes of a package its base held has its hashes alone compared)
+const locked = (path, ...hashes) => [[path, [pkg("tidy-moss-format", { hashes: hashes.map(sha) })]]];
+const base = locked("requirements.txt", "a", "b");
+for (const [path, hashes, changed] of [
+  ["./requirements.txt", "ab", false], ["requirements.txt", "ba", false],
+  ["other.txt", "ab", true], ["./requirements.txt", "bc", true],
+]) {
+  const changes = changedLines(locked(path, ...hashes), base, new Set());
+  ok(changes.length === Number(changed), `${path} with hashes ${hashes} should count as ${changed ? "changed" : "unchanged"}`);
+}
 const line = (version, hashes, lockPath = "requirements.txt") => ({ lockPath, version, hashes });
 asked.length = 0;
 let held = await pypiHashes({ name: "Tidy_Moss.Format", lines: [line("1.1.0", [sha("a")]), line("v1.1", [sha("a")], "dev.txt")] }, get);
@@ -207,8 +216,14 @@ for (const name of ["flaky-moss", "listless-moss"]) ok(/answered 503|lists relea
 // (#1388, point 2: the report says which "# via" parent PyPI does not bear out)
 r = await one(pkg("tidy-moss-format", { unborne: ["root-moss"] }));
 ok(/^requirements\.txt: tidy-moss-format@1\.1\.0: named by the project \(its "# via" names root-moss, which PyPI does not list as requiring it at the version the file holds\); first published/u.test(r.reports[0] ?? ""), `a package whose "# via" parents PyPI does not bear out is named by the project, and the report says so (${r.reports})`);
+const unborne = ["root-moss", "lost\nmoss", "next-moss", "omitted-moss"];
+r = await one(pkg("tidy-moss-format", { unborne, unread: new Set([unborne[1], unborne[3]]) }));
+ok(r.reports[0]?.includes("root-moss, next-moss, which PyPI does not list") && r.reports[0].includes("lost%0Amoss, which PyPI could not be read for; and more)") && !r.reports[0].includes("omitted-moss"),
+  `both reasons share the three-parent limit and each name stays on one line (${r.reports})`);
 r = await one(pkg("tidy-moss-format", { brings: undefined }));
 ok(/; what it brings, too many paths to count;/u.test(r.reports[0] ?? ""), `a file whose paths are past what the closure counts says so, never "brings undefined packages" (${r.reports})`);
+r = await one(pkg("tidy-moss-format", { direct: false, by: undefined }));
+ok(r.reports[0]?.includes("brought by another (too many paths to list)"), `the report explains why the parents are missing (${r.reports})`);
 
 asked.length = 0;
 r = await one(pkg("bad/../name"));
