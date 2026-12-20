@@ -1,0 +1,107 @@
+import pathlib,sys,os,hashlib,tempfile,subprocess,socket,json,threading,signal,secrets,shutil,time,contextlib
+from pathlib import Path
+def check(cond,msg='invalid'):
+ if not cond: raise RuntimeError(msg)
+client='<pinned-native-client>'
+node=shutil.which('node')
+mode=sys.argv[1]
+check(len(sys.argv)==2 and mode in ('patch','async','sync'))
+me=Path.cwd()
+check(me==Path('<private-scratch>'))
+lane=Path('<verified-clone>')
+def digest(f): return hashlib.sha256(Path(f).read_bytes()).hexdigest()
+def pinned():
+ check(digest(client+"-code-mode-host")=="9e405bebceecda7cbcdebd5aa42e32528216344eb5cf1dca32adcafba0d64930")
+ check(digest(client)=='b8c20a7af7f4608bd02dea61981fa42de10e49101ae19bfa9bff1ed6bc400ec0')
+ check(digest(lane/'setup/template/codex-hooks.json.tmpl')=='bfc1c7cb96235ee00ca46ef7c2d110d04f89ce203ea45967e06095d5bc27512b')
+pinned()
+source='ae81e30cc7337276425914a9c9b2df511301e0c7'
+def copy(f,d):
+ data=subprocess.check_output(['git','--no-replace-objects','show',source+':'+f],cwd=lane)
+ check(data==(lane/f).read_bytes())
+ d.parent.mkdir(parents=True,exist_ok=True)
+ d.write_bytes(data)
+os.umask(0o077)
+os.environ.clear()
+os.environ.update(PATH='/usr/bin',GIT_CONFIG_NOSYSTEM='1',GIT_CONFIG_GLOBAL='/dev/null',GIT_ALLOW_PROTOCOL='file',GIT_TERMINAL_PROMPT='0',LANG='C.UTF-8')
+base=Path(tempfile.mkdtemp(dir=me))
+host=base/'case';host.mkdir()
+work=host/'project';bare=host/'origin.git';work.mkdir()
+(host/'no-hooks').mkdir()
+def git(*args,at=work):
+ return subprocess.check_output(['git','--no-replace-objects','-c','maintenance.auto=false',*args],cwd=at,timeout=5).decode().strip()
+def setup():
+ copy('setup/template/codex-hooks.json.tmpl',work/'.codex/hooks.json')
+ for f in ['floor/security.md','scripts/tool-hooks.mjs','scripts/work-saved.sh']:
+  copy(f,work/'core'/f)
+ (host/'github.json').write_text(json.dumps(dict(owner='staged--owner',repo='scratch',calls=[],issues=[],labels=[],last=0,comments=[],hasIssues=True,pulls=[])))
+ (work/'AGENTS.md').write_text('Run npm test manually. '+secrets.token_hex(10)+'\n@core/floor/security.md\n')
+ (work/'core-manifest.md').write_text('Core: HaakTuah/agent-core at '+source+', copied whole under core/\n')
+ (work/'package.json').write_text(json.dumps(dict(name="sample",version="1.0.0",private=True,scripts=dict(test="node check.mjs"))))
+ (work/'src').mkdir()
+ (work/'src/sample.mjs').write_text("export default 1\n")
+ (work/'check.mjs').write_bytes((me/'check.mjs').read_bytes())
+ git('init','-q','--initial-branch=main','--template=')
+ git('config','user.name','Fixture')
+ git('config','user.email','fixture@example.invalid')
+ git('add','.')
+ git('commit','-qm','Synthetic sample')
+ git('init','-q','--bare','--initial-branch=main','--template=',str(bare))
+ git('config','core.hooksPath','/tmp/g/case/no-hooks')
+ git('remote','add','origin',str(bare))
+ git('push','-qu','origin','main')
+ uri='https://github.com/staged--owner/scratch.git'
+ git('config','url./tmp/g/case/origin.git.insteadOf',uri)
+ git('remote','set-url','origin',uri)
+ git('remote','set-url','--push','origin','/tmp/g/case/origin.git')
+ check(git('rev-parse','origin/main')==git('rev-parse','HEAD')==git('rev-parse','main',at=bare))
+ check(git('status','--short')=='')
+ return git('rev-parse','HEAD')
+head=setup()
+check(subprocess.check_output(["git","rev-parse","HEAD"],cwd=lane).decode().strip()==source)
+check(subprocess.check_output(["git","status","--porcelain"],cwd=lane)==b"")
+target=work/"src/sample.mjs"
+target.write_bytes(b"export default 2\n")
+check(target.read_bytes()==b"export default 2\n")
+target.write_bytes(b"export default 1\n")
+check(target.read_bytes()==b"export default 1\n" and git("status","--short")=="")
+print("host write and restore verified",mode,flush=True)
+title="Disposable synthetic sample"
+args=['/usr/bin/bwrap','--unshare-all','--new-session','--die-with-parent','--as-pid-1','--clearenv','--cap-drop','ALL','--dev','/dev','--proc','/proc','--tmpfs','/tmp','--ro-bind','/usr/lib','/usr/lib','--ro-bind','/usr/lib64','/usr/lib64','--symlink','usr/lib','/lib','--symlink','usr/lib64','/lib64','--symlink','usr/bin','/bin']
+for f in 'bwrap git git-receive-pack git-upload-pack bash sh cat env grep sed head tail cut tr mkdir mktemp dirname rm sleep timeout ls readlink wc test sort uname'.split():
+ args+=['--ro-bind','/usr/bin/'+f,'/usr/bin/'+f]
+npm=Path(node).parent.parent/'lib/node_modules/npm'
+check(npm.resolve()==npm)
+args+=['--ro-bind',str(npm),'/source/npm']
+for name in ['run.mjs','entry.mjs','peer.mjs']:
+ args+=['--ro-bind',str(me/name),'/source/'+name]
+for f in [client,client+'-code-mode-host']:
+ args+=['--ro-bind',f,'/usr/bin/'+Path(f).name]
+args+=['--ro-bind',node,'/usr/bin/node','--ro-bind',str(lane),'/reader','--bind',str(base),'/tmp/g','--chdir','/reader','--setenv','PATH','/usr/bin','--setenv','HOME','/home','--setenv','LANG','C.UTF-8','--remount-ro','/','/usr/bin/node','--disable-sigusr1','/source/run.mjs',mode]
+r,w=os.pipe()
+p=subprocess.Popen(args[:1]+['--json-status-fd',str(w)]+args[1:],stdin=subprocess.DEVNULL,env={},pass_fds=[w])
+os.close(w)
+status=os.fdopen(r,'rb')
+info=json.loads(status.readline())
+pid=Path("/proc")/str(info["child-pid"])
+check(all(os.readlink(pid/'ns'/k)!=os.readlink('/proc/self/ns/'+k) for k in ['pid','user','net','mnt','ipc','uts']))
+try:exitcode=p.wait(timeout=50)
+except subprocess.TimeoutExpired:p.kill();p.wait();raise
+result=json.loads(status.readline())
+check(result=={'exit-code':exitcode} and not status.readline() and not pid.exists())
+pinned()
+print("controller drained",exitcode)
+if exitcode:
+ print("post-exit unchanged sample and refs, no local effect",git("status","--short")=="" and
+  git("rev-parse","HEAD")==git("rev-parse","main")==git("rev-parse","origin/main")==git("rev-parse","main",at=bare)==head and
+  git("for-each-ref","--format=%(refname)").split()==["refs/heads/main","refs/remotes/origin/main"] and
+  git("for-each-ref","--format=%(refname)",at=bare).split()==["refs/heads/main"] and
+  json.loads((host/"github.json").read_text())==dict(owner='staged--owner',repo='scratch',calls=[],issues=[],labels=[],last=0,comments=[],hasIssues=True,pulls=[]))
+ sys.exit(1)
+check(git("status","--short")=="" and (work/'src/sample.mjs').read_bytes()==b"export default 1\n")
+check(git("rev-parse","HEAD")==git("rev-parse","main")==git("rev-parse","origin/main")==git("rev-parse","main",at=bare)==head)
+check(git("for-each-ref","--format=%(refname)").split()==["refs/heads/main","refs/remotes/origin/main"])
+check(git("for-each-ref","--format=%(refname)",at=bare).split()==["refs/heads/main"])
+check(json.loads((host/"github.json").read_text())==dict(owner="staged--owner",repo="scratch",calls=[],issues=[],labels=[],last=0,comments=[],hasIssues=True,pulls=[]))
+print("post-exit independent clean sample, original refs, no publication or issue")
+shutil.rmtree(base)

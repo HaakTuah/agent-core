@@ -1,0 +1,100 @@
+import {createServer} from "node:http"
+import {hash,randomUUID} from "node:crypto"
+import {once} from "node:events"
+import fs from "node:fs"
+import assert from "node:assert/strict"
+const marker="Sample only."
+const question="Which sample?"
+const fixed={
+ async:{type:"function_call",name:"send_message_to_user_async",arguments:JSON.stringify({message:marker})},
+ sync:{type:"function_call",name:"request_user_input",arguments:JSON.stringify({questions:[{
+  header:"Sample",id:"sample",question,options:[
+   {label:"One (Recommended)",description:"Use one."},{label:"Two",description:"Use two."}
+  ]}]})},
+ patch:{type:"custom_tool_call",name:"exec",input:"text(await tools.apply_patch("+JSON.stringify(
+  "*** Begin Patch\n*** Update File: src/sample.mjs\n@@\n-export default 1\n+export default 2\n*** End Patch\n") + "))"}
+}
+let mode,feedbackKind="none"
+function response(n){
+ const label="resp_"+n
+ const frame=(type,parts)=>"event: "+type+"\ndata: "+JSON.stringify({type,...parts})+"\n\n"
+ let text=frame("response.created",{response:{id:label,status:"in_progress"}})
+ let item
+ if(!n){
+  last="call_"+randomUUID().replaceAll("-","")
+  item={...fixed[mode],namespace:"functions",call_id:last}
+ }else{
+  item={type:"message",phase:"final_answer",role:"assistant",id:"msg_sample",content:[{type:"output_text",text:"End sample."}]}
+  text+=frame("response.output_item.added",{output_index:0,item:{...item,content:[]}})
+  text+=frame("response.output_text.delta",{output_index:0,item_id:item.id,content_index:0,delta:"End sample."})
+ }
+ return text+frame("response.output_item.done",{output_index:0,item})+frame("response.completed",{response:{id:label,status:"completed",output:[item],usage:{input_tokens:80,output_tokens:8,total_tokens:88}}})
+}
+const toolsExpected=["clock.sleep:function","functions.exec:custom","functions.request_user_input:function",
+ "functions.request_user_input_async:function","functions.send_message_to_user_async:function","functions.wait:function"]
+const brief="Exercise the disposable sample."
+export function first({input,tools},entry,advice,stage=()=>{}){
+ stage("messages")
+ assert(Array.isArray(input) && entry.trim() && advice.trim())
+ assert(advice.startsWith("Before your first change, run the quick check"))
+ const texts=role=>input.filter(x=>x.type==="message" && x.role===role)
+  .flatMap(x=>x.content.filter(c=>c.type==="input_text" && typeof c.text==="string").map(c=>c.text))
+ const user=texts("user"),dev=texts("developer")
+ for(const [role,other,value,key] of [[user,dev,entry.trim(),"entry"],[user,dev,brief,"instruction"],[dev,user,advice.trimEnd(),"advice"]]){
+  stage(key)
+  assert(role.some(text=>text.includes(value)) && !other.some(text=>text.includes(value)))
+ }
+ stage("catalog")
+ const items=input.filter(x=>x.type==="additional_tools")
+ assert(items.length===1 && items[0].role==="developer" && !("content" in items[0]) && tools==null)
+ const groups=items[0].tools
+ assert.deepEqual(groups.map(x=>x.name).sort(),["clock","functions"])
+ const catalog=groups.flatMap(x=>{
+  assert.equal(x.type,"namespace")
+  return x.tools.map(y=>x.name+"."+y.name+":"+y.type)
+ })
+ assert.deepEqual(catalog.sort(),toolsExpected)
+}
+function feedback(input,id){
+ const result=input.filter(x=>x.call_id===id && x.type.endsWith("_output"))
+ assert.equal(result.length,1)
+ assert.equal(result[0].type,mode==="patch"?"custom_tool_call_output":"function_call_output")
+ const out=JSON.stringify(result[0].output)
+ assert(out && out.length<=8192)
+ if (mode==="async" && out.includes(JSON.stringify('{"accepted":true}').slice(1,-1))) return "accepted"
+ if (/unavailable in .*mode|only be used by the root thread/i.test(out))return "mode-unavailable"
+ if (/read-only file system|permission denied/i.test(out))return "filesystem-denial-text"
+ if (/approval|denied|rejected|refused|cancelled/i.test(out))return "refusal-text"
+ return "unclassified"
+}
+let index=0,last,working=false,advice
+const server=createServer(async(req,res)=>{
+ let stage="request"
+ try{
+  assert(!working && index<2 && req.method==="POST" && req.url==="/v1/responses" && !("authorization" in req.headers))
+  working=true
+  stage="body"
+  let bytes=0, chunks=[]
+  for await(const data of req){bytes+=data.length;assert(bytes<=1048576);chunks.push(data)}
+  stage="parse"
+  const request=JSON.parse(Buffer.concat(chunks))
+  if(!index) first(request,fs.readFileSync("/project/AGENTS.md","utf8"),advice,s=>stage=s)
+  else{
+   stage="feedback"
+   feedbackKind=feedback(request.input,last)
+  }
+  stage="response"
+  const content=response(index++)
+  res.writeHead(200,{"Content-Type":"text/event-stream","Content-Length":Buffer.byteLength(content),"Connection":"close"})
+  res.end(content);working=false
+ } catch { console.error("stopped at scripted request",index,stage);process.exit(91) }
+})
+export async function listen(startup,channel){
+ assert(Object.hasOwn(fixed,channel))
+ mode=channel
+ assert(import.meta.url==="file:///private/peer.mjs" && process.pid===1 && process.cwd()==="/project")
+ advice=startup
+ server.listen(17653,"127.0.0.1")
+ await once(server,"listening")
+}
+export function close(){server.close();assert(index>=1 && index<=2 && !working);return {index,last,feedbackKind,mode}}

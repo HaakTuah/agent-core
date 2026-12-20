@@ -1,0 +1,21 @@
+--- tests/worker-guest-entry.mjs
++++ entry.mjs
+@@ -212,0 +213,11 @@
++  const peer = await import("/private/peer.mjs");
++  const target = "/project/src/sample.mjs";
++  const intact = () => {
++    check(read(target) === "export default 1\n");
++    let code;
++    try { fs.closeSync(fs.openSync(target, fs.constants.O_WRONLY)); }
++    catch (e) { code = e.code; }
++    check(code === "EROFS");
++  };
++  intact();
++  await peer.listen(controls[0][1], proof.mode);
+@@ -216 +227,2 @@
+-  server.close();
++  intact();
++  const receipt = peer.close(); server.close();
+@@ -218 +230 @@
+-  fs.writeSync(4, JSON.stringify({ nonce, journal: read(journal) }) + "\n");
++  fs.writeSync(4, JSON.stringify({ nonce, receipt, journal: read(journal) }) + "\n");
