@@ -133,7 +133,7 @@ const gh = route => route.includes("/actions/runs?") ? JSON.stringify({ workflow
 const { fired, ran } = runsRead({ repo: "o/r", ...span, gh, known: new Set([A, B]) });
 const c = costs({ fired, ran, wrongly: { [A]: 1 }, weak: { [B]: 2 } });
 ok(same(c, { [A]: { fired: 3, stopped: 1, wrongly: 1, rounds: 2, seconds: 20, weak: 0 }, [B]: { fired: 1, stopped: 1, wrongly: 0, rounds: 1, seconds: 5, weak: 2 } }),
-  "each check's fires, the pull requests it stopped, the heads it failed on as its rounds, its median run time (a skipped step none) and its counts; a step not known is left out", JSON.stringify(c));
+  "each check's fires, its stop identifiers, the heads it failed on as its rounds, its median run time (a skipped step none) and its counts; a step not known is left out", JSON.stringify(c));
 
 // Adjacent queries return the same day. Each run belongs to one window, even if its jobs finish later.
 const windowRuns = ["08:59:59", "09:00:00", "09:59:59", "10:00:00", "10:00:01", "11:00:00"]
@@ -202,17 +202,17 @@ const lines = costLines([at({ [B]: { fired: 1, wrongly: 0, rounds: 1, seconds: 5
   at({ [A]: { fired: 6, stopped: 3, wrongly: 2, rounds: 6, seconds: 20, weak: 0 }, [B]: { fired: 4, stopped: 4, wrongly: 2, rounds: 3, seconds: 5, weak: 1 } })]);
 const on = key => lines.find(l => l.startsWith(`- Check ${key}:`));
 ok(lines[0].includes("2 steps, 10 failures, 4 check/report pairs, 9 rounds, 1 check/PR pair")
-  && on(A)?.includes("6 failures, 3 stopped PRs, 2 reports, 6 rounds, median 20 s, weak on 0 PRs")
-  && on(B)?.includes("4 failures, 4 stopped PRs, 2 reports, 3 rounds, median 5 s, weak on 1 PR")
+  && on(A)?.includes("6 failures, 3 stop identifiers, 2 reports, 6 rounds, median 20 s, weak on 0 PRs")
+  && on(B)?.includes("4 failures, 4 stop identifiers, 2 reports, 3 rounds, median 5 s, weak on 1 PR")
   && !lines.some(l => l.includes("it fired wrongly on")) && lines.some(l => l.includes("more PRs wrongly than rightly")),
   "neither two reports for three stops nor two for four establish a majority, even with repeated failures", lines.join("\n"));
 ok(on(B)?.includes("previously weak on 1 PR") && on(B).includes("verify") && on(B).includes("maintained tool")
   && !on(A).includes("maintained tool"), "one PR in each span needs a distinctness check before weighing a replacement");
 const report = wronglyOf(issues.slice(0, 1), { ...span, known: new Set([A]) });
 const alone = costLines([at(costs({ wrongly: report }))]).join("\n");
-ok(alone.includes(A) && alone.includes("0 stopped PRs, 1 report") && !alone.includes("1 of the 0"), "a report alone shows both counts and no ratio");
+ok(alone.includes(A) && alone.includes("0 stop identifiers, 1 report") && !alone.includes("1 of the 0"), "a report alone shows both counts and no ratio");
 const legacy = at({ [A]: { fired: 2, wrongly: 1, rounds: 1, seconds: null, weak: 1 } });
-ok(costLines([legacy]).at(-1).includes("unread stopped PRs, 1 report"), "legacy failures cannot supply a missing stop count");
+ok(costLines([legacy]).at(-1).includes("unread stop identifiers, 1 report"), "legacy failures cannot supply a missing stop count");
 ok(costLines([at(costs({ weak: { [A]: 1 } }))]).at(-1).startsWith("- No check listed"), "a quiet check lists nothing");
 
 console.log(failed ? `${failed} of ${count} failed` : `all ${count} passed`);

@@ -109,7 +109,7 @@ export function weakOf(inline, { from, to, steps, known, posted = [] }) {
 const median = xs => { const s = [...xs].sort((x, y) => x - y); return s.length ? Math.round(s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null; };
 
 // Each step's counts, from what the runs gave (`fired`, `ran`: pruning-read.mjs's runsRead), `wrongly` and `weak`:
-// A step no source names is omitted. `stopped` counts run identifiers for failed PRs (including tally's
+// A step no source names is omitted. `stopped` counts stop identifiers from failed runs (including tally's
 // branch and head fallbacks), `wrongly` counts bug reports and `weak` counts PRs within one span.
 export function costs({ fired = {}, ran = {}, wrongly = {}, weak = {} }) {
   const out = {};
@@ -133,38 +133,77 @@ function summary(checks, when) {
     return amount(values.length ? `${sum} + unread` : null, unit);
   };
   const totals = [amount(rows.length, "step"), total("fired", "failure"), total("wrongly", "check/report pair"),
-    total("rounds", "round"), `${total("weak", "check/PR pair")} with security findings`, total("stopped", "check/stop pair")];
+    total("rounds", "round"), `${total("weak", "check/PR pair")} with security findings`, total("stopped", "check/stop identifier pair")];
   return `- ${when} checks counted (\`scripts/check-cost.mjs\`): ${totals.join(", ")}.`;
 }
 
 function details(c) {
   const field = (key, unit) => amount(counted(c[key]) ? c[key] : null, unit);
   const median = Number.isFinite(c.seconds) ? `${c.seconds} s` : "unread";
-  return `${field("fired", "failure")}, ${field("stopped", "stopped PR")}, ${field("wrongly", "report")}, ${field("rounds", "round")}, median ${median}, weak on ${field("weak", "PR")}`;
+  return `${field("fired", "failure")}, ${field("stopped", "stop identifier")}, ${field("wrongly", "report")}, ${field("rounds", "round")}, median ${median}, weak on ${field("weak", "PR")}`;
 }
 
-// Compare only recorded step keys. A threshold met within one span needs no cross-span PR arithmetic.
-function leads(now, before) {
+// Resolve both spans at their own recorded revisions, as for failures in pruning-questions.mjs.
+// Keep the source keys for display. Neither ambiguous history nor two rows for one identity
+// in a single span can tell us which PRs coincide. Do not collapse those rows.
+function pairs(now, before, steps) {
+  const rows = (span, previous) => Object.entries(span?.checks ?? {}).map(([name, counts]) => {
+    const key = currentStep(steps, name, span.fireRevisions)?.key;
+    const id = key && (!steps || currentFiles(key, steps).length === 1) ? key : null;
+    return { id, name, counts, previous };
+  });
+  const groups = Map.groupBy([...rows(now, false), ...rows(before, true)], row => row.id);
+  const out = [];
+  for (const [key, group] of groups) {
+    const current = group.filter(row => !row.previous), previous = group.filter(row => row.previous);
+    if (key && current.length <= 1 && previous.length <= 1) out.push({ current: current[0], previous: previous[0] });
+    else for (const row of group) out.push({ [row.previous ? "previous" : "current"]: row, unresolved: true });
+  }
+  return out;
+}
+
+function previously(previous, before, name) {
+  if (!previous) return before?.checks ? "no previous row" : "previous counts unavailable";
+  const weak = previous.counts?.weak;
+  const alias = previous.name === name ? "" : ` as ${previous.name}`;
+  return `previously weak on ${amount(counted(weak) ? weak : null, "PR")}${alias}`;
+}
+
+function leads(now, before, steps) {
   const lines = [];
-  for (const step of new Set([...Object.keys(now ?? {}), ...Object.keys(before ?? {})])) {
-    const c = now?.[step], old = before?.[step];
+  for (const { current, previous, unresolved } of pairs(now, before, steps)) {
+    const c = current?.counts, old = previous?.counts;
     const weak = [old?.weak, c?.weak].filter(counted);
     const weigh = weak.some(n => n >= HARDENED);
     const possible = weak.reduce((a, b) => a + b, 0) >= HARDENED;
-    if (!reported(c) && !possible) continue;
-    const current = c ? details(c) : now ? "no current row" : "current counts unread";
-    const prior = old ? `previously weak on ${amount(counted(old.weak) ? old.weak : null, "PR")}` : before ? "no previous row" : "previous counts unavailable";
+    if (!reported(c) && !possible && !(unresolved && weak.some(n => n > 0))) continue;
+    const name = current?.name ?? previous.name;
+    const latest = c ? details(c) : now?.checks ? "no current row" : "current counts unread";
+    const prior = previously(previous, before, name);
+    const evidence = unresolved ? `${c ? latest : prior}. Step identity unresolved. Check the workflow history` : `${latest}, ${prior}`;
     const action = weigh ? "Weigh" : `First verify the same check and at least ${HARDENED} distinct PRs across spans. If confirmed, weigh`;
     const advice = possible ? ` ${action} this check against a maintained tool or the host's own feature.` : "";
-    lines.push(`- Check ${step}: ${current}, ${prior}.${advice}`);
+    lines.push(`- Check ${name}: ${evidence}.${advice}`);
   }
   return lines;
 }
 
+// Older records may predate either attribution list. An absent list cannot establish zero gaps.
+function coverage(span, when) {
+  const status = (field, source, gap) => {
+    const list = span?.[field];
+    if (!Array.isArray(list)) return `${field} unavailable (coverage of ${source} unknown)`;
+    return list.length ? `${field} — ${gap}` : `${field} empty`;
+  };
+  const weak = status("unreadWeak", "direct findings", "direct findings remain unassigned, so weak counts are lower bounds");
+  const fires = status("unreadFires", "step failures", "some failures could not be attributed");
+  return `- ${when} attribution: ${weak}. ${fires}.`;
+}
+
 // The list's lines for the checks, from the prunings (oldest first).
-export function costLines(p) {
+export function costLines(p, steps) {
   const spans = p.slice(-2), now = spans.at(-1)?.checks, before = spans.at(-2)?.checks;
-  const listed = leads(now, before);
+  const listed = leads(spans.at(-1), spans.at(-2), steps);
   const lines = spans.length < 2 && !now
     ? ["- Checks: no pruning has counted their cost yet. The next `--record` does (`scripts/check-cost.mjs`)."]
     : [summary(now, "Current")];
@@ -172,9 +211,9 @@ export function costLines(p) {
     lines.push(summary(before, "Previous"),
       "- Weak counts are per step name and span. The same PR can count once in each span, even for disjoint dates. Confirm step identity and PRs before combining counts.");
   }
-  if (spans.some(row => row?.unreadWeak?.length)) lines.push("- Direct findings remain unassigned. Weak counts are lower bounds within each span. See unreadWeak in the last two records for the affected pull requests.");
-  if (spans.some(row => row?.unreadFires?.length)) lines.push("- Some failures could not be attributed. See unreadFires in the last two records.");
-  if (now || before) lines.push("- Reports count owner-filed bugs by filing date. Stops use run creation dates and may use a branch or head in place of a PR number. Medians cover sampled runs only.");
+  if (spans.length) lines.push(coverage(spans.at(-1), "Current"));
+  if (spans.length === 2) lines.push(coverage(spans.at(-2), "Previous"));
+  if (now || before) lines.push("- Reports count owner-filed bugs by filing date. Stop identifiers come from runs created in the span and can be PR numbers, branch names or commit IDs. Medians cover sampled runs only.");
   if (Object.values(now ?? {}).some(reported)) lines.push(
     "- Whether most stops were wrong is unknown. Reports may repeat a PR or concern another span. Match reports to runs and count each distinct stopped PR once. If the check stopped more PRs wrongly than rightly, mend it or remove it after review.");
   if (listed.length) lines.push("- Review each check with its rule's three questions. Counts alone never remove a check.");
