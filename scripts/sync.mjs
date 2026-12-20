@@ -4,7 +4,8 @@
 // in git's index (#1093), and moves that line to it. When a caller uses both queue-only.yml and security-review.yml,
 // the sync moves both pins together if either workflow changed since the pin on the project's main. It moves each
 // standalone call to the new pin only if its own workflow changed. A repeat sync restores main's pin
-// where the workflow is unchanged since that pin. It reports the moves that `core.yml` checks,
+// where the workflow is unchanged since that pin. These moves precede the kit's separate rendering
+// of its own workflows. The sync reports the moves that `core.yml` checks,
 // listing those calls, and prints what the sync asks of the project beyond the copy (the core's setup/sync-notes.md, the
 // entries it gained between the two commits), then, from the copy it has just written, every step a release asks that
 // is not done, what the steps' writers wrote of them where a script does it exactly, set aside in a stash to be
@@ -229,13 +230,28 @@ function mainCalls() {
   const lines = list.stdout.split("\n");
   for (const ref of refs) {
     const row = lines.find(line => line.startsWith(`${ref} `));
-    if (!row) continue;
+    if (!row) {
+      if (absentRef(read, ref)) continue;
+      return () => null;
+    }
     const commit = / commit ([0-9a-f]{40}|[0-9a-f]{64})$/u.exec(row)?.[1];
     if (!commit) return () => null;
     console.log(`Workflow pins use local ${ref} at ${commit}. Upstream freshness is unverified. If it is out of date, start again from an up-to-date clone.`);
     return file => callsAt(read, commit, file);
   }
   return () => new Map();
+}
+
+// A listing can omit an unresolved ref. Only a confirmed absence permits fallback.
+// Before Git 2.43 (--exists), check both the exact ref and the symbolic name.
+function absentRef(read, ref) {
+  const result = read("show-ref", "--exists", ref);
+  if (result.error || result.stdout) return false;
+  if (result.status !== 129) return result.status === 2;
+  return [["show-ref", "--verify", "--quiet"], ["symbolic-ref", "--quiet"]].every(args => {
+    const probe = read(...args, ref);
+    return probe.status === 1 && !probe.error && !probe.stdout && !probe.stderr;
+  });
 }
 
 function callsAt(read, commit, file) {
@@ -257,9 +273,10 @@ function callsAt(read, commit, file) {
 function sayMoved({ at, old, pin, release, manifest, moved }, tmp) {
   const changed = git(["diff", "--stat", "--format=", copyTree(old, tmp), copyTree(pin, tmp)], tmp).split("\n").pop() || "no files";
   console.log(`${at} ${old.slice(0, 7)} -> ${pin.slice(0, 7)}${release} (${changed.trim()}); ${manifest} moved.`);
-  console.log(moved.length
-    ? `Workflow calls moved:\n  ${moved.join("\n  ")}`
-    : "No workflow call moved: the PR changes no workflow.");
+  if (entriesOnly) console.log("The entries-only upgrade leaves workflow calls unchanged.");
+  else console.log(moved.length
+    ? `Workflow calls moved before rendering the kit:\n  ${moved.join("\n  ")}`
+    : "The pin comparison changed no existing calls. The kit may still update its own workflows.");
 }
 
 // What a sync from `old` to `pin` asks of the project beyond the copy, and whether it jumps past two releases. An entry

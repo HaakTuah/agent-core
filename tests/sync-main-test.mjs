@@ -3,10 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
 import { ownFiles, READ_MOST } from "../scripts/own-files.mjs";
+import { installed, notInstalled } from "../scripts/packages.mjs";
 import { scratchRepositories, tally } from "../scripts/scratch-core.mjs";
 import { moveCalls } from "../scripts/sync.mjs";
 
 const { fresh, git } = scratchRepositories("sync-main-"), { ok, done } = tally();
+ok(installed("yaml"), "the scoped workflow reader is installed", () => notInstalled("yaml"));
 const core = fresh("core"), project = fresh("project"), folder = ".github/workflows/";
 for (const dir of [core, project]) fs.mkdirSync(path.join(dir, folder), { recursive: true });
 function commit(dir) {
@@ -61,10 +63,22 @@ try {
 
   git(project, "update-ref", "-d", origin);
   write(first, old);
+  git(project, "symbolic-ref", origin, "refs/heads/unavailable");
+  const unresolved = run();
+  ok(unresolved.unread.includes(first) && !unresolved.moved.length && read(first) === workflow(old),
+    "an unresolved preferred source never falls back to a readable main");
+  git(project, "symbolic-ref", "--delete", origin);
+  write(first, old);
+  const control = run(ownFiles(project), false);
+  ok(!control.unread.length && control.moved.length === 1 && control.moved[0].startsWith("a.yml:") && read(first) === workflow(old),
+    "the scoped reader detects a required move from local main without writing it", JSON.stringify(control));
   run();
   ok(read(first) === workflow(target), "local main supplies the pins when origin/main is absent");
   git(project, "branch", "-D", "main");
   write(first, old);
+  git(project, "symbolic-ref", "refs/heads/main", "refs/heads/unavailable");
+  ok(run().unread.includes(first), "an unresolved local main never falls back to branch pins");
+  git(project, "symbolic-ref", "--delete", "refs/heads/main");
   run();
   ok(read(first) === workflow(old), "with neither ref the branch supplies the pins");
 
@@ -85,7 +99,7 @@ try {
   git(project, "update-ref", origin, git(project, "commit-tree", tree, "-m", "non-regular and oversized workflows"));
   for (const writes of [true, false]) {
     const { unread, moved } = run(ownFiles(project), writes);
-    ok([link, sub, large].every(f => unread.includes(f) && read(f) === workflow(current)) && !moved.length,
+    ok(unread.length === 3 && [link, sub, large].every(f => unread.includes(f) && read(f) === workflow(current)) && !moved.length,
       `${writes ? "ordinary" : "scoped"} sync leaves a symlink, gitlink and oversized main blob unread`, JSON.stringify({ unread, moved }));
   }
 } finally { process.chdir(here); }
