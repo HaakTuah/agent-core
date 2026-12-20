@@ -203,7 +203,7 @@ function reachOf(repo) {
 function findingsOf(ctx, reach, last) {
   const { repo, manifest, owner, at, say } = ctx;
   const findings = [];
-  const add = (title, what, unread = null) => findings.push({ title, what, unread });
+  const add = (title, what, unread = null, requeue = null) => findings.push({ title, what, unread, requeue });
   const { host, refused } = hostOf(ctx, reach);
   // pull requests that stand idle, the work standing still, those that would merge out of order, and late review findings
   ctx.pulls = idleFinding(repo, add, manifest, owner);

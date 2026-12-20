@@ -3,7 +3,8 @@
 // whoever changes the one reads not the others.
 
 import { goesOn, handedOff, HOURS, NOTICE, openPulls, stalled, standingStill } from "./stalled.mjs";
-import { ghApi, pagesOf } from "./labels.mjs";
+import { failedRuns, waitFacts } from "./wait-facts.mjs";
+import { ghApi } from "./labels.mjs";
 import { WAITS, waitsOn } from "./pr-description.mjs";
 import { copyOf, readCore } from "./core-path.mjs";
 import { parseBounded } from "./guards.mjs";
@@ -20,7 +21,7 @@ export function checksOf(runs, status = null) {
   if (status !== null && !(Number.isSafeInteger(status?.total_count) && status.total_count >= 0)) return "not read (the commit's status is not in GitHub's form)";
   const states = status && status.total_count > 0 ? [status.state] : [];
   if (!runs.length && !states.length) return "none";
-  if (runs.some(r => ["failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale"].includes(r.conclusion)) || states.some(s => s === "failure" || s === "error")) return "red";
+  if (runs.some(r => failedRuns.includes(r.conclusion)) || states.some(s => s === "failure" || s === "error")) return "red";
   if (runs.some(r => r.status !== "completed") || states.includes("pending")) return "waiting";
   return "green";
 }
@@ -96,16 +97,27 @@ export function stillFinding({ repo, manifest, owner, pulls, now = Date.now(), g
 export function idleFinding(repo, add, manifest = null, owner = "") {
   try {
     const api = (route, jq) => ghApi(route, "--jq", jq);
-    const pulls = openPulls(repo, api), lanes = stalled(pulls, Date.now(), HOURS);
-    stillFinding({ repo, manifest, owner, pulls }, add);
-    for (const l of lanes) {
-      try { l.checks = checksOf(pagesOf(`repos/${repo}/commits/${l.sha}/check-runs`, (...a) => JSON.stringify(parseBounded(ghApi(...a)).check_runs ?? [])), parseBounded(ghApi(`repos/${repo}/commits/${l.sha}/status`))); }
-      catch { l.checks = "not read (the token may not read checks and statuses)"; }
-    }
-    add(TITLES.idle, lanes.length ? idleBody(lanes, HOURS) : null);
+    const pulls = openPulls(repo, api), now = Date.now();
+    stillFinding({ repo, manifest, owner, pulls, now }, add);
+    reportIdle(repo, pulls, now, add);
     return pulls;
   } catch {
     add(TITLES.idle, null, `the open pull requests could not be read: the token here may not read them. A project's daily job reads them where it calls the core's \`look.yml\` with \`pull-requests: read\`, \`checks: read\` and \`statuses: read\`, as \`core/setup/template/workflows/look.yml.tmpl\` has it`);
     return null;
   }
+}
+
+// A closed dependency or finished checks can make a wait stale even before a lane stands idle.
+export function reportIdle(repo, pulls, now, add, options = {}) {
+  const lanes = stalled(pulls, now, HOURS);
+  const { checks, report, unread } = waitFacts(repo, pulls, now, options);
+  for (const lane of lanes) {
+    const head = checks(lane.sha);
+    lane.checks = head ? checksOf(head.runs, head.status) : "not read (the token may not read checks and statuses)";
+  }
+  const idle = lanes.length ? idleBody(lanes, HOURS) : null;
+  if (!idle && !report) return add(TITLES.idle, null, unread);
+  // Only new wait advice returns a handed-off idle issue to the queue. Idle rows start "- #n (".
+  const waitKey = line => /^- #\d+: /u.test(line) ? line : null;
+  add(TITLES.idle, [idle, report, unread].filter(Boolean).join("\n\n"), null, report ? waitKey : null);
 }

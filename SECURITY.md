@@ -277,6 +277,14 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      and up to 200 UTF-16 units of declared wait text. Unavailable fields stay unknown and a multi-page read flags
      possible omissions. This mode reads the base branch name. It makes no per-pull-request reads.
      hostile tests: `tests/hostile-github-test.mjs`, for the inventory `tests/stalled-input-test.mjs` and `tests/stalled-test.mjs`, for the look's read of the repository `tests/look-order-test.mjs`, for lane starts `tests/new-lane-test.mjs`, for the wait from ready to merge `tests/merge-wait-test.mjs`, for the busy records `tests/busy-records-test.mjs`, and for the last `tests/queue-only-test.mjs`.
+   - a lane's declared wait and GitHub's evidence for it (`scripts/wait-facts.mjs`, for the stalled lanes and the
+     daily look). Only the current repository's own branches. Resolve a leading local item number there alone.
+     Compare runs and statuses on the listed head, the branch's last activity, reviews and comments.
+     Missing evidence stays unknown. Reports add only PR numbers and fixed advice.
+     limits: 256 KiB per description, 9 digits per item, 255 bytes per branch, 40 hexadecimal digits per head.
+     Additional reads take up to 64 MiB and 30 s each, 1 issue per distinct item, 1 activity per branch and up to
+     500 pages of 100 per list (the stalled reader reuses its 30 pages per comment list).
+     hostile tests: `tests/wait-facts-test.mjs`.
    - the account login, the repositories it owns or works in as a collaborator, named repositories, their ownership
      and access answers, and code search hits: read by `scripts/state-report.mjs --projects`. A fork is the account's
      own only if it also owns the parent and source. Only its own public projects are named. Code search supplies
