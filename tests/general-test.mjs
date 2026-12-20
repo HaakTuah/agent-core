@@ -213,6 +213,10 @@ r = printed();
 ok(r.status === 1 && r.out.includes('FAIL reports/fixture.md:1: "he"') && mended(r.out)
   && focused.includes("What the session") && focused.includes("**Rules are written for any project") && focused !== all && r.out.includes(focused),
   "an added pronoun gives its mend, its whole rule alone and what the session does", r.out);
+const direct = fixture.run(fixture.core, "scripts/general.mjs", "scripts/general.json", "--base", fixture.pin);
+const pattern = real.words.find(w => w.added).pattern;
+ok([direct, r].every(result => result.status === 1 && result.out.includes(`1 lines added under archive, reports since ${fixture.pin}`)
+  && !result.out.includes(pattern)), "the command and printer give the count and scope without the search pattern", r.out);
 function fallback(json, diagnostic, file = "scripts/general.json") {
   write(file, JSON.stringify(json));
   const result = printed(file);

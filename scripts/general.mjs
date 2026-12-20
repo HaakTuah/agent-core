@@ -157,7 +157,7 @@ for (const w of config.words.filter(w => w.added?.length)) {
     if (ownerPronoun) pronouns++;
     console.log(asText(own`FAIL ${a.file}:${a.line}: "${hit[0]}" in a line this change adds. Mend: say ${w.say}`));
   }
-  console.log(`${added.length} lines added under ${w.added.join(", ")} since ${baseRev} read for "${w.pattern}"`);
+  console.log(`${added.length} lines added under ${w.added.join(", ")} since ${baseRev} read`);
 }
 
 // the phrases a rule may not use: each that stands reported, each in a line this change adds failed
