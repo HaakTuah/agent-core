@@ -333,7 +333,7 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
 // (#710), and, in the core, a design-checked pull request has a design check of the head
 {
   // (a review counts for the marks as the security-review status counts one: here the repository's owner, "someone")
-  const owned = { ...pull, base: { repo: { owner: { login: "someone" }, full_name: "someone/project" } } };
+  const owned = { ...pull, base: { repo: { owner: { login: "someone" }, id: 55, full_name: "someone/project" } } };
   const had = (comments, commits = line, files = code, p = owned, rules = [], bound = true, copy = null, more = {}) => judge({ commits: commits.length, changed_files: files.length, ...p }, comments, commits, files, rules, bound, undefined, copy, more);
   const at = "2026-11-18T09:00:00Z", now = (body, assoc = "OWNER", when = at) => ({ ...said(body, assoc), created_at: when, updated_at: when });
   const lines = "Blocking findings: 0.\nNo other finding.";
@@ -459,8 +459,9 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
     && is(had([...ran, later2(`Security review: ${HEAD}\n${full}`)]), true, "a code review has run") && is(had([...ran, later2(`Design check: ${HEAD}\n${full}`)], line, tasks, { ...core, created_at: stanced }), true, "a code review has run")
     && is(had([...ran, { ...later2(`Code review: of ${HEAD}\n${full}`, "NONE"), user: { login: "stranger", type: "User" } }]), true, "a code review has run"),
     "one that declares its stance, in bold too, or a newer one that does, keeps it; one posted before the stance's day, a security review, a design check and another account's review are not asked it");
-  // from the trial's day a review on a routine pull request, each code review saying "Stance: regular.", is asked no
-  // score (tasks/reviews.md, "A routine pull request's reviews leave the score out, on trial"; #2043, point 2)
+  // The next three cases exercise a project which used release 10 during the trial (#2043).
+  const previous = process.env.REVIEW_SCORES;
+  process.env.REVIEW_SCORES = "2026-12-22T00:00:00Z 90fe167c9e2dd55f59fa0621639476f255fcd446";
   const trial = (body, when = "2026-12-05T09:00:00Z") => now(body, "OWNER", when);
   ok(is(had([...ran, trial(`Code review: of ${HEAD}\nStance: regular.\n${lines}`)]), true, "a code review has run")
     && is(had([...ran, trial(`Code review: of ${HEAD}\nStance: regular.\n${lines}`), trial(`Security review: ${HEAD}\n${lines}`)]), true, "a code review has run")
@@ -496,6 +497,8 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
     && is(had([...ran, jobbed(two), jobbed(`${two}\nJob: unforeseen`, "2026-12-12T10:00:00Z")]), true, "a code review has run")
     && is(had([...ran, { ...jobbed(two), user: { login: "stranger", type: "User" } }]), true, "a code review has run"),
     "one whose every finding names its job, in bold too, or a newer one that does, keeps it; one posted before the check's day, one declaring no finding, a security review and another account's review are not asked it");
+  if (previous === undefined) delete process.env.REVIEW_SCORES;
+  else process.env.REVIEW_SCORES = previous;
 }
 const proved = (comments, merges, commits = updated) => judge({ commits: commits.length, changed_files: 1, ...pull }, comments, commits, code, [], true, merges);
 const stopped = proved([summary({ ...done, commit_sha: OLD })], [HEAD]);

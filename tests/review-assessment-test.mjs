@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { CORE, CORE_ID, OWNER } from "../scripts/core-address.mjs";
 import { judge as code } from "../scripts/code-review-wait.mjs";
 import { judge as security } from "../scripts/security-review.mjs";
+import { declaredSelection } from "../scripts/review-marks.mjs";
 import { withCode } from "../scripts/review-status.mjs";
 import { policyOf, reviewPlan } from "../scripts/review-every.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
@@ -115,6 +116,29 @@ ok(!pass([one, change(receipt(clean, clean), "v1", "v2")]), "unread hosted evide
 const when = (comment, at) => ({ ...comment, created_at: at, updated_at: at });
 const old = "2026-12-15T11:29:00Z", fresh = "2026-12-15T11:31:00Z";
 const separate = change(answered, "Design check", "Security review");
+
+// #2043 point 2. Apply the stop to each post, including on a PR opened during the trial.
+{
+  const last = "2026-12-20T18:49:24Z", stop = "2026-12-20T18:49:25Z", after = "2026-12-20T18:49:26Z";
+  const then = when(unscored(one), last), now = when(unscored(one), stop);
+  const cr = posts => code(pull, posts, commits, files, [], true, [], null, options);
+  const sr = posts => security(pull, posts, [], commits, files, true, options);
+  ok(pass([then]) && !cr([now]).done && !sr([now]).done && cr([now]).why.includes("Score: S of 10.")
+    && !pass([when(now, after)]) && pass([now, when({ ...one, id: 5 }, after)]),
+    "both statuses require the restored score at the boundary and a fresh scored post can clear the wait");
+  const score = n => when(add(now, "Score: " + n + " of 10."), stop);
+  ok(["-", 0, 8.5, 11].every(n => !pass([score(n)]))
+    && [1, 10].every(n => pass([score(n)])),
+    "regular reviews need a whole number from 1 through 10");
+  for (const duty of [answered, separate]) {
+    ok(pass([then, when(duty, last)]) && !pass([then, when(duty, stop)])
+      && pass([then, when(add(duty, "Score: 9 of 10."), stop)]), "score by posting time for " + duty.body.split(":")[0]);
+  }
+  const selected = (earlier, latest) => declaredSelection([earlier], [earlier, latest], () => true);
+  const later = when({ ...one, id: 6 }, after);
+  ok(selected(then, later) && !selected(now, later) && selected(when(one, stop), later)
+    && !selected(then, when(a, last)), "a later regular score cannot supply an earlier selection or excuse mixed stances");
+}
 
 // #2778: a signed update on a signed bot commit. Check each status, including
 // the evidence the workflow folds together, with the normal power classification.

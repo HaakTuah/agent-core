@@ -9,6 +9,7 @@ import { INPUTS } from "./rule-files.mjs";
 import { blockingOf, otherOf, postedKind, showsRead, stanceOf } from "./review-comments.mjs";
 import { pathsOf } from "./review-lines.mjs";
 import { declaredSelection, DESIGNED } from "./review-marks.mjs";
+import { scoreStop } from "./review-score.mjs";
 import { asPosted, counted, writersOf, WRITERS } from "./review-writers.mjs";
 import { SHA } from "./review-stands.mjs";
 import { codexState, RUNNING } from "./review-codex.mjs";
@@ -103,14 +104,14 @@ function known(review) {
 
 // Use the latest primary and any subsequent focused answer. Keep the open
 // finding and declaration checks on all kinds, including separate duties.
-function readings(comments, whose, ready) {
+function readings(comments, whose, ready, stop) {
   const { state, unread } = codexState(comments);
   if (unread || !known(state?.code_review) || !known(state?.security_review)) return null;
   const codes = comments.filter(c => whose(c.user) && postedKind(c.body) === "code");
   const primary = codes.findLast(c => !/^Focus:/mu.test(seen(c.body)));
   if (!primary) return null;
   const selected = primary === codes.at(-1) ? [primary] : [primary, codes.at(-1)];
-  if (!selected.every(c => originalReview(c, ready)) || !declaredSelection(selected, comments, whose)) return null;
+  if (!selected.every(c => originalReview(c, ready)) || !declaredSelection(selected, comments, whose, stop)) return null;
   if (codes.some(c => !asPosted(c) && !(Date.parse(c.updated_at) < Date.parse(primary.created_at)))) return null;
   return selected;
 }
@@ -120,7 +121,7 @@ export function assessmentRecord(pull, comments, files, checkout, more) {
   if (!positive(repo?.id) || !repo.default_branch || pull.base.ref !== repo.default_branch
       || !positive(pull.number) || !Number.isFinite(more.ready) || !files.length
       || files.length !== pull.changed_files || files.some(f => typeof f.filename !== "string" || !f.filename)) return null;
-  const selected = readings(comments, counted(pull, more.reviewers, writersOf(more.rights)), more.ready);
+  const selected = readings(comments, counted(pull, more.reviewers, writersOf(more.rights)), more.ready, scoreStop(pull));
   if (!selected) return null;
   const paths = files.flatMap(f => [f.filename, f.previous_filename]).filter(Boolean);
   const parsed = selected.map(c => combinedPost(c.body, paths));

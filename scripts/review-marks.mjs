@@ -5,8 +5,8 @@
 //     association alone, which in an organisation a member who may only read also has), posted on or after MARKS_SINCE, the newest of
 //     each kind declares its blocking findings and its other findings on lines of their own, as review-record.mjs,
 //     beside this file, reads them (blockingOf, otherOf), and, posted on or after SCORE_SINCE, its score on a line
-//     of its own (scoreOf; roles/shared/review-guidelines.md, "Every reviewer"; #710), save from ROUTINE_SINCE on a
-//     routine pull request, each of its posted code reviews saying "Stance: regular." (#2043, point 2), and, of a code review posted on
+//     of its own (scoreOf; roles/shared/review-guidelines.md, "Every reviewer"; #710), save during the routine trial
+//     below (#2043, point 2), and, of a code review posted on
 //     or after STANCE_SINCE, its stance on a line of its own, "Stance: adversarial." or "Stance: regular." (stanceOf;
 //     the guidelines' "Its stance is its brief's"), and, of a code review posted on or after JOBS_SINCE, a line "Job:"
 //     naming one of the four jobs for each finding it declares (unjobbed; the guidelines' "A reviewer does four jobs";
@@ -29,6 +29,7 @@
 // Node's own modules only.
 import { blockingOf, codexFind, jobsIn, otherOf, postedKind, scoreOf, stanceOf } from "./review-record.mjs";
 import { named } from "./review-stands.mjs";
+import { ROUTINE_SINCE, scoreStop } from "./review-score.mjs";
 import { WRITERS, asPosted, unreadBy } from "./review-writers.mjs";
 import { RIGHTS_UNREAD } from "./review-status.mjs";
 import { own } from "./own-mend.mjs";
@@ -37,10 +38,8 @@ import { own } from "./own-mend.mjs";
 export const MARKS_SINCE = "2026-11-18T00:00:00Z";
 // The day from which a posted review is asked its score too (#710): reviews posted before it was asked are not held.
 export const SCORE_SINCE = "2026-11-20T00:00:00Z";
-// The day from which a review posted on a routine pull request, one with a posted code review and each saying
-// "Stance: regular.", is asked no score (tasks/reviews.md, "A routine pull request's reviews leave the score out, on
-// trial"; #2043, point 2): a trial, ended or made the rule at the pruning after twenty such have merged.
-export const ROUTINE_SINCE = "2026-12-05T00:00:00Z";
+// #2043 point 2. Apply the trial dates to each post, even on an older PR.
+export { ROUTINE_SINCE };
 // The day from which a posted code review is asked its stance as a check reads it (#1118, the sweep's eighth batch):
 // reviews posted before the check came are not held.
 export const STANCE_SINCE = "2026-11-30T00:00:00Z";
@@ -66,23 +65,24 @@ const counts = (c, whose) => typeof whose === "function" && whose(c?.user) === t
 // Of the posted reviews among `comments` (an issue's, as GitHub's API gives them) by an account whose review counts
 // (`whose`, a function of a comment's user), posted on or after `since`, the kinds whose newest declares no line of
 // its blocking findings or of its other findings, or, posted on or after `scored`, of its score: ["Code review", ...].
-// A review posted on or after `routine` is asked no score where the pull request is routine: it has such a posted code
-// review, and each says "Stance: regular." (one adversarial, or one whose stance cannot be read, makes it none).
-export function undeclared(comments, whose, since = MARKS_SINCE, scored = SCORE_SINCE, routine = ROUTINE_SINCE) {
-  return missingLines([...newestOf(comments, whose, since)], comments, whose, since, scored, routine);
+// Only historical posts in the trial window can omit the score, and only if the PR has
+// at least one counted code review and all such reviews declare "Stance: regular."
+export function undeclared(comments, whose, since = MARKS_SINCE, scored = SCORE_SINCE, routine = ROUTINE_SINCE, stop = scoreStop()) {
+  return missingLines([...newestOf(comments, whose, since)], comments, whose, stop, { since, scored, routine });
 }
 
 // A selected earlier verdict must meet the same declaration rules as the newest.
 // Determine the routine exception once against the whole PR, including earlier stances.
-export function declaredSelection(selected, comments, whose) {
+export function declaredSelection(selected, comments, whose, stop = scoreStop()) {
   const entries = selected.map(c => [postedKind(c.body), c]);
-  return !missingLines(entries, comments, whose, MARKS_SINCE, SCORE_SINCE, ROUTINE_SINCE).length
+  return !missingLines(entries, comments, whose, stop).length
     && selected.every(c => !unjobbed([c], whose));
 }
-function missingLines(entries, comments, whose, since, scored, routine) {
+function missingLines(entries, comments, whose, stop, { since = MARKS_SINCE, scored = SCORE_SINCE, routine = ROUTINE_SINCE } = {}) {
   const codes = postedOf(comments, whose, since).filter(c => postedKind(c.body) === "code");
   const regular = codes.length > 0 && codes.every(c => stanceOf(c.body) === "regular");
-  const scoreAsked = c => String(c.created_at) >= scored && !(regular && String(c.created_at) >= routine);
+  const scoreAsked = c => String(c.created_at) >= scored
+    && !(regular && String(c.created_at) >= routine && Date.parse(c.created_at) < stop);
   return entries.filter(([, c]) => blockingOf(c.body) === null || otherOf(c.body) === null || (scoreAsked(c) && scoreOf(c.body) === null)).map(([kind]) => KINDS[kind]);
 }
 
@@ -219,7 +219,7 @@ export function marksWait(given) {
   return lost ? RIGHTS_UNREAD : why;
 }
 function marksOf({ integrated = false, pull, comments, files, chain, carried, whose, core }) {
-  const missing = undeclared(comments, whose);
+  const missing = undeclared(comments, whose, MARKS_SINCE, SCORE_SINCE, ROUTINE_SINCE, scoreStop(pull));
   if (missing.length) return own`${missing[0]} lacks lines. Mend: repost: ${formOf(missing[0])}`;
   if (unstanced(comments, whose)) return UNSTANCED;
   if (unjobbed(comments, whose)) return UNJOBBED;

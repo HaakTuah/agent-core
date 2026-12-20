@@ -78,6 +78,8 @@ const NOT_CHECKS = {
   "nuget-look.sh": "the NuGet check's first look, a part of the row nuget.mjs, which leaves the copy out as that row does",
   "nuget-fetch.mjs": "the NuGet check's fetch, a part of the row nuget.mjs, from the lock files that row reads",
   "clean-merges.mjs": "it reads the pull request's merge commits, never a file of the tree",
+  "review-score.mjs": "the workflow dates the module's arrival on the installed branch. The review statuses check the posts.",
+  "review-marks.mjs": "the workflow identifies the previous reader by its blob ID. The installed statuses check the posts.",
   "power.mjs": "it reads which of the pull request's own commits touch what runs with power, the copy left out, and fails no pull request: where it reads none, each review is asked of the head as before, and each script or workflow changed asks floor rule 3's two",
   "queue-only.yml": "it runs queue-only.mjs, which fails no pull request: one it does not prove is reviewed as any other",
   "pure-revert.mjs": "it reads the head's commit and trees against the default branch's newest, never the copy, and fails no pull request: one it does not prove is reviewed as any other",
