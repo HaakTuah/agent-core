@@ -2,7 +2,8 @@
 
 Read when a test or a suite is added, changed or taken out, when the jobs that run them or a PR's checks
 change, when a measurement may run an hour or more, and by the audit's reader (core #275, #321): the kinds `test`,
-`workflow` and `audit`. How a test is written: `tasks/test-writing.md`; where they run and when, and what is
+`workflow` and `audit`. Writing or changing a PR check is the kind `check`.
+How a test is written: `tasks/test-writing.md`; where they run and when, and what is
 measured of them: `tasks/test-runs.md`; how strong they are, and one taken out: `tasks/test-strength.md`. What every
 check here reads is the *shape check*'s config.
 
@@ -114,6 +115,14 @@ check here reads is the *shape check*'s config.
   default branch is run again and filed as `tasks/test-runs.md` says of a check failed on the default branch. Reason:
   a test that fails at random teaches every session to run again rather than read. Held by the audit, through the
   record.
+- **A PR check says how to mend each failure.** Whoever writes or changes a project's own check
+  (a script or workflow step that can fail a pull request) gives each failure a line saying what is
+  wrong and where, then `Mend:` and what a session does about it with no rule file open
+  (see `core/scripts/mend.mjs` for the form). The one condition that changes it is a step only
+  the owner can take under floor rule 14. The mend says so and the session files an issue for it.
+  This leaves unchanged checks and tests' own assertions alone.
+  Reason: a session otherwise has to find the rule before it can act.
+  Held in part by `tests/reading-check-test.mjs` in the core for delivery. Reviewers judge the mend.
 - **A check that fires names its rule, and the session it stopped says whether it fired rightly**. By
   default a check of the core's that fails a pull request says, beside what is wrong and its mend, the rule it holds,
   whole, as `core/scripts/rule.mjs` gives it, so the session can judge the failure against what the rule is for. The

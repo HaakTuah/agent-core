@@ -1,0 +1,7 @@
+{
+  "rule": "tasks/tests.md: A PR check says how to mend each failure",
+  "holder": "check: tests/reading-check-test.mjs, in part",
+  "behind": [219, "#2596"],
+  "moment": "task",
+  "number": "findings; outcome: fast"
+}
