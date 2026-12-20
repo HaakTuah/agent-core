@@ -1,3 +1,5 @@
+// Last line: yes. The final automated comparison of caps and marks runs with --raise.
+// Done: reject unreadable or inconsistent limits, raises over one KB and raises without a counted "Leanness check:" answer.
 // The caps on the core's rules (README.md, "Two layers"): what a role reads at its start stays under that role's cap,
 // so a new rule there replaces text rather than adding to it (core archive 134 and 234; #304). A role's start is what
 // the reading script gives for it (reading.mjs, beside this file): the floor's security.md, the role's own file under
