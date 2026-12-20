@@ -1,8 +1,8 @@
-# The record of each cap's raises
+# Raises of the caps and marks in `scripts/size.mjs`
 
-The history behind the caps of `scripts/size.mjs`: each raise of a role's cap, with its leanness check's numbers. Whoever
-raises a cap adds its entry here in the same pull request, after the last one; no check reads this file, and the check
-of a raise (`node scripts/size.mjs --raise`) reads the caps' own block in `scripts/size.mjs`, never this record.
+Record each raise of a role's cap, the `AGENTS.md` share, the queue's mark or the mark on the core's part of a
+project builder's start here, with the leanness check's numbers, in the same pull request.
+`node scripts/size.mjs --raise` compares the declarations in the script. Reviews check this record and the answer.
 
 Each role's cap, a whole number of KB: one line a role, spelled exactly so. The builder's is the one cap of before,
 which held what every session read at its start, raised one step on 16 November 2026 for the builder's own file
@@ -88,6 +88,13 @@ stand-in's; its doubtful trims, at most 492 and 374 more bytes, were rules' "doe
 `roles/shared/inbox.md` is read in projects without `AGENTS.md`, and the reviewer and the auditor read `AGENTS.md`
 without `inbox.md`, so neither can lean on the other. One step leaves the adviser's start 42 bytes under its cap and
 the stand-in's 169.
+
+The queue's mark (`QUEUE`) rose from 4 KB to 5 KB on 17 November 2026 for #534's lines (#537).
+The leanness check found at most 220 bytes of room for 273 bytes over the mark.
+
+On 30 November 2026 the queue's mark rose from 5 KB to 6 KB (#1869) for the issues of #390 and seven
+owner-agreed designs. The leanness check found at most 280 bytes of room. The proposed net growth was 846 bytes.
+After two closed rows came out the queue grew from 4,971 to 5,654 bytes.
 
 The queue's mark (`QUEUE`), raised one step on 10 December 2026, from 6 KB to 7 KB (#2489), for the lines of the owner's
 adviser's audit of that day, queued in a pull request of their own, since one that changes more than `QUEUE.md` is

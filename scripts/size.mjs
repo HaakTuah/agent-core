@@ -1,3 +1,5 @@
+// Last line: yes. The final automated comparison of caps and marks runs with --raise.
+// Done: reject unreadable or inconsistent limits, raises over one KB and raises without a counted "Leanness check:" answer.
 // The caps on the core's rules (README.md, "Two layers"): what a role reads at its start stays under that role's cap,
 // so a new rule there replaces text rather than adding to it (core archive 134 and 234; #304). A role's start is what
 // the reading script gives for it (reading.mjs, beside this file): the floor's security.md, the role's own file under
@@ -10,7 +12,7 @@
 // (core-changes/rules.md, "The size caps keep the rules lean and decide nothing else"; core archive 179 and 181). That
 // session's answer stands in the pull request as a comment that opens "Leanness check:"
 // (roles/shared/review-guidelines.md, "A mark on what every session reads"), and with --raise this script fails a pull
-// request that raises a role's cap and has no such comment from an account the security-review check counts
+// request that raises a cap or mark and has no such comment from an account the security-review check counts
 // (review-writers.mjs's counted: the repository's owner, or a person whose rights the host gives as letting them
 // write, read by the size workflow for those who posted one), and one that raises it by more than one step. It holds
 // that the comment is there, not what it says, when it was written or that a fresh session wrote it: whether the
@@ -70,11 +72,8 @@ export const CAPS = {
 };
 // The core's *progress file*, read at every session's start here, held to a mark of its own, below the general mark a
 // project's size marks give each such file (roles/shared/inbox.md, "The progress file holds order only"; core archive 216):
-// set at its first trim, as each project sets its own, and raised one step on 17 November 2026 for #534's lines (#537),
-// its leanness check having found at most 220 bytes of room for 273 over, and one step more on 30 November 2026 for the
-// lines the issues of #390 and seven owner-agreed designs bring (846 bytes net, for at most 280 of room). A raise of it is read by the reviews, as any
-// mark's is (roles/shared/review-guidelines.md, "A mark on what every session reads"); a pull request that grows the
-// queue past it, or lowers it below the queue, fails, and the default branch past it is a task (#750, point 6).
+// set at its first trim, as each project sets its own. For raises see scripts/size-raises.md.
+// A pull request that grows the queue past it, or lowers it below the queue, fails (#750, point 6).
 export const QUEUE = { file: "QUEUE.md", mark: 7 * 1024 };
 // The core's own AGENTS.md, counted in every role's start here, and its share of every role's cap: each role's start is
 // held to its line in CAPS and this mark together, so that the file every session reads takes room once, in every start
@@ -84,13 +83,13 @@ export const QUEUE = { file: "QUEUE.md", mark: 7 * 1024 };
 export const AGENTS = { file: "AGENTS.md", mark: 18 * 1024 };
 // The core's part of a project builder's start, as project-start.mjs counts it, held to a mark of its own (#2265, point
 // 1; #1909): the owner's word sets it at 20 KB, which the pull requests of that point reach in steps, each setting it at
-// the whole KB next above what it leaves. A raise of it is read by the reviews, as the queue's is. A whole number of KB,
-// spelled exactly so.
+// the whole KB next above what it leaves. A whole number of KB, spelled exactly so.
 export const PROJECT = { what: "the core's part of a project builder's start", mark: 39 * 1024 };
 // A role's cap, its line in CAPS with AGENTS.md's share where its start counts that file.
 export const capOf = (role, agents = true) => CAPS[role] === undefined ? undefined : CAPS[role] + (agents ? AGENTS.mark : 0);
-// What a cap is called in a failure: a role's, or AGENTS.md's share of every role's.
-const nameOf = role => (role === AGENTS.file ? `${AGENTS.file}'s share of every role's start` : `the role ${role}`);
+// Mark identifiers cannot collide with the lower-case role names, even if PROJECT.what changes.
+const markNames = { QUEUE: QUEUE.file, PROJECT: PROJECT.what };
+const nameOf = role => markNames[role] ?? (role === AGENTS.file ? `${AGENTS.file}'s share of every role's start` : `the role ${role}`);
 const WRITERS = ["OWNER", "MEMBER", "COLLABORATOR"]; // GitHub's own word for who wrote a comment, not the comment's
 const ANSWER = /^(?:\*\*)?Leanness check:/u;
 
@@ -146,11 +145,20 @@ export async function projectAt(show, list) {
     return count(text, list)?.total ?? 0;
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
-// The caps the revision `revision` set, { role or QUEUE.file: bytes }, read from its text of this file (capsOf, and
-// the queue's mark as QUEUE spells it), each role's with AGENTS.md's share where that revision set one and holds the
-// file, as startOf counts it; {} where it cannot be read, so no cap reads as lowered.
+// Each mark has its own history. Older revisions may predate one or both.
 const QUEUE_MARK = /^export const QUEUE = \{ file: "QUEUE\.md", mark: ([1-9][0-9]{0,5}) \* 1024 \};\r?$/m;
 const PROJECT_MARK = /^export const PROJECT = \{ what: "[^"\n]*", mark: ([1-9][0-9]{0,5}) \* 1024 \};\r?$/m;
+function marksOf(text) {
+  const found = {};
+  for (const [line, name] of text.matchAll(/^export const (QUEUE|PROJECT)\b.*$/gm)) {
+    const match = (name === "QUEUE" ? QUEUE_MARK : PROJECT_MARK).exec(line);
+    if (!match || name in found) return null;
+    found[name] = Number(match[1]) * 1024;
+  }
+  return found;
+}
+
+// A revision's marks and each role's cap with AGENTS.md's share where it counts.
 export function capsAt(revision) {
   if (!BASE_FORM.test(String(revision ?? ""))) return {};
   let text;
@@ -211,24 +219,30 @@ export function raised(base, head, comments, running, whose = () => false) {
 }
 
 // Only comparable caps can fire the size rule. An unreadable or untrusted block still stops the check.
-function comparison(base, head, comments, running, whose) {
+function comparison(base, head, comments, running, whose, liveMarks) {
   const from = capsOf(base), to = capsOf(head);
   const sorted = caps => JSON.stringify(Object.entries(caps).sort());
   if (to === null || running === null || (running !== undefined && sorted(to) !== sorted(running))) return { wrong: own`scripts/size.mjs: its block that sets CAPS is not the one block the check reads, or does not set the caps the script runs with. Mend: write it as export const CAPS = {, then a line a role as   <role>: <KB> * 1024, and }; with nothing else that sets CAPS or CAP` };
   if (from === null) return { wrong: own`the base's scripts/size.mjs has no block that sets CAPS, nor the one line that set CAP, as the check reads them, so whether this pull request raises a cap cannot be told. Mend: bring the branch up to date with main, whose scripts/size.mjs sets them so, and run the check again` };
-  return { from, to, wrong: capProblem(base, from, to, comments, whose) };
+  const prior = marksOf(base), next = marksOf(head);
+  if (!prior || !next || Object.keys(prior).some(key => !(key in next)) || (liveMarks && sorted(liveMarks) !== sorted(next)))
+    return { wrong: own`scripts/size.mjs: QUEUE or PROJECT is missing, unreadable, repeated or differs from its running mark. Mend: keep each existing declaration once, as on main, with its mark written as <KB> * 1024 and no other assignment` };
+  const limits = { ...from, ...prior }, proposed = { ...to, ...next };
+  const wrong = capProblem(base, limits, proposed, comments, whose);
+  return { from: limits, to: running ? { ...running, ...next } : proposed, wrong };
 }
 
 function capProblem(base, from, to, comments, whose) {
+  const least = Math.min(...Object.entries(from).filter(([r]) => r !== AGENTS.file && !(r in markNames)).map(([, c]) => c));
   for (const [role, cap] of Object.entries(to)) {
-    const was = from[role], least = Math.min(...Object.entries(from).filter(([r]) => r !== AGENTS.file).map(([, c]) => c));
+    const was = from[role];
     if (was === undefined) {
-      if (ONE.test(base) || cap <= least || answered(comments, whose)) continue;
+      if (role in markNames || ONE.test(base) || cap <= least || answered(comments, whose)) continue;
       return own`scripts/size.mjs: ${nameOf(role)}, new here, takes a first cap of ${cap} bytes, above the smallest the base holds (${least}), and the pull request has no comment that opens "Leanness check:" from the owner or a person the host lets write. Mend: have a fresh session read what the role reads at its start for room, post its answer from such an account in a comment that opens "Leanness check:", and run this check again; or set its cap at ${least / 1024} * 1024 or under`;
     }
     if (cap <= was) continue;
-    if (cap - was !== 1024) return own`scripts/size.mjs: the cap of ${nameOf(role)} rises from ${was} to ${cap} bytes, more than one step. Mend: set it to ${was / 1024 + 1} * 1024, one step of a whole KB, or leave it and say the rules in fewer words`;
-    if (!answered(comments, whose)) return own`scripts/size.mjs: the cap of ${nameOf(role)} rises from ${was} to ${cap} bytes, and the pull request has no comment that opens "Leanness check:" from the owner or a person the host lets write. Mend: have a fresh session read all the rules for room, post its answer from such an account in a comment that opens "Leanness check:", and run this check again; or leave the cap and say the rules in fewer words`;
+    if (cap - was !== 1024) return own`scripts/size.mjs: the cap of ${nameOf(role)} rises from ${was} to ${cap} bytes, more than one step. Mend: set it to ${was / 1024 + 1} * 1024, one step of a whole KB, or leave it and trim the text without changing its meaning`;
+    if (!answered(comments, whose)) return own`scripts/size.mjs: the cap of ${nameOf(role)} rises from ${was} to ${cap} bytes, and the pull request has no comment that opens "Leanness check:" from the owner or a person the host lets write. Mend: have a fresh session read all the rules for room (for a queue raise, read the whole queue), post its answer from such an account in a comment that opens "Leanness check:", and run this check again; or leave the cap and trim the text without changing its meaning`;
   }
   return null;
 }
@@ -246,10 +260,11 @@ function raise(baseFile, commentsFile, rightsFile, headFile) {
   try { head = headFile === undefined ? coreText("scripts/size.mjs") : given(headFile); } catch { /* (said below) */ }
   if (comments === null || head === null) { reportRules([]); console.error(own`FAIL: the base's size.mjs, the pull request's comments or the head's size.mjs could not be read. Mend: name them, readable: node ${named(import.meta.url)} --raise <base> <comments, as JSON> [<rights> [<head>]]`); return 1; }
   const running = headFile === undefined ? { ...CAPS, [AGENTS.file]: AGENTS.mark } : undefined;
-  const { wrong, from, to } = comparison(base, head, comments, running, whoseOf(process.env.OWNER, rights));
+  const liveMarks = running && { QUEUE: QUEUE.mark, PROJECT: PROJECT.mark };
+  const { wrong, from, to } = comparison(base, head, comments, running, whoseOf(process.env.OWNER, rights), liveMarks);
   if (wrong) { reportRules(from ? [SIZE] : []); console.error(asText(`FAIL: ${wrong}`)); return 1; }
-  const up = Object.keys(running ?? to).filter(r => from[r] !== undefined && from[r] < to[r]);
-  console.log(up.length ? `ok   the cap of ${up.join(", ")} rises one step, and the pull request holds a leanness check's answer` : "ok   no role's cap is raised");
+  const up = Object.keys(to).filter(r => from[r] !== undefined && from[r] < to[r]).map(r => markNames[r] ?? r);
+  console.log(up.length ? `ok   the cap of ${up.join(", ")} rises one step, and the pull request holds a leanness check's answer` : "ok   no role's cap is raised and neither mark rises");
   return 0;
 }
 // One role's start against its cap: { total, wrong }, wrong the failure with its mend where the start cannot be counted.

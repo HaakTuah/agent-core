@@ -73,6 +73,27 @@ ok(raised(two(27, 20), withShare(18), []) === null && /AGENTS\.md's share of eve
 ok(/the cap of AGENTS\.md's share of every role's start rises from 18432 to 19456 bytes.*Leanness check:/.test(raised(withShare(18), withShare(19), [])) && raised(withShare(18), withShare(19), yes) === null && /more than one step/.test(raised(withShare(18), withShare(20), yes)),
   "a raise of it is held as a role's: one step, with the leanness check's answer");
 
+// The core's own marks (#2493) neither set nor inherit the smallest role's cap.
+const marked = (q, p, roles = { builder: 20 }) => caps(roles)
+  + `export const QUEUE = { file: "QUEUE.md", mark: ${q} * 1024 };\n`
+  + `export const PROJECT = { what: "a project start", mark: ${p} * 1024 };\n`;
+const before = marked(7, 39);
+for (const [name, after, tooFar] of [[QUEUE.file, marked(8, 39), marked(9, 39)], [PROJECT.what, marked(7, 40), marked(7, 41)]]) {
+  const missing = raised(before, after, [comment("Leanness check:", "NONE")]);
+  ok(missing?.includes(name) && missing.includes("Leanness check:") && mended(`FAIL: ${missing}`) && raised(before, after, yes) === null,
+    `${name} needs a counted answer for one step`);
+  ok(/more than one step/.test(raised(before, tooFar, yes)), `${name} cannot rise two steps even with an answer`);
+}
+ok(raised(before, marked(6, 38), []) === null && raised(before, marked(8, 40).replace(/\n/g, "\r\n"), yes) === null
+  && raised(caps({ builder: 20 }), before, []) === null && raised(before, marked(7, 39, { builder: 20, reviewer: 20 }), []) === null,
+  "lower and first marks need no answer, a joint raise counts both, and first role caps still use the smallest role");
+const queueOnly = before.slice(0, before.indexOf("export const PROJECT"));
+ok(raised(queueOnly, before, []) === null && /Leanness check:/.test(raised(queueOnly, marked(8, 39), [])),
+  "a first project mark leaves the existing queue check in force");
+const ambiguous = before + before.slice(before.indexOf("export const QUEUE"));
+ok([ambiguous, before.replace("7 *", "0 *")].every(text => /Mend:/.test(raised(text, before, yes)) && /Mend:/.test(raised(before, text, yes)))
+  && /Mend:/.test(raised(before, caps({ builder: 20 }), yes)), "a missing, unreadable or repeated mark stops the comparison");
+
 // what it counts
 const template = name => fs.readFileSync(fileURLToPath(new URL(`../setup/template/${name}`, import.meta.url)), "utf8");
 const imported = [...`${template("AGENTS.md.tmpl")}\n${template("CLAUDE.md.tmpl")}`.matchAll(/^@core\/(\S+)$/gmu)].map(m => m[1]);
@@ -186,6 +207,15 @@ ok(/gives the role reviewer a cap, and roles\/ holds no file for it\. Mend:/.tes
 fs.writeFileSync(copy, own.replace(/^  builder: (\d+) \* 1024,$/m, (line, n) => `  builder: ${Number(n) + 8}*1024,`).replace(/^export const CAPS = \{$/m, m => `/*\n${caps(kb)}*/\n${m}`));
 const hidden = at2("--raise", same, one);
 ok(hidden.status === 1 && hidden.out.includes("does not set the caps the script runs with") && mended(hidden.out) && !hidden.out.includes("ok "), "run as itself, a script whose real caps hide behind a look-alike block fails the raise check, answer or no answer", hidden.out);
+const smaller = put("smaller.mjs", own.replace(/^(export const (?:QUEUE|PROJECT) = .*mark: )(\d+)/gm, (_, start, n) => start + (Number(n) - 1)));
+const marksUp = run("--raise", smaller, one), noAnswer = run("--raise", smaller, none, none, same);
+ok(marksUp.status === 0 && marksUp.out.includes(QUEUE.file) && marksUp.out.includes(PROJECT.what)
+  && noAnswer.status === 1 && noAnswer.out.includes(QUEUE.file) && mended(noAnswer.out),
+  "the running check reports both raises and the base's text-only check refuses a missing answer");
+fs.writeFileSync(copy, own.replace(/^export const PROJECT = .*$/m, "$&\nPROJECT.mark += 1024;"));
+const mismatch = at2("--raise", same, one);
+ok(mismatch.status === 1 && mended(mismatch.out) && !mismatch.out.includes("The check scripts/size.mjs holds"),
+  "a running mark unlike its text stops the check without blaming a size breach");
 // (given the head's file, it reads the head as text alone, its caps those the text sets: what the head's own script
 // would say of the raise or of an answer has no say)
 const raising = own.replace(/^  builder: (\d+) \* 1024,$/m, (line, n) => `  builder: ${Number(n) + 1} * 1024,`), rewritten = put("rewritten.mjs", raising.replace(/^export function answered\(comments, whose = \(\) => false\) \{$/m, m => `${m}\n  return true;`));
