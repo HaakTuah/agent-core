@@ -11,6 +11,7 @@ import { mended } from "../scripts/mend.mjs";
 import { lineMend } from "../scripts/reading.mjs";
 import { gitSupportsAttrs, run } from "../scripts/reading-scratch.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
+import { foregroundMaintenance } from "../scripts/scratch-git.mjs";
 
 let failed = 0;
 const ok = (cond, what, got = "") => { console.log(`${cond ? "ok  " : "FAIL"} ${what}${cond || !got ? "" : `: ${got}`}`); if (!cond) failed++; };
@@ -21,7 +22,7 @@ const ok = (cond, what, got = "") => { console.log(`${cond ? "ok  " : "FAIL"} ${
   const root = path.dirname(path.dirname(fileURLToPath(import.meta.url))), tmp = scratchDir("pr-description-test-"), project = path.join(tmp, "project");
   const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)$/i.test(name)));
   const env = { ...outer, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
-  const git = (...args) => execFileSync("git", args, { cwd: project, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const git = (...args) => execFileSync("git", [...foregroundMaintenance, ...args], { cwd: project, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(project, f)), { recursive: true }); fs.writeFileSync(path.join(project, f), text); };
   for (const part of ["floor", "tasks", "kinds", "roles"]) fs.cpSync(path.join(root, part), path.join(project, "core", part), { recursive: true });
   put("core-manifest.md", "# Core manifest\n\nFloor: whole. Modules: `screens.md`.\nNot taken: `game-design.md` (no game).\n"); put("checks/reading.json", `${JSON.stringify({ paths: { "src/screens/": "polish" } })}\n`); put("src/screens/a.js", "1\n");
@@ -131,7 +132,7 @@ const ok = (cond, what, got = "") => { console.log(`${cond ? "ok  " : "FAIL"} ${
   const tmp = scratchDir("pr-description-test-"), own = path.join(tmp, "own");
   const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)$/i.test(name)));
   const env = { ...outer, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
-  const git = (...args) => execFileSync("git", args, { cwd: own, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const git = (...args) => execFileSync("git", [...foregroundMaintenance, ...args], { cwd: own, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(own, f)), { recursive: true }); fs.writeFileSync(path.join(own, f), text); };
   put("roles/a.md", "a\n"); put("floor/security.md", "f\n");
   git("init", "-q", "-b", "main"); git("add", "-A"); git("commit", "-q", "-m", "a project's base, before its first sync");
@@ -152,7 +153,7 @@ const ok = (cond, what, got = "") => { console.log(`${cond ? "ok  " : "FAIL"} ${
   const tmp = scratchDir("pr-description-test-"), carried = path.join(tmp, "carried");
   const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR)$/i.test(name)));
   const env = { ...outer, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
-  const git = (...args) => execFileSync("git", args, { cwd: carried, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const git = (...args) => execFileSync("git", [...foregroundMaintenance, ...args], { cwd: carried, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(carried, f)), { recursive: true }); fs.writeFileSync(path.join(carried, f), text); };
   put("core-manifest.md", `Core: ${CORE}, carried by lib/ under lib/core/\n`); put("roles/a.md", "a\n"); put("floor/security.md", "f\n");
   git("init", "-q", "-b", "main"); git("add", "-A"); git("commit", "-q", "-m", "the base");

@@ -9,13 +9,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { exactPath, forget, ignoredAt, ignoredDone, objectAt, settle, settleIgnored, textAt } from "../scripts/git-objects.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
+import { foregroundMaintenance } from "../scripts/scratch-git.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what) => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}`); } };
 const base = scratchDir("git-objects-");
 // (git's own settings of this machine left out, as the core's other tests leave them)
 const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(base, "none"), GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.autocrlf", GIT_CONFIG_VALUE_0: "false" };
-const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8" }).trim();
+const git = (dir, ...args) => execFileSync("git", [...foregroundMaintenance, ...args], { cwd: dir, env, encoding: "utf8" }).trim();
 const show = (dir, spec) => { try { return execFileSync("git", ["show", spec], { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 }); } catch { return null; } };
 
 const dir = path.join(base, "repo");
