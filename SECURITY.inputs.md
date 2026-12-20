@@ -353,9 +353,14 @@
      project's `pyproject.toml` or `pyrightconfig.json` read; no child process started in either checker's process, so
      that Pyright starts no interpreter; a `# pyright:` comment that does more than tighten the check, and
      `no_type_check`, in the files the paths hold, failing; that report counted and printed
-     only for the files the config's paths give it, never a file of the copy's;
-     limits: 1 MiB of the config, 256 MB of the compiler's report, 180 s of its run, past which a copy is said not to be
-     checked and the core fails; hostile tests: `tests/types-test.mjs`.
+     only for the files the config's paths give it, never a file of the copy's.
+     For a staged first baseline (`scripts/kit-types.mjs`), the compiler reads a temporary tree of indexed inputs
+     and the kit's own modules. The starter copies regular files only, with source bytes verified against the index,
+     and never copies installed packages. Unverifiable inputs leave setup pending.
+     Limits: 256 MiB each for a Git listing and the temporary inputs per checker, 64 MiB per input,
+     4,096 bytes per indexed link target, 1 MiB of the config, 256 MB of the compiler's report,
+     180 s of its run, past which a copy is said not to be
+     checked and the core fails; hostile tests: `tests/types-test.mjs`, `tests/kit-types-test.mjs`.
    - the files an agent tool takes its instructions from (`GEMINI.md`, an entry file, each file of a tool's folders), as
      the work tree and a pull request's base hold them: read by the copies, pointer and entry-file checks
      (`scripts/copies.mjs`, `scripts/pointers.mjs`, through `scripts/rule-files.mjs`, and `scripts/entry-files.mjs`, an

@@ -39,6 +39,7 @@ const ELSEWHERE = {
   "workflow-run.mjs": "a workflow's run for a test, into its scratch folder", "workflow-install.mjs": "an install set aside for a test's runner",
   "code-scan.mjs": "a scan's files in a temporary folder", "hostile.mjs": "files in a temporary folder", "links.mjs": "a temporary folder",
   "workflows.mjs": "a temporary folder", "pure-sync.mjs": "the base it renders, in a temporary folder",
+  "kit-types.mjs": "the compiler's indexed inputs in a temporary folder removed after the run",
   "types.mjs": "Pyright's config of the check's own, in a temporary folder removed after the run",
   "size.mjs": "a base's own count of a project's start, in a temporary folder removed after the run",
   "core-path.mjs": "nothing itself: the text it gives the kit's edit and commit forms holds a program that writes main's hook, as the hook runs, in a temporary folder removed after (#2616)",

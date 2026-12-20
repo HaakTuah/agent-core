@@ -12,6 +12,9 @@ For existing JavaScript, TypeScript or Python, the kit uses the copy's locked ty
 It leaves an existing config or baseline alone, including a missing baseline another config names.
 It stages each new config and baseline only when that checker's sources on disk match the index.
 For JavaScript and TypeScript, that includes the nearest `package.json` that determines a file's module kind.
+For staged counts the compiler reads a temporary copy of the indexed inputs and the kit's own modules.
+Ignored files stay in place. An ignored declaration or generated import can change what a local check
+reports, so verify the counts on a clean checkout of the proposed commit.
 
 If all its sources are untracked, the pair stays unstaged too. The verdict describes setup on disk.
 Include the pair with those sources in the first pull request. The new size marks already exclude the generated baseline.

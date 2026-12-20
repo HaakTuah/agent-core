@@ -135,3 +135,68 @@ for (const name of ["worse", "better", "deleted", "mixed", "hidden", "module", "
   removeScratch(dir);
   console.log(`ok   ${name} source kept apart from the staged type counts`);
 }
+
+// Ignored files can silently change import resolution in either direction. Check the staged tree,
+// then introduce a real error where a local declaration would have earned a false allowance.
+{
+  const dir = fresh("imports");
+  const put = (file, text) => fs.writeFileSync(path.join(dir, file), text);
+  fs.mkdirSync(path.join(dir, "lib"));
+  put("lib/index.ts", "export const n = 42");
+  put("sibling.d.ts", "export const value: number");
+  put("x.ts", 'import { n } from "./lib"; import { value } from "./sibling"; import { started } from "./core/scripts/started.mjs"; const answer: number = n; const other: number = value');
+  put("y.ts", 'import { n } from "./generated"; export const result = n');
+  put("values.py", "n: int = 42");
+  put("data.json", "{}");
+  put("x.py", "from values import n\nanswer: int = n\n");
+  const ignored = { "lib.d.ts": "export const n: string", "generated.ts": "export const n = 42", "values.pyi": "n: str", "other.ts": "const unused: number = 'x'" };
+  put(".gitignore", Object.keys(ignored).join("\n"));
+  git(dir, "add", ".");
+  git(dir, "commit", "-qm", "imports");
+  put("data.json", "edited locally");
+  for (const [f, text] of Object.entries(ignored)) put(f, text);
+  put("note.md", "mine");
+  assert.match(start(dir), /^attached: yes$/mu);
+  assert.equal(git(dir, "ls-files", "--", ...Object.keys(ignored), "note.md"), "");
+  assert.equal(fs.readFileSync(path.join(dir, "note.md"), "utf8"), "mine");
+  assert.equal(git(dir, "show", ":data.json"), "{}");
+  assert.equal(fs.readFileSync(path.join(dir, "data.json"), "utf8"), "edited locally");
+  for (const [f, text] of Object.entries(ignored)) {
+    assert.equal(fs.readFileSync(path.join(dir, f), "utf8"), text);
+    fs.unlinkSync(path.join(dir, f));
+  }
+  for (const [kind, file, text, error] of [
+    ["types", "x.ts", "const answer: number = 'x'", "TS2322"],
+    ["types-python", "x.py", "answer: int = 'x'", "reportAssignmentType"],
+  ]) {
+    const counts = Object.values(JSON.parse(git(dir, "show", `:checks/${kind}-baseline.json`)));
+    assert.deepEqual(counts, kind === "types" ? [{ TS2307: 1 }] : []);
+    const check = () => run(dir, "core/scripts/types.mjs", `.github/${kind}.json`);
+    const before = check();
+    assert.equal(before.status, 0, before.out);
+    assert.match(before.out, kind === "types" ? /read 4 files: 1 errors/u : /read 2 files: 0 errors/u);
+    put(file, text);
+    const after = check();
+    assert.equal(after.status, 1, after.out);
+    assert.ok(after.out.includes(`${file} ${error} 1 (baseline 0)`), after.out);
+  }
+  removeScratch(dir);
+  console.log("ok   only indexed imports count and later assignment errors still fail");
+}
+
+// The normal verdict sees no code if the last source is gone, even with an incomplete project config.
+{
+  const dir = fresh("existing-deleted"), config = ".github/types.json";
+  fs.mkdirSync(path.join(dir, ".github"));
+  const text = JSON.stringify({ tool: "core/.packages/types", paths: ["x.ts"], baseline: "checks/types-baseline.json" });
+  fs.writeFileSync(path.join(dir, config), text);
+  fs.writeFileSync(path.join(dir, "x.ts"), "export const x = 42");
+  git(dir, "add", ".");
+  git(dir, "commit", "-qm", "incomplete type setup");
+  fs.unlinkSync(path.join(dir, "x.ts"));
+  assert.match(start(dir), /^attached: no/mu);
+  assert.equal(git(dir, "show", `:${config}`), text);
+  assert.ok(!fs.existsSync(path.join(dir, "checks/types-baseline.json")));
+  removeScratch(dir);
+  console.log("ok   deleted source cannot hide incomplete type setup");
+}
