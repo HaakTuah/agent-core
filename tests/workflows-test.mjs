@@ -595,7 +595,7 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   };
   const partCoverage = (steps, runs) => {
     const groups = runs.map(({ ctx, node, rows }) => ({
-      ctx, node, jobs: rows.map(row => ({ row, actual: {}, possible: {} })),
+      ctx, node, jobs: rows.map(row => ({ row, actual: {}, fixed: {} })),
     }));
     const problems = new Set();
     for (const [index, step] of steps.entries()) {
@@ -611,27 +611,41 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
       const parts = new Set(predicates.map(({ part }) => part).filter(part => part !== "network"));
       const name = step.name ?? step.id ?? `step ${index + 1}`;
       try {
-        // The workflow uses at most two. Bound each search to 64 selections.
-        if (predicates.length > 6) throw new Error("too many part predicates (maximum 6): split the condition");
-        const allPredicates = predicates.map(() => true);
         for (const { ctx, jobs, node } of groups) {
           const where = `${ctx.github.event_name} ${node}`.trim();
           const checks = jobs.map(job => {
-            const { row, actual, possible } = job;
+            const { row, actual, fixed } = job;
             // A reference left behind by the supported predicates must fail, including a computed key.
             const matrix = { strength: null, ...row, get parts() { throw new Error("unsupported matrix.parts predicate"); } };
             const checkWith = prior => partMatches => holds(condition, modeled({
               ...ctx, matrix, partMatches, steps: prior, runner: { os: "Linux", arch: "X64" }, env: { RUN: "all" },
             }), states[0]);
             const matches = predicates.map(({ test }) => holds(test, { matrix: row }, states[0]));
-            const check = checkWith(actual), applies = checkWith(possible), eligible = check(matches);
-            // Keep non-part guards in both histories. Only the actual row can prove coverage.
-            // A prerequisite scheduled for another part must not make its consumer seem inapplicable.
+            // Only an actual row proves coverage. For applicability, vary the prerequisites this
+            // condition reads independently, except those fixed by the platform, event or other guards.
+            const varying = new Set();
+            const eligible = checkWith(new Proxy(actual, {
+              get(steps, id) {
+                if (!Object.hasOwn(fixed, id)) varying.add(id);
+                return steps[id];
+              },
+            }))(matches);
+            const ids = [...varying];
+            // One shared budget of 64 selections, independent of the number of earlier steps.
+            const choices = Array(predicates.length + ids.length).fill(true);
+            if (choices.length > 6) throw new Error("too many part predicates and variable prerequisites (maximum 6): split the condition");
+            const applies = enabled => {
+              const prior = { ...fixed };
+              ids.forEach((id, i) => { prior[id] = stepResult(enabled[predicates.length + i]); });
+              return checkWith(prior)(enabled.slice(0, predicates.length));
+            };
             if (step.id) {
               job.actual = { ...actual, [step.id]: stepResult(eligible) };
-              job.possible = { ...possible, [step.id]: stepResult(someSelection(allPredicates, applies)) };
+              if (!someSelection(choices, enabled => applies(enabled) !== eligible)) {
+                job.fixed = { ...fixed, [step.id]: stepResult(eligible) };
+              }
             }
-            return { check, applies, matches, eligible, words: row.parts.toLowerCase().split(" ") };
+            return { check: checkWith(actual), applies, choices, matches, eligible, words: row.parts.toLowerCase().split(" ") };
           });
           for (const part of parts) {
             if (!checks.some(({ words }) => words.includes(part))) {
@@ -640,8 +654,7 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
             }
             const covered = checks.some(({ words, eligible, check, matches }) =>
               words.includes(part) && eligible && affectsStep(check, predicates, part, matches));
-            if (!covered && checks.some(({ check, applies }) => affectsStep(applies, predicates, part, allPredicates)
-              || affectsStep(check, predicates, part, allPredicates))) {
+            if (!covered && checks.some(({ applies, choices }) => affectsStep(applies, predicates, part, choices))) {
               problems.add(`${where}: no eligible ${part} job for ${name}`);
             }
           }
@@ -659,6 +672,7 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   ok(suites && !missing.length, "each offline part named by a suite step has an eligible Linux job (#1448)", missing.join("\n     "));
   const sample = [{ if: "contains(matrix['parts'], 'ALPHA') || contains((matrix.parts), 'beta')" },
     { if: "matrix.parts == 'gamma'" }, { if: "contains(matrix.parts, 'network')" }];
+  /** @param {{id?: string, if?: string}[]} [steps] */
   const sampleCoverage = (parts, steps = sample) => partCoverage(steps, [{ ctx: context("push"), node: "", rows: parts.map(parts => ({ parts })) }]);
   ok(!sampleCoverage(["beta alpha", "gamma"]).length
     && sampleCoverage(["beta alphabet", "gamma"]).join() === "push: missing alpha"
@@ -693,9 +707,20 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     && sampleCoverage(["alpha", "beta"], together).join() === "push: no eligible alpha job for step 3"
     && !sampleCoverage(["alpha", "beta"], [{ id: "a", if: "runner.os == 'Windows'" }, ...together.slice(1)]).length,
     "separate jobs cannot supply two prerequisites together, and a Windows prerequisite stays inapplicable (#1448)");
+  const fallback = [...together.slice(0, 2),
+    { if: "steps.a.outcome == 'success' && steps.b.conclusion == 'skipped' && contains(matrix.parts, 'gamma')" }];
+  ok(!sampleCoverage(["alpha gamma", "beta"], fallback).length
+    && sampleCoverage(["alpha beta gamma"], fallback).join() === "push: no eligible gamma job for step 3"
+    && sampleCoverage(["alpha beta", "gamma"], fallback).join() === "push: no eligible gamma job for step 3",
+    "a fallback requiring a success and a skip needs both outcomes in its own job (#1448)");
   const many = Array.from({ length: 7 }, (_, i) => `contains(matrix.parts, 'part${i}')`);
   ok(sampleCoverage(["part0"], [{ if: many.join(" || ") }]).join().includes("too many part predicates"),
     "a condition beyond the bounded search fails explicitly (#1448)");
+  const setup = { id: "setup", if: many[0] };
+  const requiring = count => [setup, { if: `steps.setup.outcome == 'success' && (${many.slice(0, count).join(" || ")})` }];
+  ok(!sampleCoverage(["part0 part1 part2 part3 part4"], requiring(5)).length
+    && sampleCoverage(["part0 part1 part2 part3 part4 part5"], requiring(6)).join().includes("variable prerequisites"),
+    "part predicates and variable prerequisites share the same search bound (#1448)");
   const shapeMarks = JSON.parse(fs.readFileSync(path.join(wfDir, "..", "shape.json"), "utf8")).suites;
   ok(suites && linuxParts.length === 2 && linuxParts[0] === linuxParts[1] && new Set(linuxParts[0].split(",")).size === linuxParts[0].split(",").length
     && jobOf("steps").length === 1 && jobOf("writes").length === 1 && jobOf("steps")[0] !== jobOf("writes")[0]
