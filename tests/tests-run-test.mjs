@@ -102,6 +102,16 @@ try {
     "and it runs, its output passed on and its seconds said", ran.stdout + ran.stderr);
   ok(fs.readFileSync(path.join(made, WORKFLOW), "utf8") === fs.readFileSync(path.join(root, WORKFLOW), "utf8") && report(made).status === 0,
     "with no change under .github/, and the check that each test runs passes on it", report(made).err.join(" | "));
+  const dashed = "tests/-scratch-mapped-test.mjs", ordinary = "tests/zz-scratch-added-test.mjs";
+  const mapped = fs.readFileSync(path.join(made, MAP), "utf8"), pair = JSON.parse(mapped);
+  Object.assign(pair.parts, { [dashed]: "rest", [ordinary]: "rest" });
+  fs.writeFileSync(path.join(made, MAP), JSON.stringify(pair));
+  fs.writeFileSync(path.join(made, dashed), "console.log('ok   the dash-prefixed test ran');\n");
+  const paired = runner("rest", { RUN: ` ${dashed} ${ordinary} ` });
+  ok(paired.status === 0 && paired.stdout.includes("ok   the dash-prefixed test ran") && paired.stdout.includes("ok   the scratch test ran")
+    && paired.stdout.includes(": 2 passed, 0 failed, 0 not run whole"), "a mapped test whose basename starts with a dash runs alongside an ordinary test (#2476)", paired.stdout + paired.stderr);
+  fs.writeFileSync(path.join(made, MAP), mapped);
+  fs.rmSync(path.join(made, dashed));
   fs.writeFileSync(path.join(made, "tests/zz-scratch-not-run-test.mjs"), "console.log('ok   one case ran');\nconsole.log('not run: the other case: no tool here');\n");
   fs.writeFileSync(path.join(made, "tests/zz-scratch-partial-test.mjs"), "process.stdout.write('progress');\n");
   const partial = runner(defaultPart, { RUN: " tests/zz-scratch-partial-test.mjs " });
@@ -127,7 +137,7 @@ try {
     "a test that fails fails the step, the others run though, and it is named with its mend", out);
   // A child can supply a status, never words for the annotation (#3028).
   const terms = "tests/personal-terms-test.mjs";
-  const mapped = fs.readFileSync(path.join(made, MAP), "utf8"), assigned = JSON.parse(mapped);
+  const assigned = JSON.parse(mapped);
   ok(assigned.default !== "terms" && Object.keys(assigned.parts).filter(f => assigned.parts[f] === "terms").join() === terms,
     "only the personal-terms fixture uses the terms part's failure reports");
   const reported = (status, file = terms) => {
