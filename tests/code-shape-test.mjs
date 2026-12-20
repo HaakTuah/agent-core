@@ -140,6 +140,22 @@ function init(cwd) {
 }
 const dir = scratchDir("code-shape-test-");
 const outside = scratchDir("code-shape-outside-"); // what a link leads to, beside the project
+// Model refused Git input pipes (#3108).
+const probe = `data:text/javascript,${encodeURIComponent(`
+  import child from "node:child_process";
+  import { syncBuiltinESMExports } from "node:module";
+  const exec = child.execFileSync;
+  child.execFileSync = (file, args, opts) => {
+    if (file === "git" && opts?.stdio?.[0] !== "ignore") throw Error("unused Git input pipe");
+    return exec(file, args, opts);
+  };
+  syncBuiltinESMExports();
+`)}`;
+const script = path.join(here, "code-shape.mjs");
+const cli = (args, cwd = here) => spawnSync(process.execPath, args, { cwd, encoding: "utf8" });
+const out = path.join(dir, "out.json");
+const audit = repo => cli(["--import", probe, script, "--repo", repo, "--json", out]);
+const readReport = run => run.status === 0 ? JSON.parse(fs.readFileSync(out, "utf8")) : null;
 try {
   const git = init(dir);
   fs.mkdirSync(path.join(dir, "core/scripts"), { recursive: true });
@@ -159,30 +175,33 @@ try {
     fs.symlinkSync(path.join(outside, "outside.mjs"), path.join(dir, "src/link.mjs"));
     git("add", "-A");
   }
-  const out = path.join(dir, "out.json");
-  const r = spawnSync(process.execPath, [path.join(dir, "core/scripts/code-shape.mjs"), "--suite", "node -e 0", "--suite", "node -e process.exit(3)", "--json", out], { cwd: path.join(dir, "src"), encoding: "utf8" });
-  const j = r.status === 0 ? JSON.parse(fs.readFileSync(out, "utf8")) : null;
+  const r = cli([path.join(dir, "core/scripts/code-shape.mjs"), "--suite", "node -e 0", "--suite", "node -e process.exit(3)", "--json", out], path.join(dir, "src"));
+  const j = readReport(r);
   ok(j?.files.code === 2, `a project's own code is read, never the core's copy nor a link (${r.stdout}${r.stderr})`);
   ok(same(j?.changedTogether.pairs, [{ files: ["src/a.mjs", "src/b.mjs"], together: 3, share: 1 }]), "its history is read for what changes together");
   ok(same(j?.suites.map(s => s.passed), [true, false]) && j?.suites.every(s => typeof s.seconds === "number"), "each suite is run alone and timed, and whether it passed is said");
   ok(/imports: 1, 0 crossing a folder/.test(r.stdout) && /functions: 1; lines median 3/.test(r.stdout) && /suite: node -e process.exit\(3\): [0-9.]+ s, FAILED/.test(r.stdout), "the summary says what it measured");
-  const outer = spawnSync(process.execPath, [path.join(here, "code-shape.mjs"), "--repo", path.join(dir, "src"), "--json", out], { cwd: here, encoding: "utf8" });
-  const o = outer.status === 0 ? JSON.parse(fs.readFileSync(out, "utf8")) : null;
-  ok(o?.files.code === 2 && o?.changedTogether.commits === 3, `with --repo, another repository is measured, its copy of the core left out (${outer.stdout}${outer.stderr})`);
+  const outer = audit(path.join(dir, "src"));
+  const o = readReport(outer);
+  ok(o?.files.code === 2 && o?.changedTogether.commits === 3, `--repo reads a project without its copy or a Git input pipe (${outer.stdout}${outer.stderr})`);
+  const notRepo = audit(outside);
+  ok(notRepo.status === 1 && /fatal: not a git repository/u.test(notRepo.stderr), "a failed root lookup forwards Git's diagnostic");
   // (another repository whose manifest names its copy of the core elsewhere: that copy is left out, not core/)
   const vendored = scratchDir("code-shape-vendored-");
   try {
     const vgit = init(vendored);
+    const noHead = audit(vendored);
+    ok(noHead.status === 1 && /fatal:.*does not have any commits yet/u.test(noHead.stderr), "an unborn HEAD forwards Git's history error");
     fs.writeFileSync(path.join(vendored, "core-manifest.md"), `Core: ${CORE} at ${"a".repeat(40)}, copied whole under vendor/core/ (never edited here).\n`);
     fs.mkdirSync(path.join(vendored, "vendor/core/scripts"), { recursive: true });
     fs.writeFileSync(path.join(vendored, "vendor/core/scripts/x.mjs"), "export const x = 1;\n");
     fs.writeFileSync(path.join(vendored, "mine.mjs"), "export const mine = 1;\n");
     vgit("add", "-A"); vgit("commit", "-q", "-m", "one");
-    const away = spawnSync(process.execPath, [path.join(here, "code-shape.mjs"), "--repo", vendored, "--json", out], { cwd: here, encoding: "utf8" });
-    const w = away.status === 0 ? JSON.parse(fs.readFileSync(out, "utf8")) : null;
+    const away = audit(vendored);
+    const w = readReport(away);
     ok(w?.files.code === 1, `with --repo, a copy of the core at the path its manifest names is left out (${away.stdout}${away.stderr})`);
   } finally { removeScratch(vendored); }
-  const bad = spawnSync(process.execPath, ["core/scripts/code-shape.mjs", "--depth", "two"], { cwd: dir, encoding: "utf8" });
+  const bad = cli(["core/scripts/code-shape.mjs", "--depth", "two"], dir);
   ok(bad.status === 1 && /FAIL: --depth takes a whole number/.test(bad.stderr), "an option of the wrong shape fails, saying which");
 } finally { removeScratch(dir); fs.rmSync(outside, { recursive: true, force: true }); }
 
@@ -192,7 +211,7 @@ try {
   let said = "";
   const counted = (name, own) => {
     const d = checkout(tmp, `${name}`, own ? { ...OWN_SCRIPT, ...files } : files, { commit: true }), json = path.join(tmp, `${name}.json`);
-    const r = spawnSync(process.execPath, [path.join(here, "code-shape.mjs"), "--repo", d, "--json", json], { cwd: d, encoding: "utf8", maxBuffer: 1 << 28 });
+    const r = spawnSync(process.execPath, [script, "--repo", d, "--json", json], { cwd: d, encoding: "utf8", maxBuffer: 1 << 28 });
     said += `${r.stdout}${r.stderr}`;
     return fs.existsSync(json) ? JSON.parse(fs.readFileSync(json, "utf8")).files.code : null;
   };
