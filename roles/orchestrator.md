@@ -59,6 +59,8 @@ Pick any eligible tool still tied.
   Reason: the queue still needs a coordinator. Held in part by `scripts/built-itself.mjs`.
 - **On every wake,** timed by its lease (`tasks/tools.md`, "One orchestrator works a queue"):
   - the lease first, then the stop switch: where it stands, tell the running builders to stop and do nothing more that wake;
+  - check capacity and useful execution ("Recovering work", `tasks/hosts.md`), also before heavy work
+    and at signs of loss between wakes;
   - pull `main`, its clone on `main`; if a rule file changed, re-read it and pass what touches them to the running
     builders in one message;
   - each step `core/scripts/steps.mjs` reports not done, and each difference `core/scripts/fresh.mjs` lists, gets a
