@@ -203,8 +203,10 @@ function refuses(name, prepare, reason) {
   hostSays(dir, false);
   prepare(dir);
   const index = git(dir, "write-tree"), head = git(dir, "rev-parse", "HEAD");
+  const indexBytes = () => fs.readFileSync(path.join(dir, ".git", "index")), before = indexBytes();
   const result = run(dir, sync, "--entries", target);
   ok(result.status === 1 && result.out.includes(reason) && result.out.includes("Mend:")
+    && before.equals(indexBytes())
     && git(dir, "write-tree") === index && git(dir, "rev-parse", "HEAD") === head
     && !git(dir, "status", "--porcelain") && !git(dir, "stash", "list"),
     `${name}: refuse before changing the checkout, index or stash`, result.out);
@@ -230,6 +232,9 @@ for (const [name, uses] of [["escaped-caller", quoted], ["conflicting-caller", `
 save(workflow, own[".github/workflows/ci.yml"] + `  remote:\n    uses: "${address}${target}"\n  other:\n    uses: "example\\/other\\/.github\\/workflows\\/ci.yml@main"\n`);
 commit();
 refuses("sparse-entry", omit("AGENTS.md"), "complete checkout");
+refuses("unresolved-main", dir => {
+  git(dir, "symbolic-ref", "refs/remotes/origin/main", "refs/heads/unavailable");
+}, "--entries cannot resolve workflow calls");
 const result = scoped(target);
 git(legacy, "add", "-A");
 const changes = git(legacy, "diff", "--cached", "--name-only").split("\n");
@@ -304,5 +309,16 @@ const repeatedOldReader = oldReader();
 ok(repeatedProvider.status === 0 && repeatedProvider.out.includes("already at")
   && !providerNotice(repeatedProvider.out) && repeatedOldReader.status === 0 && !providerNotice(repeatedOldReader.out),
   "both readers stay quiet at the unchanged pin", () => repeatedProvider.out.slice(-2600));
+
+// An ordinary upgrade renders the kit even if no existing call needs a move.
+git(core, "commit", "-qm", "unchanged workflows", "--allow-empty");
+const next = git(core, "rev-parse", "HEAD"), look = ".github/workflows/look.yml";
+const caller = file => fs.readFileSync(path.join(providers, file), "utf8");
+const previous = caller(workflow), previousLook = caller(look);
+const ordinary = run(providers, sync, next);
+ok(ordinary.status === 0 && previous.includes(address + target) && caller(workflow) === previous
+  && previousLook.includes(`@${providerPin}`) && caller(look).includes(`@${next}`)
+  && ordinary.out.includes("The pin comparison changed no existing calls") && !ordinary.out.includes("the PR changes no workflow"),
+  "the pin report leaves room for the kit to update look.yml separately", () => ordinary.out.slice(0, 900));
 
 done("the sync and a project's own files");

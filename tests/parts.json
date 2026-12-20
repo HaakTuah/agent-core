@@ -233,6 +233,7 @@
     "tests/clean-merges-test.mjs": "projects",
     "tests/copy-left-out-test.mjs": "hostile",
     "tests/pure-sync-test.mjs": "sync",
+    "tests/sync-main-test.mjs": "sync",
     "tests/sync-own-files-test.mjs": "converge",
     "tests/pure-sync-later-test.mjs": "hostile",
     "tests/converge-test.mjs": "converge",

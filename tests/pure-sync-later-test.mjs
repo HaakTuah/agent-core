@@ -203,13 +203,13 @@ ok(tagged.status === 1 && tagged.out.includes(`${SIDE} is not a commit of the co
   git(proj, "commit", "-q", "-am", "to X");
   const here = process.cwd();
   process.chdir(proj);
-  let again, alone;
+  let again, alone, onY, aloneY;
   try {
     again = moveCalls(Y, path.join(core, ".git"), ownFiles(proj));
-    var onY = read(proj, ".github/workflows/core.yml");
+    onY = read(proj, ".github/workflows/core.yml");
     write(proj, ".github/workflows/core.yml", callFile({ w: X, o: X, u: W }));
     alone = moveCalls(Y, path.join(core, ".git"), ownFiles(proj), () => new Map());
-    var aloneY = read(proj, ".github/workflows/core.yml");
+    aloneY = read(proj, ".github/workflows/core.yml");
   } finally { process.chdir(here); }
   ok(onY === callFile({ w: Y, o: W, u: W }) && again.moved.length === 2 && again.moved.some(m => m.includes(`o.yml ${SHA(X)} -> ${SHA(W)}, as main holds it`)),
     "a sync pull request synced again to a newer commit moves a call whose workflow changed since main's pin to it, though the branch's pin holds the same workflow, and puts one back at main's pin where its workflow did not change since main's (#1361, point 24)", `${onY}\n${again.moved.join("\n")}`);

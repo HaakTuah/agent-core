@@ -3,7 +3,9 @@
 // manifest's "Core:" line names (`core/` as a rule; core-path.mjs), with the executable bits the core marks staged
 // in git's index (#1093), and moves that line to it. When a caller uses both queue-only.yml and security-review.yml,
 // the sync moves both pins together if either workflow changed since the pin on the project's main. It moves each
-// standalone call only if its own workflow changed. It reports the moves that `core.yml` checks,
+// standalone call to the new pin only if its own workflow changed. A repeat sync restores main's pin
+// where the workflow is unchanged since that pin. These moves precede the kit's separate rendering
+// of its own workflows. The sync reports the moves that `core.yml` checks,
 // listing those calls, and prints what the sync asks of the project beyond the copy (the core's setup/sync-notes.md, the
 // entries it gained between the two commits), then, from the copy it has just written, every step a release asks that
 // is not done, what the steps' writers wrote of them where a script does it exactly, set aside in a stash to be
@@ -55,7 +57,7 @@ import { NOTES, asksLeft, fetchCore, followsOf, gitDirOf, greenMain, hostSaid, i
 import { FOLDER } from "./sync-notes.mjs";
 import { writersGiven } from "./step-checks-modules.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
-import { guardProcess } from "./revision.mjs";
+import { guardProcess, SAFE } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
@@ -191,13 +193,15 @@ function dependencies(src) {
 // main's pin, and one whose workflow changed since main's goes to `pin`, whatever the branch holds (#1361, point 24).
 // A workflow is read as the steps read it (`own`: own-files.mjs): one that is no regular file of the project's own, a
 // link that leads out among them, is left as it is, named, and never written through.
-export function moveCalls(pin, tmp, own, onMain = mainCalls, write = true) {
+export function moveCalls(pin, tmp, own, onMain = mainCalls(), write = true) {
   const moved = [], unread = [];
   for (const p of own.listed.filter(workflowFile)) {
     const file = p.slice(".github/workflows/".length), raw = own.read(p, true);
     const src = write || raw === null ? raw : checkedCalls(raw);
     if (src === null) { unread.push(p); continue; }
-    const main = onMain(p), paths = dependencies(src);
+    const main = onMain(p);
+    if (main === null) { unread.push(p); continue; }
+    const paths = dependencies(src);
     const out = src.replace(callsOf(),
       (call, name, sha) => {
         const from = main.get(name)?.size === 1 ? [...main.get(name)][0] : sha;
@@ -210,32 +214,69 @@ export function moveCalls(pin, tmp, own, onMain = mainCalls, write = true) {
       });
     if (write && out !== src) fs.writeFileSync(p, out);
   }
+  if (write && unread.length) console.log(ownMend`Workflows not read in the checkout or on main, their calls left alone: ${unread.join(", ")}. Mend: check the selected main and use regular files of at most ${READ_MOST} bytes, then reconcile the pins under review`);
   return { moved, unread };
 }
 
-// The pins the project's main holds for each core workflow a workflow file calls: name to the set of its pins, read from
-// origin/main, else the local main; empty where neither holds the file, as in a project with no main yet.
-function mainCalls(file) {
-  const calls = new Map();
-  for (const ref of ["refs/remotes/origin/main", "refs/heads/main"]) {
-    const r = gitSync(["--no-replace-objects", "show", `${ref}:${file}`], { encoding: "utf8", maxBuffer: READ_MOST * 2 });
-    if (r.status !== 0) continue;
-    for (const [, name, sha] of `${r.stdout}`.matchAll(callsOf())) calls.set(name, (calls.get(name) ?? new Set()).add(sha));
-    return calls;
+// Take one snapshot for the whole run. A missing ref or file permits the branch's pins.
+// A failed read must never silently choose another source, especially for --entries.
+function mainCalls() {
+  const refs = ["refs/remotes/origin/main", "refs/heads/main"];
+  const env = { ...plainEnv(), GIT_NO_LAZY_FETCH: "1" };
+  const read = (...args) => gitSync([...SAFE, "--no-replace-objects", "--literal-pathspecs", ...args],
+    { env, encoding: "utf8", maxBuffer: READ_MOST, timeout: 5000 });
+  const list = read("for-each-ref", "--format=%(refname) %(objecttype) %(objectname)", ...refs);
+  if (list.status !== 0 || list.error || list.stderr) return () => null;
+  const lines = list.stdout.split("\n");
+  for (const ref of refs) {
+    const row = lines.find(line => line.startsWith(`${ref} `));
+    if (!row) {
+      if (absentRef(read, ref)) continue;
+      return () => null;
+    }
+    const commit = / commit ([0-9a-f]{40}|[0-9a-f]{64})$/u.exec(row)?.[1];
+    if (!commit) return () => null;
+    console.log(`Workflow pins use local ${ref} at ${commit}. Upstream freshness is unverified. If it is out of date, start again from an up-to-date clone.`);
+    return file => callsAt(read, commit, file);
   }
+  return () => new Map();
+}
+
+// A listing can omit an unresolved ref. Only a confirmed absence permits fallback.
+// Before Git 2.43 (--exists), check both the exact ref and the symbolic name.
+function absentRef(read, ref) {
+  const result = read("show-ref", "--exists", ref);
+  if (result.error || result.stdout) return false;
+  if (result.status !== 129) return result.status === 2;
+  return [["show-ref", "--verify", "--quiet"], ["symbolic-ref", "--quiet"]].every(args => {
+    const probe = read(...args, ref);
+    return probe.status === 1 && !probe.error && !probe.stdout && !probe.stderr;
+  });
+}
+
+function callsAt(read, commit, file) {
+  const entry = read("ls-tree", "-z", "-l", "--full-tree", commit, "--", file);
+  if (entry.status !== 0 || entry.error) return null;
+  const calls = new Map();
+  if (!entry.stdout) return calls;
+  const blob = /^(?:100644|100755) blob ([0-9a-f]+) +(\d+)\t([^\0]*)\0$/u.exec(entry.stdout);
+  if (!blob || blob[3] !== file || Number(blob[2]) > READ_MOST) return null;
+  const data = read("cat-file", "blob", blob[1]);
+  if (data.status !== 0 || data.error) return null;
+  for (const [, name, sha] of data.stdout.matchAll(callsOf())) calls.set(name, (calls.get(name) ?? new Set()).add(sha));
   return calls;
 }
 
 // What the sync moved (the copy, the manifest's line and the workflow calls): the files counted are the copy's, the
 // core's trees at the two pins without the folders each keeps to itself (`KEPT` in copy-tree.mjs), which the sync never
 // writes (#1361, point 7).
-function sayMoved({ at, old, pin, release, manifest, moved, unread }, tmp) {
+function sayMoved({ at, old, pin, release, manifest, moved }, tmp) {
   const changed = git(["diff", "--stat", "--format=", copyTree(old, tmp), copyTree(pin, tmp)], tmp).split("\n").pop() || "no files";
   console.log(`${at} ${old.slice(0, 7)} -> ${pin.slice(0, 7)}${release} (${changed.trim()}); ${manifest} moved.`);
-  console.log(moved.length
-    ? `Workflow calls moved:\n  ${moved.join("\n  ")}`
-    : "No workflow call moved: the PR changes no workflow.");
-  if (unread.length) console.log(`Workflows not read, so no call in them moved, each no regular file of the project's own of at most ${READ_MOST} bytes: ${unread.join(", ")}. Make each a file of the project's own, then move its calls by hand to ${pin}.`);
+  if (entriesOnly) console.log("The entries-only upgrade leaves workflow calls unchanged.");
+  else console.log(moved.length
+    ? `Workflow calls moved before rendering the kit:\n  ${moved.join("\n  ")}`
+    : "The pin comparison changed no existing calls. The kit may still update its own workflows.");
 }
 
 // What a sync from `old` to `pin` asks of the project beyond the copy, and whether it jumps past two releases. An entry
@@ -326,7 +367,7 @@ function checkEntries({ dir, old, pin, own, manifest }, tmp) {
   if (own.listed.some(workflowFile) && (!liesOutside(".", CORE_ROOT) || !installed("yaml"))) {
     fail(ownMend`--entries needs the target checkout's YAML reader. Mend: in the separate trusted target checkout, run ${guardedStep("scripts/install.mjs")}, then use that checkout's scripts/sync.mjs from the project root`);
   }
-  const { moved, unread } = moveCalls(pin, tmp, own, mainCalls, false);
+  const { moved, unread } = moveCalls(pin, tmp, own, undefined, false);
   if (moved.length || unread.length) fail(ownMend`--entries cannot resolve workflow calls (${[...moved, ...unread].join(", ")}). Mend: check unread workflows, use the core's exact address and full SHA, and reconcile required pins with the ordinary sync under review`);
 }
 
@@ -357,9 +398,9 @@ function sync(tmp) {
   recordModes(dir, pin, tmp);
   install(dir);
 
-  const { moved, unread } = entriesOnly ? { moved: [], unread: [] } : moveCalls(pin, tmp, own);
+  const { moved } = entriesOnly ? { moved: [] } : moveCalls(pin, tmp, own);
   if (first) { console.log(`${at} written at ${pin.slice(0, 7)}, the first copy; ${manifest} names it.`); converge(dir, null, true); reportOf(at, dir, "owner-settings.mjs", ["--report"]); return; }
-  sayMoved({ at, old, pin, release, manifest, moved, unread }, tmp);
+  sayMoved({ at, old, pin, release, manifest, moved }, tmp);
   const kits = kitsOf([old, ...pinsBefore(manifest, pin, tmp)], tmp);
   converge(dir, kits);
   sayAsks({ at, old, pin }, tmp, doneHere(dir));
