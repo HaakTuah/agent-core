@@ -46,7 +46,7 @@ device to stop its agents and deletes to let them go on.
 
 ## Git and GitHub
 
-The calls from a cloud session: `tasks/github-calls.md`.
+For cloud calls and builder writes see `tasks/github-calls.md`.
 
 - **Work from `main`:** each task on a branch of its own with a PR into `main` (floor rule 12).
 - A PR's headings, the line `scripts/session-cost.mjs` prints that ends it above its attribution line, and the mark an

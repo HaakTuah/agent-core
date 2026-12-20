@@ -1,0 +1,7 @@
+{
+  "rule": "tasks/github-calls.md: One plain command per Git or host change",
+  "behind": ["#2533"],
+  "moment": "start",
+  "number": "findings; outcome: fast",
+  "noCheck": "Commits and host records do not show whether the builder chained a change with another step. No hook sees every tool's commands."
+}

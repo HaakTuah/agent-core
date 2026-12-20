@@ -22,19 +22,19 @@ Read before starting helpers, writing a brief or repeating mechanical work: the 
   execute checks. Held by nothing yet.
 - **Fresh eyes:** a review or an escalation step.
 
-**A brief is written as a rule is**. Make every assignment self-contained for its recipient, kit templates too:
+**A brief is written as a rule is**. Tailor every assignment to stand alone, kit templates too:
 - Role by action ("review this independently").
 - Objective, inputs, known findings and irregularities, limits and editable files.
 - Observable completion criteria, checks, output, format and stopping point.
 - Reason. No title ("an expert"), invented stakes or state report targets (`tasks/cleaning.md`).
+- For builders include "One plain command per Git or host change".
 
 Where startup omits them, give usable paths or text for "The work never waits",
 "Run independent work concurrently", "Read little, print little" and "Principles over rules"
 in `roles/shared/how-to-work.md` and this rule in `tasks/helpers.md` for onward assignments.
-Give changes and precise references. Supply missing context safe to share where access fails
-or lookup costs more. Preserve the owner's requirements, authority and open questions. Quote
-exactly where wording or proof requires it. Pass on any adviser's host-stamped session id from your
-brief, never a title (`roles/adviser.md`).
+Give changes and precise references. Supply safe context if lookup fails or costs more.
+Keep the owner's requirements, authority and open questions. Quote exactly as wording or proof
+requires. Relay any adviser's host-stamped session id from your brief, never a title (`roles/adviser.md`).
 
 Verify results before use. Before attributing gaps check evidence on the brief, context, tools, interruptions
 and reasoning. Correct the brief and continue where economical. Escalate when justified.
