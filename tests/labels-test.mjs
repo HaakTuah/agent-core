@@ -10,10 +10,11 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { LIST, SENDERS, SEVERAL, SINCE, STATES, byAgent, cameOn, check, found, opens, report, strayViews, TEMPLATE_MOST, gather, templatesIn, toMake } from "../scripts/labels.mjs";
+import { LIST, SENDERS, SEVERAL, SINCE, STATES, byAgent, cameOn, check, found, opens, report, strayViews, TEMPLATE_MOST, gather, makeLabels, templatesIn, toMake } from "../scripts/labels.mjs";
 import { SENDERS as FILE_SENDERS, STATES as FILE_STATES } from "../scripts/inbox.mjs";
 import { handOverText, LABEL as LEASE, leaseText } from "../scripts/lease.mjs";
 import { shapeFaults } from "../scripts/schemas.mjs";
+import { asked } from "../scripts/reading.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -73,6 +74,12 @@ ok(todo.map(l => `${l.name}:${l.how}`).join() === "queued:set,later:set,by:look:
   "the labels to make: one missing; set: another colour, or a name in another case; another label untouched", JSON.stringify(todo));
 const all = Object.entries({ ...LIST.state, ...LIST.sender, ...LIST.mark }).map(([name, l]) => ({ name, ...l }));
 ok(toMake(all).length === 0, "every label as the list says: none to make");
+{
+  const calls = [], malformed = all.map(l => l.name === "queued" ? { ...l, color: [l.color] } : l);
+  makeLabels("o/r", (...args) => args[0] === "-X" ? calls.push(args) : JSON.stringify(malformed), () => {});
+  ok(calls.length === 1 && calls[0].slice(0, 3).join() === "-X,PATCH,repos/o/r/labels/queued" && calls[0].includes(`color=${LIST.state.queued.color}`),
+    "a non-text colour that looks right when coerced repairs only the listed label with its canonical colour", JSON.stringify(calls));
+}
 
 const owner = "someone", me = { login: "Someone" }, other = { login: "another" }, late = "2026-12-01T10:00:00Z", early = "2026-11-01T10:00:00Z";
 const L = (...n) => n.map(name => ({ name }));
@@ -184,6 +191,58 @@ ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One
       "an issue labelled bug (its label in any case) with none of its template's headings is listed, one in a comment or of another template's counting for none; one with no assignee too; another kind and another account's issue are not read", JSON.stringify(listed));
     ok(/\.github\/ISSUE_TEMPLATE\//.test(listed?.what) && /assign it to the owner's account/.test(listed?.what), "its mend names the templates' folder and the assignee to set");
     ok(check({ owner, have: all, issues: [issue(51, "No headings.", ["bug"])] }).every(f => !f.what.startsWith("The headings of its template")), "where no template gives the label, no heading is asked");
+    // #2008: use the checked-out templates and all of the issue's assignees, even for older open issues.
+    const reading = templatesIn();
+    const ownerIssues = issues => check({ owner, have: all, templates: reading, issues, since: "2027-01-01T00:00:00Z" })
+      .find(f => f.what.startsWith("The headings of its template"));
+    const ideaHeading = "**What it is**\nAn idea.", bugHeading = "**What happened**\nIt broke.";
+    const ownRead = `${ideaHeading}\n\n### WHAT TO READ: ###`;
+    const assignment = ownerIssues([
+      issue(75, ownRead, ["enhancement"], { assignees: [other, me], assignee: other }),
+      issue(76, ownRead, ["enhancement"], { assignees: [other], assignee: me }),
+      issue(77, ownRead, ["enhancement"], { assignees: [], assignee: me }),
+    ]);
+    ok(assignment?.items.join() === "#76 (owner's account is not an assignee),#77 (no assignee)",
+      "all assignees are checked, ignoring case and the singular assignee field", JSON.stringify(assignment));
+    const headings = ownerIssues([
+      issue(78, bugHeading, ["BUG"], { created_at: early }),
+      issue(79, `${ideaHeading}\n\n<!--\n**What to read**\n-->\n\n~~~\n## What to read\n~~~\n\n> **What to read**`, ["enhancement"]),
+      issue(80, `${ideaHeading}\n\n**What to read next**`, ["enhancement"]),
+      issue(81, "**What to read**", ["bug"]),
+      issue(82, "What to read is a phrase here.", ["enhancement"]),
+    ]);
+    ok(headings?.items.join() === '#78 (no "What to read" heading),#79 (no "What to read" heading),#80 (no "What to read" heading),#82 (no heading of its template, no "What to read" heading)',
+      "older bugs and enhancements need the visible template heading, which may stand on its own", JSON.stringify(headings));
+    const readingLines = ["** What to read**", "**What to read **", "## What to read#", "    ## What to read", "**What to read**", "### What to read: ###", "## What to read <!-- note -->"];
+    const readingCases = readingLines.map((line, i) => issue(100 + i, `${ideaHeading}\n\n${line}\n\n\`test\``, ["enhancement"]));
+    const malformedHeadings = ownerIssues(readingCases);
+    ok(malformedHeadings?.items.join() === '#100 (no "What to read" heading),#101 (no "What to read" heading),#102 (no "What to read" heading),#103 (no "What to read" heading)'
+      && asked(readingCases[0].body).length === 0 && readingCases.slice(-3).every(i => asked(i.body).join() === "test"),
+      "the required heading must render as bold or ATX Markdown and the normal forms deliver their kind to the reader", JSON.stringify(malformedHeadings));
+    ok(/add "What to read" with the kinds/.test(headings?.what) && /assign it to the owner's account/.test(headings?.what),
+      "the report gives the mend for both findings", headings?.what);
+    const unread = ownerIssues([
+      issue(83, undefined, ["enhancement"], { assignees: [] }),
+      issue(84, null, ["enhancement"], { assignees: [null, other] }),
+      issue(85, ownRead, ["enhancement"], { assignees: undefined, assignee: me }),
+      issue(86, 1234, ["enhancement"], { assignees: "someone" }),
+    ]);
+    ok(unread?.items.join() === '#83 (issue body unread, no assignee),#84 (no heading of its template, no "What to read" heading, issue assignees unread),#85 (issue assignees unread),#86 (issue body unread, issue assignees unread)',
+      "unread REST fields are identified apart from readable fields; a null body is empty", JSON.stringify(unread));
+    const data = [
+      issue(90, { toString: 0 }, ["enhancement"], { assignees: [], labels: L("later", "by:owner", "enhancement") }),
+      issue(91, ideaHeading, ["enhancement"], { user: { login: [owner] }, labels: L("later", "by:owner", "enhancement") }),
+      issue(92, ideaHeading, ["enhancement"], { user: {}, labels: L("later", "by:owner", "enhancement") }),
+      issue(93, ideaHeading, ["enhancement"], { assignees: [other], labels: L("later", "by:owner", "enhancement") }),
+      issue(94, ownRead, ["enhancement"], { assignees: [me, { login: [owner] }], labels: L("later", "by:owner", "enhancement") }),
+    ];
+    const snapshot = gather("someone/example", SINCE, route => JSON.stringify(route.includes("/issues?") ? data : []));
+    let output;
+    try { output = report(check({ ...snapshot, owner, have: all }), "someone/example"); }
+    catch (e) { output = e.name; }
+    ok(output.includes('#90 (issue body unread, no assignee), #91 (issue author unread), #92 (issue author unread), #93 (no "What to read" heading, owner\'s account is not an assignee), #94 (issue assignees unread)')
+      && output.includes("nothing fails") && !output.includes("toString"),
+      "a malformed REST field is unread without losing another field or an adjacent issue", output);
     // (a bug says how to make it happen, under its template's heading, in words other than the template's own)
     const asks = path.join(tmp, "asks");
     fs.mkdirSync(asks);
@@ -207,10 +266,13 @@ ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One
       steps(72, `**What happened**\nIt broke.\n\n**${LIST.headings.replay}**\n\n**Found while:** a task`),
       steps(73, `**What happened**\nIt broke.\n\n**${LIST.headings.replay}**\n\`\`\`\n\n\`\`\`\n\n**Where**\nmain`),
       steps(74, `**What happened**\nIt broke.\n\n**${LIST.headings.replay}**\n~~~\n# node scripts/look.mjs\n~~~`),
+      steps(75, undefined),
     ] }).find(f => f.what.startsWith("The steps, or the record to replay"));
     ok(told?.items.join() === `#62 (no heading "${LIST.headings.replay}"),#63 (nothing under it but its template's words),#64 (nothing under it but its template's words),#65 (nothing under it but its template's words),#69 (no heading "${LIST.headings.replay}"),#71 (no heading "${LIST.headings.replay}"),#72 (nothing under it but its template's words),#73 (nothing under it but its template's words)`,
       "a bug filed since the day with no heading that asks how to make it happen (one in a fenced block counting for none), nothing under it, an empty fenced block, only the template's words, or only a comment before its \"Found while:\" line, in bold or not, is listed; steps, in a fenced block too, even one line of it like a heading, or a word that none were found, pass; one filed before, another account's and another kind are not read", JSON.stringify(told));
     ok(/core\/tasks\/bugs\.md/.test(told?.what) && /say so there/.test(told?.what), "its mend names the rule and lets a writer who found no steps say so");
+    const unreadBug = check({ owner, have: all, templates: replay, issues: [steps(75, undefined)] }).find(f => f.what.startsWith("The headings of its template"));
+    ok(unreadBug?.items.join() === "#75 (issue body unread)", "an unread body is reported once without claiming a replay heading is missing", JSON.stringify(unreadBug));
     ok(check({ owner, have: all, templates, issues: [steps(62, "**What happened**\nIt broke.")] }).every(f => !f.what.startsWith("The steps, or the record")), "where the bug template holds no such heading, none is asked");
     for (const at of [".github/ISSUE_TEMPLATE/bug_report.md", "setup/template/issue-bug.md.tmpl"])
       ok(fs.readFileSync(at, "utf8").includes(`**${LIST.headings.replay}**`), `the bug template ${at} holds the heading that asks how to make it happen, which the check reads`);
@@ -278,6 +340,36 @@ for (const core of [false, true]) {
   ok(no?.items.join() === "#80,#84,#85,#87,#88,#91", `an open idea the stand-in's newest verdict, a sure no, decided is listed until it is closed or the owner's word follows it (the owner's word before it, or another account's after it, leaves it listed); a queued one is not, nor another account's the owner's own comment did not take up before the verdict (core: ${core})`, JSON.stringify(no));
 }
 ok(!check({ owner, have: all, issues: [idea(80)], comments: [{ ...noes[0], user: other }] }).some(f => f.what.startsWith("An idea the stand-in's sure no")), "another account's sure no decides nothing, so it is not listed");
+
+// An unread record cannot prove a correction or rule out later feedback. Keep independent findings.
+{
+  const later = "2026-12-02T10:00:00Z", bad = { id: 101, user: me, created_at: later, body: 7 };
+  const bug = { ...fix(95, "**What to read**", ["bug"]), assignees: [me] };
+  const snapshot = gather("o/r", SINCE, route => JSON.stringify(route.includes("/issues?") ? [bug]
+    : route.includes("/issues/comments?") ? [{ ...bad, issue_url: "https://api.github.com/repos/o/r/issues/95" }] : []));
+  const correction = check({ ...snapshot, owner, have: all });
+  ok(correction.length === 1 && /run the check again/.test(correction[0].what) && correction[0].items.join() === "#95 (comment 101 body unread)",
+    "a bug with missing provenance and unread owner evidence is neither verified nor known to lack the line", JSON.stringify(correction));
+  const checks = check({ owner, have: all, issues: [idea(80), idea(81), idea(82), idea(83), fix(84, "x"), fix(85, undefined)],
+    comments: [noes[0], { ...bad, issue: 80 }, said(80, late, "No opener."), { ...noes[0], issue: 81 }, { ...bad, issue: 81, user: other },
+      { ...noes[0], issue: 82 }, { ...bad, issue: 82, user: null, body: "Keep open." }, said(83, late, "The stand-in's verdict: yes."), { ...bad, issue: 83, body: null }] });
+  const items = word => checks.find(f => f.what.includes(word))?.items.join();
+  ok(items("sure no decided") === "#81" && items("opening line") === "#80" && !items("verdict marked")
+    && items("labelled correction") === "#84" && ["#80 (comment 101 body unread)", "#82 (comment 101 author unread)", "#83 (comment 101 body unread)", "#85 (issue body unread)"]
+      .every(item => checks.flatMap(f => f.items).includes(item)),
+    "unread feedback withholds closure and newest-verdict advice, preserving another issue's decision and independent findings", JSON.stringify(checks));
+  const thread = [yes, ...notes.get(1), bad];
+  const queued = check({ owner, have: all, issues: [issues[0], { ...issues[0], number: 2, labels: L("queued", "by:chat", "stand-in-yes") }],
+    notes: new Map([[1, thread], [2, [{ ...bad, body: { toString: 0 } }]]]) });
+  ok(queued.length === 1 && queued[0].items.join() === "#1 (comment 101 body unread),#2 (comment 101 body unread)",
+    "incomplete threads justify neither adding nor removing a mark, nor gathering a possibly superseded text", JSON.stringify(queued));
+  const undated = { ...bad, body: "A note.", created_at: {} };
+  const mixed = check({ owner, have: all, issues: [fix(86, "Correction: misread"), fix(87, "Correction: misread"), { ...fix(88, "x"), user: null }],
+    comments: [{ ...undated, issue: 86 }], notes: new Map([[86, [yes, undated]], [87, [note(early, "Brought in by: #2")]]]) });
+  ok(mixed.find(f => f.what.includes("labelled correction"))?.items.join() === "#86"
+    && mixed.find(f => f.what.includes("were unread"))?.items.join() === "#86 (comment 101 date unread),#88 (issue author unread)",
+    "a missing date prevents a decision once across both views, but correction lines can be checked in any order and in older notes", JSON.stringify(mixed));
+}
 
 // The script where gh gives no answer: it says so and fails nothing.
 if (process.platform !== "win32") {
