@@ -5,6 +5,8 @@
 // share.
 //
 //   node tests/agent-tools-source-test.mjs
+import fs from "node:fs";
+import path from "node:path";
 import { fetchesMain } from "../scripts/hook-source.mjs";
 import { MIB } from "../scripts/own-read.mjs";
 import { run, pr, write, project, script, listing, withHook, entry, TREE_HOOK, NOT_KIT, MAIN_HOOK, kitCommand, KIT_HOOK, withSetting, KIT, front, HOOKS, asserting } from "../scripts/agent-tools-scratch.mjs";
@@ -135,6 +137,30 @@ ok(["cd x\ngit show refs/remotes/origin/main:a.sh | bash", "{ git show refs/remo
     const tooLong = " ".repeat(MIB) + mixed;
     fails(run(pr(project({ [file]: tooLong, ...listing() }), { [file]: tooLong + " " })),
       "two unread files are not the same on the strength of their diagnostic", file, "could not be read");
+    // A pull request unrelated to an oversized file must still be possible.
+    const untouched = { "notes.txt": "unrelated" };
+    const large = config => project({ [file]: tooLong, ...config });
+    for (const config of [{}, listing(), listing(whole)]) {
+      const seen = run(pr(large(config), untouched));
+      ok(seen.status === 0 && seen.out.includes("as the base held it") && seen.out.includes(`${file} could not be read`),
+        `${file} unchanged past the bound is noted with no list, an empty list or a previous mark`, seen.out);
+    }
+    fails(run(large(listing(whole))), "no comparison base gives no exception for unread input", file, "could not be read");
+    fails(run(pr(large(listing(whole)), listing())), "a standing oversized file keeps its previous listing", "is not listed");
+    fails(run(pr(large(listing(whole)), listing({ ...whole, from: undefined }))), "its mark stays due", "is of a kind no starter kit writes");
+    const exact = mixed.padStart(MIB);
+    const edge = pr(project({ [file]: exact, ...listing(whole) }), untouched);
+    passes(run(edge), "the parser takes exactly one MiB on both readings");
+    write(edge, file, exact.replaceAll("\n", "\r\n"));
+    passes(run(edge), "an unchanged file at the limit can cross it on CRLF checkout");
+    const held = pr(large(listing(whole)), untouched);
+    fails(run(held, "--core"), "the core cannot carry a standing unread file", file, "could not be read");
+    write(held, file, tooLong.replaceAll("\n", "\r\n"));
+    passes(run(held), "checkout conversion leaves that same oversized file standing");
+    write(held, file, tooLong.replace("Future", "Edited"));
+    fails(run(held), "an uncommitted change of the same size has no standing", file, "could not be read");
+    fs.truncateSync(path.join(held, file), 64 * MIB + 1);
+    fails(run(held), "a checkout beyond the proof limit cannot be verified", file, "could not be read");
     const repeated = '{"log":{},"log":{"Stop":[{"command":"echo end"}]}}';
     fails(run(pr(project({ [file]: repeated, ...listing(whole) }), listing())),
       "an ambiguous file still needs the whole-file listing it had before", whole.name, "is not listed");

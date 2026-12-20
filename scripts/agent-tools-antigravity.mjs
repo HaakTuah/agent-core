@@ -18,7 +18,14 @@ const list = v => Array.isArray(v) && v.length > 0;
 
 export function readAntigravity(state, { read }) {
   for (const [file, event] of FILES) {
-    const text = read(file, () => state.problems.push(own`${file} could not be read. Mend: put a readable regular file of at most ${MIB} bytes there, or take it out`));
+    const hold = hook => addHook(state, file, { tool: "Antigravity", event, matcher: "", hook, runs: true, text: WHOLE, commands: [NO_KIT], setting: true });
+    const text = read(file, blob => {
+      const problem = own`${file} could not be read. Mend: put a readable regular file of at most ${MIB} bytes there, or take it out`;
+      if (!blob) { state.problems.push(problem); return; }
+      // Compare the verified blob, keeping any previous listing and mark due.
+      state.flag(problem, file, blob);
+      hold({ blob });
+    });
     if (text === null) continue;
     // Git may write CRLF on checkout. Escaped returns in commands stay untouched.
     const source = text.replaceAll("\r\n", "\n");
@@ -39,7 +46,7 @@ export function readAntigravity(state, { read }) {
     for (const [i, [name, definition]] of definitions.entries()) {
       if (!readDefinition(context, `${event} ${JSON.stringify(name)}`, definition, i)) whole = true;
     }
-    if (whole) addHook(state, file, { tool: "Antigravity", event, matcher: "", hook: source, runs: true, text: WHOLE, commands: [NO_KIT], setting: true });
+    if (whole) hold(source);
   }
 }
 

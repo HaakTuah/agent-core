@@ -2,6 +2,7 @@
 // Done: Report unread native hook files and project paths a tool could read outside this inventory.
 // A project's agent tools as one commit holds them: what is configured there, the tool files it reads, and each problem
 // a link, a letter case, a submodule or an attribute makes of them (agent-tools-links.mjs, agent-tools-unseen.mjs).
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { commitReader, listing, notFile, shownNotBlob, libraryHolds, prefetch, LISTING_MAX } from "./agent-tools-listing.mjs";
@@ -10,9 +11,10 @@ import { commitProblems, SERVER_FILE } from "./agent-tools-links.mjs";
 import { libraryUnread } from "./agent-tools-library.mjs";
 import { linksOut, attributesChanging } from "./agent-tools-unseen.mjs";
 import { fold } from "./agent-tools-entries.mjs";
-import { ignoredAt, ignoredDone } from "./git-objects.mjs";
+import { ignoredAt, ignoredDone, objectAt } from "./git-objects.mjs";
 import { gitSync } from "./git-entry.mjs";
-import { readOwn, ownText } from "./own-read.mjs";
+import { READ_MOST } from "./own-files.mjs";
+import { MIB, readOwn, ownText } from "./own-read.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
@@ -37,12 +39,11 @@ export function readProject(root, rev = null, linkedOnMain = () => false, alias 
   // A reader can ask to hear of a file that stands but cannot be read. Keep
   // absent files, links and ignored personal settings outside that answer.
   const read = rev ? (f, unread) => {
-    const text = commit.read(f);
-    if (unread && text === null && commit.resolve(f)?.type === "blob") unread();
-    return kept(alias(f), text);
+    const at = alias(f);
+    return kept(at, unread && commit.resolve(f)?.type === "blob" ? committedText(root, rev, at, unread) : commit.read(f));
   } : (f, unread) => {
     if (viaLink(f)) return null;
-    const text = workingText(root, f, ignored, unread);
+    const text = workingText(root, f, ignored, unread, base);
     return kept(f, text === null || ignored(f) ? null : text);
   };
   // (the names in a folder of the project, at the commit or in the working tree, where what git ignores is left out, as
@@ -78,15 +79,57 @@ export function readProject(root, rev = null, linkedOnMain = () => false, alias 
 }
 // Most readers ask only for the text. For one that distinguishes an absent
 // file from an unread one, use the same bounded reader with its error code.
-function workingText(root, f, ignored, unread) {
+function workingText(root, f, ignored, unread, base) {
   const file = path.join(root, f);
   if (!unread) return ownText(file, { root });
   try { return readOwn(file, { root, linked: false }); } catch (e) {
     if (e.code === "ENOENT") return null;
     if (e.code !== "ENOTOWN") throw e;
-    if (!ignored(f)) unread();
+    if (ignored(f)) return null;
+    const same = standingFile(root, f, base);
+    if (same && same.bytes.length <= MIB) return same.bytes.toString("utf8");
+    unread(same?.oid);
     return null;
   }
+}
+// Read the same maximum of JSON at a commit as in the checkout. A larger
+// regular file still has an identity, without fetching its body for parsing.
+function committedText(root, rev, at, unread) {
+  const blob = objectAt(root, rev, at);
+  if (blob?.type === "blob" && !shownNotBlob(root, rev, at)) {
+    if (blob.size > MIB) { unread(blob.oid); return null; }
+    const got = gitSync(["--no-replace-objects", "cat-file", "blob", blob.oid], { cwd: root, maxBuffer: MIB, stdio: ["ignore", "pipe", "ignore"] });
+    if (!got.error && got.status === 0 && got.stdout.length === blob.size) return got.stdout.toString("utf8");
+  }
+  unread();
+  return null;
+}
+// Establish standing only for the same oversized plain file at its own path
+// in both commits and in the checkout. Neither the index nor a shared error
+// proves the checkout's bytes. Never run a project's filters to compare them.
+function standingFile(root, f, base) {
+  if (!base) return null;
+  const blob = objectAt(root, "HEAD", f);
+  if (blob?.type !== "blob" || blob.size > READ_MOST) return null;
+  const before = listing(root, base), now = listing(root, "HEAD");
+  if (!before.blobs.has(f) || before.ids.get(f) !== blob.oid || before.first.get(f)?.[0] !== now.first.get(f)?.[0]
+    || shownNotBlob(root, base, f) || shownNotBlob(root, "HEAD", f)) return null;
+  const raw = ownText(path.join(root, f), { root, linked: false, bytes: true, bound: Math.min(READ_MOST, 2 * blob.size) });
+  if (!raw || raw.length <= MIB) return null;
+  const bytes = storedBytes(raw, blob.size);
+  if (bytes.length !== blob.size) return null;
+  // Hash the bytes as Git does (workEntry in tool-hooks.mjs).
+  const hash = createHash(blob.oid.length === 64 ? "sha256" : "sha1");
+  hash.update(`blob ${bytes.length}\0`).update(bytes);
+  return hash.digest("hex") === blob.oid ? { bytes, oid: blob.oid } : null;
+}
+// Only CRLF from an LF checkout can make the same file longer. Undo it
+// in place before checking Git's blob id.
+function storedBytes(raw, size) {
+  if (raw.length <= size) return raw;
+  let n = 0;
+  for (let i = 0; i < raw.length; i++) if (raw[i] !== 13 || raw[i + 1] !== 10) raw[n++] = raw[i];
+  return raw.subarray(0, n);
 }
 // The reader of a commit's files, its Markdown files of agents and commands, which are most of what is read there, asked
 // of git together first.
