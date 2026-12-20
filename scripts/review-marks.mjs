@@ -29,6 +29,7 @@
 // Node's own modules only.
 import { blockingOf, codexFind, jobsIn, otherOf, postedKind, scoreOf, stanceOf } from "./review-record.mjs";
 import { named } from "./review-stands.mjs";
+import { scoreStop } from "./review-score.mjs";
 import { WRITERS, asPosted, unreadBy } from "./review-writers.mjs";
 import { RIGHTS_UNREAD } from "./review-status.mjs";
 import { own } from "./own-mend.mjs";
@@ -37,10 +38,8 @@ import { own } from "./own-mend.mjs";
 export const MARKS_SINCE = "2026-11-18T00:00:00Z";
 // The day from which a posted review is asked its score too (#710): reviews posted before it was asked are not held.
 export const SCORE_SINCE = "2026-11-20T00:00:00Z";
-// #2043 point 2. Preserve routine reviews posted under the old check up to the
-// restoration task's start. Apply the cutoff to each post, even on an older PR.
+// #2043 point 2. Apply the trial dates to each post, even on an older PR.
 export const ROUTINE_SINCE = "2026-12-05T00:00:00Z";
-const ROUTINE_UNTIL = Date.parse("2026-12-20T18:49:25Z");
 // The day from which a posted code review is asked its stance as a check reads it (#1118, the sweep's eighth batch):
 // reviews posted before the check came are not held.
 export const STANCE_SINCE = "2026-11-30T00:00:00Z";
@@ -68,22 +67,22 @@ const counts = (c, whose) => typeof whose === "function" && whose(c?.user) === t
 // its blocking findings or of its other findings, or, posted on or after `scored`, of its score: ["Code review", ...].
 // Only historical posts in the trial window can omit the score, and only if the PR has
 // at least one counted code review and all such reviews declare "Stance: regular."
-export function undeclared(comments, whose, since = MARKS_SINCE, scored = SCORE_SINCE, routine = ROUTINE_SINCE) {
-  return missingLines([...newestOf(comments, whose, since)], comments, whose, since, scored, routine);
+export function undeclared(comments, whose, since = MARKS_SINCE, scored = SCORE_SINCE, routine = ROUTINE_SINCE, stop = scoreStop()) {
+  return missingLines([...newestOf(comments, whose, since)], comments, whose, stop, { since, scored, routine });
 }
 
 // A selected earlier verdict must meet the same declaration rules as the newest.
 // Determine the routine exception once against the whole PR, including earlier stances.
-export function declaredSelection(selected, comments, whose) {
+export function declaredSelection(selected, comments, whose, stop = scoreStop()) {
   const entries = selected.map(c => [postedKind(c.body), c]);
-  return !missingLines(entries, comments, whose, MARKS_SINCE, SCORE_SINCE, ROUTINE_SINCE).length
+  return !missingLines(entries, comments, whose, stop).length
     && selected.every(c => !unjobbed([c], whose));
 }
-function missingLines(entries, comments, whose, since, scored, routine) {
+function missingLines(entries, comments, whose, stop, { since = MARKS_SINCE, scored = SCORE_SINCE, routine = ROUTINE_SINCE } = {}) {
   const codes = postedOf(comments, whose, since).filter(c => postedKind(c.body) === "code");
   const regular = codes.length > 0 && codes.every(c => stanceOf(c.body) === "regular");
   const scoreAsked = c => String(c.created_at) >= scored
-    && !(regular && String(c.created_at) >= routine && Date.parse(c.created_at) < ROUTINE_UNTIL);
+    && !(regular && String(c.created_at) >= routine && Date.parse(c.created_at) < stop);
   return entries.filter(([, c]) => blockingOf(c.body) === null || otherOf(c.body) === null || (scoreAsked(c) && scoreOf(c.body) === null)).map(([kind]) => KINDS[kind]);
 }
 
@@ -220,7 +219,7 @@ export function marksWait(given) {
   return lost ? RIGHTS_UNREAD : why;
 }
 function marksOf({ integrated = false, pull, comments, files, chain, carried, whose, core }) {
-  const missing = undeclared(comments, whose);
+  const missing = undeclared(comments, whose, MARKS_SINCE, SCORE_SINCE, ROUTINE_SINCE, scoreStop(pull));
   if (missing.length) return own`${missing[0]} lacks lines. Mend: repost: ${formOf(missing[0])}`;
   if (unstanced(comments, whose)) return UNSTANCED;
   if (unjobbed(comments, whose)) return UNJOBBED;

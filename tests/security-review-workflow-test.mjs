@@ -75,11 +75,11 @@ console.log(JSON.stringify(a.includes("--slurp") ? [v] : v));
 // `copyAt` the folder the default branch's manifest names for the copy of the core (a manifest is written, #918);
 // `head` the pull request's head, `stand` scripts of the default branch's core replaced, a path to its text.
 function runCase(fx, env, tmp, { files = [{ filename: "notes.txt" }], cut = 0, commits = [{ sha: SEEN, parents: [{ sha: BASE }] }, { sha: HEAD, parents: [{ sha: SEEN }] }],
-  reviewed = SEEN, comments = [], data = {}, inputs = { advisory: false, root: "." }, missing = [], broken = [], action = "synchronize", base = {}, copyAt = null, head = HEAD, stand = {}, run = null, draft = false } = {}) {
+  reviewed = SEEN, comments = [], data = {}, inputs = { advisory: false, root: "." }, missing = [], broken = [], action = "synchronize", base = {}, copyAt = null, head = HEAD, stand = {}, run = null, draft = false, opened = OPENED } = {}) {
   const dir = fs.mkdtempSync(path.join(tmp, "case-"));
   const ghData = path.join(dir, "data.json"), ghLog = path.join(dir, "log");
   const repoOf = { full_name: "someone/project", id: 44, default_branch: "main" };
-  const pull = { number: 7, state: "open", draft, created_at: OPENED, changed_files: files.length + cut, commits: commits.length,
+  const pull = { number: 7, state: "open", draft, created_at: opened, changed_files: files.length + cut, commits: commits.length,
     head: { sha: head, ref: "change", repo: repoOf }, base: { sha: BASE, ref: "main", repo: { ...repoOf, owner: { login: "someone" } } }, user: { login: "someone", type: "User" } };
   const state = { code_review: { commit_sha: reviewed, status: "completed" }, security_review: { commit_sha: reviewed, has_any_findings: false, has_unresolved_findings: false, status: "completed" } };
   const summary = { user: { login: "chatgpt-codex-connector[bot]", type: "Bot" }, author_association: "NONE", created_at: "2026-11-15T10:00:00Z", updated_at: "2026-11-15T10:00:00Z",
@@ -233,6 +233,38 @@ ok(direct.out.includes(skipped) && !paired.out.includes(skipped) && !direct.out.
   "only an exact combined reading without separate work skips power classification", show(direct) + show(paired));
 ok(direct.passed && [direct.security, direct.code].every(s => s?.state === "success" && s.description.includes("combined"))
   && paired.passed && paired.security?.state === "pending", "the installed project policy selects combined by default and keeps a chosen pair", show(direct) + show(paired));
+
+// #2043. The project takes the restored score rule later than the core does.
+// The same older PR can hold posts on both sides of that sync.
+{
+  const before = "2026-12-20T19:00:00Z", sync = "2026-12-22T00:00:00Z";
+  const post = (date, extra) => ({ ...combined, created_at: date, updated_at: date, ...extra });
+  const prior = post(before), current = post(sync);
+  const duty = post(before, { id: 221, body: `Security review: ${reverter}\nNo findings.` });
+  const scored = post(sync, { body: combined.body + "\nScore: 8 of 10." });
+  const history = { [`commits\\?${literal(since("review-score.mjs", "core"))}&sha=${proved}&`]: [{ sha: FIRST }],
+    [`commits/${FIRST}/pulls`]: [{ merged_at: sync, base: { ref: "main" }, merge_commit_sha: MERGE }],
+    [`commits/${MERGE}$`]: { parents: [{ sha: BEFORE }] } };
+  const check = (comments, routes = history, paired = false) => installed({
+    opened: "2026-12-18T00:00:00Z", missing: paired ? [] : [".github/review-policy.json"],
+    data: { "issues/7/comments": comments, ...routes },
+  });
+  const both = (r, state) => r.passed && r.posts === 2 && [r.security, r.code].every(s => s?.state === state);
+  const old = check([prior]), mixed = check([duty, scored]), now = check([current]), clean = check([scored]);
+  const lookups = r => r.gets.filter(g => g.includes(since("review-score.mjs", "core"))).length;
+  ok(both(old, "success") && both(mixed, "success") && lookups(old) === 1 && old.gets.length === clean.gets.length + 4,
+    "a project keeps an eligible pre-sync post, including a separate duty beside a new primary", show(old) + show(mixed));
+  ok(both(now, "pending") && now.code.description.includes("Score:") && both(clean, "success") && !lookups(clean),
+    "new posts need a score from adoption on and scored reviews need no history lookup", show(now) + show(clean));
+  const pair = [prior, { ...prior, id: 223 }, duty, { ...duty, id: 224 }];
+  const previous = check(pair, history, true), newer = check([...pair, { ...current, id: 225 }], history, true);
+  ok(both(previous, "success") && both(newer, "pending"),
+    "paired reviews also follow posting time, including the code result folded into security", show(previous) + show(newer));
+  const challenge = check([{ ...prior, body: prior.body.replace("regular", "adversarial") }]);
+  const later = check([prior], { ...history, [`contents/core/scripts/review-score.mjs\\?ref=${BEFORE}`]: { sha: OWN } });
+  ok(both(challenge, "pending") && both(check([prior], {}), "pending") && both(later, "pending"),
+    "a nonroutine review, missing adoption proof or a later update gains no score exception", show(challenge) + show(later));
+}
 const shims = path.join(tmp, "shims");
 fs.mkdirSync(shims);
 fs.writeFileSync(path.join(shims, "git"), `#!/bin/sh\nls=; for a in "$@"; do [ "$a" = ls-remote ] && ls=1; last=$a; done\nif [ -n "$ls" ]; then [ "$last" = refs/heads/main ] && printf '%s\\trefs/heads/main\\n' "$LS_REMOTE"; exit 0; fi\nexec "${slash(realGit)}" "$@"\n`, { mode: 0o755 });

@@ -240,7 +240,7 @@ jobs:
             p="${p#./}"
             for page in 1 2 3 4 5; do
               left=$((came_by - SECONDS)); [ "$left" -gt 0 ] || return 0
-              n=$(timeout "$((left < 5 ? left : 5))" gh api "repos/$REPO/commits?path=$(jq -rn --arg v "$p" '$v | @uri')&sha=$(jq -rn --arg v "$DEFAULT" '$v | @uri')&per_page=100&page=$page" 2> /dev/null \
+              n=$(timeout "$((left < 5 ? left : 5))" gh api "repos/$REPO/commits?path=$(jq -rn --arg v "$p" '$v | @uri')&sha=$(jq -rn --arg v "${2:-$DEFAULT}" '$v | @uri')&per_page=100&page=$page" 2> /dev/null \
                 | jq -r 'if type == "array" then "\(length) \(.[-1].sha // "")" else empty end' 2> /dev/null) || return 0
               [[ "$n" =~ ^([0-9]+)\ ([0-9a-f]{40})?$ ]] || return 0
               [ "${BASH_REMATCH[1]}" -gt 0 ] && c=${BASH_REMATCH[2]}
@@ -421,6 +421,16 @@ jobs:
             else echo "The host's rights of $login could not be read: a review of theirs counts only where the input reviewers names it."; fi
           done
           jq -s '.' "$d/rights.txt" > "$d/rights.json"
+          # GitHub does not enforce score declarations. Date the project's adoption once
+          # for both readers, only for a possible historical omission (#2043).
+          # Use the installed revision. Without proof the stricter date applies.
+          REVIEW_SCORES=
+          if [ "$ROOT" != . ] && [ -f "$ROOT/scripts/review-score.mjs" ] && [[ "$REVIEW_BASE" =~ ^[0-9a-f]{40}$ ]] \
+            && [ "$(env -u GH_TOKEN timeout 5 "${answered[@]}" node "$ROOT/scripts/review-every.mjs" --score-history < "$d/comments.json")" = needed ]; then
+            came_by=$((SECONDS + 7)); [ "$came_by" -le 240 ] || came_by=240
+            REVIEW_SCORES=$(came review-score.mjs "$REVIEW_BASE")
+          fi
+          export REVIEW_SCORES
           # the code-review status's verdict first: whether a code review running on that commit has finished, and
           # whether one the pull request needs has been posted in its form (a default branch whose core is older has no
           # such script, and says nothing of it); the security-review status, which a ruleset requires where this one is
