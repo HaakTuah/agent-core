@@ -141,15 +141,23 @@ for (const file of files) {
 }
 console.log(`${files.length} files of the floor and the modules read for ${words.length} words: ${found} found`);
 
+let pronouns = 0;
 for (const w of config.words.filter(w => w.added?.length)) {
   if (!baseRev) { console.log(`no --base given: the lines added under ${w.added.join(", ")} were not read`); continue; }
   const re = new RegExp(w.pattern, "iu");
   const added = addedLines(w.added, true);
+  // Only the core's known record check identifies one rule. A different detector keeps all guidance.
+  const ownerPronoun = path.resolve(configFile) === path.join(import.meta.dirname, "general.json")
+    && w.pattern === /\b(he|him|his|himself|she|her|hers|herself)\b/u.source
+    && w.added.length === 2 && w.added[0] === "archive" && w.added[1] === "reports";
   for (const a of added) {
     const hit = quoted(a.text) ? null : a.text.match(re);
-    if (hit) { found++; console.log(asText(own`FAIL ${a.file}:${a.line}: "${hit[0]}" in a line this change adds. Mend: say ${w.say}`)); }
+    if (!hit) continue;
+    found++;
+    if (ownerPronoun) pronouns++;
+    console.log(asText(own`FAIL ${a.file}:${a.line}: "${hit[0]}" in a line this change adds. Mend: say ${w.say}`));
   }
-  console.log(`${added.length} lines added under ${w.added.join(", ")} since ${baseRev} read for "${w.pattern}"`);
+  console.log(`${added.length} lines added under ${w.added.join(", ")} since ${baseRev} read`);
 }
 
 // the phrases a rule may not use: each that stands reported, each in a line this change adds failed
@@ -181,4 +189,5 @@ for (const file of ruleFiles) {
 console.log(`${ruleFiles.length} rule and brief files read for ${phrases.length} phrases neither may use: ${failedPhrases} in what this change writes, ${reported} standing`);
 found += failedPhrases;
 for (const l of [...links].sort()) { found++; console.log(asText(own`FAIL ${l} is a symbolic link where the rules stand, and is read as nothing. Mend: put the file or folder itself in its place, or take the link out`)); }
+if (pronouns && pronouns === found) reportRules(["core-changes/rules.md: Rules are written for any project"]);
 process.exit(found ? 1 : 0);
