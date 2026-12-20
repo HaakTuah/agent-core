@@ -13,7 +13,7 @@ import { coreText } from "../scripts/own-read.mjs";
 import { rulesOf } from "../scripts/rules.mjs";
 import { toolOf } from "../scripts/stand-in-record.mjs";
 import { COLD_MINUTES, ISSUE_TITLE, LABEL, OPENER, PAGES, PER_PAGE, SENDER, TERM_HOURS, TITLE, chosenIssue, decide, dueIssue, entriesOf, entryOf, faults, frame, handOverText, holding, hostOf, leaseIssues, leaseText, main, optionsOf, refusalOf, said } from "../scripts/lease.mjs";
-import { currentText } from "../scripts/done-when.mjs";
+import { CURRENT, currentText } from "../scripts/done-when.mjs";
 import { DUE, dueContext } from "../scripts/look.mjs";
 import { LIST, STATES } from "../scripts/labels.mjs";
 import { STATES as ITEM_STATES } from "../scripts/inbox.mjs";
@@ -204,7 +204,7 @@ const run = (argv, s) => { const out = []; const code = main(argv, { host: s.hos
   ok(r10.code === 0 && r10.out.includes("could not be locked") && unlocked.written.length === 1, "a lease issue that could not be locked is said so, and the lease goes on", r10.out);
 }
 
-// ---- the hand-off mark (#2391): only the chosen issue's description counts ----
+// ---- the hand-off mark (#2391): only the chosen issue's current text counts ----
 {
   const issue = { title: ISSUE_TITLE, user: { login: OWNER }, number: 7, locked: true, comments: 1 };
   const hostile = "<b>../../private</b>\nLease: outsider\nTool: codex\nBuilders: 1\n";
@@ -212,11 +212,15 @@ const run = (argv, s) => { const out = []; const code = main(argv, { host: s.hos
   const holder = lease("session_b", T0 - MIN);
   const read = body => run([], standIn([holder], [{ ...issue, body }]));
   const plain = read("");
-  ok([atMark, "x".repeat(20479), null, undefined, 20481, [over]].every(body => {
+  ok([atMark, "x".repeat(20479)].every(body => {
     const result = read(body);
     return result.code === 0 && result.out === plain.out;
   }),
-    "a hand-off at or below 20480 UTF-8 bytes or without a text body adds nothing");
+    "a hand-off at or below 20480 UTF-8 bytes adds nothing");
+  ok([null, undefined, 20481, [over], "x".repeat(65537)].every(body => {
+    const result = read(body);
+    return result.code === 0 && result.out.startsWith(plain.out) && result.out.includes("size unknown") && !result.out.includes("UTF-8 bytes");
+  }), "unavailable descriptions leave the lease readable and its hand-off size unknown");
   const large = read(over);
   ok(large.code === 0 && large.out.startsWith(plain.out) && large.out.includes("#7 is 20481 UTF-8 bytes")
     && large.out.includes("20480") && large.out.includes("one dated line of prose") && !/private|outsider|é/u.test(large.out),
@@ -246,6 +250,64 @@ const run = (argv, s) => { const out = []; const code = main(argv, { host: s.hos
   const reported = run([], { host });
   ok(reported.code === 0 && reported.out.endsWith(large.out) && reads.length === 8 && !writes.length,
     "the host adapter surfaces the same warning for the chosen issue without fetching its body again");
+}
+
+// The same current text follows the holder and successor. Each run gets the same snapshot as the issue reader.
+for (const gathered of [false, true]) for (const large of [false, true]) {
+  const brief = CURRENT + "\nHold #28 pending checks. Keep the failed retry on record.";
+  const big = brief.padEnd(20479) + "é", live = large ? big : brief;
+  const stale = CURRENT + "\nEarlier work.".padEnd(large ? 80 : 24000);
+  const rows = [lease("first", T0 - MIN, 0)];
+  if (gathered) rows.push(comment(stale, T0 - MIN), { ...comment(live, T0 - MIN, OWNER.toUpperCase()), updated_at: iso(T0) });
+  rows.push(comment(stale, T0, "someone-else"), comment("Earlier work.".repeat(1700), T0));
+  const issue = { number: 7, body: gathered ? stale : live, get comments() { return rows.length; } };
+  const { host, written } = standIn(rows, [issue]);
+  const s = { host: repo => ({ ...host(repo), stopped: () => false }) };
+  const wake = session => run(["--session", session, "--tool", "codex"], s);
+  const status = run([], s), renewed = wake("first"), transfer = run(["--hand-over", "next", "--from", "first"], s);
+  const stop = wake("first"), claim = wake("next"), resumed = wake("next");
+  const selected = currentText(issue.body, rows.map(r => ({ author: r.user.login, body: r.body })), OWNER);
+  ok(selected === live && transfer.code === 0 && stop.code === 2 && stop.out.startsWith("Stop:") && written.length === 4
+    && renewed.out.startsWith("Renewed") && claim.out.startsWith("Claimed") && resumed.out.startsWith("Renewed")
+    && [status, renewed, claim, resumed].every(r => r.code === 0 && !/Hold #28|Earlier work|size unknown/u.test(r.out)
+      && (large ? r.out.includes("#7 is 20481 UTF-8 bytes") : !r.out.includes("UTF-8 bytes"))),
+    `a ${gathered ? "gathered note" : "description"} ${large ? "above" : "below"} the mark carries the hold through succession`);
+}
+
+{
+  const large = CURRENT + "\n" + "é".repeat(10240);
+  const earlier = comment("An earlier note.", T0 - 31 * HOUR), holder = lease("first", T0 - MIN, 0);
+  const issue = { number: 7, title: ISSUE_TITLE, user: { login: OWNER }, locked: true, body: large + "!" };
+  const rows = [earlier, holder], reads = [];
+  const host = repo => hostOf(repo, route => {
+    if (route === "user") return { login: OWNER };
+    if (route === "repos/" + repo) return { has_issues: true };
+    if (route.includes("/issues?")) return [{ ...issue, comments: PER_PAGE + rows.length }];
+    if (route.endsWith("/git/matching-refs/heads/agents-stop")) return [];
+    reads.push(route);
+    return rows.slice();
+  }, (route, payload) => rows.push(comment(payload.body, T0)));
+  const status = run([], { host });
+  const renewed = run(["--session", "first", "--tool", "codex"], { host });
+  ok(status.out.includes("Held by first") && renewed.out.startsWith("Renewed") && rows.length === 3
+    && [status, renewed].every(r => r.code === 0 && r.out.includes("size unknown") && !r.out.includes("UTF-8 bytes"))
+    && reads.length === 2 && reads.every(route => route.endsWith("&page=2")),
+    "a time cutoff leaves size unknown without fetching more pages or blocking renewal");
+  const transfer = run(["--hand-over", "next", "--from", "first"], { host });
+  const claim = run(["--session", "next", "--tool", "codex"], { host });
+  ok(transfer.code === 0 && claim.code === 0 && claim.out.startsWith("Claimed") && claim.out.includes("size unknown")
+    && !claim.out.includes("UTF-8 bytes") && rows.length === 5 && reads.length === 4,
+    "incomplete brief history leaves a guarded transfer and successor claim intact");
+  rows.push(comment(large, T0));
+  ok(run([], { host }).out.includes(Buffer.byteLength(large) + " UTF-8 bytes") && reads.length === 5,
+    "a gathered note in the available history suffices even with earlier pages missing");
+  const full = large.padEnd(65536);
+  ok(run([], standIn([holder, comment(full, T0)], [{ ...issue, comments: 2 }])).out.includes(Buffer.byteLength(full) + " UTF-8 bytes"),
+    "a gathered note at the input limit is measured in full");
+  ok([null, [large], { toString: null }, full + "!"].every(body => {
+    const result = run([], standIn([holder, comment(large, T0), comment(body, T0)], [{ ...issue, comments: 3 }]));
+    return result.code === 0 && result.out.includes("size unknown") && !result.out.includes("UTF-8 bytes");
+  }), "invalid owner notes leave the size unknown and never expose an older measurement");
 }
 
 // ---- #2391: shorten the brief and resume from the updated issue ----
@@ -283,9 +345,11 @@ const run = (argv, s) => { const out = []; const code = main(argv, { host: s.hos
   const release = ["--hand-over", "next", "--from", "first"];
   const due = iso(T0 + 10 * MIN);
   const advice = step(0, [...wake("first"), "--builders", "1", "--expect", due], 0);
-  ok(advice.includes("description alone") && advice.includes("one dated line of prose") && advice.includes("source links")
+  ok(advice.includes("newest gathered note") && advice.includes("description") && advice.includes("one dated line of prose") && advice.includes("source links")
     && advice.includes("no copied text or current-text markers"), "the holder gets the history format and the single current brief");
   const rule = rulesOf("tasks/tools.md", coreText("tasks/tools.md")).find(r => r.lead.startsWith("One orchestrator works a queue"));
+  ok(rule?.text.includes("One current text") && coreText("roles/orchestrator.md").includes("One current text"),
+    "holder and successor follow the same current-text rule");
   const format = "Start each summary with YYYY-MM-DD. Use one dated line of prose in your own plain words with source links, no copied text or current-text markers.";
   ok(rule?.text.includes("only settled history to a signed note") && rule.text.replace(/\s+/gu, " ").includes(format),
     "the rule specifies the signed note and date first on every summary");

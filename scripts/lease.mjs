@@ -1,7 +1,7 @@
 // The orchestrator's lease (core/tasks/tools.md, "One orchestrator works a queue"; #1106): one issue of the project's,
 // opened by the *owner's account* under the lease's title and labelled as labels.json's state marked `lease` (the label
 // alone never makes one: any account that can write sets it), locked as it opens, whose newest lease comment names the session that holds the queue, its tool and how many
-// builders it had running, its time the host's own (the comment's creation), and whose description is the
+// builders it had running, its time the host's own (the comment's creation), and whose current text is the
 // orchestrator's hand-off. Only comments the *owner's account* wrote are read: any other account's, and a session's word
 // beyond what the issue shows, decide nothing (floor rule 4). GitHub's answers are untrusted (floor rule 4): each comment
 // is read by its lines' form, a session's name and a tool's in a form of their own, and only the repository's name, an
@@ -37,7 +37,7 @@
 //   - --expect records a justified wake with the lease. It never schedules or authorises one.
 // It writes on the host only the lease comment, the hand-over note, the lease issue and its lock, and only where it is
 // run with --session or --hand-over. Comments are read from the newest back, at most PAGES pages, never failing past
-// them; a comment edited since it was written (`updated_at` past `created_at`) reads as none, since it never edits its own.
+// them; an edited comment is never a lease record. The size advice alone reads the current brief, including edits.
 // Node's own modules and gh.
 //
 //   node core/scripts/lease.mjs                                  who holds the lease, and whether one may be started
@@ -49,6 +49,7 @@
 import { spawnSync } from "node:child_process";
 import { CORE } from "./core-address.mjs";
 import { aLogin, aRepository, oneLine, parseBounded } from "./guards.mjs";
+import { currentText } from "./done-when.mjs";
 import { repoOf } from "./inbox.mjs";
 import { LEASE_OPENER, LIST } from "./labels.mjs";
 import { overdue, stopped, wakeIsLate, wakeTime } from "./lease-wake.mjs";
@@ -554,13 +555,32 @@ function handOver(h, o, all, issue, entries, now, print) {
   return 0;
 }
 
-// The bounded issue list already includes the hand-off. Report only its size, never its text.
-function handOffAdvice({ number, body }) {
-  if (typeof body !== "string") return "";
+// Size advice only. A newer gathered note settles the question even if earlier pages are missing.
+// The description needs complete history: the lease reader may have stopped at its time cutoff.
+const briefText = text => typeof text === "string" && text.length <= 65536;
+function handOffText(issue, rows, owner) {
+  const notes = [];
+  let complete = !rows.short && rows.length === issue.comments;
+  for (const row of rows) {
+    const author = row?.user?.login, mine = sameLogin(author, owner);
+    if (typeof author !== "string" || !author || (mine && !briefText(row.body))) {
+      // Only a later gathered note can establish the brief after an unread note.
+      complete = false;
+      notes.length = 0;
+    } else if (mine) notes.push({ author, body: row.body });
+  }
+  const gathered = currentText("", notes, owner);
+  return gathered || (complete && briefText(issue.body) ? issue.body : null);
+}
+
+function handOffAdvice(issue, rows, owner) {
+  const body = handOffText(issue, rows, owner);
+  if (body === null) return `\nHand-off #${issue.number} size unknown. Verify the issue's current text before relying on the brief.`;
   const bytes = Buffer.byteLength(body);
   if (bytes <= HAND_OFF_MARK) return "";
-  return `\nHand-off #${number} is ${bytes} UTF-8 bytes, past the ${HAND_OFF_MARK}-byte mark. `
-    + "The holder keeps the description alone as the current brief, preserves older notes and moves only settled history to a signed note. "
+  return `\nHand-off #${issue.number} is ${bytes} UTF-8 bytes, past the ${HAND_OFF_MARK}-byte mark. `
+    + "Use the newest gathered note marked current by the owner's account, or the description if none. "
+    + "The holder preserves older notes and moves only settled history to a signed note. "
     + "Start each summary with YYYY-MM-DD. Use one dated line of prose in your own plain words "
     + "with source links, no copied text or current-text markers.";
 }
@@ -591,8 +611,8 @@ function run(h, o, now, print) {
     return 0;
   }
   if (o.handOver !== null) return handOver(h, o, all, issue, entries, now, print);
-  if (o.session === null) { print([`The lease: #${issue.number}.`, ...said(holding(entries, now))].join("\n") + handOffAdvice(issue)); return 0; }
-  return wake(h, issue, entries, o, now, print);
+  if (o.session === null) { print([`The lease: #${issue.number}.`, ...said(holding(entries, now))].join("\n") + handOffAdvice(issue, rows, o.who)); return 0; }
+  return wake(h, issue, rows, entries, o, now, print);
 }
 
 // A wake where gh acts as another account: it writes nothing, opening no issue and taking no lease; another session's
@@ -607,10 +627,10 @@ function readOnly(read, issue, o, now, print, as) {
 }
 
 // A wake: Stop where another holds the lease, else the lease comment written.
-function wake(h, issue, entries, o, now, print) {
+function wake(h, issue, rows, entries, o, now, print) {
   const d = decide(entries, o.session, now);
   if (d.act === "stop") { print(`Stop: ${d.why} (#${issue.number}). Delete every wake of your own and stop; keep no wake.`); return 2; }
-  const advice = handOffAdvice(issue);
+  const advice = handOffAdvice(issue, rows, o.who);
   h.comment(issue.number, leaseText(o));
   print(`${d.act === "renew" ? "Renewed" : "Claimed"} the lease (#${issue.number}): ${d.why}.${o.expect ? ` Expected wake: ${o.expect}.` : ""} Schedule a wake only for a concrete expected change or necessary productive work in flight (core/tasks/tools.md).${advice}`);
   return 0;

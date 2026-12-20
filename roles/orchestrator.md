@@ -13,7 +13,7 @@ Issue numbers refer to agent-core.
   tells whoever started it, woken as that rule says: by the host's events on the PR, or with none by a check-in. It
   does not mean a sleep, a poll or a check-in on the owner's computer (floor rule 8), nor that the orchestrator sets no
   wakes.
-- a successor: the lease issue description alone is the current brief (size mark in `tasks/tools.md`).
+- a successor: the lease issue's current text ("One current text", size mark in `tasks/tools.md`).
   Check records and continue under "One yes covers a whole job".
 - the stand-in: the call; back, a verdict on each open idea.
 - the design session: nothing; back, the lines it adds to the *progress file*.

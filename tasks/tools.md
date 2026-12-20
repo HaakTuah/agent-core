@@ -171,7 +171,7 @@ and builder count at host time.
   keep none. When arranging one, renew with the current count and `--expect YYYY-MM-DDTHH:MM:SSZ`.
   Verify the record and the actual wake separately. The next lease acknowledges it. Repeat or
   change the time if still expected, omit it on cancellation or hold. A hand-over supersedes it.
-- Update the description, the sole current brief, at each change (builder start or stop,
+- Update the brief per "One current text" at each change (builder start or stop,
   merge, order). Keep live lanes, PRs, waits, orders (even holds by message alone), next
   steps, evidence, remedies tried and reasons for waits or wakes. Follow "Owner decisions".
   Past 20 KB, move only settled history to a signed note. Keep older notes.
