@@ -5,7 +5,7 @@ import { EVERY } from "../scripts/pruning.mjs";
 import { list } from "../scripts/pruning-list.mjs";
 import { spanOf } from "../scripts/pruning-record.mjs";
 import { R, agents, cases, floor, loud, named, numbers, p, passed, quiet, still, unknown, unreached, young } from "../scripts/pruning-scratch.mjs";
-import { removalOf, ruleTexts } from "../scripts/pruning-questions.mjs";
+import { hooksOf, removalOf, ruleTexts } from "../scripts/pruning-questions.mjs";
 
 const rules = Array.from({ length: 200 }, (_, i) => R("tasks/test.md", `A rule read when the task calls for it ${i}`));
 const first = rules.at(-1), tool = R("tools/test.md", "A tool's rule");
@@ -19,7 +19,10 @@ const steps = { ".github/workflows/tests.yml": [{ name: "A and B", run: "node sc
 const input = { all: [...rules, tool, floor, quiet, loud, agents, still, young, unknown, unreached, passed], none, proposals, steps, named, numbers, cases,
   starts: new Set([first.key, agents.key, still.key]), toolStarts: new Set([tool.key]), record: { prunings: p }, since: "2026-09-01",
   joined: r => r === young ? 3 : r === unknown ? null : 40 };
-const note = list(input), text = note.join("\n"), full = list({ ...input, full: true }).join("\n");
+// A path outside any hook command gives no evidence of delivery. The failed workflow step still counts for change.
+const pathOnly = { ...input, hooks: hooksOf('{"env":{"EXAMPLE":"scripts/a.mjs"}}') };
+const note = list(pathOnly), text = note.join("\n"), full = list({ ...pathOnly, full: true }).join("\n");
+assert.deepEqual(note, list(input), "the path affects only the detailed reason");
 for (const report of [text, full]) assert.match(report, /2026-11-01 has no exact end.*overlap.*twice/u);
 const explained = list({ ...input, noChecks: { [floor.key]: "only a session sees the breach" } });
 assert.match(explained.join("\n"), /1\. Floor .*goes.*noCheck.*rare and severe harm/u);
@@ -42,7 +45,7 @@ const old = structuredClone(input.record);
 assert.deepEqual(spanOf(old, Date.parse(later)), { from: "2026-11-01T00:00:00Z", to: later });
 assert.deepEqual(old, input.record);
 assert.match(list({ ...input, record: { prunings: [...p, next] } }).join("\n"), /2026-11-01 has no exact end.*overlap/u);
-assert.ok(full.length > 65536 && text.length < 65536, `note ${text.length}, full ${full.length}`);
+assert.ok(full.length > 65536 && text.length <= 64000, `note ${text.length}, full ${full.length}`);
 assert.match(full, /Its proposal: case, .*why why .*No form a check could hold: a judgement/u);
 assert.match(text, /node scripts\/pruning\.mjs --full/u);
 assert.match(note[0], /^- No holder: 202 rules .*reports\/unheld/u);
@@ -62,11 +65,14 @@ assert.match(text, /could not be read from git.*Unknown/u);
 assert.match(text, /review guidelines.*owner's yes/u);
 assert.match(text, /guards against rare and severe harm, judged by its staged case alone/u);
 for (const report of [text, full]) {
+  assert.match(report, /reach means possible delivery.*only Claude settings/u);
+  assert.match(report, /path alone cannot show whether a hook ran, delivered the rule, intervened or changed an outcome.*coverage on other providers/u);
   assert.match(report, /A shared step cannot identify which check failed/u);
   assert.match(report, /An intervention alone cannot show harm prevented/u);
   assert.match(report, /Silence cannot rule out deterrence/u);
   assert.doesNotMatch(report, /its check fired|its check never fired|it changes nothing/u);
 }
+assert.match(full, /Loud: it stays,.*Reaches the session: yes, Claude settings mention scripts\/a\.mjs\. Costs/u);
 assert.match(text, /Loud — cheaper \| yes yes \(step\)/u);
 assert.match(text, /Still — cheaper \| yes yes \(case\)/u);
 

@@ -150,7 +150,7 @@ const reading = (p, now, seen) => `- Read: the pruning of ${now.at}, against ${p
 // `record`; `cases`: the staged cases ({ name, holds, inPart }); `steps`: the workflows' steps, { path: [{ name, run }] };
 // `starts`: the keys of the rules a role reads at its start, and `toolStarts` those a tool's part holds; `since`: the
 // day of the core's first commit, or null where git cannot say (the fires counted reach back to it); `called`: for
-// each rule file reading.mjs picks for a task, what picks it; `hooks`: the scripts a hook runs at the action;
+// each rule file reading.mjs picks for a task, what picks it; `hooks`: the script paths found by hooksOf;
 // `joined(r)`: how many merged pull requests came under the rule since it joined, or null, asked only of a rule that
 // would move or go; `none`, `ownNone`, `proposals`: the inputs to unheldLines, which lead the list, those of
 // `toolStarts` sorted with a role's start. Each rule is answered the three questions
@@ -180,10 +180,11 @@ export function list(input) {
   return note(full, refs => [
     ...first(refs),
     reading(p, now, seen),
-    ...(goes.length ? [] : ["- Nothing moves or goes: every rule judged changes what happens and reaches the session."]),
+    ...(goes.length ? [] : ["- Nothing moves or goes."]),
+    "- A yes on reach means possible delivery. The hook lookup reads only Claude settings. A script path alone cannot show whether a hook ran, delivered the rule, intervened or changed an outcome. It says nothing about coverage on other providers.",
     "- A failed step counts toward change. A shared step cannot identify which check failed. An intervention alone cannot show harm prevented. Silence cannot rule out deterrence. Compare the outcome with and without the rule in staged cases and examine what correction reports attribute to it. Say where the benefit remains unknown.",
     ...(refs ? decisions(rows, refs, now, numbers) : rows.map(x => lineOf(x.r, x, numbers[x.r.key], now))),
-    `- Stays: ${stays} rule${stays === 1 ? "" : "s"} read on need, with no check that costs, that change what happens and reach the session, however rarely they fire.`,
+    `- Stays: ${stays} rule${stays === 1 ? "" : "s"} read on need with a yes for both change and reach and no recorded check cost, however rare the case.`,
     ...checks,
     ...(now.to ? [`- Runs created from ${now.from} up to but excluding ${now.to}.`] : []),
     ...overlapNote(p),
