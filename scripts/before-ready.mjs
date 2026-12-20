@@ -96,13 +96,32 @@ function repoOf(top) {
 const windows = process.platform === "win32";
 const signals = ["SIGINT", "SIGTERM", "SIGHUP", ...(windows ? ["SIGBREAK"] : [])];
 
+function group(pid, signal) {
+  try { process.kill(-pid, signal); return "present"; }
+  catch (e) { return e.code === "ESRCH" ? "gone" : "unknown"; }
+}
+
 function stopTree(pid) {
-  if (windows) {
-    if (!process.env.SystemRoot) return false;
-    const tool = path.join(process.env.SystemRoot, "System32", "taskkill.exe");
-    return spawnSync(tool, ["/T", "/F", "/PID", String(pid)], { stdio: "ignore", windowsHide: true, timeout: 10_000 }).status === 0;
+  if (!windows) return group(pid, "SIGKILL") !== "unknown";
+  if (!process.env.SystemRoot) return false;
+  const tool = path.join(process.env.SystemRoot, "System32", "taskkill.exe");
+  return spawnSync(tool, ["/T", "/F", "/PID", String(pid)], { stdio: "ignore", windowsHide: true, timeout: 10_000 }).status === 0;
+}
+
+// A successful stop request is not evidence that the work completed or that the group is empty.
+function unconfirmedGroup(stop, pid) {
+  if (!stop.signal.aborted) {
+    const result = group(pid, "SIGKILL");
+    if (result === "gone") return false;
+    stop.abort("left unfinished work");
+    if (result === "unknown") return true;
   }
-  try { process.kill(-pid, "SIGKILL"); return true; } catch (e) { return e.code === "ESRCH"; }
+  // Give the system time to collect killed descendants, without sending another stop.
+  for (let i = 0; i < 5; i++) {
+    if (group(pid, 0) === "gone") return false;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  }
+  return group(pid, 0) !== "gone";
 }
 
 class Stopped extends Error {}
@@ -110,7 +129,12 @@ class Stopped extends Error {}
 function bounded(session, name, cmd, args, options) {
   const { stop } = session;
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { ...options, detached: !windows });
+    let child;
+    try { child = spawn(cmd, args, { ...options, detached: !windows }); }
+    catch (e) {
+      if (cmd !== "gh") console.error(own`FAIL ${name} could not start (${e.code}). Mend: check the executable and the size of the step's environment, then run preflight again.`);
+      return resolve(false);
+    }
     const halt = () => {
       if (child.pid && !stopTree(child.pid)) {
         session.uncertain = true;
@@ -128,11 +152,9 @@ function bounded(session, name, cmd, args, options) {
     function finished(code) {
       clearTimeout(timer);
       stop.signal.removeEventListener("abort", halt);
-      if (!windows && child.pid && !stop.signal.aborted && !stopTree(child.pid)) {
-        session.uncertain = true;
-        stop.abort("left a running process");
-      }
+      if (!windows && child.pid && unconfirmedGroup(stop, child.pid)) session.uncertain = true;
       if (stop.signal.aborted) {
+        session.failed.push(name);
         reject(new Stopped(own`FAIL ${name} ${stop.signal.reason}. Mend: check why the step stopped and run preflight again.`));
       } else resolve(!error && code === 0);
     }
@@ -179,7 +201,7 @@ function behind(tree) {
 
 // The checks the host runs, in the merge's worktree `tree`; the names of those that failed.
 async function checks(session, { top, tree, scratch, made, project, body, env }) {
-  const failed = [];
+  const { failed } = session;
   if (env.PR_HARDENING !== "true") console.log("note no pull request labels read here. The host checks the hardening label. Set PR_HARDENING=true to try that case.");
   const run = async (name, cmd, cmdArgs, more = {}) => {
     console.log(`== ${name}`);
@@ -191,15 +213,16 @@ async function checks(session, { top, tree, scratch, made, project, body, env })
     fs.writeFileSync(text, body, { flag: "wx" });
     recordScratch(made, text);
     await run("the copies and description checks (checks.mjs)", process.execPath, [path.join(tree, corePath(tree) || "core/", "scripts/checks.mjs"), "copies", "description", "--from-calls", "--description", text, "--base", "HEAD^1"]);
-    return failed;
+    return;
   }
   let steps;
-  try { steps = stepsOf(tree, { body, created: env.PR_CREATED, base: env.BASE_SHA, baseRef: env.BASE_REF }); } catch (e) { const { what, mend } = ownParts(e.message); console.error(mend !== null && behind(tree) ? own`FAIL ${what}. The script run here is not the merge's own, which differs from it, so the base may have moved past this branch and know it already (or this file holds an edit not committed). Mend: bring the branch up to date with the base, a merge made here is enough, commit what is changed, and run this again; if it fails the same: ${mend}` : `FAIL ${e.message}`); return ["the steps"]; }
+  try { steps = stepsOf(tree, { body, created: env.PR_CREATED, base: env.BASE_SHA, baseRef: env.BASE_REF }); } catch (e) { const { what, mend } = ownParts(e.message); console.error(mend !== null && behind(tree) ? own`FAIL ${what}. The script run here is not the merge's own, which differs from it, so the base may have moved past this branch and know it already (or this file holds an edit not committed). Mend: bring the branch up to date with the base, a merge made here is enough, commit what is changed, and run this again; if it fails the same: ${mend}` : `FAIL ${e.message}`); failed.push("the steps"); return; }
   // Git can expand a short Windows path that Node keeps. Require the same checkout on disk.
   let ownCheckout;
   try { ownCheckout = fs.realpathSync.native(CORE_ROOT) === fs.realpathSync.native(top); } catch {
     console.error(own`FAIL the checkout's location could not be verified. Mend: run the checks from the checkout's own readable folder.`);
-    return ["the checkout identity"];
+    failed.push("the checkout identity");
+    return;
   }
   // A copy never runs the enclosing repository's tests, even if its manifest is missing.
   if (ownCheckout && coreItself(tree)) {
@@ -218,7 +241,6 @@ async function checks(session, { top, tree, scratch, made, project, body, env })
     recordScratch(made, script);
     await run(s.name, "bash", ["--noprofile", "--norc", "-eo", "pipefail", script], s.env);
   }
-  return failed;
 }
 
 // The names of failed checks, including any worktree left for recovery.
@@ -228,7 +250,7 @@ export async function main(args) {
   const both = bothSignals(top);
   if (both) { console.error(`FAIL ${both}`); return ["the repository"]; }
   if (git(top, "status", "--porcelain", "--untracked-files=no").trim()) console.log("note what is not committed is not read: the checks read the branch's commit, as the host does");
-  const session = { stop: new AbortController(), uncertain: false };
+  const session = { stop: new AbortController(), uncertain: false, failed: [] };
   const { stop } = session;
   const interrupt = signal => stop.abort(signal);
   for (const signal of signals) process.on(signal, interrupt);
@@ -238,19 +260,18 @@ export async function main(args) {
 
 async function preflight(session, { top, name, base, head, body, created }) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "before-ready-")), tree = path.join(scratch, "merge");
-  const failed = [], copies = [], made = new Map();
+  const { failed } = session, copies = [], made = new Map();
   try {
-    try { addWorktree(copies, top, tree, base); } catch (e) { console.error(own`FAIL git could not make a worktree for the merge (${String(e.stderr ?? e.message).trim()}). Mend: check the free space and the path git names, and run this again.`); return ["the worktree"]; }
+    try { addWorktree(copies, top, tree, base); } catch (e) { console.error(own`FAIL git could not make a worktree for the merge (${String(e.stderr ?? e.message).trim()}). Mend: check the free space and the path git names, and run this again.`); failed.push("the worktree"); return failed; }
     const merge = gitSync(["-C", tree, ...KEEP_TREES, "-c", "user.name=before-ready", "-c", "user.email=before-ready@example.invalid", "-c", "commit.gpgsign=false", "merge", "-q", "--no-ff", "--no-edit", head], { encoding: "utf8" });
     if (merge.status !== 0) { console.error(own`FAIL the branch does not merge into ${name} without a conflict. Mend: bring the branch up to date with ${name}, mend the conflict, commit, and run this again.`); failed.push("the merge"); return failed; }
     const env = { ...process.env, PR_BODY: body, PR_CREATED: created, BASE_SHA: base, BASE_REF: name.replace(/^(refs\/(remotes\/origin|heads)|origin)\//u, ""), GITHUB_REPOSITORY: repoOf(top) };
-    failed.push(...await checks(session, { top, tree, scratch, made, project: fs.existsSync(path.join(top, MANIFEST)) && !coreItself(top), body, env }));
+    await checks(session, { top, tree, scratch, made, project: fs.existsSync(path.join(top, MANIFEST)) && !coreItself(top), body, env });
   } catch (e) {
     if (!(e instanceof Stopped)) throw e;
     console.error(e.message);
-    failed.push(session.stop.signal.reason);
   } finally {
-    const problem = session.uncertain ? own`could not stop the process tree at ${scratch}. Mend: stop the remaining processes and inspect the worktree before removing any temporary files.` :
+    const problem = session.uncertain ? own`could not confirm that the process tree stopped at ${scratch}. Mend: stop the remaining processes and inspect the worktree before removing any temporary files.` :
       (copies.length ? removeWorktree(copies[0]) : null) ??
       removeOwnedScratch(scratch, copies[0], { made });
     if (problem) {
