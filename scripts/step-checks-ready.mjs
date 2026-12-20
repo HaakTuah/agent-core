@@ -5,7 +5,7 @@
 // own modules and git only.
 import { CORE } from "./core-address.mjs";
 import { installed } from "./packages.mjs";
-import { calls, folded, readable } from "./workflow-calls.mjs";
+import { calls, folded, readable, Unread } from "./workflow-calls.mjs";
 import { runFiles } from "./own-runs.mjs";
 import { pathsLetThrough } from "./workflow-run.mjs";
 import { draftHoles, foreignBreaks, reads11 } from "./workflows.mjs";
@@ -123,48 +123,78 @@ function checkNames(w) {
   return { exact, starts };
 }
 
-// Each workflow of the project's own whose pull-request path filter starts it on a change to such a file alone, as
-// GitHub reads a filter (a path filter sees which files changed, never what changed in them); null where none does. A
-// workflow that selects its suites through the copy's select.mjs is left out: the selection counts the copy's files
-// as the step asks, and a workflow in which only a pin moved as no change (#1093, point 2). It is left out whole, since
-// which of its jobs runs a suite no reader tells exactly: the step's `partly` leaves another job's to the review. A
-// stand-in is left out too: a workflow whose `paths` hold each path of another's `paths-ignore`, and each of whose jobs
-// reports a check that one reports, by a name read exactly, so that a check a ruleset asks for reports where the suite
-// is skipped (#1248, point 3; #1260); it is meant to start where the suite does not. A name is read exactly where it is
-// the job's plain `name` or key, with no expression, matrix or reusable workflow call. A
-// workflow with `paths` that shares a check with a suite, or may (a name of either not read exactly whose start the
-// other's name has, or whose start is the other's start or begins it), and is no stand-in is still reported, with the
-// mend that makes it one, never `!<its path>`, which could leave that check unreported: "Nothing locks a project".
+// Only paths can exclude, and it needs at least one positive pattern. An
+// unsupported filter is unread, never absent or vacuously covered.
+const positive = pattern => !pattern.startsWith("!");
+function pathFilters(on) {
+  const keys = ["paths", "paths-ignore"].filter(key => Object.hasOwn(on, key));
+  if (!keys.length) return {};
+  if (keys.length > 1) throw new Unread("a pull request uses both paths and paths-ignore");
+  const [key] = keys, list = on[key], only = key === "paths";
+  if (!Array.isArray(list) || !list.length || !list.every(p => typeof p === "string" && p && p !== "!")
+    || !(only ? list.some(positive) : list.every(positive)))
+    throw new Unread(`a pull request has an unsupported ${key} filter`);
+  return only ? { only: list } : { ignore: list };
+}
+
+// Read backwards: a later identical inclusion restores an exclusion. Two literal paths
+// overlap only if equal. For a glob, prove separation by a different fixed first component
+// or leave the step open. A ? after the slash can make even that slash optional.
+function coveredPaths(paths) {
+  const covered = new Set(), seen = new Set(), excluded = new Set(), globs = new Set();
+  for (const rule of paths.toReversed()) {
+    const negative = rule.startsWith("!"), pattern = negative ? rule.slice(1) : rule;
+    if (seen.has(pattern)) continue;
+    seen.add(pattern);
+    const root = /^([^/*?+[\\]+)(?:\/(?!\?)|$)/u.exec(pattern)?.[1];
+    const glob = /[*?+[\\]/u.test(pattern);
+    if (negative) {
+      if (!root) break;
+      excluded.add(root);
+      if (glob) globs.add(root);
+    } else if (!excluded.size || (root && !(glob ? excluded : globs).has(root))) covered.add(pattern);
+  }
+  return covered;
+}
+
+// Only core callers have their pins moved. Skip workflows using select.mjs (#1093, point 2)
+// and exact stand-ins (#1248, point 3): each ignored pattern stays covered and every job
+// reports a plain check from that same suite. Even a possible shared name gets stand-in
+// advice alone: excluding a pin could leave a required check unreported (#1260).
 export function suitesOnPins(p) {
   const pins = callers(p);
   readable(p, text => /paths(-ignore)?\s*:/.test(text));
   const selects = runFiles(p, "select.mjs");
-  const paths = list => Array.isArray(list) ? new Set(list.map(String)) : null;
   const workflows = Object.entries(p.workflows).map(([file, w]) => {
     const on = w.yaml?.on?.pull_request;
-    return { file, only: on?.paths, ignore: on?.["paths-ignore"], ...checkNames(w) };
+    return { file, ...pathFilters(on ?? {}), ...checkNames(w) };
   });
-  const suites = workflows.filter(w => Array.isArray(w.ignore));
+  const suites = workflows.filter(w => w.ignore);
   const shares = w => suites.filter(s => s.file !== w.file && [...w.exact].some(name => s.exact.has(name)));
   // A prefix on either side can overlap a full name or another prefix (#1361, point 20).
   const mayShare = w => suites.some(s => s.file !== w.file && (
     w.starts.some(a => [...s.exact].some(n => n.startsWith(a)) || s.starts.some(b => a.startsWith(b) || b.startsWith(a)))
     || [...w.exact].some(n => s.starts.some(b => n.startsWith(b)))));
   const standsIn = w => {
-    const own = paths(w.only);
-    return own !== null && w.exact.size > 0 && w.starts.length === 0
-      && shares(w).some(s => s.ignore.every(x => own.has(String(x))) && [...w.exact].every(n => s.exact.has(n)));
+    const own = w.only && coveredPaths(w.only);
+    return own && w.exact.size > 0 && w.starts.length === 0
+      && shares(w).some(s => s.ignore.every(x => own.has(x)) && [...w.exact].every(n => s.exact.has(n)));
   };
-  const started = workflows.filter(item => !pins.includes(`.github/workflows/${item.file}`) && !selects.includes(`.github/workflows/${item.file}`) && !standsIn(item)).flatMap(item => {
+  const reported = workflows.filter(item => !pins.includes(`.github/workflows/${item.file}`) && !selects.includes(`.github/workflows/${item.file}`) && !standsIn(item)).flatMap(item => {
     const { file: f, only, ignore } = item;
-    const by = Array.isArray(only) ? pins.filter(c => pathsLetThrough(only, [c])) : Array.isArray(ignore) ? pins.filter(c => !pathsLetThrough(ignore, [c])) : [];
-    return by.length ? [[`\`.github/workflows/${shown(f)}\` (${by.map(shown).join(", ")})`, Array.isArray(only) && (shares(item).length > 0 || mayShare(item))]] : [];
+    const possible = only && (shares(item).length > 0 || mayShare(item));
+    // For advice alone, remember every pin a positive rule could have covered,
+    // including through a glob. For ordinary suites the last match still decides.
+    const rules = possible ? only.filter(positive) : only;
+    const by = rules ? pins.filter(c => pathsLetThrough(rules, [c]))
+      : ignore ? pins.filter(c => !pathsLetThrough(ignore, [c])) : [];
+    return by.length ? [[`\`.github/workflows/${shown(f)}\` (${by.map(shown).join(", ")})`, possible]] : [];
   });
-  if (!started.length) return null;
-  const suite = started.filter(([, s]) => !s).map(([t]) => t), standing = started.filter(([, s]) => s).map(([t]) => t);
+  if (!reported.length) return null;
+  const suite = reported.filter(([, s]) => !s).map(([t]) => t), standing = reported.filter(([, s]) => s).map(([t]) => t);
   return [`A sync that only moves the pin of a call to the core's workflows starts no suite of the project's own (\`core.yml\` checks those pins on every pull request).`,
     suite.length && `Each workflow named here lists in its \`paths-ignore\`, beside \`core/**\` and \`core-manifest.md\`, each file that holds only such calls by its exact path, or, where it filters with \`paths\`, takes each out with \`!<its path>\` after its patterns; a workflow that stands in for such a suite, so that a check a ruleset asks for reports where the suite is skipped, gains the same paths under its \`paths\`, never \`!<its path>\`. Started by such a file alone: ${suite.join("; ")}.`,
-    standing.length && `Each workflow named here may share a check with a suite that uses \`paths-ignore\`, so it may stand in for that suite. A stand-in gains the same paths under its \`paths\`, never \`!<its path>\`, which could leave a required check unreported. Cover every ignored path and match each stand-in job to a suite job by a plain \`name\` or job key in both workflows. An expression, matrix or reusable workflow call on either side leaves the name uncertain, so the step stays open until each match is exact. Preserve all required checks and their coverage. A pin change alone starts ${standing.join("; ")}.`]
+    standing.length && `Each workflow named here may share a check with a suite that uses \`paths-ignore\`, so it may stand in for that suite. A stand-in gains the same paths under its \`paths\`, never \`!<its path>\`, which could leave a required check unreported. Cover every ignored path after any exclusions. If overlap is unclear, list the ignored patterns again at the end. Match each stand-in job to a suite job by a plain \`name\` or job key in both workflows. An expression, matrix or reusable workflow call on either side leaves the name uncertain, so the step stays open until each match is exact. Preserve all required checks and their coverage. Check pin coverage in ${standing.join("; ")}.`]
     .filter(Boolean).join(" ");
 }
 

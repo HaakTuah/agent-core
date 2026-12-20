@@ -1,5 +1,7 @@
 // Sync step 080 must not mistake a reusable workflow's caller for its check (#1404), or
 // promise that changing a stand-in alone can match an unknown suite check (#1403).
+import { Unread } from "../scripts/workflow-calls.mjs";
+import { pathsLetThrough } from "../scripts/workflow-run.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 import { coreCall, inMemory } from "../scripts/steps-kit.mjs";
 import step from "../scripts/steps/080-a-sync-and-the-project-s-own-suites.mjs";
@@ -10,12 +12,13 @@ const plain = { "runs-on": "ubuntu-latest", steps: [{ uses: "actions/checkout@v4
 const call = { uses: "./.github/workflows/unit.yml" };
 const strategy = { matrix: { os: ["linux", "mac"] } };
 
-const check = (suite, stand, cover = paths) => step.check(inMemory({
+const filtered = (suite, stand, ignore, trigger) => step.check(inMemory({
   "core.yml": coreCall("core.yml"),
-  "suite.yml": { on: { pull_request: { "paths-ignore": paths } }, jobs: suite },
-  "stand.yml": { on: { pull_request: { paths: cover } }, jobs: stand },
+  "suite.yml": { on: { pull_request: { "paths-ignore": ignore } }, jobs: suite },
+  "stand.yml": { on: { pull_request: trigger }, jobs: stand },
   "unit.yml": { on: "workflow_call", jobs: { unit: plain } },
 }));
+const check = (suite, stand, cover = paths) => filtered(suite, stand, paths, { paths: cover });
 const ordinary = mend => mend?.includes("takes each out with `!<its path>`") && mend.includes("stand.yml") && !mend.includes("may stand in");
 const possible = mend => mend?.includes("may stand in") && mend.includes("stand.yml") && !mend.includes("takes each out");
 const named = name => ({ report: { ...plain, name } });
@@ -59,4 +62,57 @@ for (const [kind, jobs, name] of [
   ok(check(named(name), stand) === null && possible(check(named(name), stand, paths.slice(1))),
     `the exact check on both sides resolves the ${kind} case only with full path coverage`);
 }
+
+// #3040: a later exclusion can remove all or part of an ignored pattern.
+const ordered = (...tail) => check(bare, bare, [...paths, ...tail]);
+for (const [exclude, file] of [
+  ["!core/**", "core/a.js"], ["!core/*.js", "core/a.js"], ["!core/a.js", "core/a.js"],
+  ["!**/a.js", "core/sub/a.js"], ["!cor[e]/**", "core/a.js"], ["!core-manifest.*", paths[1]],
+  ["!co+re/**", "core/a.js"], ["!core-/?manifest.md", paths[1]], ["!core\\/a.js", "core/a.js"],
+  ["!.github/workflows/**", paths[2]], ["!core-manifest.md", paths[1]],
+]) {
+  const mend = ordered(exclude);
+  ok(!pathsLetThrough([...paths, exclude], [file]) && possible(mend) && mend.includes("exclusion")
+    && mend.includes("required checks"), `${exclude} leaves ${file} uncovered and calls only for stand-in advice`, mend);
+}
+ok(ordered() === null && ordered("!docs/**") === null && ordered("!.github/workflows/other.yml") === null,
+  "an unrelated exclusion leaves every ignored path covered");
+ok(ordered("!core/**", "core/**") === null && ordered("!core/*.js", "core/*.js") === null
+  && ordered("!core/a.js", "core/**") === null, "a later inclusion can restore coverage");
+ok(possible(ordered("!core/**", "core/*.js")) && possible(ordered("!core/**", "core/**", "!core/private/**")),
+  "restoring only part of a directory or excluding part again leaves the step open");
+ok(ordinary(check(bare, named("other"), [...paths, "!core/**"])),
+  "an unrelated job starting on a pin still gets ordinary advice");
+let unread;
+try { ordered({ pattern: "!core/**" }); } catch (e) { unread = e; }
+ok(unread instanceof Unread && !unread.message.includes("!core/**"), "a non-text path is unread without quoting it");
+// A glob in the stand-in can be the only positive match for a pin. A shared
+// check still needs the stand-in advice when the final filter removes that pin.
+const pin = paths[2], excludePin = `!${pin}`;
+for (const pattern of [".github/workflows/*.yml", ".github/workflows/**", "**/co+re.ya?ml", "**"]) {
+  const all = [...paths.slice(0, 2), pattern], gap = [...all, excludePin];
+  const same = cover => filtered(bare, bare, all, { paths: cover });
+  ok(pathsLetThrough(all, [pin]) && !pathsLetThrough(gap, [pin]) && possible(check(bare, bare, gap))
+    && possible(same(gap)), `losing the pin matched by ${pattern} warns with either a literal or matching suite pattern`);
+  ok(same(all) === null && same([...gap, pattern]) === null && check(bare, bare, [...gap, pin]) === null,
+    `a final inclusion restores ${pattern} or the suite's literal pin`);
+  ok(ordinary(check(bare, named("other"), all)) && check(bare, named("other"), gap) === null,
+    `an unrelated job gets ordinary advice only if ${pattern} still starts it`);
+}
+ok(possible(check(byExpression, named("ci mac / unit"), ["**", excludePin])),
+  "possible shared names retain stand-in advice after exclusion");
+
+function rejects(ignore, trigger) {
+  try { filtered(bare, bare, ignore, trigger); } catch (e) {
+    return e instanceof Unread && !e.message.includes("untrusted");
+  }
+  return false;
+}
+for (const invalid of ["untrusted", null, {}, [], [""], ["untrusted", 1], ["!untrusted"]]) {
+  ok(rejects(paths, { paths: invalid }) && rejects(invalid, { paths }),
+    "both filters report unsupported lists as unread without quoting their contents");
+}
+ok(rejects(paths, { paths, "paths-ignore": paths }) && rejects(paths, { paths: [...paths, "!"] }),
+  "conflicting filters and an empty exclusion are unread");
+ok(filtered(bare, bare, paths, {}) === null, "a trigger without a path filter is still supported");
 done("step-checks-ready");
