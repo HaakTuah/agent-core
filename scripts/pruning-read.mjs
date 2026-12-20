@@ -13,7 +13,7 @@ import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { installed, notInstalled } from "./packages.mjs";
 import { gitExec } from "./git-entry.mjs";
-import { runBlobs, stepHistory } from "./pruning-history.mjs";
+import { reviewedBlobs, runBlobs, stepHistory } from "./pruning-history.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { currentFiles, uncertainStep } from "./pruning-questions.mjs";
 import { pullNumberOf } from "./pull-number.mjs";
@@ -58,8 +58,9 @@ const blobsOf = Symbol("blobsOf");
 // A workflow it cannot read has no steps. A missing YAML package prevents reading any of them.
 export async function stepsAt(root = ROOT, run) {
   if (!installed("yaml")) throw new Error(`no step of any workflow was read: ${notInstalled("yaml")}`);
-  const { stepLines } = await import("./check-cost.mjs"), dir = path.join(root, ".github", "workflows"), out = {};
+  const { stepLines, inlineBlobs } = await import("./check-cost.mjs"), dir = path.join(root, ".github", "workflows"), out = {};
   const history = stepHistory(root, out, run);
+  out[inlineBlobs] = positions => reviewedBlobs(root, out, positions, run);
   out[blobsOf] = runs => runBlobs(root, out, runs, run);
   for (const f of fs.readdirSync(dir).filter(x => /\.ya?ml$/u.test(x))) {
     let yaml = {}, text = "";
@@ -100,9 +101,11 @@ export async function findingsOf({ repo, from, to, owner, gh, directReview }) {
   });
   // A weak check can be named even on a pull request that did not merge in this span (check-cost.mjs).
   const inline = pagesOf(route("pulls/comments"), gh, c => {
-    if (!c || !codexFind(c)) return null;
+    if (typeof c?.body !== "string" || !codexFind(c)) return null;
     const { pull_request_url, created_at, body, path, line, original_line } = c;
-    return { pull_request_url, created_at, body, path, line, original_line, user: userOf(c) };
+    const { commit_id, original_commit_id, start_line, original_start_line, side, start_side, subject_type } = c;
+    return { pull_request_url, created_at, body, path, line, original_line, user: userOf(c),
+      commit_id, original_commit_id, start_line, original_start_line, side, start_side, subject_type };
   });
   const threads = Map.groupBy(issueComments, c => c.issue), finds = Map.groupBy(inline, c => numberOf(c.pull_request_url));
   for (const m of merged) {
@@ -254,7 +257,9 @@ export async function counts({ repo, from, to, owner, gh, all, numbers, stepsOfR
   const { findings, inline, merged } = await findingsOf({ ...span, directReview: posted.read });
   const cited = await citedOf({ ...span, all });
   const bugs = pagesOf(`repos/${repo}/issues?labels=bug&state=all&since=${sinceIncluding(Date.parse(from))}`, gh);
-  const checks = cost.costs({ fired, ran, wrongly: cost.wronglyOf(bugs, { ...span, known, steps }), weak: cost.weakOf(inline, { from, to, steps, known, posted: posted.locations }) });
+  const unreadInline = new Set();
+  const weak = cost.weakOf(inline, { ...span, steps, known, posted: posted.locations, unreadInline, fireRevisions });
+  const checks = cost.costs({ fired, ran, wrongly: cost.wronglyOf(bugs, { ...span, known, steps }), weak });
   const of = {
     findings: key => findings.get(ruleOf(key)) ?? 0,
     "check fires": key => {
@@ -267,5 +272,5 @@ export async function counts({ repo, from, to, owner, gh, all, numbers, stepsOfR
     const what = NUMBER.exec(n)[1];
     return [key, of[what] ? of[what](key) : corrections?.[what.slice("correction: ".length)] ?? null];
   }));
-  return { numbers: nums, direct, corrections, fired, fireRevisions, unreadFires, cited, checks, unreadWeak: [...posted.unread], ...await questionsOf({ ...span, all, files, merged, bugs, findings }) };
+  return { numbers: nums, direct, corrections, fired, fireRevisions, unreadFires, cited, checks, unreadWeak: [...posted.unread], unreadInline: [...unreadInline], ...await questionsOf({ ...span, all, files, merged, bugs, findings }) };
 }

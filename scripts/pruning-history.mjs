@@ -114,6 +114,17 @@ export function runBlobs(root, steps, runs, run = gitExec) {
   return proved;
 }
 
+// A comment has one reviewed tree. Resolve it independently of the merge inputs used for runs.
+// Only existing workflow paths and complete object IDs may enter the local batch.
+export function reviewedBlobs(root, steps, positions, run = gitExec) {
+  const keys = new Map();
+  for (const row of positions) {
+    if (objectId(row.commit) && Object.hasOwn(steps, row.path) && !/[\r\n]/u.test(row.path)) keys.set(row, `${row.commit}:${row.path}`);
+  }
+  const blobs = localBlobs(root, run, new Set(keys.values()));
+  return new Map([...keys].map(([row, key]) => [row, blobs.get(key)]));
+}
+
 // Never fetch missing objects or execute PR content. Only regular workflow blobs already in the history can count.
 function localBlobs(root, run, keys) {
   const requests = new Map();
@@ -168,14 +179,44 @@ function retiredMatch(history, steps, cache, file, name) {
   return false;
 }
 
+// Only a verified historical workflow reaches here. Read actual block items, never step-like
+// text in a shell command. Keep the same trailing blank/comment convention as stepLines.
+function reviewedLines(text) {
+  const { doc, lines } = parseYaml(text, { strict: true, withSource: true });
+  const source = text.split("\n"), spans = [];
+  for (const { value: job } of doc.get("jobs").items) {
+    const list = job.get("steps");
+    if (!list || list.flow) continue;
+    for (const item of list.items) {
+      if (!item?.get || item.flow || item.anchor || !item.range) continue;
+      const name = item.get("name");
+      if (typeof name !== "string") continue;
+      const first = lines.linePos(item.range[0]).line;
+      let last = lines.linePos(item.range[1] - 1).line;
+      while (last > first && /^\s*(?:#|$)/u.test(source[last - 1])) last--;
+      spans.push({ name, first, last });
+    }
+  }
+  return spans;
+}
+
+// A repeated blob is parsed at most once for positions. Unreadable positions lose no run evidence.
+function reviewedName(spans, blob, text, range) {
+  if (!spans.has(blob)) {
+    try { spans.set(blob, reviewedLines(text)); } catch { spans.set(blob, []); }
+  }
+  const held = spans.get(blob).filter(s => s.first <= range.start && range.end <= s.last);
+  return held.length === 1 ? held[0].name : null;
+}
+
 // Saved revisions and verified run blobs each need an exact match. Only legacy records and owner reports
 // can consult the unversioned names, and those must be unambiguous across the entire history.
 export function stepHistory(root, steps, run = gitExec) {
   let history;
-  const retired = new Map();
+  const retired = new Map(), spans = new Map();
   return (file, text) => {
     let traced;
-    return (name, revision, blob) => {
+    return (name, revision, blob, range) => {
       if (history === undefined) history = historyAt(root, run);
       if (traced === undefined) {
         try { traced = trace(history, file, text); } catch { traced = null; }
@@ -184,6 +225,8 @@ export function stepHistory(root, steps, run = gitExec) {
       const names = blob !== undefined ? traced.byBlob.get(blob)
         : revision !== undefined ? traced.byRevision.get(revision) : traced.all;
       if (!names) return null;
+      // Read positions only in the exact blob of this workflow. Never fall back to unversioned names.
+      if (range) name = reviewedName(spans, blob, history.text.get(blob), range);
       const current = names.get(name);
       if (current === undefined && !traced.all.has(name)) return undefined;
       if (names === traced.all && retiredMatch(history, steps, retired, file, name)) return null;

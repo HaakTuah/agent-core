@@ -2,6 +2,7 @@
 // known workflow steps. Reports come from owner-filed bugs, stops from failed runs, weaknesses from
 // hosted and direct security findings. The list flags evidence to review against the rule's three
 // questions. The record has no report-to-stop links or PR identities to compare across spans.
+import { timeOf } from "./moment.mjs";
 import { codexFind } from "./review-comments.mjs";
 import { currentFiles, currentStep } from "./pruning-questions.mjs";
 
@@ -74,29 +75,73 @@ export function stepLines(text, steps) {
   });
 }
 
-// A comment on the workflow identifies the step covering the line. Other paths identify a script directly.
-function findingKey(c, steps) {
-  const line = Number(c.line ?? c.original_line);
-  const held = (steps[c.path] ?? []).find(x => x.lines && line >= x.lines[0] && line <= x.lines[1]);
-  return held ? `${c.path}#${held.name}` : c.path;
+export const inlineBlobs = Symbol("inlineBlobs");
+
+function hostedPull(c, repo, from, to) {
+  const at = timeOf(c?.created_at), url = c?.pull_request_url;
+  if (at === null || !(at >= from && at < to) || typeof url !== "string" || typeof c.body !== "string") return null;
+  const pr = Number(/\/pulls\/([1-9]\d{0,15})$/u.exec(url)?.[1]);
+  if (!Number.isSafeInteger(pr) || codexFind(c)?.review !== "security") return null;
+  if (repo && url.replace(/^https:\/\/api\.github\.com\//u, "").toLowerCase() !== `repos/${repo}/pulls/${pr}`.toLowerCase()) return null;
+  return pr;
 }
 
-// The pull requests on which a hosted or direct security find stands on a file each known step runs, or on its workflow
-// within the lines the step spans (`lines`, stepLines', by the workflow at the pruning, where a find's line is by its own
-// head, so the two can drift), from `inline` (the pull requests' inline comments, as GitHub
-// gives them) and direct locations in the span (check-findings.mjs), once across both: { step: count }.
-export function weakOf(inline, { from, to, steps, known, posted = [] }) {
+// A left-side line needs the diff's base. A range with no matching start cannot be narrowed to its end.
+function rightRange(c, start, end) {
+  if (c.side !== "RIGHT" || (c.subject_type != null && c.subject_type !== "line")) return false;
+  if (!Number.isSafeInteger(end) || end < 1) return false;
+  if (start == null) return c.start_side == null && c.start_line == null;
+  return c.start_side === "RIGHT" && Number.isSafeInteger(start) && start >= 1 && start <= end;
+}
+
+// GitHub can relocate a comment. Prefer the original coordinates and tree together.
+function position(c, pr) {
+  const original = c.original_line != null || c.original_start_line != null;
+  const [commit, start, end] = original ? [c.original_commit_id, c.original_start_line, c.original_line]
+    : [c.commit_id, c.start_line, c.line];
+  if (!original && c.original_commit_id != null && c.original_commit_id !== commit) return null;
+  if (original && c.commit_id === commit && c.line != null &&
+    (c.line !== c.original_line || (c.start_line ?? null) !== (c.original_start_line ?? null))) return null;
+  return rightRange(c, start, end) ? { path: c.path, commit, start: start ?? end, end, pr } : null;
+}
+
+// Each proven range contributes a current key and the revision at which that key was assigned.
+function addReviewed(positions, { steps, known, unreadInline, fireRevisions }, add) {
+  const blobs = steps[inlineBlobs]?.(positions);
+  for (const row of positions) {
+    const blob = blobs?.get(row);
+    const match = blob && steps[row.path].resolve(null, undefined, blob, row);
+    if (!match || !known.has(match.key) || currentFiles(match.key, steps).length !== 1) unreadInline.add(row.pr);
+    else {
+      fireRevisions[row.path] = match.revision;
+      add(match.key, row.pr);
+    }
+  }
+}
+
+// PRs with hosted or direct security findings, once per step across both sources. Keep hosted
+// evidence gaps separate from the direct readings, including when another finding on that PR counts.
+export function weakOf(inline, { from, to, steps, known, posted = [], unreadInline = new Set(), fireRevisions = {}, repo }) {
   const a = Date.parse(from), b = Date.parse(to), on = new Map();
   const add = (key, pr) => {
     if (!on.has(key)) on.set(key, new Set());
     on.get(key).add(String(pr));
   };
   for (const { key, pr } of posted) add(key, pr);
+  const positions = [];
   for (const c of inline) {
-    const at = Date.parse(c.created_at), pr = /\/(\d+)$/u.exec(String(c.pull_request_url ?? ""))?.[1];
-    if (!pr || !(at >= a && at < b) || codexFind(c)?.review !== "security") continue;
-    add(findingKey(c, steps), pr);
+    const pr = hostedPull(c, repo, a, b);
+    if (!pr) continue;
+    if (typeof c.path !== "string") { unreadInline.add(pr); continue; }
+    if (!Object.hasOwn(steps, c.path) && !c.path.startsWith(".github/workflows/")) {
+      if (!known.has(c.path)) add(c.path, pr);
+      continue;
+    }
+    const row = position(c, pr);
+    if (row) positions.push(row);
+    else unreadInline.add(pr);
   }
+  addReviewed(positions, { steps, known, unreadInline, fireRevisions }, add);
   const out = {};
   for (const step of known) {
     if (currentFiles(step, steps).length > 1) continue;
@@ -196,8 +241,10 @@ function coverage(span, when) {
     return list.length ? `${field} — ${gap}` : `${field} empty`;
   };
   const weak = status("unreadWeak", "direct findings", "direct findings remain unassigned, so weak counts are lower bounds");
+  const inline = status("unreadInline", "hosted workflow findings", "hosted workflow findings remain unassigned, so weak counts are lower bounds");
+  const historical = Array.isArray(span?.unreadInline) ? "" : " Verify historical workflow attribution before acting.";
   const fires = status("unreadFires", "step failures", "some failures could not be attributed");
-  return `- ${when} attribution: ${weak}. ${fires}.`;
+  return `- ${when} attribution: ${weak}. ${inline}.${historical} ${fires}.`;
 }
 
 // The list's lines for the checks, from the prunings (oldest first).

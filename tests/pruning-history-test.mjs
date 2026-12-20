@@ -2,10 +2,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { gitExec } from "../scripts/git-entry.mjs";
-import { costs, weakOf, wronglyOf } from "../scripts/check-cost.mjs";
+import { costLines, costs, weakOf, wronglyOf } from "../scripts/check-cost.mjs";
 import { list, stepsOf } from "../scripts/pruning-list.mjs";
 import { changes, ever } from "../scripts/pruning-questions.mjs";
-import { runsRead, stepsAt } from "../scripts/pruning-read.mjs";
+import { counts, runsRead, stepsAt } from "../scripts/pruning-read.mjs";
 import { R, wholePass } from "../scripts/pruning-scratch.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 import { scratchHistory } from "../scripts/scratch-shallow.mjs";
@@ -125,4 +125,77 @@ const rendered = note([{ at: to, checks }], false);
 ok(mixed.ran[key]?.prs.join() === "7,topic" && checks[key].stopped === 2 && rendered.some(l => l.includes("2 check/stop identifier pairs"))
   && detail(rendered)[0]?.includes("2 stop identifiers, 2 reports") && !rendered.some(l => l.includes("2 stopped PRs")),
   "a PR number and a fallback branch count as two identifiers, even on the same head");
+
+// #3163. A right-side review stays with the reviewed command, even after a reorder.
+const flow = (...names) => ["jobs:", "  test:", "    steps:", ...names.flatMap(name =>
+  ["      - name: " + name, "        run: node scripts/" + name + ".mjs"])].join("\n");
+const stale = ".github/workflows/stale.yml", duplicate = ".github/workflows/duplicate.yml";
+const decoy = ".github/workflows/decoy.yml", alias = ".github/workflows/alias.yml", compact = ".github/workflows/flow.yml";
+const extras = {
+  [decoy]: ["jobs:", "  test:", "    steps:", "      - run: |", "          - name: A", "            run: fake",
+    "      - name: A", "        run: node scripts/A.mjs"].join("\n"),
+  [alias]: ["jobs:", "  test:", "    steps:", "      - &copy", "        name: A", "        run: test", "      - *copy"].join("\n"),
+  [compact]: yaml(step("A", "x"), step("B", "y")),
+};
+const { src: root } = scratchHistory("inline-cost-", [
+  { day: from, subject: "reviewed", files: { ...extras, [file]: flow("A", "B"), [stale]: flow("S"), [duplicate]: flow("D", "D") } },
+  { day: "2026-01-02", subject: "reorder and replace", files: { [file]: flow("B", "A"), [stale]: flow("S").replace("S.mjs", "T.mjs") } },
+]);
+const [tip, reviewed] = gitExec(["log", "--format=%H"], { cwd: root, encoding: "utf8" }).trim().split("\n");
+const workflows = await stepsAt(root), A = file + "#A", B = file + "#B";
+const scope = { from, to, steps: workflows, known: new Set([A, B, stale + "#S", duplicate + "#D", decoy + "#A", alias + "#A", compact + "#A", compact + "#B"]) };
+const comment = (pr, extra = {}) => ({
+  user: { login: "chatgpt-codex-connector[bot]", type: "Bot" }, path: file,
+  body: "<!-- codex-security-review-finding:v1 -->\n![P1 Badge]", created_at: "2026-01-02T00:00:00Z",
+  pull_request_url: "https://api.github.com/repos/a/b/pulls/" + pr, side: "RIGHT", original_line: 5, ...extra,
+});
+const bare = [comment(1), comment(2)];
+const report = (inline, steps = workflows) => counts({ ...scope, steps, root, repo: "a/b", owner: "a", all: [], numbers: {},
+  gh: route => JSON.stringify(route.includes("/actions/runs?") ? { workflow_runs: [] } : route.includes("/pulls/comments?") ? inline : []) });
+const missing = await report(bare);
+ok(!Object.keys(weakOf(bare, scope)).length && !detail(costLines([missing])).length,
+  "two original line numbers alone cannot recommend weighing the new occupant of line 5");
+const oldLine = { original_commit_id: reviewed }, anchored = [comment(1, oldLine), comment(2, oldLine)];
+const oldReport = await report(anchored);
+ok(oldReport.checks[A]?.weak === 2 && !oldReport.checks[B] && detail(costLines([oldReport]))[0]?.includes(A),
+  "the original blob and original range prove the same two PRs against A after B moves into its place");
+const nowLine = { original_line: null, commit_id: tip, line: 5, start_line: 4, start_side: "RIGHT" };
+const mix = await report([...anchored, comment(3, nowLine), comment(1, { path: "scripts/A.mjs" }),
+  comment(4, { path: "scripts/A.mjs" }), comment(4), comment(4), comment(5, { ...oldLine, line: 5, commit_id: tip })]);
+ok(mix.checks[A]?.weak === 4 && mix.checks[B]?.weak === 1 && mix.unreadInline?.join() === "4",
+  "use the original pair before a relocated line, keep current-only and script evidence and deduplicate each PR");
+const coverage = costLines([{}, mix]).join("\n");
+ok(/Current attribution:.*unreadInline.*lower bounds/u.test(coverage) && /Previous attribution:.*unreadInline unavailable/u.test(coverage)
+  && costLines([oldReport]).some(l => l.includes("unreadInline empty")), "partial, historical and complete hosted coverage stay distinct");
+const bad = [
+  { side: "LEFT" }, { side: null }, { subject_type: "file" }, { original_line: "5" }, { original_line: 0 },
+  { original_line: Number.MAX_SAFE_INTEGER + 1 }, { original_start_line: 3, start_side: "RIGHT" },
+  { original_start_line: 6, start_side: "RIGHT" }, { original_start_line: 4, start_side: "LEFT" },
+  { original_start_line: 4 }, { start_line: 4, start_side: "RIGHT" }, { ...nowLine, original_commit_id: null, start_line: 2 },
+  { commit_id: reviewed, line: 7 }, { ...nowLine, original_commit_id: reviewed }, { commit_id: tip, original_commit_id: null }, { line: 5, original_line: null }, { original_commit_id: "f".repeat(40) },
+  { original_commit_id: "HEAD" }, { original_commit_id: reviewed + "\n" + tip }, { original_commit_id: [reviewed] },
+  { path: decoy }, { path: alias }, { path: compact, original_line: 1 }, { path: stale }, { path: duplicate }, { path: ".github/workflows/lost.yml" },
+];
+const rejected = await report(bad.map((x, i) => comment(i + 1, { ...oldLine, ...x })));
+ok(!Object.keys(rejected.checks).length && rejected.unreadInline?.length === bad.length,
+  "wrong sides, incomplete or crossing ranges, missing or malformed revisions, replaced, duplicate and missing steps stay unassigned");
+const real = await report([comment(1, { ...oldLine, path: decoy, original_line: 8, original_start_line: 7, start_side: "RIGHT" })]);
+ok(real.checks[decoy + "#A"]?.weak === 1, "the real step remains readable after a lookalike in a multiline command");
+const hostile = await report(["__proto__", file + "#A", "../x", "<tag>", file + "\nx", [file], null].map((path, i) => comment(i + 1, { ...oldLine, path })));
+ok(!Object.keys(hostile.checks).length && !JSON.stringify(hostile).includes("<tag>"), "paths cannot inject a step key or reach the record");
+// The host cannot choose extra queries, expressions, files or raw data to persist.
+const queries = [];
+const offline = await stepsAt(root, (args, options) => {
+  queries.push({ args, options });
+  throw new Error("local objects unavailable");
+});
+const lost = await report([...anchored, comment(3, { original_commit_id: "HEAD" }), comment(4, { ...oldLine, path: file + "\na" }),
+  comment(5, { path: "scripts/B.mjs" }), comment(6, { ...oldLine, pull_request_url: "https://api.github.com/repos/a/c/pulls/6" }),
+  comment(7, { ...oldLine, in_reply_to_id: 3 }), comment(8, { ...oldLine, created_at: to + "T00:00:00Z" })], offline);
+const batch = queries[0];
+ok(queries.length === 1 && batch.args.includes("--no-lazy-fetch") && batch.args.includes("--no-replace-objects")
+  && batch.options.timeout === 10000 && batch.options.maxBuffer === 1 << 20 && batch.options.input === `${reviewed}\n${reviewed}:${file}\n`,
+  "the one bounded local lookup includes each valid pair once");
+ok(lost.unreadInline?.join() === "1,2,3,4" && lost.checks[B]?.weak === 1 && !lost.checks[A],
+  "missing local history preserves script counts without accepting replies, other repositories or out-of-window comments");
 done("identifying recorded and merged workflow steps");
