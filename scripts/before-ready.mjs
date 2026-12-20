@@ -149,8 +149,14 @@ function checks({ top, tree, scratch, made, project, body, env }) {
   }
   let steps;
   try { steps = stepsOf(tree, { body, created: env.PR_CREATED, base: env.BASE_SHA, baseRef: env.BASE_REF }); } catch (e) { const { what, mend } = ownParts(e.message); console.error(mend !== null && behind(tree) ? own`FAIL ${what}. The script run here is not the merge's own, which differs from it, so the base may have moved past this branch and know it already (or this file holds an edit not committed). Mend: bring the branch up to date with the base, a merge made here is enough, commit what is changed, and run this again; if it fails the same: ${mend}` : `FAIL ${e.message}`); return ["the steps"]; }
+  // Git can expand a short Windows path that Node keeps. Require the same checkout on disk.
+  let ownCheckout;
+  try { ownCheckout = fs.realpathSync.native(CORE_ROOT) === fs.realpathSync.native(top); } catch {
+    console.error(own`FAIL the checkout's location could not be verified. Mend: run the checks from the checkout's own readable folder.`);
+    return ["the checkout identity"];
+  }
   // A copy never runs the enclosing repository's tests, even if its manifest is missing.
-  if (path.relative(CORE_ROOT, top) === "" && coreItself(tree)) {
+  if (ownCheckout && coreItself(tree)) {
     const check = "core-changes/ready-inventory.mjs";
     if (ownText(path.join(tree, check), { root: tree, linked: false, head: 1 }) === null) {
       console.error(own`FAIL ${check} is missing or unsafe. Mend: restore the inventory check as a regular file in the core.`);
