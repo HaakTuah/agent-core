@@ -32,6 +32,40 @@ ok(!pins(`      - uses: actions/checkout@${SHA} # v7\n  uses: "o/r/.github/workf
   "a pin after `uses: <action>@`, which the host asks of each workflow, is not read");
 ok(pins(`run: echo ${SHA}\n  ref: ${OTHER}`).length === 2, "a pin anywhere else in a workflow is read");
 
+const corePrefix = "Core: example.invalid/📦 at ";
+const corePins = [...pinsIn(`${corePrefix}${SHA}\r\n${corePrefix}${SHA.toUpperCase()} ${OTHER}\n ${corePrefix}${SHA}\n${OTHER}`)];
+ok(JSON.stringify(corePins) === JSON.stringify([[OTHER, 2], [SHA, 3]]),
+  "only the exact Core prefix excludes a pin, keeping order and the first line of each other pin");
+ok(pins(`Core: source-${OTHER}/core at ${SHA} ${DIGEST}`).join() === [OTHER, DIGEST].join(),
+  "pins in the address and after the manifest pin are still read");
+ok(["Core:  at ", "Core: repo\tat ", "Core: repo at  ", "Core: repo at \u2028"].every(prefix => pins(prefix + SHA).join() === SHA),
+  "an empty address, different spacing or a line separator before the pin leaves it visible");
+
+// #2116: count characters requested from the line's prefix. A clock threshold would depend on the runner.
+for (const [shape, piece, wanted] of [
+  ["commit hashes", `-${SHA}`, SHA],
+  ["SHA-256 digests", `-${DIGEST}`, DIGEST],
+  ["quoted action pins", ` uses: "demo/action@${SHA}"`, ""],
+  ["container digests", ` uses: docker://example.invalid/image@sha256:${DIGEST}`, ""],
+]) {
+  const size = 240_000, prefix = "Core: ";
+  const line = (prefix + piece.repeat(Math.floor((size - prefix.length) / piece.length))).padEnd(size);
+  const slice = String.prototype.slice;
+  let sliced = 0, values;
+  try {
+    String.prototype.slice = function (...args) {
+      const result = slice.apply(this, args);
+      if (this === line && args[0] === 0) sliced += result.length;
+      return result;
+    };
+    values = pins(line);
+  } finally {
+    String.prototype.slice = slice;
+  }
+  ok(values.join() === wanted && sliced <= line.length, `a dense line of ${shape} keeps pin visibility with linear prefix work`,
+    `${sliced} prefix characters sliced on a ${line.length}-character line`);
+}
+
 ok(widens("/^\\.github\\/workflows\\/[^/]+\\.ya?ml$/u") && widens("/a\\d{2}b/") && widens("/(one|two) words here/"), "a pattern with a class, a quantifier, a class escape or an alternation matches more than one text");
 ok(!widens("/^was not read, so taken as billed\\.$/u") && !widens("/holds no `checks\\/shape\\.json`/u"), "one of plain text, escapes and anchors alone matches one text: wording, not read");
 const LONG = "/^(?:node_modules\\/)+[\\w.-]+\\/package\\.json$/u";
