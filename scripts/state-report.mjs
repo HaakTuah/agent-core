@@ -303,8 +303,8 @@ const collaboratorOf = (gh, account, name) => { try { gh(`repos/${name}/collabor
 
 // Whether the account owns `r` all the way back (scripts/own-repo.mjs), its own answer read through gh where a list's
 // says too little; a failure to read throws, never read as own or not.
-function ownedWhole(gh, account, r) {
-  const own = ownWhole(account, r, name => parseBounded(gh(`repos/${name}`)));
+function ownedWhole(gh, account, r, name = undefined) {
+  const own = ownWhole(account, r, repo => parseBounded(gh(`repos/${repo}`)), name);
   if (own === null) throw new Error(`gh gave no answer for ${r.full_name} that says whose it is`);
   return own;
 }
@@ -317,7 +317,7 @@ function reached(gh, account, named) {
   // read-only too, as GitHub answers; else, a public one of another owner, only by its row)
   if (named.length) for (const name of named) {
     const r = parseBounded(gh(`repos/${name}`)), theirs = String(r.owner?.login).toLowerCase() !== account.toLowerCase();
-    found.set(r.full_name, { private: r.private, archived: r.archived, owner: r.owner?.login, own: ownedWhole(gh, account, r), shared: theirs && !r.private && !r.permissions?.push && !collaboratorOf(gh, account, r.full_name) });
+    found.set(r.full_name, { private: r.private, archived: r.archived, owner: r.owner?.login, own: ownedWhole(gh, account, r, name), shared: theirs && !r.private && !r.permissions?.push && !collaboratorOf(gh, account, r.full_name) });
   }
   else for (const r of pagesOf("user/repos?affiliation=owner,collaborator", gh)) found.set(r.full_name, { private: r.private, archived: r.archived, owner: r.owner?.login, own: ownedWhole(gh, account, r), shared: false });
   return found;

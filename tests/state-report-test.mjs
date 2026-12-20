@@ -5,6 +5,7 @@
 //   node tests/state-report-test.mjs
 import { before, body, copies, countsFrom, projects, reportOf, rowOf, shape, share, SHARES, shownAs } from "../scripts/state-report.mjs";
 import { CORE } from "../scripts/core-address.mjs";
+import { ownWhole } from "../scripts/own-repo.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { installed, notInstalled } from "../scripts/packages.mjs";
@@ -78,16 +79,16 @@ const contents = manifest => JSON.stringify({ content: Buffer.from(manifest).toS
 {
   const listed = "user/repos?affiliation=owner,collaborator&per_page=100&page=1";
   const repo = (full_name, owner, fork = false) => ({ full_name, owner: { login: owner }, fork, private: false, archived: false });
-  const fork = repo("o/fork", "o", true), worked = repo("x/worked", "x"), hit = repo("y/search-only", "y");
-  const run = (list, search, whole) => {
+  const fork = { ...repo("o/fork", "o", true), id: 7 }, worked = repo("x/worked", "x"), hit = repo("y/search-only", "y");
+  const run = (list, search, whole, named = [], login = "o") => {
     const calls = [], rows = [], log = console.log;
     console.log = line => rows.push(line);
     try {
-      projects([], (route, method, endpoint) => {
+      projects(named, (route, method, endpoint) => {
         calls.push(endpoint === "search/code" ? endpoint : route);
-        if (route === "user") return "o\n";
+        if (route === "user") return `${login}\n`;
         if (route === listed) return JSON.stringify(list);
-        if (route === "repos/o/fork") return JSON.stringify(whole);
+        if (route.toLowerCase() === `repos/${login.toLowerCase()}/fork`) return JSON.stringify(whole);
         if (endpoint === "search/code") return search;
         if (route.endsWith("/contents/core-manifest.md")) return contents(pinned);
         if (route.includes("/issues?")) return "[]";
@@ -111,6 +112,143 @@ const contents = manifest => JSON.stringify({ content: Buffer.from(manifest).toS
   const unread = [run({ items: list }, "{}", whole), run([null], "{}", whole), run(list, "{}", { ...whole, source: null })];
   ok(unread.every(result => result.unread && result.rows.length === 0 && !result.calls.includes("search/code")),
     "a malformed owned or collaborator list, or missing fork provenance, stops discovery before report reads");
+  const mine = { owner: { login: "O" } };
+  const owned = { ...fork, parent: mine, source: mine };
+  const verified = run([fork], "{}", { ...owned, full_name: "O/Fork", owner: mine.owner });
+  ok(!verified.unread && verified.rows.join("\n").includes("`o/fork`"),
+    "consistent ownership evidence accepts case differences");
+  for (const changes of [
+    { full_name: undefined }, { full_name: "o/other" }, { owner: {} }, { owner: worked.owner },
+    { id: 8 }, { id: undefined }, { fork: false }, { private: true },
+  ]) {
+    const answer = { ...owned, ...changes };
+    const result = run([fork], "{}", answer);
+    ok(ownWhole("o", fork, () => answer) === null && result.unread && !result.rows.length
+      && result.calls.join(" ") === `user ${listed} repos/o/fork`,
+      `unverified ${Object.keys(changes)} stops discovery at the ownership check`);
+  }
+  const resolved = run([{ ...fork, fork: undefined }], "{}", { ...fork, fork: false });
+  ok(!resolved.unread && resolved.rows.join("\n").includes("`o/fork`"),
+    "a verified non-fork answer resolves an omitted fork flag in the listing");
+  for (const changes of [{ id: 0 }, { id: "7" }, { private: undefined }, { full_name: "../fork" }]) {
+    const row = { ...fork, ...changes }, answer = { ...owned, ...changes };
+    const result = run([row], "{}", answer);
+    ok(ownWhole("o", row, () => answer) === null && result.unread && !result.rows.length
+      && !result.calls.includes("search/code") && !result.calls.some(call => call.includes("..")),
+      "unread repository metadata stops discovery even when repeated");
+  }
+  const named = answer => run([], "{}", answer, ["O/Fork"]);
+  const ancestor = { full_name: "O/base", name: "Base", owner: { login: "o", id: 1 }, id: 5, fork: false };
+  const complete = { ...owned, name: "Fork", owner: { login: "O", id: 1 }, visibility: "public", parent: ancestor, source: ancestor };
+  const unknown = { ...fork, fork: undefined };
+  const stops = (result, routes) => result.unread && !result.rows.length && result.calls.join(" ") === routes;
+  for (const answer of [
+    { ...complete, fork: false }, { ...complete, fork: false, source: undefined },
+    { ...complete, parent: { ...ancestor, full_name: "x/base" } },
+    { ...complete, source: { ...ancestor, owner: worked.owner } },
+    { ...complete, parent: { ...ancestor, id: 6 } }, { ...complete, source: { ...ancestor, id: 7 } },
+    { ...complete, source: { ...ancestor, owner: { login: "o", id: 2 } } },
+    { ...complete, id: 0 }, { ...complete, id: "7" }, { ...complete, id: null },
+    { ...complete, name: "other" }, { ...complete, visibility: "private" },
+    { ...complete, source: { ...ancestor, full_name: null } },
+    { ...complete, source: { ...mine, name: "fork" } },
+    { ...complete, parent: { ...mine, id: 7 } },
+    { ...complete, parent: { ...ancestor, name: "other", full_name: "o/other" } },
+    { ...complete, source: { ...mine, id: -1 } },
+    { ...complete, owner: { login: "o", id: null } },
+    { ...complete, parent: { owner: { login: "x", id: 1 } } },
+    { ...complete, parent: { owner: { login: "<x>" } } },
+    { ...complete, source: { ...ancestor, fork: true } },
+    { ...complete, parent: { ...ancestor, fork: true } },
+    { ...complete, source: { ...ancestor, private: true, visibility: "public" } },
+    { ...complete, parent: { ...ancestor, name: "other", full_name: "o/other", id: 4 } },
+    { ...complete, fork: "false" },
+    { ...complete, parent: worked, source: mine },
+    { ...complete, parent: { ...mine, fork: false }, source: { owner: worked.owner } },
+    { ...complete, parent: { ...mine, fork: false, private: false }, source: { ...mine, visibility: "private" } },
+    { ...complete, parent: { ...mine, fork: false, visibility: "internal" }, source: { ...mine, visibility: "private" } },
+    { ...complete, parent: { ...ancestor, node_id: "R_parent" }, source: { ...ancestor, node_id: "R_other" } },
+    { ...complete, node_id: "R_fork", parent: { ...mine, node_id: "R_fork" } },
+    { ...complete, node_id: "" }, { ...complete, node_id: ["opaque"] }, { ...complete, node_id: "R".repeat(101) },
+    { ...complete, node_id: "R_fork", owner: { ...mine.owner, node_id: "R_fork" } },
+    { ...complete, node_id: "R_fork", source: { owner: { ...mine.owner, node_id: "R_fork" } } },
+    { ...complete, owner: { ...mine.owner, node_id: "U_M" }, source: { owner: { login: "o", node_id: "U_X" } } },
+    { ...complete, parent: { owner: { login: "x", node_id: "U_M" } }, source: { owner: { login: "o", node_id: "U_M" } } },
+  ]) {
+    ok(stops(named(answer), "user repos/O/Fork")
+      && stops(run([answer], "{}", answer), `user ${listed}`)
+      && stops(run([unknown], "{}", answer), `user ${listed} repos/o/fork`),
+    "only consistent ownership records permit further reads in named, listed and follow-up discovery", JSON.stringify(answer));
+  }
+  const indirect = { ...complete, parent: { ...ancestor, name: "middle", full_name: "o/middle", id: 4, fork: true } };
+  const direct = { ...owned, parent: { ...mine, fork: false, visibility: "public" }, source: { ...mine, private: false } };
+  const implicit = { ...indirect, parent: { ...indirect.parent, fork: undefined } };
+  for (const answer of [complete, indirect, implicit, direct, { ...complete, fork: false, parent: undefined, source: undefined }]) {
+    const rows = [named(answer), run([answer], "{}", answer), run([unknown], "{}", answer)];
+    ok(rows.every(row => !row.unread && row.rows.join("\n").includes("`o/fork`"))
+      && rows.map(row => row.calls.length).join() === "4,5,6",
+    "verified public ownership takes at most one detail read across all discovery routes");
+  }
+  for (const answer of [fork, unknown]) {
+    ok(stops(named(answer), "user repos/O/Fork"), "an unread named answer stops at its only repository read");
+  }
+  ok(stops(run([{ ...fork, owner: { login: "O", id: 2 } }], "{}", complete), `user ${listed} repos/o/fork`),
+    "follow-up evidence must confirm the candidate owner");
+  const sparse = { ...owned, id: undefined };
+  ok([named(sparse), run([sparse], "{}", sparse)].every(row => !row.unread && row.rows.join("").includes("`o/fork`")),
+    "a complete single answer needs no second repository identity");
+  for (const node_id of [undefined, "R_old"]) {
+    const row = { ...fork, id: undefined, node_id };
+    const answer = { ...sparse, node_id: "R_new" };
+    ok(stops(run([row], "{}", answer), `user ${listed}`) && ownWhole("o", row, () => answer) === null,
+      "an unidentifiable listing cannot start a follow-up read");
+  }
+  const identified = { ...fork, node_id: "R_fork", owner: { ...mine.owner, node_id: "U_M" } };
+  const confirmed = { ...owned, ...identified };
+  for (const changes of [{ node_id: "R_FORK" }, { node_id: undefined }, { owner: { ...mine.owner, node_id: "U_N" } }]) {
+    ok(stops(run([identified], "{}", { ...confirmed, ...changes }), `user ${listed} repos/o/fork`),
+      "all identifiers must agree across the listing and the detail answer");
+  }
+  for (const node_id of ["R_fork", "U3ludGhldGljMQ=="]) {
+    const result = run([{ ...identified, node_id }], "{}", { ...confirmed, node_id });
+    ok(!result.unread && result.rows.join("").includes("`o/fork`") && result.calls.length === 6,
+      "confirmed identifiers in either node format allow a single follow-up read");
+  }
+  const managed = repo("team_managed/fork", "Team_Managed");
+  const managedFork = { ...managed, fork: true, parent: { owner: managed.owner }, source: { owner: managed.owner } };
+  const administered = run([], "{}", managedFork, ["team_managed/Fork"], "TEAM_MANAGED");
+  ok(!administered.unread && administered.rows.join("").includes("`team_managed/fork`") && administered.calls.length === 4,
+    "managed accounts can read their own named projects with sparse ancestry");
+  const mixed = run([managed, list[0], { ...owned, parent: { owner: managed.owner } }], "{}", null);
+  const visible = mixed.rows.join("");
+  ok(!mixed.unread && visible.includes("`o/owned`") && !visible.includes("team_managed") && !visible.includes("o/fork")
+    && visible.match(/a project of another owner/g)?.length === 2 && mixed.calls.length === 9,
+    "managed collaborators and ancestors stay anonymous in mixed listings without extra lookups");
+  const privateRow = named({ ...owned, private: true });
+  const privateText = privateRow.rows.join("\n");
+  ok(!privateRow.unread && privateText.includes("a private project of the owner's") && !privateText.includes("o/fork")
+    && privateRow.calls.length === 4, "a named private fork stays anonymous with one repository read");
+  const other = named({ ...owned, full_name: "o/other" });
+  ok(other.unread && !other.rows.length && other.calls.join(" ") === "user repos/O/Fork",
+    "a named project needs verified ownership before discovery continues");
+  for (const [field, answer] of [
+    ["fork flag", { ...owned, fork: undefined }],
+    ["parent owner", { ...owned, parent: {} }],
+    ["source login", { ...owned, source: { owner: {} } }],
+    ["blank parent login", { ...owned, parent: { owner: { login: " " } } }],
+    ["non-string source login", { ...owned, source: { owner: { login: ["o"] } } }],
+  ]) {
+    const result = run([fork], "{}", answer);
+    const reading = ownWhole("o", answer, () => { throw new Error("unexpected second lookup"); });
+    ok(reading === null && result.unread && !result.rows.length && result.calls.join(" ") === `user ${listed} repos/o/fork`,
+      `unread ${field} stops discovery after the fork lookup (#1462)`, JSON.stringify({ reading, ...result }));
+  }
+  for (const [parent, source, own] of [[mine, mine, true], [{ ...worked, fork: undefined }, mine, false], [mine, worked, false]]) {
+    const result = run([fork], "{}", { ...fork, parent, source });
+    const report = result.rows.join("\n");
+    ok(!result.unread && report.includes("o/fork") === own && report.includes("a project of another owner") === !own,
+      "only a fork with both logins matching the account, ignoring case, is named", report);
+  }
   const searchDown = run([list[0]], "<html>unavailable</html>");
   ok(!searchDown.unread && searchDown.rows.join("\n").includes("`o/owned`") && searchDown.rows[0].includes("code search gave no answer"),
     "malformed code search leaves projects already reached and reports that sharing discovery was unread");
