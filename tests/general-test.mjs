@@ -12,7 +12,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { MARK } from "../scripts/guards.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { root, scratchDir } from "../scripts/scratch-core.mjs";
+import { ruleOf } from "../scripts/printer.mjs";
+import { root, scratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { foregroundMaintenance } from "../scripts/scratch-git.mjs";
 
 let failed = 0, count = 0;
@@ -197,6 +198,33 @@ if (process.platform !== "win32") {
   ok(got.status === 1 && /tasks\/c\.md is a symbolic link/u.test(out) && /tasks\/e\.md is a symbolic link/u.test(out) && !/tasks\/c\.md:1/u.test(out) && !/EISDIR/u.test(out) && mended(out),
     "a tracked link where the rules stand is refused, with its mend, and nothing it leads to is read; a folder of a file's name is none", out);
 }
+
+// The printer needs the core's own rules, holder entries and a real change to a dated record.
+const fixture = scratch("general-rules-");
+const write = (file, text) => fs.writeFileSync(path.join(fixture.core, file), text);
+const printed = (file = "scripts/general.json") => fixture.run(fixture.core, "scripts/printer.mjs", process.execPath, "scripts/general.mjs", file, "--base", fixture.pin);
+write("reports/fixture.md", prose);
+fixture.git(fixture.core, "add", "reports/fixture.md");
+fixture.git(fixture.core, "commit", "-qm", "add a record");
+const key = "core-changes/rules.md: Rules are written for any project";
+const focused = await ruleOf(process.execPath, [script], root, JSON.stringify([key]));
+const all = await ruleOf(process.execPath, [script], root);
+r = printed();
+ok(r.status === 1 && r.out.includes('FAIL reports/fixture.md:1: "he"') && mended(r.out)
+  && focused.includes("What the session") && focused.includes("**Rules are written for any project") && focused !== all && r.out.includes(focused),
+  "an added pronoun gives its mend, its whole rule alone and what the session does", r.out);
+function fallback(json, diagnostic, file = "scripts/general.json") {
+  write(file, JSON.stringify(json));
+  const result = printed(file);
+  ok(result.status === 1 && result.out.includes("FAIL reports/fixture.md:1:") && result.out.includes(diagnostic) && all && result.out.includes(all),
+    `the full set stays for ${file} with ${diagnostic}`, result.out);
+}
+fallback(real, '"he" in a line', "custom.json");
+fallback({ ...real, words: [{ ...config.words[1], pattern: "Asked" }] }, '"Asked" in a line');
+fallback({ ...real, words: [{ ...config.words[1], added: ["reports"] }] }, "lines added under reports");
+fallback({ ...real, phrases: { ...real.phrases, paths: ["missing"] } }, "not there: missing");
+write("tasks/fixture.md", "For every game.\n");
+fallback(real, "fits only some projects");
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the words check`);
 process.exitCode = failed ? 1 : 0;
