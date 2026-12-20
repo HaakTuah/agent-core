@@ -451,15 +451,18 @@ if (guard(import.meta.url)) {
     console.error(own`FAIL: scripts/code-review-wait.mjs needs both the pull request and its comments. Mend: pass these files in order: <the pull request, as JSON> <its comments, as JSON> [<its commits, as JSON> <its files, as JSON> [<the merges clean-merges.mjs proved, as JSON>]]`);
     process.exit(2);
   }
-  // (a file that is not JSON, or is gone, fails with its mend, never with a stack: the workflow writes each from gh api,
-  // and each is read where it stands, within 256 mebibytes, since the comments, commits and files are every page of them)
-  // (256 MB: every page of comments, which other accounts can add to, fits well within it)
+  // security-review.yml builds the merge proof and rights list locally. The API lists include every page.
   const ANSWER = 256 * MIB;
-  const read = (file) => {
+  const read = (file, input) => {
     try { return JSON.parse(readOwn(file, { root: path.dirname(file), bound: ANSWER })); }
     catch (e) {
       reportRules([]);
-      console.error(e.code === "ENOTOWN" ? own`FAIL: scripts/code-review-wait.mjs did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner deletes those of other accounts and locks the conversation, steps only the owner can take (a deletion cannot be undone), which the session asks in an issue; then run the check again` : own`FAIL: scripts/code-review-wait.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`);
+      const why = e.code === "ENOTOWN" ? "need a readable file inside its folder, at most 256 MiB" : e.code ?? e.name;
+      const failure = `FAIL: scripts/code-review-wait.mjs could not read ${input} as JSON (${why}).`;
+      if (input === "merges") console.error(own`${failure} Mend: rebuild the merge list with clean-merges.mjs as in security-review.yml and pass it as a regular file`);
+      else if (input === "RIGHTS") console.error(own`${failure} Mend: collect collaborator permissions as in security-review.yml and pass the list as a regular file`);
+      else if (input === "comments" && e.code === "ENOTOWN") console.error(own`${failure} Mend: pass all pages from the GitHub API in a regular file. If comments exceed 256 MiB, ask the owner in an issue to lock the conversation and permanently delete other accounts' comments. Only the owner may do this`);
+      else console.error(own`${failure} Mend: save the complete GitHub API response as a regular file and rerun the check`);
       process.exit(1);
     }
   };
@@ -477,14 +480,14 @@ if (guard(import.meta.url)) {
   // (and the core's copy, at the path the default branch's manifest names, checked out here, none in the core's own
   // repository: core-path.mjs)
   const copy = copyHeld(".");
-  const pull = read(pullFile);
-  const more = { all, mode: policyOf(), checkout: process.env.REVIEW_BASE, reviewers: reviewersOf(process.env.REVIEWERS), rights: process.env.RIGHTS ? read(process.env.RIGHTS) : undefined, findings: process.env.FINDINGS ? read(process.env.FINDINGS) : undefined,
+  const pull = read(pullFile, "the pull request");
+  const more = { all, mode: policyOf(), checkout: process.env.REVIEW_BASE, reviewers: reviewersOf(process.env.REVIEWERS), rights: process.env.RIGHTS ? read(process.env.RIGHTS, "RIGHTS") : undefined, findings: process.env.FINDINGS ? read(process.env.FINDINGS, "FINDINGS") : undefined,
     folders: (() => { try { return toolFolders(); } catch { return []; } })(),
     queue: typeof pull?.head?.sha === "string" && /^[0-9a-f]{40}$/u.test(pull.head.sha) && process.env.QUEUE === pull.head.sha,
     pure: typeof pull?.head?.sha === "string" && SHA.test(pull.head.sha) && process.env.PURE === pull.head.sha,
     revert: typeof pull?.head?.sha === "string" && /^[0-9a-f]{40}$/u.test(pull.head.sha) && process.env.REVERT === pull.head.sha,
     ready: readyOf(pull, eventsOf(process.env.EVENTS, ANSWER)) };
-  const verdict = judge(pull, read(commentsFile), commitsFile ? read(commitsFile) : undefined, filesFile ? read(filesFile) : undefined, rules, boundOf(process.env.BOUND, pull, process.env.SINCE), mergesFile ? read(mergesFile) : undefined, copy, more);
+  const verdict = judge(pull, read(commentsFile, "comments"), commitsFile ? read(commitsFile, "commits") : undefined, filesFile ? read(filesFile, "files") : undefined, rules, boundOf(process.env.BOUND, pull, process.env.SINCE), mergesFile ? read(mergesFile, "merges") : undefined, copy, more);
   // (done and why, the verdict itself, which security-review.mjs folds into its own status: #1339)
   console.log(JSON.stringify(verdict === undefined ? {} : { sha: verdict.sha, done: verdict.done, why: verdict.why, impact: verdict.impact, status: status(verdict, process.env.ADVISORY !== "false", process.env.RUN_URL, CONTEXT), ...(verdict.warning ? { warning: verdict.warning } : {}) }));
 }
