@@ -175,10 +175,13 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      and, unless the trial below applies, `Score: S of 10.` with a whole number from 1 to 10.
      Keep the actual findings and the lines the review guidelines ask for. A note that no review
      is needed declares nothing. A hosted review uses its own form. Post the text, never a file
-     path. Edits earn no credit. Resolve disagreement with the reader under point 7 and post a fresh
-     reading. Reason: inconsistent wording left findings uncounted. Held in part by
-     `core/scripts/review-marks.mjs`, `core/scripts/review-writers.mjs`, `core/scripts/review-comments.mjs`
-     and `core/scripts/code-review-wait.mjs`.
+     path (see `tasks/github-calls.md`). Edits earn no credit. Resolve disagreement with the reader
+     under point 7 and post the reviewer's fresh verdict in a new comment. The counts in
+     `core/scripts/review-record.mjs` use the current comment text. Reason: inconsistent wording left
+     findings uncounted. Held in part by `core/scripts/review-comments.mjs` for the opener and
+     `core/scripts/review-marks.mjs` and `core/scripts/code-review-wait.mjs` for declarations.
+     Where the code and security statuses enforce review, both use `asPosted` in
+     `core/scripts/review-writers.mjs` to check that the comment is unedited.
    - **A routine pull request's reviews leave the score out, on trial** (#2043, point 2). By default a posted review
      declares its score as above. The one condition that changes it: a review posted from 5 December 2026 on a
      routine pull request, one with a posted code review and each saying "Stance: regular." (point 1), which leaves
