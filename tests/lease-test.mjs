@@ -272,6 +272,16 @@ for (const gathered of [false, true]) for (const large of [false, true]) {
     && [status, renewed, claim, resumed].every(r => r.code === 0 && !/Hold #28|Earlier work|size unknown/u.test(r.out)
       && (large ? r.out.includes("#7 is 20481 UTF-8 bytes") : !r.out.includes("UTF-8 bytes"))),
     `a ${gathered ? "gathered note" : "description"} ${large ? "above" : "below"} the mark carries the hold through succession`);
+
+  // An ordinary follow-up must leave the same brief in force on the next hand-over.
+  const followUp = "From the orchestrator, on #7:\n\nEarlier work.\n" + (gathered ? "> " : "") + stale;
+  rows.push(comment(followUp, T0));
+  const before = run([], s), renewal = wake("next"), again = run(["--hand-over", "last", "--from", "next"], s);
+  const successor = wake("last");
+  ok(again.code === 0 && written.length === 7 && renewal.out.startsWith("Renewed") && successor.out.startsWith("Claimed")
+    && [before, renewal, successor].every(r => r.code === 0 && !/Hold #28|Earlier work|size unknown/u.test(r.out)
+      && (large ? r.out.includes("#7 is 20481 UTF-8 bytes") : !r.out.includes("UTF-8 bytes"))),
+    `a later remark leaves the ${gathered ? "gathered note" : "description"} ${large ? "above" : "below"} the mark through succession`);
 }
 
 {
@@ -301,6 +311,16 @@ for (const gathered of [false, true]) for (const large of [false, true]) {
   rows.push(comment(large, T0));
   ok(run([], { host }).out.includes(Buffer.byteLength(large) + " UTF-8 bytes") && reads.length === 5,
     "a gathered note in the available history suffices even with earlier pages missing");
+  const sizeOf = body => run([], standIn([holder, comment(body, T0)], [{ ...issue, body: "", comments: 2 }])).out;
+  const opener = "From the orchestrator, on #7:";
+  ok(["", "\n  ", opener + " ", opener + "\r\n\r\n", OPENER + "\n", "From a chat session with the owner:\n"].every(prefix => {
+    const body = prefix + CURRENT + " Keep the hold.".padEnd(20500);
+    return sizeOf(body).includes(Buffer.byteLength(body) + " UTF-8 bytes");
+  }), "a current brief may continue on the opening line or follow a session opener and is counted whole");
+  ok(["> ", "A remark. ", opener + " A remark.\n", opener + "\n\n> ", "```\n", "    ", opener + "\n\n    "].every(prefix =>
+    sizeOf(prefix + large) === sizeOf("")), "only an opening declaration changes the brief");
+  const gap = run([], standIn([holder, comment("Earlier work.\n" + large, T0)], [{ ...issue, comments: 3 }]));
+  ok(gap.code === 0 && gap.out.includes("size unknown"), "a remark does not resolve a gap in the brief's history");
   const full = large.padEnd(65536);
   ok(run([], standIn([holder, comment(full, T0)], [{ ...issue, comments: 2 }])).out.includes(Buffer.byteLength(full) + " UTF-8 bytes"),
     "a gathered note at the input limit is measured in full");

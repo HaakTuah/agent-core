@@ -49,7 +49,6 @@
 import { spawnSync } from "node:child_process";
 import { CORE } from "./core-address.mjs";
 import { aLogin, aRepository, oneLine, parseBounded } from "./guards.mjs";
-import { currentText } from "./done-when.mjs";
 import { repoOf } from "./inbox.mjs";
 import { LEASE_OPENER, LIST } from "./labels.mjs";
 import { overdue, stopped, wakeIsLate, wakeTime } from "./lease-wake.mjs";
@@ -332,7 +331,7 @@ export function hostOf(repo, read = ghRead, write = ghWrite) {
 
 // The hand-off's frame, the lease issue's first text, which the orchestrator keeps current at each change.
 export const frame = () => [
-  "This is the issue's current text.",
+  LIST.headings.current,
   "",
   "The newest lease comment names the queue holder (core/tasks/tools.md, \"One orchestrator works a queue\"). Update this hand-off at each change so a fresh orchestrator can resume from it. Link accessible decisions and give any missing context safe to share.",
   "",
@@ -555,22 +554,32 @@ function handOver(h, o, all, issue, entries, now, print) {
   return 0;
 }
 
-// Size advice only. A newer gathered note settles the question even if earlier pages are missing.
+// GitHub supplies the comments but has no size advisory for the current lease brief.
+// A newer gathered note settles the question even if earlier pages are missing.
 // The description needs complete history: the lease reader may have stopped at its time cutoff.
 const briefText = text => typeof text === "string" && text.length <= 65536;
+
+// "One current text": the declaration opens the note, optionally after its session opener.
+// Skip blank lines and up to three spaces (four can start a code block). Count the original text.
+const opening = body => body.replace(/^(?:[ \t]*\r?\n)* {0,3}/u, "");
+function declaresBrief(body) {
+  const start = opening(body), opener = start.slice(0, start.indexOf(":") + 1);
+  const sender = opener.slice(0, -1).replace(/, on #\d+$/u, "");
+  const session = opener === OPENER || (sender.startsWith("From ") && LIST.openers.includes(sender));
+  const text = session ? opening(start.slice(opener.length)) : start;
+  const marker = LIST.headings.current;
+  return text.startsWith(marker) && (text.length === marker.length || /\s/u.test(text[marker.length]));
+}
+
 function handOffText(issue, rows, owner) {
-  const notes = [];
-  let complete = !rows.short && rows.length === issue.comments;
-  for (const row of rows) {
-    const author = row?.user?.login, mine = sameLogin(author, owner);
-    if (typeof author !== "string" || !author || (mine && !briefText(row.body))) {
-      // Only a later gathered note can establish the brief after an unread note.
-      complete = false;
-      notes.length = 0;
-    } else if (mine) notes.push({ author, body: row.body });
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i], author = row?.user?.login;
+    if (typeof author !== "string" || !author) return null;
+    if (!sameLogin(author, owner)) continue;
+    if (!briefText(row.body)) return null;
+    if (declaresBrief(row.body)) return row.body;
   }
-  const gathered = currentText("", notes, owner);
-  return gathered || (complete && briefText(issue.body) ? issue.body : null);
+  return !rows.short && rows.length === issue.comments && briefText(issue.body) ? issue.body : null;
 }
 
 function handOffAdvice(issue, rows, owner) {
