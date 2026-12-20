@@ -16,3 +16,4 @@ The index, and how an item is written: `archive/instructions.md`.
         `floor/topics/weaknesses.md` and "Nothing duplicates the host" in `core-changes/parts.md`, and narrows floor
         rule 8 and "Loops end by themselves" in `tasks/reviews.md`.
      Changes: #1134.5, #1413.8, #1858.3.
+     Changed by: #2597.
