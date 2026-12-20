@@ -91,6 +91,26 @@ ok(movedPaths(project(dir))?.includes(note(0)) && !writeMoved(project(dir), new 
   "a repeat leaves unresolved folder references for the step's mend");
 cases.forEach((_, i) => put(note(i), ""));
 put("notes/pointers.md", "");
+for (const eol of ["\n", "\r\n"]) {
+  const run = text => {
+    put("AGENTS.md", text);
+    writeMoved(project(dir), new Set());
+    return read("AGENTS.md");
+  };
+  for (const cite of [`Rule #10 of <!-- why -->${eol}${topic}.`, `${topic}${eol}for Rule 9. <!-- why -->`,
+    `Rule 7 of <!-- why${eol}-->${eol}${topic}.`, `${topic}${eol}<!-- note -->${eol}for Rule 8.`]) {
+    const start = cite + eol + "See ";
+    ok(run(start + topic) === start + folder && movedPaths(project(dir))?.includes("AGENTS.md"),
+      "only the bare pointer moves and the commented citation still needs a mend", read("AGENTS.md"));
+  }
+  const full = prefix => prefix + "x".repeat((1 << 20) - Buffer.byteLength(prefix + eol + topic)) + eol + topic;
+  const limit = full("é");
+  ok(run(limit) === limit.replace(topic, folder) && run("x" + limit) === "x" + limit,
+    "the original file's byte limit includes its line ends");
+  const line = `@${oldTests}${eol}`;
+  ok(run(full(line)) === expected["AGENTS.md"].replaceAll("\n", eol) + full(line).slice(line.length),
+    "expanding imports past the reader limit leaves the pointer alone");
+}
 const across = `~~~~\n${agents}\n${topic}\n~~~~\n\n1.  Paths\n\n    `;
 put("AGENTS.md", imports["AGENTS.md"] + across + topic);
 writeMoved(project(dir), new Set());

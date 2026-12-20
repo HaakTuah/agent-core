@@ -237,12 +237,12 @@ export function writeMoved(p, busy) {
   let marks = null;
   try { marks = marksConfig(p); } catch { /* (marks whose path cannot be read are read as any other file) */ }
   for (const f of sure(p, namers(p))) {
-    const text = p.read(f) ?? "", c = partCut(f, text);
+    const source = p.read(f, true) ?? "", text = source.replaceAll("\r\n", "\n"), c = partCut(f, text);
     if (!c) continue;
     const split = splitReferences(f, text, copy, moves, cache);
     // A fence can span the core's part. Read the file whole after imports expand, but write only the project's parts.
     const parts = c.map((t, i) => i === 1 ? t : f === marks ? marksMoved(t) : split(t, i === 2));
-    const alone = leadsAlone(f, parts.join("")), core = c[1]?.split("\n").map(l => l.replace(/\r$/u, ""));
+    const alone = leadsAlone(f, parts.join(""), source), core = c[1]?.split("\n").map(l => l.replace(/\r$/u, ""));
     let next = movedIn(parts[0], map, oldPath, core, alone);
     if (parts.length === 3) next += parts[1] + movedIn(parts[2], map, oldPath, core, alone, parts[0].length + parts[1].length);
     if (oldPath && readsOldAlone(p, f, copy)) next = next.split(atCopy(MOVED_GLOB, copy)).join(atCopy(`${MOVED_GLOB}, ${MOVED_GLOBS}`, copy));

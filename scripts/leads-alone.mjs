@@ -19,13 +19,20 @@ const MARKDOWN = /\.(?:md|mdc|markdown)$/iu;
 const CITES = /["“”]|(?:\b(?:rules?|topics?|points?|sections?|steps?|parts?)\s+#?|§\s*)\d/iu;
 const BREAK = /\n[ \t\r]*(?:\n|(?:[-*+]|\d+[.)])\s)|(?:[!?;]|(?<!\b(?:i\.e|e\.g))\.)(?=\s)|$/giu;
 
+const tooLarge = text => text.length > MIB || Buffer.byteLength(text) > MIB;
+
 // Keep the original offsets, including CRLF. Mask examples before testing whole sentences so
 // neither a long citation nor many pointers in a single sentence require repeated prefix scans.
-function proseOf(text) {
-  if (text.length > MIB || Buffer.byteLength(text) > MIB) return "";
+function proseOf(text, source) {
+  // Line endings may shrink the input and expanded imports may grow it.
+  if (tooLarge(source) || tooLarge(text)) return "";
   const visible = live(text, { writing: true })?.split("\n"), lines = text.split("\n");
   if (visible?.length !== lines.length) return "";
-  const prose = lines.map((line, i) => line.replace(/\r$/u, "") === visible[i] ? line : " ".repeat(line.length)).join("\n");
+  // Removing comments shifts columns. Keep visible words for neighbouring citations,
+  // but trust no pointer position on that line. Pad with whitespace that joins words
+  // for CITES without turning a hidden line into a paragraph break for BREAK.
+  const prose = lines.map((line, i) => line.replace(/\r$/u, "") === visible[i]
+    ? line : visible[i].replaceAll("`", " ").padEnd(line.length, "\v")).join("\n");
   let from = 0;
   const parts = [];
   for (const end of prose.matchAll(BREAK)) {
@@ -36,11 +43,11 @@ function proseOf(text) {
   return parts.join("");
 }
 
-export function leadsAlone(file, text) {
+export function leadsAlone(file, text, source = text) {
   let prose;
   return (at, length) => {
     if (!MARKDOWN.test(file) || text[at - 1] !== "`" || text[at + length] !== "`") return false;
-    prose ??= proseOf(text);
+    prose ??= proseOf(text, source);
     return prose[at - 1] === "`" && !/^['’]s\b/u.test(text.slice(at + length + 1, at + length + 4));
   };
 }
