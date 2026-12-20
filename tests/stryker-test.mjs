@@ -22,6 +22,7 @@ import { argsOf, asItStands, attributed, counted, dispatch, optionsOf, stopTests
 import { handed } from "../scripts/stryker-vm.mjs";
 import { counted as countedFaults, faultsOf } from "../scripts/strength-report.mjs";
 import { OWNER, inTime, linkedAway, removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
+import { signalShutdown, signalSiblingControl } from "./stryker-signal-fixture.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500).replace(/\n/g, "\n     ")}`}`); } };
@@ -397,13 +398,19 @@ try {
     ok(slow.status === 0 && late.some(m => m.status === "Pending") && JSON.parse(fs.readFileSync(out, "utf8")).files["src/a.mjs"].source === SOURCE && /not run \(the budget\)/.test(slow.stdout), "past its budget, Stryker is stopped and the faults not run are written so", `${slow.stdout}${slow.stderr}`);
     // (a run stopped by a signal stops Stryker and all it started before it takes its working copy away, off Windows)
     if (process.platform !== "win32") {
-      const strykers = () => spawnSync("pgrep", ["-f", `${TOOL}/node_modules/@stryker-mutator/core/bin/stryker.js run`], { encoding: "utf8" }).stdout.trim();
-      const child = spawn(process.execPath, [SCRIPT, "--tool", TOOL, "--report", out, "src/a.mjs:1-2"], { cwd: dir, stdio: "ignore" });
-      for (let i = 0; i < 100 && !strykers(); i++) await new Promise(r => setTimeout(r, 100));
-      const was = strykers();
-      child.kill("SIGTERM");
-      await new Promise(r => child.on("exit", r));
-      ok(was && !strykers() && git("worktree", "list").trim().split("\n").length === 1, "a run stopped by a signal stops Stryker with it, and takes its working copy away", `before: ${was || "none"}; after: ${strykers() || "none"}`);
+      const signal = await signalShutdown(repoOf("signal-repo", "test/a-test.mjs"), { scratch, script: SCRIPT, tool: TOOL });
+      ok(signal === "", "a run stopped by a signal stops Stryker with it, and takes its working copy away", signal);
+      const controls = name => fs.mkdtempSync(path.join(scratch, name));
+      const missing = await signalShutdown(repoOf("signal-missing-repo", "test/a-test.mjs"), { scratch: controls("no-start-"), script: SCRIPT, tool: path.join(scratch, "missing-tool") });
+      ok(missing === "the fixture launcher failed before recording both a mutation plan and a test start", "the signal fixture identifies a failed tool launch", missing);
+      let missed = 0;
+      const unseen = await signalShutdown(repoOf("signal-unseen-repo", "test/a-test.mjs"), {
+        scratch: controls("no-observation-"), script: SCRIPT, tool: TOOL,
+        acceptObservation: () => { missed++; return false; },
+      });
+      ok(missed > 0 && unseen === "the fixture started work but its live owned groups could not be verified before SIGTERM", "the signal fixture fails when a real live observation is unavailable", unseen);
+      const sibling = await signalSiblingControl(repoOf("signal-sibling-repo", "test/a-test.mjs"), controls("survivor-"));
+      ok(sibling === "an owned fixture process group still has running members", "the signal fixture rejects a surviving detached sibling of the marked test", sibling);
     }
     // (a test that runs the code in a vm context with no process in it: the fault reaches it, #1361, point 26)
     const w = repoOf("vm-repo", "test/a-test.mjs");

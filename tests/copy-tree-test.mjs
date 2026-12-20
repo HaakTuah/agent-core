@@ -65,7 +65,7 @@ const qualificationFixtures = ["tests/worker-companion.mjs", "tests/worker-execu
   "tests/worker-stream.mjs", "tests/worker-peer.mjs", "tests/worker-access.mjs", "tests/worker-object.mjs", "tests/worker-routes.mjs",
   "tests/worker-envelope.mjs", "tests/worker-transport.mjs", "tests/worker-receipt.mjs", "tests/worker-guard.mjs", "tests/worker-turn.mjs"];
 const testSupport = [...qualificationFixtures, "tests/npm-lock-access.mjs", "tests/pure-sync-fixture.mjs",
-  "tests/lookup-stage.mjs", "tests/comment-only-stage.mjs"];
+  "tests/lookup-stage.mjs", "tests/comment-only-stage.mjs", "tests/stryker-signal-fixture.mjs"];
 testSupport.push("tests/codex-exec-launcher.mjs");
 for (const file of testSupport) write(file, "core only\n");
 write("tests/one-test.mjs", "the core's own tests\n");
