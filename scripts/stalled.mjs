@@ -19,12 +19,12 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { REPO } from "./core-cost.mjs";
-import { aRepository, jsonWithin, parseBounded } from "./guards.mjs";
+import { aCommit, aRepository, jsonWithin, parseBounded } from "./guards.mjs";
 import { readOwn } from "./own-read.mjs";
 import { read } from "./queue.mjs";
 import { reviewEvents } from "./review-comments.mjs";
 import { LOOP, afterCleared, loopLines, loopOf, roundHeads } from "./review-rounds.mjs";
-import { BODY_BYTES, branchOf, commentTime, waitFacts } from "./wait-facts.mjs";
+import { BODY_BYTES, HAND_OFF, branchOf, commentTime, waitFacts } from "./wait-facts.mjs";
 import { timeOf } from "./moment.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -32,8 +32,7 @@ import { gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
-// A description's hand-off note: a line that opens "Hand-off:", bare, bold, a heading or an item of a list.
-export const HAND_OFF = /^(?:[-*] |#{1,6} )?(?:\*\*)?Hand-off:/mu;
+export { HAND_OFF };
 export const handedOff = body => HAND_OFF.test(typeof body === "string" ? body : "");
 
 // A commit message's next step: a line that opens "Next:" and names something.
@@ -127,34 +126,33 @@ const openRoute = repo => `repos/${repo}/pulls?state=open`;
 // A missing body projects as false. GitHub's explicit null says the pull request has no description.
 const PULL_ROW = '[.number, .title, .head.ref, .head.sha, .head.repo.full_name, .draft, (if has("body") then .body else false end), (.labels | if type == "array" then map(if type == "object" then .name else null end) else null end), .base.ref, .base.repo.default_branch]';
 
-// The open pull requests of `repo`, through `api` (gh api's route and --jq, as main gives it), page by page, since a
-// cloud session's gh cannot follow pages by itself: each { number, title, ref, sha, own, draft, body, labels, base,
-// trunk, baseSha, at, message }, `base` the branch it merges into and `trunk` the repository's default branch, `at` the time of its newest commit and `message` the message of its newest commit that is no merge (a merge of
-// the base into the branch carries no next step; the first parent is followed, up to MERGES_SKIPPED merges back), where
-// its branch is in this repository. Also read by the scheduled look (look.mjs).
+// For each local branch, keep the listed head's time and the latest non-merge message for Next:.
+// Only the unbroken first-parent links witnessed on those same reads can prove an older hand-off.
 export function openPulls(repo, api) {
   const pulls = paged(api, openRoute(repo), `.[] | ${PULL_ROW} + [.base.sha] | @json`, OPEN_PAGES)
     .map(([number, title, ref, sha, from, draft, body, labels, base, trunk, baseSha]) => ({
-      number, title, ref, sha, baseSha, own: aRepository(from) ? from.toLowerCase() === repo.toLowerCase() : null, draft, body: body === null ? "" : body, labels, base: base ?? "", trunk: trunk ?? "",
+      number, title, ref, sha, baseSha, firstParents: [], own: aRepository(from) ? from.toLowerCase() === repo.toLowerCase() : null, draft, body: body === null ? "" : body, labels, base: base ?? "", trunk: trunk ?? "",
     }));
-  for (const p of pulls) {
-    if (!p.own || !/^[0-9a-f]{40}$/.test(p.sha)) continue;
-    let sha = p.sha;
-    for (let step = 0; step < MERGES_SKIPPED + 1; step++) {
-      let answer;
-      try { answer = api(`repos/${repo}/commits/${sha}`, '(.commit.committer.date // "") + " " + ((.parents | length) | tostring) + " " + (.parents[0].sha // "") + "\\n" + (.commit.message // "")'); } catch (e) {
-        if (step === 0) throw e;
-        break; // (a parent that cannot be read: the message read so far stands)
-      }
-      const [head, ...message] = answer.split("\n");
-      const [at, parents = "1", first = ""] = head.trim().split(" ");
-      if (step === 0) p.at = at;
-      p.message = message.join("\n");
-      if (!(Number(parents) >= 2) || !/^[0-9a-f]{40}$/.test(first)) break;
-      sha = first;
-    }
-  }
+  for (const p of pulls) if (p.own && aCommit(p.sha)) newestCommit(p, repo, api);
   return pulls;
+}
+
+function newestCommit(p, repo, api) {
+  let sha = p.sha;
+  for (let step = 0; step < MERGES_SKIPPED + 1; step++) {
+    let answer;
+    try { answer = api(`repos/${repo}/commits/${sha}`, '([.commit.committer.date, (.parents | length), .parents[0].sha, .sha] | @tsv) + "\\n" + (.commit.message // "")'); } catch (e) {
+      if (step === 0) throw e;
+      break; // (a parent that cannot be read: the message read so far stands)
+    }
+    const [head, ...message] = answer.split("\n");
+    const [at, parents, first, actual] = head.split(head.includes("\t") ? "\t" : " ");
+    if (step === 0) p.at = at;
+    if (p.firstParents.length === step && actual === sha && ["1", "2"].includes(parents) && aCommit(first)) p.firstParents.push(first);
+    p.message = message.join("\n");
+    if (!(Number(parents) >= 2) || !aCommit(first)) break;
+    sha = first;
+  }
 }
 
 // The rows of a list GitHub gives a page at a time, through `api` as openPulls takes it, each row a line of JSON that

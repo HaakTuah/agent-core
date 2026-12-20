@@ -1,9 +1,9 @@
-// Only evidence that contradicts a declared wait (#2390). A wait is never clearance to proceed.
+// Evidence of an obsolete wait or hand-off head (#2390, #1993). A wait is never clearance to proceed.
 // Both the waking orchestrator and the daily look read one snapshot of each item, branch and head per run.
 import { ghCall, readPages } from "./gh-pages.mjs";
-import { aBranch, aCommit, aRepository, parseBounded } from "./guards.mjs";
+import { aBranch, aCommit, aRepository, parseBounded, seen } from "./guards.mjs";
 import { sinceIncluding, timeOf } from "./moment.mjs";
-import { waitsOn } from "./pr-waits.mjs";
+import { WAITS, waitsOn } from "./pr-waits.mjs";
 
 const ask = route => parseBounded(ghCall([route], { timeout: 30000, killSignal: "SIGKILL", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] }));
 export const BODY_BYTES = 256 * (1 << 10);
@@ -112,6 +112,23 @@ function quiet(base, { number, ref, sha }, cutoff, read, comments, activity) {
   } catch { return null; }
 }
 
+// A description's hand-off note: a line that opens "Hand-off:", bare, bold, a heading or an item of a list.
+export const HAND_OFF = /^(?:[-*] |#{1,6} )?(?:\*\*)?Hand-off:/mu;
+
+// Only an explicit opening declaration in a single visible hand-off. A later
+// hash could supersede it. A different head alone does not prove ancestry.
+function pastHead({ body, ref, sha, firstParents }) {
+  if (!body.includes("Hand-off:")) return false;
+  const parts = seen(body).split(HAND_OFF);
+  if (parts.length !== 2) return false;
+  const [note, ...waits] = parts[1].split("\n" + WAITS);
+  if (waits.length !== 1) return false;
+  const claim = /^(?:\*\*)? (?:Branch `([^`\n]+)`, )?(?:[Cc]urrent )?[Hh]ead(?: is|:)? (`?)([a-f0-9]{40})\2(?=\. |\.?(?:\n|$))/u.exec(note);
+  if (!claim || (claim[1] && claim[1] !== ref)) return false;
+  if (/\b[0-9a-f]{7,40}\b/iu.test(note.slice(claim[0].length)) || claim[3] === sha) return false;
+  return aCommit(sha) && Array.isArray(firstParents) && firstParents.includes(claim[3]) ? true : null;
+}
+
 function reason(pull, wait, { repo, closed, checks, silent }) {
   if (wait.kind === "item") {
     // waitsOn recognises the leading item. No repository or trailing prose sets a destination.
@@ -138,7 +155,7 @@ export function waitFacts(repo, pulls, now, { read = ask, comments = undefined }
   });
   const activity = once(ref => branchActivity(base, ref, read));
   const silent = p => quiet(base, p, now - 86400000, read, comments, activity);
-  const lines = [], unknown = [];
+  const lines = [], unknown = [], unproved = [];
   for (const p of pulls) {
     const ref = branchOf(p.ref);
     if (p.own !== true || !positive(p.number) || ref?.startsWith("dependabot/")) continue;
@@ -149,10 +166,21 @@ export function waitFacts(repo, pulls, now, { read = ask, comments = undefined }
     const wait = waitsOn(p.body);
     if (!wait?.kind || wait.kind === "the owner") continue;
     const why = reason(p, wait, { repo, closed, checks, silent });
+    const past = pastHead(p);
+    if (past === null) unproved.push(p.number);
+    if (why === null) unknown.push(p.number);
+    // The look recognises new advice by whole line. Resolving one fact cannot renew another.
     if (why) lines.push(`- #${p.number}: ${why}.`);
-    else if (why === null) unknown.push(p.number);
+    if (past) lines.push(`- #${p.number}: the branch has moved past the hand-off's head.`);
   }
-  const report = lines.length ? ["Update Waits on: the builder edits the line, or the orchestrator if the builder stopped.", ...lines].join("\n") : null;
-  const unread = unknown.length ? `Waits on: unverified for ${unknown.map(n => "#" + n).join(", ")}.` : null;
-  return { checks, report, unread };
+  return { checks, ...advice(lines, unknown, unproved) };
+}
+
+function advice(lines, unknown, unproved) {
+  const mend = "The builder edits the description, or the orchestrator if the builder stopped. "
+    + "Set Waits on: to the current wait and bring the hand-off's Next: up to this head in the same edit.";
+  const report = lines.length ? [mend, ...lines].join("\n") : null;
+  const missing = (what, list) => list.length && `${what} unverified for ${list.map(n => "#" + n).join(", ")}.`;
+  const unread = [missing(WAITS, unknown), missing("Hand-off head:", unproved)].filter(Boolean).join("\n") || null;
+  return { report, unread };
 }
