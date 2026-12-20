@@ -102,7 +102,7 @@ try {
   write("src/a.js", "export const a = x => x === 1;\nexport const b = y => y === 2;\nexport const c = z => z === 3;\n");
   sh("commit", "-qam", "another");
   r = run([], { STRENGTH_BASE: "main" });
-  ok(r.status === 1 && mended(r.stdout + r.stderr) && r.stderr.includes("src/a.js:3"), "once the baseline stands, a survivor on a changed line it does not list fails, with its mend", r.stdout + r.stderr);
+  ok(r.status === 1 && mended(r.stdout + r.stderr) && r.stderr.includes("src/a.js:3"), "round trip for strength.mjs: once the baseline stands, a survivor on a changed line it does not list fails, with its mend", r.stdout + r.stderr);
   write("src/b,a.js", "export const b = y => y === 2;\n"); sh("add", "--", "src/b,a.js");
   r = run([], { STRENGTH_BASE: "main" });
   ok(r.status === 1 && mended(r.stderr) && r.stderr.includes("src/b,a.js") && !r.stderr.includes("src/a.js:3"), "once the baseline stands, a changed file whose name holds a comma fails the run, with its mend, and the tool is not run", r.stdout + r.stderr);

@@ -135,7 +135,7 @@ for (const l of WHOLE) {
   const line = r.stdout.split("\n").find(x => x.startsWith(`- ${l}: wrote `)) ?? "";
   const scan = STEPS.find(s => s.lead === l).write !== writeShape || line.includes(`the step is done; left to the project: ${scanMend("checks/shape-baseline.json")}.`);
   ok(before === 1 && r.status === 0 && !missed(l).length && line && r.stdout.includes("the step is done") && wordsKept(rules, ruleTexts(dir)) && skipped && scan,
-    `"${l}", taken out, is written by --write: it reads done after it, no rule file's words changed, a baseline skipped by the size marks, and each shape baseline's writer's line naming what a project's own scan of paths does about it`, () => `${r.stdout}${r.stderr}\n---\n${report(notDone(dir))}`);
+    "round trip for step-writers.mjs: " + `"${l}", taken out, is written by --write: it reads done after it, no rule file's words changed, a baseline skipped by the size marks, and each shape baseline's writer's line naming what a project's own scan of paths does about it`, () => `${r.stdout}${r.stderr}\n---\n${report(notDone(dir))}`);
   back();
 }
 
@@ -459,7 +459,7 @@ for (const missing of ["core/kinds/*.md", "core/kinds/game/*.md"]) {
   const through = !held(dir).has(wf);
   put(wf, calls("c".repeat(40), "see core/y.md"));
   ok(through && held(dir).has(wf) && setAside(dir, [wf]) && read(wf) === calls("c".repeat(40), "see core/x.md") && dirty() === `M ${wf}`,
-    "a workflow whose calls' pins alone the sync moved is written, its write set aside and the moved pin put back; one changed beyond them is held", read(wf));
+    "round trip for sync-pins.mjs: a workflow whose calls' pins alone the sync moved is written, its write set aside and the moved pin put back; one changed beyond them is held", read(wf));
   git("stash", "drop", "-q");
   // (the manifest's first `Core:` line alone is its pin; a file whose count of pins changed is left and named)
   put(MANIFEST, "Core: a\nCore: b\n");

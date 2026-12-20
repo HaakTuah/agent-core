@@ -41,7 +41,7 @@ project({ "reports/b.md": 1500, "reports/sub/c.md": 2500, "other/d.md": 9000 });
 r = check("--write-reports");
 ok(r.status === 0 && JSON.stringify(baseline()) === JSON.stringify({ listed: { "reports/a.md": 3000, "reports/sub/c.md": 2500 } }), "--write-reports lists each report past the mark, in a folder inside the named ones too, and no file outside them or under the mark", r.out);
 r = check();
-ok(r.status === 0 && !said(r, /note reports/u), "with the baseline written, the check passes and notes nothing", r.out);
+ok(r.status === 0 && !said(r, /note reports/u), "round trip for reading-size.mjs: with the baseline written, the check passes and notes nothing", r.out);
 
 // a new report past the mark fails, with its mend; one under it does not
 project({ "reports/e.md": 1999, "reports/f.md": 2001 });

@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { kits, plan } from "../scripts/converge.mjs";
+import { tokens } from "../scripts/code-shape-lexer.mjs";
 import { blockOf } from "../scripts/core-owned.mjs";
 import { readCore } from "../scripts/core-path.mjs";
 import { fixtureReport } from "../scripts/stages/770-a-project-read-against-the-core.mjs";
@@ -31,7 +32,7 @@ import { CORE } from "../scripts/core-address.mjs";
 const { ok, done } = tally();
 
 // ---- the list: each script that writes a file, and where its round trip stands ----
-// `here`: this test; else the test that holds it. Each is read back by the reader named.
+// `here`: this test; else the test with the assertion labeled "round trip for <writer>: ".
 const WRITERS = {
   "init.mjs": ["here", "the starter kit's files, read by the YAML, Markdown and JSON readers, the manifest's, the configs', outline.mjs's of the purpose page, the one process and the fresh comparison"],
   "converge.mjs": ["here", "the one process's files, the kit's as it renders them, which its own plan reads back as nothing to write"],
@@ -93,9 +94,16 @@ ok(unlisted.length === 0, "each script that writes a file is a writer with its r
   unlisted.map(f => `scripts/${f} writes a file and stands in neither list of tests/round-trip-test.mjs. Mend: add its round trip there, a project of the upgrade test's kinds written and read back by each reader of the core's that reads it, and list it in WRITERS; or name it in ELSEWHERE with why no reader of a project reads it`).join("\n"));
 const gone = [...Object.keys(WRITERS), ...Object.keys(ELSEWHERE)].filter(f => !writing.includes(f));
 ok(gone.length === 0, "each script the lists name still writes a file", gone.map(f => `tests/round-trip-test.mjs names scripts/${f}, which writes no file now. Mend: take it out of the list`).join("\n"));
+const hasRoundTrip = (text, writer) => tokens(text).some(token =>
+  token.t === "str" && token.v.startsWith(`round trip for ${writer}: `));
+const example = 'ok(actual === expected,\r\n  "round trip for example.mjs: the reader returns what was written");';
+ok(hasRoundTrip(example, "example.mjs"), "a named round-trip assertion is found across line endings");
+ok(!hasRoundTrip('import "../scripts/example.mjs";', "example.mjs"), "a writer import alone is no round-trip assertion (#1177)");
+ok(!hasRoundTrip(`/* ${example} */`, "example.mjs") && !hasRoundTrip(JSON.stringify(example), "example.mjs"), "a commented or quoted call is no round-trip assertion");
+ok(!hasRoundTrip(example, "exam.mjs"), "a round-trip assertion for a different writer is no match");
 for (const [f, [at]] of Object.entries(WRITERS).filter(([, [at]]) => at !== "here")) {
   const text = fs.existsSync(path.join(root, at)) ? fs.readFileSync(path.join(root, at), "utf8") : "";
-  ok(text.includes(`scripts/${f}`), `  ${f}: its round trip stands in ${at}`, `${at} does not name scripts/${f}. Mend: write the round trip there, or here and mark it "here"`);
+  ok(hasRoundTrip(text, f), `  ${f}: its round trip stands in ${at}`, `${at} has no round-trip assertion for ${f}. Mend: give the write-and-read assertion there a label starting with "round trip for ${f}: " or put it here and mark it "here"`);
 }
 const ran = new Set();
 

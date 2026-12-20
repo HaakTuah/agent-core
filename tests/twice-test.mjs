@@ -68,7 +68,7 @@ const { ok, done } = tally();
   ok(read("CLAUDE.md").includes("core/new/place.md") && read("CLAUDE.md").includes("core/gone.md") && read("CLAUDE.md").includes(" docs/guide.md."), "a pointer moved, one to a file gone stays", read("CLAUDE.md"));
   ok(read("AGENTS.md") === before && read("reports/2026-11-01.md").includes("core/gone.md"), "no rule's text and no dated record is changed");
   const again = run(dir, ...fetched);
-  ok(!/Exact, which/u.test(again.stdout) && /For the auditor/u.test(again.stdout), "run again it finds nothing exact left", again.stdout);
+  ok(!/Exact, which/u.test(again.stdout) && /For the auditor/u.test(again.stdout), "round trip for twice.mjs: run again it finds nothing exact left", again.stdout);
 }
 
 // Where git writes CRLF to the disk (core.autocrlf, as on Windows), the copy unpacked from the core's archive holds CRLF
