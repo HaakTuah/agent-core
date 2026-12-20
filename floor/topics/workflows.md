@@ -2,7 +2,8 @@
 
 Read for checks, hooks, workflows, settings or security review (before work on the kinds
 `check`, `hook`, `workflow`, `settings`, `host` and `security-review` or the paths `.github/workflows/`,
-`checks/`, `scripts/check*`, `**/hooks/**`, `.githooks/**`, `scripts/tool-hooks.mjs`,
+`scripts/check*`, `checks/**.py`, `checks/**.sh`, `checks/**.js`, `checks/**.mjs`, `checks/**.ts`,
+`hooks/**`, `.githooks/**`, `.github/hooks/**`, `.kiro/hooks/`, `scripts/tool-hooks.mjs`,
 `hooks.json`, `settings.json` and `.github/settings.y*ml`).
 
 **Nothing duplicates the host.** A project, including the core, builds no check, hook, workflow or
