@@ -210,6 +210,8 @@ ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon"
     !follow.stdout.includes("export defect"), "an unfiled bug gives just the filing rule and its mend, without echoing the description");
   ok(printed(report, then).status === 0 && printed(report + "Filed as #14.", since).status === 0,
     "an earlier opening is spared and an issue in the part satisfies the current check");
+  const filed = "- Export left for a follow-up.\n    - Filed as #42.\n## Left\nThe expected error is “This bug is\nnot filed”.\nNothing was left for a follow-up.";
+  ok(printed(ready + filed, since).status === 0, "a nested reference, a wrapped quotation and an explicit negative need no mend");
   baseWith(held);
   // Asking for this heading also checks the guide against the checkout's actual floor changes.
   ok(only(printed(whole + NO_COST + "\nFloor guide unchanged: No owner action changes.\nWaits on: nothing\n## What holds it\nA rule", then, "+What holds it"), "Every rule says what holds it"),

@@ -60,3 +60,72 @@ test("absent or non-text input, long text, markup, paths and invalid numbers sup
     assert.ok(!result[0].includes(sample));
   }
 });
+
+test("a nested issue stays visible at either list indentation, a nested code example does not", () => {
+  for (const indent of ["  ", "    ", "\t"]) {
+    assert.deepEqual(followUpMends(`${readings}\n- ${defect}\n${indent}- Filed as #42.`), []);
+    assert.equal(followUpMends(`${left}\n- Export\n${indent}1. ${missing}`).length, 1);
+  }
+  for (const example of ["      - #42", "    ~~~\n    #42\n    ~~~"]) {
+    assert.equal(followUpMends(`${left}\n- ${defect}\n\n${example}`).length, 1);
+  }
+});
+
+test("ordinary negative and affirmative reports still differ with a linking verb", () => {
+  for (const verb of ["was", "is", "has been"]) {
+    assert.deepEqual(followUpMends(`${readings}\nNothing ${verb} left for a follow-up.`), []);
+    assert.equal(followUpMends(`${readings}\nA defect ${verb} left for a follow-up.`).length, 1);
+  }
+});
+
+test("a soft wrap inside a quotation changes neither reports nor references", () => {
+  for (const sample of ["left for\na follow-up", "This bug is\nnot filed"]) {
+    assert.deepEqual(followUpMends(`${left}\nThe expected error is “${sample}”.`), []);
+    assert.equal(followUpMends(`${readings}\n${sample}`).length, 1);
+    assert.equal(followUpMends(`${left}\n"${sample}"\n\n${defect}\nThe example says "See\n#42".`).length, 1);
+  }
+});
+
+test("a final stop is punctuation, an extra filename extension is part of the name", () => {
+  const text = `${readings}\n${defect} See inbox/export.md`;
+  assert.deepEqual(followUpMends(text + "."), []);
+  assert.deepEqual(followUpMends(text + ". More details there."), []);
+  assert.deepEqual(followUpMends(text + ".\n\n- More details there."), []);
+  assert.equal(followUpMends(text + ".old").length, 1);
+});
+
+test("a list's continuation indent follows its marker and returns to its parent", () => {
+  for (const item of ["- ", "12. ", "1) "]) {
+    const prefix = `${left}\n${item}${defect}\n\n`;
+    const margin = " ".repeat(item.length);
+    assert.deepEqual(followUpMends(prefix + margin + "  Tracked in #42."), []);
+    assert.equal(followUpMends(prefix + margin + "    Tracked in #42.").length, 1);
+  }
+  assert.deepEqual(followUpMends(`${left}\n- Export\n    - ${defect}\n        - See #4.`), []);
+  assert.equal(followUpMends(`${left}\n- Export\n    - ${defect}\n- Another item.\n\n      - #4`).length, 1);
+  assert.equal(followUpMends(`${left}\n- ${defect}\n\nSummary.\n\n    - #42`).length, 1);
+});
+
+test("a quote ends within one paragraph or list item and cannot hide the report next to it", () => {
+  for (const sample of ['"one\ntwo". A defect is not filed. "three\nfour"', '"one\n\nnot filed\n\ntwo"', '- "example\n- not filed\n- end"']) {
+    assert.equal(followUpMends(`${left}\n${sample}`).length, 1, sample);
+  }
+  assert.deepEqual(followUpMends(`${left}\n- Expected «not\n    filed».`), []);
+  assert.equal(followUpMends(`${left}\n- Left for\n    a follow-up.`).length, 1);
+  assert.equal(followUpMends(`${left}\nNothing was left for a follow-up. ${missing}`).length, 1);
+});
+
+test("a fence belongs to its list item, even when the closing indent changes", () => {
+  for (const open of ["- ~~~", "- Example\n    ~~~"]) {
+    for (const close of ["  ~~~", "    ~~~", ""]) {
+      const example = `${open}\n    #42\n${close}`;
+      assert.equal(followUpMends(`${left}\n${example}\n${missing}`).length, 1);
+      assert.deepEqual(followUpMends(`${left}\n${example.replace("#42", missing)}\nDone.`), []);
+    }
+  }
+});
+
+test("list markers and indentation still matter to the heading reader", () => {
+  assert.deepEqual(followUpMends(`- ${left}\n${missing}`), []);
+  assert.equal(followUpMends(`${left}\n- Export\n    ## Example\n    ${missing}`).length, 1);
+});
