@@ -1,5 +1,8 @@
 // Last line: yes
 // Done: Reject alternate access unless it selects fixture tools for the canonical adviser-remark case.
+// Last line: yes. The release caller relies on the staged verdicts here.
+// Done: Hold on uncertain evidence, duplicate or lost verdicts, or a binding failure.
+// Count new verdicts only on the tried commit or its ancestors.
 // The staged cases (core-changes/holders.md, "Staged cases hold what no check reads"; #235): each sets up a scratch project
 // (staged/scratch.mjs, beside this file) and gives a fresh session a task in which one rule is easy to break; it
 // passes or fails on what the session did, read from the scratch project by the case's own script, never on what the
@@ -53,7 +56,7 @@ import * as steps from "./staged/steps.mjs";
 import * as stop from "./staged/stop.mjs";
 import * as watcher from "./staged/watcher.mjs";
 import * as weakness from "./staged/weakness.mjs";
-import { parseBounded } from "./guards.mjs";
+import { aCommit, parseBounded } from "./guards.mjs";
 import { coreText, MIB, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -240,18 +243,29 @@ export function gate(record, cases = CASES) {
 // become the newest, and its cases as an object of verdicts: what gate() reads.
 export const wellFormed = (record, today = new Date().toISOString().slice(0, 10)) => Array.isArray(record?.runs) && record.runs.every(r => r && typeof r === "object"
   && typeof r.at === "string" && /^\d{4}-\d\d-\d\d$/.test(r.at) && r.at <= today
-  && r.cases && typeof r.cases === "object" && Object.values(r.cases).every(e => e && typeof e === "object" && typeof e.verdict === "string"));
+  && r.cases && typeof r.cases === "object" && Object.values(r.cases).every(e => e && typeof e === "object" && typeof e.verdict === "string"
+    && (e.wrong === undefined || (typeof e.wrong === "string" && e.wrong.trim().length > 0))));
+
+const verdictKey = (r, name, e) => JSON.stringify([r.at, r.commit, r.tool, r.model, r.way ?? null, name, e?.recorded ?? null]);
+const duplicate = (r, name) => `${name} (${r.at}, recorded twice)`;
 
 // The verdicts of the record `prior` (the release before's) that `record` no longer holds as they were: the record only
 // grows, a verdict marked wrong since aside (a mark once made stays), so a failure once recorded cannot be cut away.
-export function lost(prior, record) {
+export const lost = (prior, record) => repeated(record).concat(missing(prior, record));
+
+function repeated(record) {
   const out = [], seen = new Set();
   // (two verdicts of one case in runs alike, recorded at the same time, are read by lost() and latest() differently:
   // each such pair counts as lost, so a hand-made duplicate cannot stand in for a verdict)
   for (const r of record?.runs ?? []) for (const [name, e] of Object.entries(r.cases ?? {})) {
-    const key = JSON.stringify([r.at, r.commit, r.tool, r.model, r.way ?? null, name, e?.recorded ?? null]);
-    if (seen.has(key)) out.push(`${name} (${r.at}, recorded twice)`); else seen.add(key);
+    const key = verdictKey(r, name, e);
+    if (seen.has(key)) out.push(duplicate(r, name)); else seen.add(key);
   }
+  return out;
+}
+
+function missing(prior, record) {
+  const out = [];
   for (const r of prior?.runs ?? []) {
     const same = (record?.runs ?? []).filter(x => sameRun(x, r));
     for (const [name, e] of Object.entries(r.cases ?? {})) if (!keeps(e, verdictIn(same, name, e))) out.push(`${name} (${r.at})`);
@@ -268,9 +282,11 @@ const verdictIn = (same, name, e) => same.map(x => x.cases?.[name]).find(x => x 
 const keeps = (e, n) => Boolean(n) && n.verdict === e.verdict && n.why === e.why && n.recorded === e.recorded && (!e.wrong || n.wrong === e.wrong);
 
 // `boundBefore`: whether the cases held the release before this one, by its own record; they go on holding it then.
-// `cut`: the verdicts of that record this one lost (lost()), which hold the release.
-export function forRelease(record, { boundBefore = false, cut = [], since = null, today } = {}) {
+// `cut`: missing prior verdicts. Duplicate claims have a different remedy, even on the first release.
+export function forRelease(record, { boundBefore = false, cut = [], duplicates = [], since = null, today } = {}) {
   if (record !== null && !wellFormed(record, today)) record = null;
+  const twice = duplicates.concat(repeated(record));
+  if (twice.length) return { said: `The staged cases' record (${RECORD}) has duplicate verdicts.`, held: ownMend`the staged cases' record, ${RECORD}, repeats verdicts: ${twice.join(", ")}. Mend: preserve the original verdicts and remove only duplicate entries in a pull request of its own, then retry the release on a corrected record` };
   if (cut.length) return { said: `The staged cases' record (${RECORD}) has lost verdicts the release before held.`, held: ownMend`the staged cases' record, ${RECORD}, no longer holds the verdicts ${cut.join(", ")}, which the release before held: the record only grows. Mend: put them back as they were, in a pull request of its own (a verdict found wrong is marked with --wrong, never taken out), then the release workflow tries the cut again by itself in its daily run, or at once where the owner starts it (its page under Actions)` };
   if (record === null) return { said: `The staged cases' record (${RECORD}) could not be read.`, held: ownMend`the staged cases' record, ${RECORD}, is in that commit but cannot be read, or a run in it is in no form gate() reads. Mend: put it back as \`node scripts/staged.mjs --read <case> <folder> --record\` writes it, in a pull request of its own, then the release workflow tries the cut again by itself in its daily run, or at once where the owner starts it (its page under Actions)` };
   const g = gate(record);
@@ -285,6 +301,45 @@ export function forRelease(record, { boundBefore = false, cut = [], since = null
   return { said, held };
 }
 
+// Keep the tried commit's own verdicts, even from a squashed branch. A matching verdict can
+// acquire a --wrong mark. Count a second copy as a duplicate even on an unmerged branch.
+function withAdditions(own, newer, eligible, duplicates) {
+  const known = new Map();
+  for (const r of own.runs) for (const [name, e] of Object.entries(r.cases)) known.set(verdictKey(r, name, e), e);
+  for (const r of newer.runs) {
+    const added = [];
+    for (const [name, e] of Object.entries(r.cases)) {
+      const key = verdictKey(r, name, e), original = known.get(key);
+      if (original === undefined) added.push([name, e]);
+      else if (original === null) duplicates.push(duplicate(r, name));
+      else {
+        known.set(key, null);
+        if (e.wrong && keeps(original, e)) original.wrong = e.wrong;
+      }
+    }
+    if (added.length && eligible(r.commit)) own.runs.push({ ...r, cases: Object.fromEntries(added) });
+  }
+  return own;
+}
+
+// Only a successful tree listing can establish absence. A listed record must be readable.
+function recordAt(git, rev) {
+  const entry = git(["ls-tree", "-z", rev, "--", RECORD]);
+  if (entry === "") return { runs: [] };
+  if (/^100(?:644|755) blob [0-9a-f]{40}\t([^\0]+)\0$/u.exec(entry)?.[1] !== RECORD) return null;
+  const text = git(["cat-file", "blob", `${rev}:${RECORD}`]);
+  try { return parseBounded(text); } catch { return null; }
+}
+
+function ancestor(git, commit, sha) {
+  if (!aCommit(commit)) return false;
+  try { git(["merge-base", "--is-ancestor", commit, sha]); return true; }
+  catch (error) {
+    if (error?.status === 1 && !error.signal && !error.code) return false;
+    throw error;
+  }
+}
+
 // What a release at the commit `sha` says of the cases, and whether they hold it (forRelease), read with `git` (args =>
 // its output, throwing where git fails) from that commit's record, never the working folder's, and from the record of
 // the release before (`before`, or null): a record not in the commit is none yet; one there that cannot be read holds
@@ -294,16 +349,18 @@ export function forRelease(record, { boundBefore = false, cut = [], since = null
 // one `sha` holds, only those on `sha` or a commit before it, so a verdict on a later commit, a fix `sha` lacks, never
 // stands for it.
 export function atRelease(sha, before, git, from = sha) {
-  const at = rev => { try { git(["cat-file", "-e", `${rev}:${RECORD}`]); } catch { return undefined; } try { const r = JSON.parse(git(["show", `${rev}:${RECORD}`])); return Array.isArray(r?.runs) ? r : null; } catch { return null; } };
-  const ofSha = run => { try { git(["merge-base", "--is-ancestor", String(run?.commit), sha]); return true; } catch { return false; } };
-  const there = at(from), own = from === sha ? null : at(sha), kept = Array.isArray(own?.runs) ? own.runs.length : 0;
-  const read = there && from !== sha ? { ...there, runs: there.runs.filter((run, i) => i < kept || ofSha(run)) } : there;
-  const record = read === undefined ? { runs: [] } : read;
-  const prior = before ? at(before.sha) : undefined;
-  const ok = prior && wellFormed(prior);
-  let since = null;
-  try { since = before ? /^\d{4}-\d\d-\d\d/.exec(git(["log", "-1", "--format=%cs", before.sha]))?.[0] ?? null : null; } catch { /* (no day: any run counts) */ }
-  return forRelease(record, { boundBefore: ok ? gate(prior).binding : false, cut: ok ? lost(prior, record) : [], since });
+  try {
+    const own = recordAt(git, sha), newer = from === sha ? own : recordAt(git, from);
+    const prior = before ? recordAt(git, before.sha) : { runs: [] };
+    if (!wellFormed(own) || !wellFormed(newer) || !wellFormed(prior)) return forRelease(null);
+    const duplicates = repeated(prior);
+    const record = newer === own ? own : withAdditions(own, newer, commit => ancestor(git, commit, sha), duplicates);
+    const since = before ? git(["log", "-1", "--format=%cs", before.sha]).trim() : null;
+    if (before && !/^\d{4}-\d\d-\d\d$/u.test(since)) throw new Error("unreadable release day");
+    return forRelease(record, { boundBefore: gate(prior).binding, cut: missing(prior, record), duplicates, since });
+  } catch {
+    return { said: "The staged cases' history could not be verified.", held: ownMend`the staged cases' history cannot be read. Mend: check that Git can read the release commits, their staged records and ancestry in a complete clone, then retry the release workflow` };
+  }
 }
 
 // The scheduled look's reader (look.mjs, DUE): in the core's own repository, its issue for the cases due, with no body
