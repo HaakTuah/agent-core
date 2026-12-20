@@ -23,7 +23,7 @@ import { mended } from "../scripts/mend.mjs";
 import { stepEnv } from "../scripts/check.mjs";
 import { unrunWhy } from "../scripts/check-calls.mjs";
 import { nugetScratch } from "../scripts/nuget-gate-scratch.mjs";
-import { root, tally } from "../scripts/scratch-core.mjs";
+import { loadedBy, root, tally } from "../scripts/scratch-core.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 
 const { ok, done } = tally();
@@ -48,6 +48,13 @@ const START = {
   ".github/workflows/nuget.yml": "name: nuget\n",
   ".github/workflows/restore.yml": "name: restore\n",
 };
+// The look calls just one Node script. Copy its imports into each checkout, leaving the whole job its full core.
+const lookFiles = ["nuget-look.sh", ...loadedBy("nuget.mjs")];
+function copyLook(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  for (const file of lookFiles) fs.copyFileSync(path.join(root, "scripts", file), path.join(dir, file));
+}
+
 let n = 0;
 // The step's answer on a pull request that changes `files` (null removes one) from a project that starts as `start`.
 // With `steps`, the look runs in the environment check.mjs gives the steps it runs (stepEnv), not the scratch's own.
@@ -58,7 +65,7 @@ function gate(files, { start = {}, base = true, caller = "nuget.yml", link = nul
   git(dir, "init", "-q", "-b", "main");
   const put = set => { for (const [f, text] of Object.entries(set)) { const at = path.join(dir, f); if (text === null) fs.rmSync(at); else { fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(at, text); } } };
   put({ ...START, ...start });
-  fs.cpSync(path.join(root, "scripts"), path.join(dir, "core/scripts"), { recursive: true });
+  copyLook(path.join(dir, "core/scripts"));
   if (link) fs.symlinkSync(link[1], path.join(dir, link[0]));
   git(dir, "add", "-A");
   git(dir, "commit", "-q", "-m", "base");
@@ -244,7 +251,7 @@ printf '{"project":{"restore":{"projectPath":"%s/%sx.csproj"},"frameworks":{"x":
     fs.mkdirSync(dir);
     git(dir, "init", "-q", "-b", "main");
     for (const [f, text] of Object.entries({ ...START, ...files, "core-manifest.md": `# Core manifest\n\nCore: ${CORE} at ${"a".repeat(40)}, copied whole under ${copy} (never edited here).\n` })) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); }
-    fs.cpSync(path.join(root, "scripts"), path.join(dir, copy, "scripts"), { recursive: true });
+    copyLook(path.join(dir, copy, "scripts"));
     git(dir, "add", "-A");
     git(dir, "commit", "-q", "-m", "base");
     const baseSha = git(dir, "rev-parse", "HEAD");
