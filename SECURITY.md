@@ -406,10 +406,12 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      A synthetic checkout, local origin and temporary client home only. Require a
      verified guest root before checking its synthetic account file. Match the shell,
      read-only profile, hook definitions, direct feedback and separate namespaces.
+     Match the inner executable, flag and literal body against the pinned declarations.
+     Require both a changed command and a wrong route to fail before client startup.
      Reject private visibility and retain scratch on uncertain exit. No thread or account request.
      limits: 30 seconds per launch, 1 MiB per pipe for 32 client and 2 supervisor
      messages respectively, 1,024 bytes of launcher status, 4,096 bytes of shell
-     output in 5 seconds, 5 direct calls with 1 MiB input each, 65,536 bytes of
+     output in 5 seconds, 2 rejected probes and 5 direct calls with up to 1 MiB input each, 65,536 bytes of
      feedback per stream and 20 seconds each, journal below 65,536 bytes.
      hostile tests: `tests/worker-guest-test.mjs`, `tests/worker-native-test.mjs`, `tests/worker-program-test.mjs`.
    - simulated setup and turn events in the offline batch

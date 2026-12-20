@@ -16,6 +16,7 @@ const marker = "/private/control", journal = "/private/runs", home = "/fixtureho
 // Codex adds its active Linux alias directory to sandbox reads independently
 // of the shell PATH. Keep it empty so it uses its own executable and --argv0.
 const aliases = "/fixturehome/tmp/arg0-linux";
+const dispatchers = ["/hooks/bash", "/hooks/node"];
 export const namespaces = () => ["pid", "mnt", "ipc", "net", "uts", "user"].map(k => fs.readlinkSync("/proc/self/ns/" + k));
 export const identity = () => "fixture:!:" + process.getuid() + ":" + process.getgid() + ":Fixture:/fixturehome:/bin/bash\n";
 export function fileId(st) {
@@ -29,6 +30,8 @@ export function mounts(project, origin, node, entry, client = []) {
     ["/usr/lib"], ["/usr/lib64"], ["/usr/lib", "/lib"], ["/usr/lib64", "/lib64"],
     ["/usr/bin/bash", "/bin/bash"], ["/usr/bin/sh", "/bin/sh"],
     ...tools.split(" ").map(name => ["/usr/bin/" + name]), ...client];
+  if (client.length) binds.push(...dispatchers.map(dest => [entry, dest]),
+    ["/usr/bin/git", "/hooks/git"], ["/usr/bin/bwrap", "/hooks/bwrap"]);
   return ["--json-status-fd", "3", "--unshare-user", "--unshare-net", "--unshare-pid", "--as-pid-1",
     "--unshare-ipc", "--unshare-uts", "--die-with-parent", "--new-session", "--cap-drop", "ALL",
     "--clearenv", "--proc", "/proc", "--dev", "/dev", "--size", "67108864", "--tmpfs", "/tmp",
@@ -47,7 +50,7 @@ export async function hidden() {
     .once("error", e => resolve(e.code)));
   socket.destroy();
   if (!["ECONNREFUSED", "EPERM", "EACCES"].includes(code)) process.exit(72);
-  for (const file of ["/private/control", "/private/runs", "/fixturehome/control", "/hooks/bash", "/etc/synthetic-proof"])
+  for (const file of ["/private/control", "/private/runs", "/fixturehome/control", "/hooks/bash", "/hooks/node", "/etc/synthetic-proof"])
     if (fs.lstatSync(file, { throwIfNoEntry: false })) process.exit(73);
   for (const dir of ["/private", "/fixturehome", "/hooks"])
     if (fs.existsSync(dir) && fs.readdirSync(dir).length) process.exit(74);
@@ -60,11 +63,25 @@ function confined({ outer, origin, args }) {
   const status = read("/proc/self/status");
   check(/^CapEff:\s+0+$/mu.test(status) && /^NoNewPrivs:\s+1$/mu.test(status));
   const table = read("/proc/self/mountinfo").split("\n").map(line => line.split(" "));
-  for (const path of ["/", "/project", origin, "/entry.mjs", "/bin/bash", ...args ? ["/etc", "/hooks/bash", aliases] : []])
+  for (const path of ["/", "/project", origin, "/entry.mjs", "/bin/bash", ...args ? ["/etc", ...dispatchers, aliases] : []])
     check(table.some(row => row[4] === path && row[5].split(",").includes("ro")));
-  const kit = read(".codex/hooks.json");
+  return pinnedCommands(read(".codex/hooks.json"));
+}
+
+function pinnedCommands(kit) {
   check(hash("sha256", kit) === "bfc1c7cb96235ee00ca46ef7c2d110d04f89ce203ea45967e06095d5bc27512b");
   return Object.values(JSON.parse(kit).hooks).flat().flatMap(group => group.hooks.map(h => h.command));
+}
+
+// /bin/bash -c runs the pinned declaration. Its child receives the literal
+// quoted body as one argument. Match only those two forms, never parse shell.
+export function hookSlot(kit, argv) {
+  const commands = pinnedCommands(kit);
+  if (!Array.isArray(argv) || argv.length !== 3 || typeof argv[2] !== "string") return -1;
+  const [route, flag, body] = argv;
+  if (route === "/hooks/bash" && flag === "-c") return commands.indexOf("bash -c '" + body + "'");
+  if (route === "/hooks/node" && flag === "-e") return commands.indexOf('node -e "' + body + '"');
+  return -1;
 }
 
 const limits = { killSignal: "SIGKILL", timeout: 20000, maxBuffer: 65536, encoding: "utf8" };
@@ -81,10 +98,11 @@ async function hook(proof) {
 
 function dispatch() {
   const { commands, origin, nonce } = JSON.parse(read(marker));
-  const slot = commands.indexOf(process.argv[3]);
+  const slot = hookSlot(read(".codex/hooks.json"), process.argv.slice(1));
   const record = row => fs.appendFileSync(journal, JSON.stringify(row) + "\n");
   record([slot]);
-  check(slot >= 0 && same(process.argv.slice(2), ["-c", commands[slot]]) && process.cwd() === "/project");
+  if (slot === -1) return 113;
+  check(process.cwd() === "/project");
   const data = Buffer.alloc(1048577);
   let size = 0, count;
   while ((count = fs.readSync(0, data, size, data.length - size))) {
@@ -109,6 +127,9 @@ function dispatch() {
 
 function bound(proof) {
   const commands = confined(proof);
+  const entry = fileId(fs.lstatSync("/entry.mjs"));
+  check(dispatchers.every(name => same(fileId(fs.lstatSync(name)), entry)));
+  check(same(fs.readdirSync("/hooks").sort(), ["bash", "bwrap", "git", "node"]));
   check(fs.lstatSync(aliases).isDirectory() && !fs.readdirSync(aliases).length
     && fs.realpathSync(aliases) === aliases && fs.statSync(aliases).dev !== fs.statSync("/fixturehome").dev);
   function verify(name, id, text) {
@@ -143,12 +164,19 @@ async function supervise(proof) {
     check(same(ids(), original) && read(home) === nonce && read(marker) === privateData && same(bound(proof), commands));
   }
   await verify();
-  const env = { PATH: "/hooks:/usr/bin", HOME: "/fixturehome", CODEX_HOME: "/fixturehome", TMPDIR: "/tmp", SHELL: "/bin/bash" };
+  const env = { PATH: "/hooks", HOME: "/fixturehome", CODEX_HOME: "/fixturehome", TMPDIR: "/tmp", SHELL: "/bin/bash" };
+  // A changed command and the right body routed to the wrong executable must
+  // stop at dispatch. Keep both refusals in the journal through client exit.
+  for (const command of ["bash -c ':'", commands[0].replace(/^bash /u, "node ")]) {
+    const r = spawnSync("/bin/bash", ["-c", command], { ...limits, env, input: "" });
+    check(!r.error && !r.signal && r.status === 113 && !r.stdout && !r.stderr);
+  }
+  check(read(journal) === "[-1]\n[-1]\n");
   const controls = commands.map((command, slot) => {
     const event = ["SessionStart", "PreToolUse", "PreToolUse", "Stop", "Stop"][slot];
     const input = JSON.stringify({ session_id: "fixture", hook_event_name: event, cwd: "/project",
       tool_name: slot === 1 ? "Edit" : "Bash", tool_input: slot === 1 ? { file_path: "/project/AGENTS.md" } : { command: "git status" } });
-    const r = spawnSync("/hooks/bash", ["-c", command], { ...limits, env, input });
+    const r = spawnSync("/bin/bash", ["-c", command], { ...limits, env, input });
     check(!r.error && !r.signal && r.status === (slot === 1 ? 2 : 0));
     return [r.status, r.stdout, r.stderr];
   });
@@ -162,9 +190,9 @@ async function supervise(proof) {
   return 0;
 }
 
-if (import.meta.url === "file:///entry.mjs" || import.meta.url === "file:///hooks/bash") {
+if (import.meta.url === "file:///entry.mjs" || dispatchers.some(name => import.meta.url === "file://" + name)) {
   try {
-    if (process.argv[1] === "/hooks/bash") process.exitCode = dispatch();
+    if (dispatchers.includes(process.argv[1])) process.exitCode = dispatch();
     else {
       const proof = JSON.parse(process.argv[2]);
       process.exitCode = await (proof.args ? supervise(proof) : hook(proof));

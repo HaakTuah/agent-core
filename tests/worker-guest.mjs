@@ -128,7 +128,7 @@ export function controls(rows, advice) {
 export function checkedJournal(text, ns) {
   check(typeof text === "string" && Buffer.byteLength(text) < 65536);
   const lines = text.split("\n");
-  check(lines.pop() === "" && lines.length === 10);
+  check(lines.shift() === "[-1]" && lines.shift() === "[-1]" && lines.pop() === "" && lines.length === 10);
   for (let i = 0; i < 5; i++) {
     check(lines[2 * i] === JSON.stringify([i]));
     const row = lines[2 * i + 1], inner = JSON.parse(row)[2];
@@ -154,7 +154,7 @@ async function launchGuest(f, batch) {
     marker: put(etc + "/synthetic-proof", nonce), entry: put(etc + "/passwd", identity()) };
   const companion = client + "-code-mode-host";
   check(fs.lstatSync(companion).isFile());
-  const start = mounts(project, origin, process.execPath, entry, [[entry, "/hooks/bash"], [etc, "/etc"],
+  const start = mounts(project, origin, process.execPath, entry, [[etc, "/etc"],
     [client, "/usr/bin/codex"], [companion, "/usr/bin/codex-code-mode-host"], ["/usr/bin/bwrap"]]);
   const attempt = randomUUID();
   let session, ns, stopped = false, released = false, done = false, status = "";

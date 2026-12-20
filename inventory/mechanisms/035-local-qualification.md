@@ -62,7 +62,8 @@
   checks the five pinned definitions, startup context, foreground command
   observations and both Stops. It has no live launcher or case verdict.
   A separate offline Linux guest checks a fixed shell command in a fresh
-  synthetic checkout and runs five direct hook controls in separate roots.
+  synthetic checkout. It refuses a changed command and a wrong executable,
+  then runs five direct hook controls in separate roots.
   It checks the private socket and paths, verifies the hook journal and
   waits for namespace exit. It never starts a thread.
   Bind edits and stop to the same fixture session before its guarded push.

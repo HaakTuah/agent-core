@@ -702,9 +702,11 @@ Codex and its code-mode companion. Use only with the five reviewed kit hooks.
 The client gets a disposable home and a synthetic account entry inside its root.
 An empty read-only mount prevents creation of helper aliases that would make
 part of that home readable. Codex can warn that it could not create aliases.
-The check requires both shell snapshot options off, a read-only shell command
-and five direct hook results, including a protected edit refusal. It tests
-private paths and a socket. It cannot show hook execution in a thread.
+Before startup, the guest runs the hook declarations through the project's
+shell. It must reject a changed command and a wrong executable, then match
+all five direct hook results, including a protected edit refusal. The check
+requires both shell snapshot options off and a read-only shell command.
+It tests private paths and a socket. It cannot show hook execution in a thread.
 No account, network service, model or staged case is involved. No owner run requested.
 
 **Offline executor check for core developers** (#2541).

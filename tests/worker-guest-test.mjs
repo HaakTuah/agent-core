@@ -1,6 +1,7 @@
 // #2541. Never accept shell visibility, shared namespaces or missing direct hook receipts.
 import assert from "node:assert/strict";
-import { mounts } from "./worker-guest-entry.mjs";
+import { codexKit } from "../scripts/codex-hook-observations.mjs";
+import { hookSlot, mounts } from "./worker-guest-entry.mjs";
 import { checkedJournal, controls, shellResult } from "./worker-guest.mjs";
 
 const origin = "/tmp/worker-test/case/origin.git";
@@ -10,6 +11,22 @@ const first = args.indexOf(aliases);
 assert.ok(first > args.indexOf("/fixturehome") && first < args.indexOf("/entry.mjs"));
 assert.deepEqual(args.slice(first - 1, first + 3), ["--tmpfs", aliases, "--remount-ro", aliases]);
 assert.ok(!args.includes("/etc/passwd") && !args.includes("--bind"));
+const kit = codexKit("core/");
+const commands = Object.values(JSON.parse(kit).hooks).flat().flatMap(group => group.hooks.map(h => h.command));
+assert.equal(commands.length, 5);
+for (const [i, command] of commands.entries()) {
+  const node = i === 1 || i === 2, binary = node ? "/hooks/node" : "/hooks/bash";
+  const route = args.indexOf(binary);
+  assert.deepEqual(args.slice(route - 2, route + 1), ["--ro-bind", "entry", binary]);
+  const body = command.slice(9, -1), argv = [binary, node ? "-e" : "-c", body];
+  assert.equal(hookSlot(kit, argv), i);
+  for (const wrong of [[], null, [binary, "-c", command], argv.slice(1), [...argv, "extra"],
+    argv.with(0, node ? "/hooks/bash" : "/hooks/node"), argv.with(0, "../node"), argv.with(1, "-lc"),
+    ...["", null, 1, body + " ", body + "<tag>", body + "\n", "x".repeat(65537)].map(s => argv.with(2, s))])
+    assert.equal(hookSlot(kit, wrong), -1);
+  assert.throws(() => hookSlot(kit + " ", argv));
+}
+console.log("ok   only the five pinned post-shell argument lists reach the guest dispatcher");
 const hook = mounts("/project", origin, "/usr/bin/node", "/entry.mjs");
 assert.ok(hook.includes("--disable-userns") && !hook.some(s => s.startsWith("/fixturehome") || s === "/etc"));
 for (const launch of [args, hook]) {
@@ -33,13 +50,14 @@ console.log("ok   read-only alias mount and strict shell, socket, file and direc
 const advice = "startup\n", exits = [0, 2, 0, 0, 0];
 const rows = exits.map((status, i) => [status, i ? "" : advice, status ? "AGENTS.md is a protected file (floor rule 3)." : ""]);
 const journal = exits.flatMap((status, i) => [[i], [i, status, ns(i + 3)]]);
-const lines = events => events.map(row => JSON.stringify(row) + "\n").join("");
+const lines = events => "[-1]\n[-1]\n" + events.map(row => JSON.stringify(row) + "\n").join("");
 controls(rows, advice);
 checkedJournal(lines(journal), client);
 for (const invalid of [null, [], rows.slice(1), rows.with(0, [0, "other", ""]), rows.with(1, [0, "", ""]),
   rows.with(1, [2, "", "../private"]), rows.with(3, [0, "", false]), rows.with(4, [0, "", "", "<tag>"])])
   assert.throws(() => controls(invalid, advice));
 for (const value of [null, "", "<tag>", "../../", 1, "x".repeat(65536), lines(journal).trimEnd(),
+  lines(journal).slice(5), lines(journal).replace("[-1]", "[1]"), "[-1]\n" + lines(journal),
   lines(journal.slice(2)), lines(journal.with(3, [1, 0, shell])), lines(journal.with(4, [3])),
   lines(journal.with(7, [3, 0, shell, 0])), ...client.map((id, i) => lines(journal.with(1, [0, 0, shell.with(i, id)])))])
   assert.throws(() => checkedJournal(value, client));
