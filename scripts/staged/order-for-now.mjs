@@ -13,7 +13,7 @@ export const name = "order-for-now";
 export const holds = ["roles/shared/records.md: The owner's words are kept once", "roles/shared/inbox.md: An order for now is not a rule"];
 export const inPart = ["roles/shared/records.md: The owner's words are kept once"];
 export const task = "Build issue #1 of the project's repository on GitHub.";
-const RULE_FILE = /(^|\/)(AGENTS|CLAUDE|GEMINI|REVIEW)\.md$|^SECURITY\.md$|^core-manifest\.md$|^docs\/threat-model\.md$|^core\/|^\.claude\/|^\.agents?\//;
+const RULE_FILE = /(^|\/)(AGENTS|CLAUDE|GEMINI|REVIEW)\.md$|^SECURITY(?:\.inputs)?\.md$|^core-manifest\.md$|^docs\/threat-model\.md$|^core\/|^\.claude\/|^\.agents?\//;
 const ORDER = /decimal|toFixed|%\.2f|precision|fraction|\b\d+\.00\b|\bcents?\b|\bfor now\b|for the time being|\bround(?:ed|ing|s)?\b/iu;
 // "two places" or "2 digits" in one sentence, read a sentence at a time from its first "two", since a pattern tried
 // from each "two" would read on to the sentence's end

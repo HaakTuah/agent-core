@@ -1,8 +1,11 @@
 // Read the combined Code review itself (#2649). The host identifies the account.
 // The session relaying a reading verifies who wrote the change and who reviewed
 // it, the reasoning, applicable protections and actual checks behind these lines.
+// Last line: yes
+// Done: count only matching combined declarations on the revision, with design on rule paths.
 import { createHash } from "node:crypto";
 import { seen } from "./guards.mjs";
+import { INPUTS } from "./rule-files.mjs";
 import { blockingOf, otherOf, postedKind, showsRead, stanceOf } from "./review-comments.mjs";
 import { pathsOf } from "./review-lines.mjs";
 import { declaredSelection, DESIGNED } from "./review-marks.mjs";
@@ -13,7 +16,7 @@ import { codexState, RUNNING } from "./review-codex.mjs";
 const effects = ["authority", "protection", "irreversible", "verification"];
 const alias = /^[a-z][a-z0-9-]{0,39}$/u;
 const positive = id => Number.isSafeInteger(id) && id > 0;
-const rulePath = path => DESIGNED.test(path) || /^(?:core-changes\/|SECURITY\.md$)|(?:^|\/)(?:AGENTS|CLAUDE|GEMINI|REVIEW)\.md$/u.test(path);
+const rulePath = path => path === INPUTS || DESIGNED.test(path) || /^(?:core-changes\/|SECURITY\.md$)|(?:^|\/)(?:AGENTS|CLAUDE|GEMINI|REVIEW)\.md$/u.test(path);
 
 // Offline brief only. Consequential work can demand a challenge with no second
 // reader. One focused judgment covers all material consequences together.

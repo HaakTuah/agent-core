@@ -3312,7 +3312,7 @@ export function protectedPath(rel, manifest) {
   const low = rel.toLowerCase();
   if (/^\.(?:github|claude|claude-plugin|codex|kiro|agents|agent)\//u.test(low)) return true;
   if (/(?:^|\/)(?:agents|agents\.override|claude|gemini|review)\.md$/u.test(low)) return true;
-  if (["security.md", "core-manifest.md", "docs/threat-model.md", ...CHECK_FILES].includes(low)) return true;
+  if (["security.md", "security.inputs.md", "core-manifest.md", "docs/threat-model.md", ...CHECK_FILES].includes(low)) return true;
   if (manifest === null) return true; // (the core, where every file is protected: its SECURITY.md, rule 3)
   const { core, floor } = copiesOf(manifest);
   return [core, floor].some(f => f !== null && low.startsWith(f.toLowerCase()));

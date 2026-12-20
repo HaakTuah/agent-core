@@ -10,7 +10,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { notDone, STEPS } from "../scripts/steps.mjs";
+import { notDone, project, STEPS } from "../scripts/steps.mjs";
+import { inputList } from "../scripts/step-checks-hostile.mjs";
 import { runsRunner } from "../scripts/tests-named.mjs";
 import { MAP, NETWORK, partsCarried, readMap, runIn } from "../scripts/tests-run.mjs";
 
@@ -24,8 +25,8 @@ ok(step.length === 1, "the sync's step for named inputs is there to read the cor
 const missed = notDone(root, step);
 ok(!missed.length, `the core's SECURITY.md lists its inputs under rule 5, each naming hostile tests that are there${missed.length ? `: ${missed.map(m => m.mend).join(" ")}` : ""}`);
 
-const security = read("SECURITY.md"), workflow = read(".github/workflows/tests.yml"), map = readMap(read(MAP)), carried = partsCarried(workflow);
-const rule5 = /^5\. [\s\S]*?(?=^\d+\. |^#|(?![\s\S]))/mu.exec(security)?.[0] ?? "";
+const workflow = read(".github/workflows/tests.yml"), map = readMap(read(MAP)), carried = partsCarried(workflow);
+const rule5 = missed.some(m => m.unread) ? "" : inputList(project(root)).block.join("\n");
 // (an input names its hostile tests after those words, each in backticks, up to the sentence's or clause's end: one file, or a file for each reader)
 const named = new Set([...rule5.matchAll(/hostile\s+tests:((?:[^`.;]|`[^`]*`)*)/gu)].flatMap(m => [...m[1].matchAll(/`(tests\/hostile-[a-z-]+-test\.mjs)`/gu)].map(x => x[1])));
 const files = fs.readdirSync(path.join(root, "tests")).filter(f => /^hostile-[a-z-]+-test\.mjs$/u.test(f)).map(f => `tests/${f}`);

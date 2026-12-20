@@ -18,6 +18,7 @@ import { ghApi } from "./labels.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { coreItself, rulesFile } from "./core-path.mjs";
 import { andHidden } from "./hidden.mjs";
+import { INPUTS, inputRule } from "./rule-files.mjs";
 import { matcher } from "./select-matcher.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
 import { isObject } from "./shape-config.mjs";
@@ -274,7 +275,11 @@ export const saysWhatItGuards = text => {
 // Keep external mentions separate from the file's own claim.
 function references(tests) {
   const entries = fs.existsSync("scripts/holders") ? fs.readdirSync("scripts/holders").map(f => `scripts/holders/${f}`) : [];
-  const rules = ["AGENTS.md", "SECURITY.md", ...coreItself(".") ? [] : ["core-manifest.md"], ...entries].map(f => andHidden(".", f, ownText(f), ownText)).filter(t => t !== null).join("\n");
+  const read = f => andHidden(".", f, ownText(f, { linked: f !== INPUTS }), ownText);
+  const security = read("SECURITY.md"), rule = inputRule(security);
+  if (rule?.separate && !rule.mixed) entries.push(INPUTS);
+  if (!coreItself(".")) entries.push("core-manifest.md");
+  const rules = [security, read("AGENTS.md"), ...entries.map(read)].filter(t => t !== null).join("\n");
   return new Set([...tests].filter(t => rules.includes(t)));
 }
 

@@ -195,6 +195,10 @@ for (const [args, what] of [[["checks/shape.json", "--junit", "nowhere"], "a fol
     ".github/shape.json": JSON.stringify({ baseline: ".github/shape-baseline.json", code: ["src", "tests"], tests: ["tests/"] }), "src/a.mjs": "export const a = 1;\n", "tests/a-test.mjs": "import '../src/a.mjs';\n" };
   const guards = d => /not weighed, rule reference/u.test(read(d));
   ok(!guards(own("guarding", files)) && guards(copy("guarding", files)), "only a project counts its manifest reference");
+  const inventory = { ...files, "SECURITY.inputs.md": "- saved file, limits: 1 KB, hostile tests: `tests/a-test.mjs`." };
+  ok(!guards(own("unrelated", inventory)) &&
+    guards(own("listed", { ...inventory, "SECURITY.md": "5. **Input**\n   Inputs in `SECURITY.inputs.md`.\n" })),
+    "the test audit counts a separate list only where rule 5 names it");
 }
 
 console.log(`${count - failed} of ${count} passed`);

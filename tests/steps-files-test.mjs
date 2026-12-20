@@ -7,6 +7,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { protectedPath } from "../scripts/tool-hooks.mjs";
+import { ruleFiles, ruleByName } from "../scripts/rule-files.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { MOVED_GLOB, NEW_GLOBS } from "../scripts/step-checks-moved.mjs";
 import { leadsFrom, moved, movedMap, movedOf } from "../scripts/moved.mjs";
@@ -63,6 +65,16 @@ ok(missedInputs.length === 1 && /newest version/u.test(missedInputs[0].mend) && 
   "an item that names its version otherwise is still asked to name the newest, and an item's control characters never reach the mend", report(missedInputs));
 missedInputs = rule5("   Each message a peer sends, its size checked.\n");
 ok(missedInputs.length === 1 && missedInputs[0].mend.includes("as an item of its own"), "inputs written as a paragraph, no item in it, are reported, the mend saying to list them", report(missedInputs));
+{
+  const file = "SECURITY.inputs.md", at = path.join(lockProject, file);
+  const listed = () => ruleFiles(project(lockProject).read).includes(file);
+  fs.writeFileSync(at, "   - a link; limits: 10 bytes; hostile tests: `tests/hostile/`.\n");
+  ok(!listed() && !rule5("   Inputs in `SECURITY.inputs.md`.\n").length && listed(),
+    "in the kit, only rule 5 naming the list brings it into the rule files");
+  ok(ruleByName(file) && protectedPath(file, "") && protectedPath(file.toUpperCase(), "") && !protectedPath("docs/" + file, ""),
+    "the edit hook protects the root file and its name already needs code review");
+  fs.unlinkSync(at);
+}
 fs.writeFileSync(secFile, secAsKit.replace(/^5\. .*\n/m, ""));
 ok(notDone(lockProject, inputs)[0]?.mend.includes("could not read the project"), "a SECURITY.md with no rule 5 is reported as not read, never as done");
 fs.writeFileSync(secFile, secAsKit);
