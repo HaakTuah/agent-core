@@ -128,7 +128,7 @@ const together = changedTogether([...Array(3).fill(["p", "q"]), Array.from({ len
 ok(together.commits === 3 && same(together.pairs, [{ files: ["p", "q"], together: 3, share: 1 }]), "files changed together are counted, a commit that touches more than 30 left out");
 ok(same(m.changedTogether.pairs, [{ files: ["engine/dice.mjs", "engine/rules.mjs"], together: 3, share: 1 }]) && m.changedTogether.mostChanged[0].file === "engine/rules.mjs", "a file outside the code read counts in no pair");
 
-// A whole run, in a project that holds the core's copy: its own code alone, its history and its suites.
+// A whole run in a project with a core copy.
 function init(cwd) {
   const git = (...args) => execFileSync("git", [...foregroundMaintenance, ...args], { cwd, stdio: "ignore" });
   git("init", "-q");
@@ -152,16 +152,17 @@ const probe = `data:text/javascript,${encodeURIComponent(`
   syncBuiltinESMExports();
 `)}`;
 const script = path.join(here, "code-shape.mjs");
-const cli = (args, cwd = here) => spawnSync(process.execPath, args, { cwd, encoding: "utf8" });
+const cli = (args, cwd = here, env) => spawnSync(process.execPath, args, { cwd, env, encoding: "utf8" });
 const out = path.join(dir, "out.json");
-const audit = repo => cli(["--import", probe, script, "--repo", repo, "--json", out]);
+const audit = repo => cli(["--import", probe, script, "--repo", repo, "--json", out], here, {
+  ...process.env, LC_ALL: "C", GIT_CEILING_DIRECTORIES: path.dirname(fs.realpathSync(outside)),
+});
 const readReport = run => run.status === 0 ? JSON.parse(fs.readFileSync(out, "utf8")) : null;
 try {
   const git = init(dir);
   fs.mkdirSync(path.join(dir, "core/scripts"), { recursive: true });
   for (const f of ["code-shape.mjs", "code-shape-lexer.mjs", "code-shape-readers.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "started.mjs", "core-path.mjs", "own-read.mjs", "core-address.mjs", "guards.mjs", "own-mend.mjs", "javascript-functions.mjs", "shape-input.mjs", "tree-walk.mjs", "parser.mjs", "await-reply.mjs", "parser-worker.mjs", "packages.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
-  // (the copy's packages, as the sync installs them: the core's own, copied, since the core's reader reads nothing through a
-  // link out of the copy; all but Python's, which no reader here runs)
+  // Copy the packages the reader uses. It follows no link outside the core copy.
   fs.cpSync(path.join(here, "../.packages"), path.join(dir, "core/.packages"), { recursive: true, filter: src => path.resolve(src) !== path.resolve(here, "../.packages/pypi") });
   fs.mkdirSync(path.join(dir, "src"));
   for (let k = 0; k < 3; k++) {
