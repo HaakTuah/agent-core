@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { tokens } from "../scripts/code-shape-lexer.mjs";
 import { imports } from "../scripts/code-shape-readers.mjs";
 import { CORE, CORE_SOURCE } from "../scripts/core-address.mjs";
+import { OWN } from "../scripts/core-path.mjs";
 import { COMMAND } from "../scripts/helper-call.mjs";
 import { linked, named, options } from "../scripts/init.mjs";
 import { said } from "../scripts/adoption.mjs";
@@ -310,9 +311,7 @@ if (p.status === 0) {
   for (const f of ["src", "checks/near.json", "checks/near-baseline.json"]) fs.rmSync(path.join(p.dir, f), { recursive: true, force: true });
   // (the core runs the same check on itself, with its own config and baseline (#339): it passes as the core stands, a
   // copy added fails, and its mend names the path a session types there, with no "core/" before it)
-  // (the core without its own tests/ and the scripts the check does not import, which are most of the code it reads and
-  // which no case here is about: a run costs what it reads, so each of the 23 below took about half as long; the check
-  // on the core whole is the pull request's own run of it, #812)
+  // (the core without its tests/ and the scripts the check does not import. The pull request checks the whole core, #812)
   const imported = new Set(), queue = ["scripts/copies.mjs"];
   for (let f; (f = queue.pop()) !== undefined;) {
     if (imported.has(f)) continue;
@@ -339,6 +338,10 @@ if (p.status === 0) {
     "the core's own copies check passes on the core without its tests and the scripts it does not import, and fails a copy added there, its mends naming the core's own paths", `${coreRun.out}${ownCopy.out}${ownNone.out}`);
   // (against the base, the config is held to the base's (#348): a baseline moved, or a file the base's config read and
   // this one does not, fails with its mend, and the mend as worded passes; a config widened passes)
+  // These comparisons change workflows, configs and prose. Keep the checker and the core's marker tracked,
+  // and its other imports on disk to run it, outside the scan on both sides. The checkout below restores scripts.
+  git(core, "rm", "-rq", "--cached", "--", "scripts/*.mjs", ":!scripts/copies.mjs", `:!${OWN}`);
+  git(core, "commit", "-q", "-m", "compare the configs without scanning the checker's imports");
   const cfgAt = path.join(core, ".github/copies.json"), cfgWas = fs.readFileSync(cfgAt, "utf8");
   const againstBase = change => {
     fs.writeFileSync(cfgAt, JSON.stringify(change(JSON.parse(cfgWas))));
@@ -576,12 +579,15 @@ if (q.status === 0) {
     "a game's manifest has a row for each slot game-design.md uses, each left to fill and named, without its table's bar, in what is left", q.out.slice(0, 1500));
 }
 if (q.status === 0) ok(/^Floor: whole\. Kinds: game\.$/m.test(fs.readFileSync(path.join(q.dir, "core-manifest.md"), "utf8")) && fs.readFileSync(path.join(q.dir, "AGENTS.md"), "utf8").startsWith("# A private game\n"), "a game names its kind, and a name given is the name used");
+// Every kit run with a verdict fetches the scratch core at its own address, with main at the pin.
+const local = scratchEnv(core, tmp);
+const inCore = (dir, ...args) => { const r = spawnSync(process.execPath, args, { cwd: dir, env: local, encoding: "utf8" }); return { status: r.status, out: r.stdout + r.stderr }; };
 // (a project that holds JavaScript and its tests gets Stryker, and its licence config names the data the lock brings: #1247, point 1)
 {
   const dir = fresh("a-project-with-tests");
   fs.writeFileSync(path.join(dir, "a.js"), "export const a = 1;\n");
   fs.writeFileSync(path.join(dir, "a.test.js"), "import { a } from './a.js';\n");
-  const r = run(dir, script, "--owner", "x"), config = JSON.parse(fs.readFileSync(path.join(dir, "checks/licences.json"), "utf8"));
+  const r = inCore(dir, script, "--owner", "x"), config = JSON.parse(fs.readFileSync(path.join(dir, "checks/licences.json"), "utf8"));
   ok(r.status === 0 && fs.existsSync(path.join(dir, "checks/mutation/.npmrc")) && config.data?.includes("caniuse-lite") && !r.out.includes('under "data"'), "a project with code and tests gets the list's tool, and its licence config names the data its lock brings, so nothing is left to ask of it", r.out.slice(0, 1500));
 }
 const t = project("a-folder-named-true", "--owner", "x", "--npm", "true");
@@ -624,7 +630,7 @@ else {
 const pointedDir = path.join(tmp, "pointed-elsewhere");
 fs.mkdirSync(pointedDir);
 git(pointedDir, "init", "-q", "-b", "main");
-const pe = spawnSync(process.execPath, [script, "--owner", "x"], { cwd: pointedDir, env: { ...env, GIT_DIR: path.join(p.dir, ".git"), GIT_WORK_TREE: p.dir }, encoding: "utf8" });
+const pe = spawnSync(process.execPath, [script, "--owner", "x"], { cwd: pointedDir, env: { ...local, GIT_DIR: path.join(p.dir, ".git"), GIT_WORK_TREE: p.dir }, encoding: "utf8" });
 ok(pe.status === 0 && fs.existsSync(path.join(pointedDir, "core-manifest.md")) && git(p.dir, "status", "--porcelain") === "" && git(pointedDir, "status", "--porcelain").includes("A  core-manifest.md"), "with git pointed at another project's repository, the kit writes and stages in the project it is run in, and leaves the other as it was", (pe.stdout + pe.stderr).slice(0, 300));
 // a filter in the project's own git settings would run a command on `git add`: the kit refuses before it adds
 const fdir = path.join(tmp, "with-a-filter");
@@ -678,7 +684,7 @@ fs.writeFileSync(path.join(mdir, "README.md"), "# a\n");
 git(mdir, "add", "README.md");
 git(mdir, "commit", "-q", "-m", "a");
 git(mdir, "config", "--local", "core.fsmonitor", `${JSON.stringify(process.execPath)} -e "require('fs').appendFileSync(process.argv[1], '')" ${JSON.stringify(mran)}`);
-const rm = run(mdir, script, "--owner", "x");
+const rm = inCore(mdir, script, "--owner", "x");
 ok(rm.status === 0 && fs.existsSync(path.join(mdir, "core-manifest.md")) && !fs.existsSync(mran), "a project whose own git settings name a command for git to run gets the kit, and the command never runs", rm.out.slice(0, 300));
 fs.rmSync(mran, { force: true });
 const im = run(mdir, "core/scripts/install.mjs");
@@ -709,9 +715,6 @@ if (process.platform !== "win32") {
   fs.writeFileSync(monitor, `#!/bin/sh\ntouch '${monitorRan}'\n`, { mode: 0o755 });
   spawnSync("git", ["config", "core.fsmonitor", monitor], { cwd: kept });
 }
-// (the core's address leads to the scratch core, whose main is the pin, as the copy's verdict fetches it)
-const local = scratchEnv(core, tmp);
-const inCore = (dir, ...args) => { const r = spawnSync(process.execPath, args, { cwd: dir, env: local, encoding: "utf8" }); return { status: r.status, out: r.stdout + r.stderr }; };
 const [ve, vk] = [bare, kept].map(dir => inCore(dir, script, "--owner", "x"));
 const staged = spawnSync("git", ["diff", "--cached", "--name-only"], { cwd: bare, encoding: "utf8" }).stdout.split("\n");
 ok(staged.includes("checks/core-reading.json") && !fs.existsSync(monitorRan), "the reading the kit records is staged with the rest, and the kit runs no command the project's own git settings name", staged.join(" "));
