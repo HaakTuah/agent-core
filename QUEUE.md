@@ -48,7 +48,7 @@ Each issue in a row gets its own PR.
 | #587 | rule builder; it may change the floor's topics and what every role reads at its start | |
 | #502, case 2 | rule builder; it changes what every role reads at its start | |
 | #593, points 4 and 12 | rule builder; it changes what a builder reads at its start | |
-| #650, #679 to #682, #707, #739, #907 | rule builder | |
+| #650, #679 to #682, #707, #739, #907, #2553, #2612 | rule builder | |
 | #1046 | rule builder | #2463 |
 | #1052 | rule builder | after #1046 |
 | #1185 | rule builder | #1052 |
@@ -115,7 +115,7 @@ They read and change no rule.
 | #1064 | builder; splits weighed, meaning kept | |
 | #449 | middle builder | after #1118's open batches |
 | #1625, #1431, #1326, #1283, #1253, #1250, #1196, #1186, #1157, #1154, #1151, #1102, #1531, #1433, #1421 | middle builder | |
-| #1527's 1, 2, 5, #1622, #1162, #1439, #1276, #1034, #1048, #1193, #453 | builder | |
+| #1527's 1, 2, 5, #1622, #1162, #1439, #1276, #1034, #1048, #1193, #453, #2505, #2602's 2-3 | builder | |
 | #1366, #1101's 1, #1440's 1 to 3, 5 to 7, #1269 | strongest builder at high | |
 | #1926, #1170, #1100, #1610, #1615, #1861, #1889, #1971, #1977, #1979, #1983, #1998, #2007, #2011, #2018, #1883, #1885 | strongest builder at high; pair; #1885 a PR a runner, vitest first | |
 | #1721, #847 | strongest builder at high | a session reaching the tool's pages |
@@ -123,7 +123,7 @@ They read and change no rule.
 | #1900 | middle builder; pair | |
 | #1880 | strongest builder at high; pair; one PR an item | |
 | #2384's case | builder; Antigravity's first | |
-| #2390, #1487 | builder; a standing rule's check | |
+| #2390, #1487, #2493, #538 | builder; a standing rule's check | |
 
 ## Not taken up
 
