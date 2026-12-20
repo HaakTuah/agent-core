@@ -5,8 +5,8 @@
 //     association alone, which in an organisation a member who may only read also has), posted on or after MARKS_SINCE, the newest of
 //     each kind declares its blocking findings and its other findings on lines of their own, as review-record.mjs,
 //     beside this file, reads them (blockingOf, otherOf), and, posted on or after SCORE_SINCE, its score on a line
-//     of its own (scoreOf; roles/shared/review-guidelines.md, "Every reviewer"; #710), save from ROUTINE_SINCE on a
-//     routine pull request, each of its posted code reviews saying "Stance: regular." (#2043, point 2), and, of a code review posted on
+//     of its own (scoreOf; roles/shared/review-guidelines.md, "Every reviewer"; #710), save during the routine trial
+//     below (#2043, point 2), and, of a code review posted on
 //     or after STANCE_SINCE, its stance on a line of its own, "Stance: adversarial." or "Stance: regular." (stanceOf;
 //     the guidelines' "Its stance is its brief's"), and, of a code review posted on or after JOBS_SINCE, a line "Job:"
 //     naming one of the four jobs for each finding it declares (unjobbed; the guidelines' "A reviewer does four jobs";
@@ -37,10 +37,10 @@ import { own } from "./own-mend.mjs";
 export const MARKS_SINCE = "2026-11-18T00:00:00Z";
 // The day from which a posted review is asked its score too (#710): reviews posted before it was asked are not held.
 export const SCORE_SINCE = "2026-11-20T00:00:00Z";
-// The day from which a review posted on a routine pull request, one with a posted code review and each saying
-// "Stance: regular.", is asked no score (tasks/reviews.md, "A routine pull request's reviews leave the score out, on
-// trial"; #2043, point 2): a trial, ended or made the rule at the pruning after twenty such have merged.
+// #2043 point 2. Preserve routine reviews posted under the old check up to the
+// restoration task's start. Apply the cutoff to each post, even on an older PR.
 export const ROUTINE_SINCE = "2026-12-05T00:00:00Z";
+const ROUTINE_UNTIL = Date.parse("2026-12-20T18:49:25Z");
 // The day from which a posted code review is asked its stance as a check reads it (#1118, the sweep's eighth batch):
 // reviews posted before the check came are not held.
 export const STANCE_SINCE = "2026-11-30T00:00:00Z";
@@ -66,8 +66,8 @@ const counts = (c, whose) => typeof whose === "function" && whose(c?.user) === t
 // Of the posted reviews among `comments` (an issue's, as GitHub's API gives them) by an account whose review counts
 // (`whose`, a function of a comment's user), posted on or after `since`, the kinds whose newest declares no line of
 // its blocking findings or of its other findings, or, posted on or after `scored`, of its score: ["Code review", ...].
-// A review posted on or after `routine` is asked no score where the pull request is routine: it has such a posted code
-// review, and each says "Stance: regular." (one adversarial, or one whose stance cannot be read, makes it none).
+// Only historical posts in the trial window can omit the score, and only if the PR has
+// at least one counted code review and all such reviews declare "Stance: regular."
 export function undeclared(comments, whose, since = MARKS_SINCE, scored = SCORE_SINCE, routine = ROUTINE_SINCE) {
   return missingLines([...newestOf(comments, whose, since)], comments, whose, since, scored, routine);
 }
@@ -82,7 +82,8 @@ export function declaredSelection(selected, comments, whose) {
 function missingLines(entries, comments, whose, since, scored, routine) {
   const codes = postedOf(comments, whose, since).filter(c => postedKind(c.body) === "code");
   const regular = codes.length > 0 && codes.every(c => stanceOf(c.body) === "regular");
-  const scoreAsked = c => String(c.created_at) >= scored && !(regular && String(c.created_at) >= routine);
+  const scoreAsked = c => String(c.created_at) >= scored
+    && !(regular && String(c.created_at) >= routine && Date.parse(c.created_at) < ROUTINE_UNTIL);
   return entries.filter(([, c]) => blockingOf(c.body) === null || otherOf(c.body) === null || (scoreAsked(c) && scoreOf(c.body) === null)).map(([kind]) => KINDS[kind]);
 }
 

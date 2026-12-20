@@ -10,10 +10,9 @@ Cited issues are in agent-core. The sample PR is the project's.
 - **Every reviewer** independently checks actual behaviour against requirements in scope. Check
   regressions, lost coverage and assumptions beyond supplied tests. Separate specification, test,
   implementation and review errors. List all gaps to 10 by file and line or design section,
-  **blocking** or not. Score 1–10. The one condition that changes it: omit routine PR scores
-  in the trial (`tasks/reviews.md`). A 10 meets task and rules, proved by tests,
-  no blockers or loose ends, ready for a demanding expert to ship. With priorities only,
-  P0/P1 block and blockers are P0/P1.
+  **blocking** or not. Give each posted review a whole-number score of 1–10 (`tasks/reviews.md`, point 3).
+  Nothing changes it. A 10 meets task and rules, proved by tests, no blockers or loose ends,
+  ready for a demanding expert to ship. With priorities only, P0/P1 block and blockers are P0/P1.
   Reason: tests miss bugs. Held in part by `core/scripts/code-review-wait.mjs` for scores.
 - **A finding names its rule** (#254): every reviewer ends each finding that the change breaks a
   written rule with a line `Rule:` and the rule's file and bold lead (`Rule: floor/security.md: 1. Nothing secret in
