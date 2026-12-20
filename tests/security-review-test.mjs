@@ -367,6 +367,29 @@ ok(is(saw(pushed, [said(`Security review: none is needed (floor rule 8: it touch
   ok(is(saw(pushed, [first, redone]), false, EDITED) && is(saw(pushed, [first, redone, said(`Security review: on ${HEAD}`)]), true, "is posted on the pull request")
     && is(saw(pushed, [first, { ...first, updated_at: "2026-11-12T12:00:00Z" }]), false, "review not on head. Mend:") && is(saw(updated, [first, { ...said(`Security review: on ${HEAD}`), updated_at: "2026-11-12T12:00:00Z" }]), true, "posted on an earlier commit, only updates from main since"),
   "an edited review of the head, where an earlier commit's counts, is named so and asks a new comment; one posted anew beside it counts; an edited one of an earlier commit gets the head's mend; where the earlier one stands for the head, nothing waits");
+  const begun = summary(running, first.created_at);
+  ok(is(saw(pushed, [begun, once, redone]), false, BEFORE) && is(saw(pushed, [begun, first, redone]), false, EDITED),
+    "a counted head review keeps the running reason beside an edit, even when posted before the start");
+  ok(is(judge(pull, [begun, first, redone]), false, BEFORE) && is(judge(pull, [begun, early, redone]), false, EDITED),
+    "without a commit list any named commit stands for the head, but an unnamed post names none");
+}
+{
+  // #2298: the first review precedes a change of substance, the second only a light commit.
+  const history = [step(SEEN), step(OLD, SEEN), step(HEAD, OLD)];
+  const first = said(posting("Security", SEEN, 0, 0)), second = said(posting("Security", OLD, 0, 0));
+  const edit = { ...second, updated_at: retold.updated_at };
+  const round = (review, more = {}) => saw(history, [first, review], [], true, { light: [HEAD], ...more });
+  ok(is(round(edit), false, EDITED) && is(round(second), true, "only light commits"),
+    "a clear review followed only by a light commit stands as posted and asks for a fresh post if edited");
+  ok(is(round({ ...edit, body: posting("Security", OLD, 1, 0) }), false, "review not on head")
+    && is(round(edit, { light: [] }), false, "review not on head"),
+    "the edit cannot explain the wait across a substantive change or with a blocker");
+  ok(is(saw(history, [summary(running, second.created_at), second, retold], [], true, { light: [HEAD] }), false, BEFORE),
+    "a counted review carried over a light commit also keeps the running reason");
+  ok(is(round(edit, { checkout: MAIN, power: new Set() }), false, EDITED)
+    && is(round(edit, { checkout: MAIN, power: null }), false, "combined review incomplete")
+    && is(round(second, { checkout: MAIN, power: new Set() }), false, "combined review incomplete"),
+    "the separate edit is explained under combined review, and even the original cannot replace the combined reading");
 }
 ok(is(saw([step(OLD, "e".repeat(40)), step(HEAD, OLD, OLD)], [summary(onOld)]), false, "Codex saw") && is(saw([step(OLD, "e".repeat(40)), step("f".repeat(40), OLD), step(HEAD, OLD, "f".repeat(40))], [summary(onOld)]), false, "Codex saw") && is(saw([step(HEAD, OLD, {})].map((c) => ({ ...c, parents: [{ sha: OLD }, {}] })), [summary(onOld)]), false, "Codex saw"), "a merge of a commit of the pull request's own, or of one not named, is no update from main");
 ok(is(judge({ ...pull, commits: 300 }, [summary(onOld)], [], updated), false, "Codex saw") && is(judge(pull, [summary(onOld)], [], updated), false, "Codex saw"), "a list of commits GitHub cut short, or with no count to hold it to, proves no update from main");

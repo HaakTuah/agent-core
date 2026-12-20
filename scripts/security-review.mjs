@@ -73,7 +73,7 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   // the newest, so nothing is posted after it)
   const { running, posted, inPlace } = sinceBegun(all, review, read.began, WAIT.security, Date.parse(pull.created_at));
   const changed = Number.isFinite(read.changed) ? read.changed : Infinity;
-  const { chain, stand, forHead, cut, lightly } = forTheHead(pull, commits, sha, more.merges, posted, more.light);
+  const { chain, stand, namesHead, forHead, cut, lightly } = forTheHead(pull, commits, sha, more.merges, posted, more.light);
   // (a posted review stands in for Codex's only where it came after the pull request was last marked ready: #2497)
   const late = afterReady(more.ready);
   const lost = lostReview(pull, list, more, sha, late);
@@ -89,7 +89,7 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   } else {
     verdict = floorTwo(verdict, { extra, afterReady: late, sha, pull, files, posted, late: posted.filter(late), waited: inPlace.filter(late), standing: forHead, review, running, bound, pure, copy: more.copy, power: more.power, every: pairedCount(pull, commits, files, sha, more.merges) });
   }
-  if (edited && !verdict.done && editedForHead(all, theirs, chain)) verdict = { ...verdict, why: EDITED };
+  if (edited && !verdict.done && editedForHead(all, theirs, namesHead)) verdict = { ...verdict, why: EDITED };
   verdict = declaredClear(verdict, { sha, list, theirs, bound, unread, stands: chain, commits: chain === undefined ? undefined : flat(commits) });
   return warning ? { ...verdict, warning } : verdict;
 }
@@ -130,12 +130,10 @@ function combined(verdict, given) {
 // Both statuses keep the older count in paired mode only: opened from its day, its commits and files given (a
 // caller older than the count gives neither, and is held as before), and not Dependabot's own (#2581)
 export const pairedCount = (pull, commits, files, sha, merges) => everyAsked(pull) && commits !== undefined && files !== undefined && !dependabots(pull, flat(commits), sha, merges);
-// whether a waiting status names an edited review (#2291): where none counts, or where one edited names a commit that
-// stands for the head (`chain`, or any where it is not known) and none that counts does, so that a second round's edited
-// review is not given the head's mend
-function editedForHead(all, theirs, chain) {
-  const forThis = (comment) => named(comment.body).some((at) => chain === undefined || chain.has(at));
-  return all.length === 0 || (!all.some(forThis) && theirs.some((comment) => !all.includes(comment) && forThis(comment)));
+// Explain an edit when nothing counts or only edited reviews name a commit that stands for the head.
+// Include counted reviews posted before a running review began, so its wait keeps its own reason (#2298).
+function editedForHead(all, theirs, namesHead) {
+  return all.length === 0 || (!all.some(namesHead) && theirs.some(namesHead));
 }
 // a status that would pass waits where a posted security review that would count declares blocking findings, declares
 // no one count, or was edited since it was posted, and no later one of the commit it names or a later one declares none
