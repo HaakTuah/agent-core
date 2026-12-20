@@ -2,11 +2,12 @@
 // form (#1785) and with no --created given (#1855). Git and Node's own modules.
 //
 //   node tests/before-ready-forms-test.mjs
-import { spawnSync } from "node:child_process";
+import { fork, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ok, done, script, fake, asked, standIn, env, git, write, repo, description, run, trees } from "../scripts/before-ready-scratch.mjs";
+import { mended } from "../scripts/mend.mjs";
+import { ok, done, tmp, script, fake, asked, standIn, env, git, write, repo, description, run, trees } from "../scripts/before-ready-scratch.mjs";
 
 // Replace the parent fixture's Git arguments in the environment so they cannot mask a missing guard.
 const fixture = new URL("../scripts/before-ready-scratch.mjs", import.meta.url);
@@ -36,6 +37,129 @@ git(project, "checkout", "-q", "-b", "change"); write(project, "x.md", "x\n"); g
 r = run(project, description("the project's description\n"), "--base", "main");
 ok(r.status === 0 && r.out.includes(`args ["copies","description","--from-calls","--description","<file>","--base","HEAD^1"] body "the project's description\\n"`) && trees(project) === 1,
   "in a project it runs its copy's checks.mjs on the copies and description parts alone, each with the inputs the project's own calls give (#1785), never the package checks, on the description given, against the merge's base", r.out);
+
+// #1480: a child that ignores TERM keeps the step waiting. Its final line reaches us through the
+// inherited pipe even if only the step dies. Advance just the preflight clock, once the child is live.
+const blocked = repo("blocked");
+write(blocked, "core-manifest.md", "# Core manifest\n");
+write(blocked, "wait.mjs", `process.on("SIGTERM", () => {});
+console.log("child waiting");
+setTimeout(() => console.log("child escaped"), 3000);
+`);
+write(blocked, "core/scripts/checks.mjs", `import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+const mode = fs.readFileSync(process.argv[process.argv.indexOf("--description") + 1], "utf8");
+if (mode === "timeout") spawnSync(process.execPath, ["wait.mjs"], { stdio: "inherit" });
+else {
+  if (mode === "SIGHUP") fs.writeFileSync("../other-work", "keep");
+  await import("../../wait.mjs");
+}
+`);
+git(blocked, "add", "-A"); git(blocked, "commit", "-qm", "blocked");
+const clock = `import { mock } from "node:test";
+mock.timers.enable({ apis: ["setTimeout"] });
+process.once("message", stop => {
+  if (stop === "timeout") mock.timers.tick(300_000);
+  else process.emit(stop, stop);
+});
+process.channel.unref();`;
+for (const stop of ["timeout", "SIGINT", "SIGTERM", "SIGHUP"]) {
+  const scratch = path.join(tmp, stop);
+  fs.mkdirSync(scratch);
+  const child = fork(script, [description(stop), "--base", "HEAD"], {
+    cwd: blocked, env: { ...env, TMPDIR: scratch, TEMP: scratch, TMP: scratch }, silent: true,
+    execArgv: ["--import", `data:text/javascript,${encodeURIComponent(clock)}`], timeout: 20000, killSignal: "SIGKILL",
+  });
+  let out = "", sent = false;
+  child.stderr.on("data", chunk => { out += chunk; });
+  child.stdout.on("data", chunk => {
+    out += chunk;
+    if (!sent && out.includes("child waiting")) {
+      sent = true;
+      // Windows emulates kill by terminating the process, so deliver the event to Node there.
+      if (stop === "timeout" || process.platform === "win32") child.send(stop); else child.kill(stop);
+    }
+  });
+  const status = await new Promise(resolve => child.once("close", resolve));
+  ok(sent && status === 1 && out.includes(stop === "timeout" ? "timed out" : stop) && out.includes("checks.mjs") &&
+    !out.includes("child escaped") && mended(out) && !out.includes("checks pass on the merge"),
+    `${stop} fails the project step with its mend and stops its child`, out);
+  const left = fs.readdirSync(scratch);
+  if (stop === "SIGHUP") {
+    ok(trees(blocked) === 1 && left.length === 1 && out.includes("other-work") &&
+      fs.readFileSync(path.join(scratch, left[0], "other-work"), "utf8") === "keep",
+      "an interruption reports and preserves other work beside the checkout", out);
+  } else ok(trees(blocked) === 1 && !left.length, `${stop} removes the scratch folder and registration`, out);
+}
+
+// #3107: keep ordinary failures through an interruption. Model a synchronous OS start error and
+// a group whose leader has exited but which still answers after a stop request.
+function steps(mode) {
+  const dir = repo(mode), scratch = path.join(tmp, mode + "-scratch");
+  fs.mkdirSync(scratch);
+  write(dir, ".github/workflows/size.yml", "jobs:\n  size:\n    steps: []\n");
+  write(dir, ".github/workflows/own-description.yml", `jobs:
+  own-description:
+    steps:
+      - name: first
+        env: { STEP: first }
+        run: ${mode === "interrupt" ? "exit 7" : "echo first-ran"}
+      - name: second
+        env: { STEP: second }
+        run: ${mode === "interrupt" ? "node -e 'setTimeout(() => {}, 3000)'" : "echo second-ran"}
+      - name: last
+        run: echo last-ran
+`);
+  git(dir, "add", "-A"); git(dir, "commit", "-qm", mode);
+  const setup = `import cp from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+const mode = ${JSON.stringify(mode)}, spawn = cp.spawn;
+cp.spawn = (cmd, args, opts) => {
+  const step = opts?.env?.STEP;
+  if (cmd === "gh" || step === "first" && mode === "launch")
+    throw Object.assign(new Error("fixture"), { code: "E2BIG" });
+  const child = spawn(cmd, args, opts);
+  if (step === "second" && mode === "interrupt") child.once("spawn", () => process.emit("SIGINT", "SIGINT"));
+  if (step === "first" && ["pending", "drained"].includes(mode)) {
+    const kill = process.kill;
+    process.kill = (pid, signal) => {
+      if (pid !== -child.pid) return kill(pid, signal);
+      if (signal === "SIGKILL") console.log("worker stop requested");
+      else if (mode === "drained") throw Object.assign(new Error("collected"), { code: "ESRCH" });
+      return true;
+    };
+  }
+  return child;
+};
+syncBuiltinESMExports();`;
+  const result = spawnSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(setup)}`, script,
+    description("body"), "--base", "HEAD"], { cwd: dir, env: { ...env, TMPDIR: scratch, TEMP: scratch, TMP: scratch,
+      ...(mode === "probe" && { GITHUB_REPOSITORY: "example-owner/example-repo",
+        PATH: fake("gh-launch", "exit 1") + path.delimiter + env.PATH }) }, encoding: "utf8", timeout: 20000, killSignal: "SIGKILL" });
+  return { status: result.status, out: result.stdout + result.stderr, count: trees(dir), left: fs.readdirSync(scratch) };
+}
+const probe = steps("probe");
+ok(probe.status === 0 && probe.out.includes("gh could not read") && probe.out.includes("last-ran"),
+  "a synchronous probe launch error leaves the probe unavailable", probe.out);
+const launch = steps("launch");
+ok(launch.status === 1 && launch.count === 1 && !launch.left.length &&
+  /FAIL .*first.*E2BIG.*Mend:/u.test(launch.out) && mended(launch.out) && !launch.out.includes("first-ran") &&
+  launch.out.includes("second-ran") && launch.out.includes("last-ran"),
+  "a failed step launch names the error and lets later checks run", launch.out);
+const interrupted = steps("interrupt");
+ok(interrupted.status === 1 && interrupted.count === 1 && !interrupted.left.length && !interrupted.out.includes("last-ran") &&
+  /FAIL 2 of .*failed: own-description\.yml: first; own-description\.yml: second\./u.test(interrupted.out) && mended(interrupted.out),
+  "an interrupted step and every earlier failure stay in the summary", interrupted.out);
+if (process.platform !== "win32") {
+  const drained = steps("drained");
+  ok(drained.status === 1 && drained.out.includes("worker stop requested") && drained.out.includes("unfinished work") &&
+    !drained.out.includes("second-ran") && drained.count === 1 && !drained.left.length && mended(drained.out),
+    "stopping unfinished work fails the step even when its group is then empty", drained.out);
+  const pending = steps("pending");
+  ok(pending.status === 1 && pending.out.includes("worker stop requested") && !pending.out.includes("checks pass on the merge") &&
+    !pending.out.includes("second-ran") && pending.count === 2 && pending.left.length === 1 && pending.out.includes("worktree cleanup") && mended(pending.out),
+    "a successful shell with work left to stop fails and preserves the checkout if the group still answers", pending.out);
+}
 
 // no --created: the time now is given in the form the host's is, without milliseconds, so the lines the description check
 // asks only of a pull request opened since a day are asked, never skipped in silence (#1855)
