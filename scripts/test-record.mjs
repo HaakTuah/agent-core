@@ -319,9 +319,16 @@ export function workflowRuns(repo, wf, count, steps, tests, gh = ghApi, warn = c
     if (!Number.isSafeInteger(run.id) || run.id <= 0) continue;
     const jobs = parseBounded(gh(`${base}/runs/${run.id}/jobs?filter=all&per_page=100`)).jobs;
     for (const job of jobs.slice(0, 100)) {
-      if (!Array.isArray(job?.steps) || !job.steps.every(isObject)) { missing++; continue; }
+      if (!Array.isArray(job?.steps)) { missing++; continue; }
       if (seen.has(job.id)) continue;
       if (job.id !== undefined) seen.add(job.id);
+      if (!job.steps.every(isObject)) {
+        // Broken ordering prevents log attribution, not a known file's own failure.
+        missing++;
+        const failures = job.steps.filter(s => isObject(s) && s.conclusion === "failure");
+        for (const result of fromJobs([{ ...job, steps: failures }], steps)) runs.push(result);
+        continue;
+      }
       const { results, gaps } = jobResults(job, steps, tests, gh, repo);
       missing += gaps;
       for (const result of fromJobs([job], steps, results)) runs.push(result);

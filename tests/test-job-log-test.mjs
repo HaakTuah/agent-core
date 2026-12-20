@@ -260,4 +260,39 @@ for (const data of [new Error("private text"), [], [partial], "", partial + "\n"
   assert.equal(uncertain.warnings.length, 1);
   assert.ok(!uncertain.warnings[0].includes("private text"));
 }
+// Actions heads the group with the first line and echoes the full script
+// in cyan before its shell and environment (actions/runner, ScriptHandler).
+const one = "node tests/d-test.mjs", more = "node tests/a-test.mjs";
+const scriptLog = (commands, output) => log(["##[group]Run " + commands[0],
+  ...commands.map(c => "\x1b[36;1m" + c + "\x1b[0m"), "shell: /usr/bin/bash -e {0}",
+  "env:", "  TEST: example", "##[endgroup]", output]);
+const block = stepsOf(flow.replace("run: " + one, "run: |\n          echo first\n          " + one), tests);
+const clean = { ...laterSolo, completed_at: "2026-11-16T12:00:07Z" };
+const post = { ...laterOther, name: "Post cleanup", started_at: "2026-11-16T12:00:08Z" };
+const after = log(["##[group]Cleanup", "##[endgroup]"]).replaceAll(":01.952", ":08.952");
+const cleaned = (output, cleanup = after) => audit([{ ...job, steps: [clean, post] }],
+  scriptLog([one], output).replaceAll(":01.952", ":06.952") + "\n" + cleanup);
+const damaged = audit([{ ...broken, steps: [...broken.steps, 17, laterSolo] }], partial);
+const cases = [
+  audit([only], scriptLog(["echo first", one], mark), block),
+  audit([only], scriptLog(["echo first", one], "ok"), block),
+  audit([only], scriptLog([one, more], mark)),
+  audit([only], scriptLog(["echo first", more], mark), block),
+  damaged, cleaned(mark), cleaned("ok")
+];
+assert.deepEqual(cases.map(c => c.runs.map(r => r.passed)), [[null], [true], [], [], [false], [null], [true]]);
+assert.deepEqual(cases.map(c => c.warnings.length), [0, 0, 1, 1, 1, 0, 0]);
+assert.deepEqual(cases.map(c => c.asked.length), [1, 1, 1, 1, 0, 1, 1]);
+assert.deepEqual(damaged.runs, absent.runs);
+const cleanupMark = after + "\n" + log([mark]).replace(":01.952", ":08.952");
+assert.deepEqual(cleaned("ok", cleanupMark), cleaned("ok"));
+const overlapCleanup = audit([{ ...job, steps: [clean, { ...post, started_at: clean.completed_at }] }],
+  scriptLog([one], "ok").replaceAll(":01.952", ":06.952") + "\n" + cleanupMark.replaceAll(":08.952", ":07.952"));
+assert.deepEqual(overlapCleanup.runs, []);
+assert.equal(overlapCleanup.warnings.length, 1);
+for (const script of [["echo first"], ["echo first", one, more], ["echo first", one, one]]) {
+  const incomplete = audit([only], scriptLog(script, mark), block);
+  assert.deepEqual(incomplete.runs, []);
+  assert.equal(incomplete.warnings.length, 1);
+}
 console.log("ok   #2020 non-runs in separate steps, including a job shared with tests-run");

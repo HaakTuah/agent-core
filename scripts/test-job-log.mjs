@@ -71,6 +71,8 @@ function verified(files, total, step, tests) {
   return rows;
 }
 
+const heading = run => run?.split("\n", 1)[0];
+
 // The job log has commands, not step names. Match the exact launch in a numbered,
 // ordered step. Refuse repeated commands and any output that could belong to the
 // next step (even a cleanup step without a Run group). Host times have second precision.
@@ -88,7 +90,11 @@ function launches(job, steps) {
     last = end;
     const run = steps.commands?.get(step.name);
     previous = current;
-    if (run) wanted.set(run, wanted.has(run) ? null : current);
+    if (run) {
+      const title = heading(run);
+      current.run = run;
+      wanted.set(title, wanted.has(title) ? null : current);
+    }
   }
   return wanted;
 }
@@ -128,7 +134,7 @@ function separate(log, wanted) {
         pending.add(active);
       }
       active = next;
-    } else if (!active || (line !== "##[endgroup]" && !line.startsWith(NOT_RUN))) continue;
+    } else if (active?.closed && !line.startsWith(NOT_RUN)) continue;
     if (active) observe(active, timeOf(stamp), line);
   }
   // Verify later commands first so shared-second boundaries require a
@@ -139,14 +145,33 @@ function separate(log, wanted) {
   return true;
 }
 
+// Actions prints the first line as a heading, then the script in cyan,
+// then shell and environment details. A heading alone can identify only
+// a one-line command. Never accept a different script with the same title.
+function headerLine(match, line) {
+  if (line === "##[endgroup]") {
+    const script = match.echo.length || match.shell ? match.echo.join("\n").trim() : heading(match.run);
+    if (script !== match.run) match.invalid = true;
+    match.closed = true;
+  } else if (line.startsWith("shell: ")) match.shell = true;
+  else if (match.shell) {
+    if (line !== "env:" && !line.startsWith("  ")) match.invalid = true;
+  } else if (!line.startsWith(NOT_RUN)) {
+    match.echo.push(/^\x1b\[36;1m(.*)\x1b\[0m$/u.exec(line)?.[1] ?? line);
+  }
+}
+
 function observe(match, at, line) {
+  // A later action can print its own groups and markers without a Run heading.
+  if (match.closed && line.startsWith(NOT_RUN) && at >= match.until && at >= match.next?.start) return;
   if (at === null || at < match.last || at >= match.until) match.invalid = true;
   match.last = at;
   if (line.startsWith(GROUP)) {
     if (match.opened !== undefined) match.invalid = true;
     match.opened = at;
-  } else if (line === "##[endgroup]") match.closed = true;
-  else if (match.closed) match.skipped = true;
+    match.echo = [];
+  } else if (!match.closed) headerLine(match, line);
+  else match.skipped = true;
 }
 
 function download(job, gh, repo) {
@@ -161,7 +186,7 @@ function separateResults(log, wanted, singles, steps, results) {
   if (!wanted?.size || !separate(log, wanted)) return 0;
   let read = 0;
   for (const step of singles) {
-    const match = wanted.get(steps.commands.get(step.name));
+    const match = wanted.get(heading(steps.commands.get(step.name)));
     if (!match?.confirmed) continue;
     read++;
     if (match.skipped) results.set(step, [{ test: steps.get(step.name), conclusion: "skipped", seconds: 0 }]);
