@@ -1,0 +1,8 @@
+--- tests/worker-guest-entry.mjs
++++ entry.mjs
+@@ -183,0 +184,2 @@
++  const peer = await import("/private/peer.mjs");
++  await peer.listen(controls[0][1]);
+@@ -187 +189 @@
+-  server.close();
++  peer.close(); server.close();

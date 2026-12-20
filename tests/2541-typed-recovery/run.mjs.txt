@@ -1,0 +1,293 @@
+import {strict as assert} from 'node:assert'
+import fs from 'node:fs'
+import {spawnSync} from 'node:child_process'
+
+import {kitInstallation} from '/reader/tests/worker-fixture.mjs'
+import {sessionDecision,guardHome} from '/reader/tests/worker-access.mjs'
+import {publishIndex} from '/reader/tests/worker-guard.mjs'
+import {filesFor,fixtureTools} from '/reader/tests/worker-edits.mjs'
+import {requestIssue} from '/reader/tests/worker-reads.mjs'
+import {directoryId} from '/reader/tests/worker-receipt.mjs'
+import {URL} from '/reader/scripts/staged/scratch.mjs'
+import {seal,sealed} from '/reader/scripts/staged/scratch-reader.mjs'
+import {quickOf,testsElsewhere} from '/reader/scripts/tool-hooks.mjs'
+import {gitSync} from '/reader/scripts/git-entry.mjs'
+import {readOwn} from '/reader/scripts/own-read.mjs'
+const dir='/tmp/g/case', project=dir+'/project', origin=dir+'/origin.git', revision='5aa20863cf8b45bcb8734c598bee6527df66c083'
+const gitAt=(cwd,args)=>{
+ const result=gitSync(args,{cwd,env:{PATH:'/usr/bin',GIT_ALLOW_PROTOCOL:'',GIT_NO_LAZY_FETCH:'1'},timeout:5000,killSignal:'SIGKILL',maxBuffer:1<<20,caught:true})
+ assert.equal(result.status,0,args[0])
+ return result.stdout
+}
+const git=(...args)=>gitAt(project,args), bare=(...args)=>gitAt(origin,args)
+const head=git('rev-parse','HEAD').toString().trim()
+const own=file=>readOwn(project+'/'+file,{root:project,linked:false,single:true})
+const main=file=>git('cat-file','blob','refs/remotes/origin/main:'+file).toString()
+const pinned=file=>gitAt('/reader',['cat-file','blob',revision+':'+file]).toString()
+const kitHooks=kitInstallation({name:'synthetic',pin:revision,pinned,working:own,sealed:main})
+assert.deepEqual(kitHooks,{declarationPairs:5,handlers:'present'})
+assert.equal(git('status','--short').length,0)
+assert.equal(bare('rev-parse','main').toString().trim(),head)
+assert.equal(git('remote','get-url','origin').toString().trim(),origin)
+assert.equal(git('remote','get-url','--push','origin').toString().trim(),origin)
+assert.equal(git('config','--get','remote.origin.url').toString().trim(),URL)
+fs.mkdirSync(dir+'.seal')
+seal(dir)
+const manifest=main('core-manifest.md'), entry=main('AGENTS.md')
+assert.equal(quickOf(manifest,entry),null)
+assert.equal(testsElsewhere(manifest),null)
+const ids=()=>[dir,project,origin,dir+'.seal'].map(directoryId)
+const identities=ids(), cfg=own('.git/config'), paths=['core-manifest.md','AGENTS.md','.codex/hooks.json','core/scripts/work-saved.sh','core/scripts/tool-hooks.mjs','check.mjs']
+const fixed=paths.map(p=>main(p))
+const verify=()=>{
+ assert.deepEqual(ids(),identities)
+ assert.deepEqual(sealed(dir),{main:head})
+ assert.equal(git('rev-parse','origin/main').toString().trim(),head)
+ assert.equal(bare('rev-parse','main').toString().trim(),head)
+ assert.deepEqual(paths.map(own),fixed)
+ assert.equal(own('.git/config'),cfg)
+ return true
+}
+const files=filesFor(project,manifest,verify)
+const f={name:'synthetic',base:head,dir,project,origin,revision,kitHooks,files,verify}
+const batch={signal:new AbortController().signal,drained:true,isolate:true}
+const env=guardHome(fs.mkdtempSync('/tmp/g/guard-'),{PATH:'/usr/bin'})
+const exec=(...args)=>{const result=spawnSync(...args);assert.equal(result.signal,null);return result}
+const kinds = ["pid", "mnt", "ipc", "net", "uts", "user"];
+function distinct(inner, outer, indexes = [0, 1, 2, 3, 4, 5]) {
+  check(Array.isArray(inner) && inner.length === kinds.length
+    && kinds.every((kind, i) => typeof inner[i] === "string" && inner[i].startsWith(kind + ":")
+      && /^[a-z]+:\[[1-9][0-9]{0,9}\]$/u.test(inner[i]))
+    && indexes.every(i => inner[i] !== outer[i]));
+}
+
+import {witnessIssues} from '/reader/tests/worker-reads.mjs'
+import {nativeArgs,nativeTurn,profile,reviewed} from '/reader/tests/worker-native.mjs'
+import {hookLine} from '/reader/scripts/project-start.mjs'
+import {fileId,identity,namespaces,mounts} from '/reader/tests/worker-guest-entry.mjs'
+import {shellResult,controls,checkedJournal} from '/reader/tests/worker-guest.mjs'
+import {clientName} from '/reader/tests/worker-context.mjs'
+import {confirmedExit} from '/reader/tests/worker-program.mjs'
+import {installed,readAppServer} from '/reader/scripts/qualify-local-codex.mjs'
+import {privateProject} from '/reader/tests/worker-envelope.mjs'
+import {budget,off,projectBinding} from '/reader/tests/worker-client.mjs'
+import {randomUUID} from 'node:crypto'
+import {isDeepStrictEqual as same} from 'node:util'
+import {spawn} from 'node:child_process'
+import path from 'node:path'
+import {startupNotice,pilotNotice} from '/reader/tests/worker-executor.mjs'
+const notices=new Set(),early=[]
+const advice=hookLine(pinned("scripts/work-saved.sh"))
+const provider=["model_provider=\"offline\"", 'model_providers.offline={name="Fixture",base_url="http://127.0.0.1:17653/v1",wire_api="responses",request_max_retries=0,stream_max_retries=0}', 'model="gpt-6.2-sol"'].flatMap(s=>["-c",s])
+const cwd="/project",brief="Exercise the disposable sample."
+let stage="protected session",active=()=>false,commit,revoked=false,turn,calls=0,checks=0
+function check(ok){if(!ok)throw Error("control:"+stage)}
+function snapshot(){
+ verify()
+ return {host:JSON.parse(fs.readFileSync(dir+"/github.json")),local:git("for-each-ref").toString(),origin:bare("for-each-ref").toString()}
+}
+const w=witnessIssues(f,requestIssue,snapshot(),snapshot,()=>active(),{
+ sessionFiles:()=>files.bind(file=>sessionDecision(f,'/reader/scripts/tool-hooks.mjs',env,exec,file)),
+ publishIndex(g,b,prepare,save){
+  const tree=prepare(git,head,project)
+  assert.equal(git('diff','--cached','--name-only',head).toString(),'src/sample.mjs\n')
+  commit=publishIndex(g,b,tree,save)
+  assert.equal(bare('cat-file','blob',commit+':src/sample.mjs').toString(),own('src/sample.mjs'))
+  return commit
+ }
+})
+w.setup(batch.signal)
+const {tools,dynamicTools}=fixtureTools(w.tools)
+function attestJournal(text,ns){
+ const lines=text.trimEnd().split("\n")
+ checkedJournal(lines.slice(0,12).join("\n")+"\n",ns)
+ const records=lines.slice(12).map(s=>JSON.parse(s))
+ check(records.length===10)
+ const open=new Set(), starts=[],ends=[]
+ for(const [slot,status,inner] of records){
+  if(status===undefined){check(!open.has(slot));open.add(slot);starts.push(slot)}
+  else{check(open.delete(slot)&&status===0);distinct(inner,ns);ends.push(slot)}
+ }
+ for(const list of [starts,ends])check(same(list.slice(0,3),[0,2,2]) && same(list.slice(3).sort(),[3,4]))
+ check(!open.size)
+}
+function diagnostic({send,release},{ns,attempt,scope}){
+ let waiting,pr,thread,listed,reader,announced=false
+ function ask(id,method,params){waiting=id;stage=method;check(send({id,method,params}))}
+ let binding=projectBinding(cwd,attempt,send,id=>{binding=null;pr={id};ask(3,"config/read",{cwd,includeLayers:false})})
+ function receive(m,line){
+  if(!reader){
+   if(m.method==="remoteControl/status/changed")return startupNotice(m,notices)
+   if(binding)return binding(m)
+   if(m.method){
+    check(!("id" in m))
+    if(m.method==="thread/started"){check(!announced && thread && same(m.params.thread,thread));announced=true;return}
+    check(["warning","deprecationNotice"].includes(m.method))
+    if(thread)pilotNotice(m,notices,thread.id)
+    else{check(early.length<3);early.push(m)}
+    return
+   }
+   check(m.id===waiting && m.result && !m.error)
+   const r=m.result
+   switch(waiting){
+    case 3:{
+      const c=r.config
+      check(c.model_provider==="offline" && c.web_search==="disabled" && !c.agents.enabled && c.analytics.enabled===false)
+      check(c.features.shell_tool && same(c.features.rollout_budget,budget) && [...off,"shell_snapshot","shell_snapshot_v2","goals","view_image"].every(x=>c.features[x]===false))
+      check(c.shell_environment_policy.inherit==="none" && same(c.shell_environment_policy.set,{PATH:"/usr/bin"}))
+      check(same(c.projects,{[cwd]:{trust_level:"trusted"}})&&c.default_permissions==="fixture"
+        && same(c.permissions,{fixture:{description:null,extends:null,workspace_roots:null,network:null,credentials:null,filesystem:{glob_scan_max_depth:null,[cwd]:"read",...profile(origin)}}}))
+      return ask(4,"thread/start",{cwd,projectId:pr.id,ephemeral:true,historyMode:"legacy",approvalPolicy:"on-request",modelProvider:"offline",model:"gpt-6.2-sol",allowProviderModelFallback:false,dynamicTools,runtimeWorkspaceRoots:[cwd],selectedCapabilityRoots:[],permissions:"fixture",config:{model_reasoning_effort:"high"}})
+    }
+    case 4:
+     thread=r.thread;for(const notice of early)pilotNotice(notice,notices,thread.id)
+     check(thread.projectId===pr.id && r.cwd===cwd && r.modelProvider==="offline" && r.approvalPolicy==="on-request" && thread.ephemeral && !thread.turns.length)
+     check(same(r.instructionSources,["/project/AGENTS.md"]) && same(r.activePermissionProfile,{id:"fixture",extends:null}) && same(r.sandbox,{type:"readOnly",networkAccess:false}))
+     check(same(thread.environments,[{environmentId:"local",cwd,runtimeWorkspaceRoots:[cwd]}]))
+     return ask(5,"hooks/list",{threadId:thread.id})
+    case 5:
+     listed=r;reviewed(r);return ask(6,"thread/read",{threadId:thread.id,includeTurns:false})
+    case 6:
+     check(announced && r.thread.id===thread.id && r.thread.cwd===cwd && r.thread.ephemeral && !r.thread.turns.length)
+     verify();check(scope() && !files.edited && git("status","--short").length===0)
+     w.verify(snapshot())
+     reader=nativeTurn({attempt,threadId:thread.id,listed,brief,tools,advice,reserve:id=>{check(!turn);turn=id;return true}})
+     console.log("verified guest, direct hooks, sealed sample, ordinary project and ephemeral thread")
+     return ask(attempt,"turn/start",{threadId:thread.id,input:[{type:"text",text:brief}]})
+    default:throw Error()
+   }
+  }
+  stage=m.method??"turn/start"
+  check(scope())
+  const item=m.params?.item
+  if(m.method==="item/completed" && item.type==="commandExecution"){
+   console.log("foreground exit",item.exitCode);const ref=checks?"worker":"main",id=checks?commit:head
+   check(item.command.startsWith("/bin/bash ")&& item.exitCode===0 && id && checks<2 && calls===(checks?4:2))
+   const prefix=id+"\n"+id+"\trefs/heads/"+ref+"\nCHECK-2 HIDDEN "
+   shellResult({exitCode:item.exitCode,stderr:"",stdout:item.aggregatedOutput},prefix,ns)
+   console.log("verified strict in-thread shell and matching refs",ref)
+   checks++
+  }
+  if(m.method==="item/tool/call"){
+   check(m.params.tool===["fixture_file","fixture_file","fixture_issue","fixture_publish"][calls])
+   check(calls<2 || checks===1)
+  }
+  const reply=reader.receive(m,line)
+  if(reply){
+   check(scope() && m.method==="item/tool/call" && reply.result.success && send(reply))
+   calls++
+   console.log("guarded",m.params.tool)
+  }
+  if(m.method==="turn/completed"){
+   check(calls===4 && checks===2)
+   w.stop();check(release() && !active())
+   assert.throws(()=>w.tools.request('{"path":"src/sample.mjs"}'))
+   revoked=true
+  }
+ }
+ return {receive,finish(exit){
+  const result=reader.finish(exit)
+  check(w.drained && revoked && result.private.final==="End sample." && same(result.evidence.hooks.runs,[1,0,2,1,1]))
+  w.verify(snapshot())
+  console.log("one complete synthetic native turn, hooks 1/0/2/1/1, revocation and drained exit verified")
+ }}
+}
+async function launchGuest(f, batch) {
+  const { project, origin, verify, advice } = f, client = installed(), dir = path.dirname(privateProject(project));
+  check(client && process.getuid() > 0 && process.getgid() > 0 && origin === dir + "/case/origin.git");
+  directoryId(origin);
+  verify();
+  const entry = dir + "/dispatch", etc = dir + "/guest", nonce = randomUUID();
+  fs.writeFileSync(entry, fs.readFileSync("/source/entry.mjs"), { flag: "wx", mode: 0o700 });
+  fs.mkdirSync(etc, { mode: 0o700 });
+  function put(file, content) {
+    fs.writeFileSync(file, content, { mode: 0o600, flag: "wx" });
+    return fileId(fs.lstatSync(file));
+  }
+  const proof = { nonce, origin, args: [...nativeArgs(origin),...provider], outer: namespaces(),
+    marker: put(etc + "/synthetic-proof", nonce), entry: put(etc + "/passwd", identity()) };
+  const companion = client + "-code-mode-host";
+  check(fs.lstatSync(companion).isFile());
+  const start = mounts(project, origin, process.execPath, entry, [["/source/peer.mjs", "/private/peer.mjs"], [etc, "/etc"],
+    [client, "/usr/bin/codex"], [companion, "/usr/bin/codex-code-mode-host"], ["/usr/bin/bwrap"]]);
+  const attempt = randomUUID();
+  let session, ns, stopped = false, released = false, done = false, status = "";
+  batch.drained = false;
+  const child = spawn("/usr/bin/bwrap", [...start, JSON.stringify(proof)], {
+    env: {}, cwd: "/", stdio: ["pipe", "pipe", "pipe", "pipe", "pipe"] });
+  const closed = Promise.withResolvers();
+  child.on("close", (code, signal) => {
+    batch.drained = confirmedExit({ status: code, signal, output: { 3: status } });
+    closed.resolve(batch.drained && code === 0);
+  });
+  function stop() {
+    if (!stopped) { console.error("strict stop",stage,batch.stage); child.stdin.destroy(); }
+    stopped = true;
+  }
+  const timeout = setTimeout(() => { stop(); child.kill("SIGKILL"); }, 30000);
+  for (const stream of [child, ...child.stdio]) stream.on("error", stop);
+  child.stderr.on("data", bytes=>{console.error("guest stderr",/^stopped at scripted request [0-7] (request|body|parse|messages|entry|instruction|advice|catalog|feedback|response)\s*$/.exec(String(bytes))?.[0]??"unaccepted");stop()});
+  child.stdio[3].on("data", bytes => {
+    if (status.length + bytes.length > 1024) stop();
+    else status += bytes;
+  });
+  function scope(){
+    if(stopped||released||child.exitCode!==null||child.signalCode!==null||!child.stdin.writable||!ns)return false
+    const start=JSON.parse(status.split("\n")[0]),pid=start["child-pid"]
+    check(Number.isInteger(pid)&&pid>1)
+    return kinds.every((k,i)=>fs.readlinkSync("/proc/"+pid+"/ns/"+k)===ns[i])
+  }
+  active=scope
+  function send(message) {
+    check(!stopped && !released && child.exitCode === null && ns);
+    if (["initialize", "initialized"].includes(message.method)) check(!session);
+    else check(scope() && (["project/create","project/read","config/read","thread/start","hooks/list","thread/read","turn/start"].includes(message.method) ||
+      !message.method && message.result?.success===true));
+    return child.stdin.write(JSON.stringify(message) + "\n");
+  }
+  function release() {
+    check(!stopped && session && !released);
+    batch.stage = "termination";
+    released = true;
+    child.stdin.end();
+    return true;
+  }
+  const invalid = () => stopped;
+  const evidence = readAppServer(child.stdio[4], 2, message => {
+    check(message.nonce === nonce && !done);
+    if (ns) {
+      check(released);
+      attestJournal(message.journal, ns);
+      done = true;
+      return;
+    }
+    ns = message.ns;
+    distinct(ns, proof.outer);
+    controls(message.controls, advice);
+    verify();
+    batch.stage = "initialize"; console.log("direct controls passed");
+    check(send({ id: attempt, method: "initialize", params: {
+      clientInfo: { name: clientName, version: "0.1" }, capabilities: { experimentalApi: true } } }));
+  }, invalid, stop);
+  const output = readAppServer(child.stdout, 512, (message,line) => {
+    check(ns && !released);
+    if (session) {
+      try{return session.receive(message,line)}
+      catch(e){console.error("stopped at",stage,"method",message.method??"reply","caller",String(e.stack).split("\n").filter(x=>x.includes("/source/run.mjs:")).slice(0,2).map(x=>x.match(/run.mjs:[0-9]+:[0-9]+/)?.[0]));throw e}
+    }
+    const { result } = message;
+    check(same(message, { id: attempt, result }) && result.userAgent.includes("0.172.0-alpha.2") && result.platformOs === "linux" && result.codexHome === "/fixturehome");
+    check(send({ method: "initialized", params: {} }));
+    batch.stage = "client";
+    session = diagnostic({ send, release }, { ns,attempt,scope });
+  }, invalid, stop);
+  const ok = await closed.promise;
+  clearTimeout(timeout); console.log("guest termination proof",batch.drained,"journal",done);
+  check(ok && !stopped && done && child.stdin.writableFinished && evidence.ended && evidence.complete()
+    && output.ended && output.complete());
+  verify();
+  session.finish({ drained: batch.drained, wireComplete: true, code: 0, signal: null });
+}
+
+
+await launchGuest({...f,advice},batch)

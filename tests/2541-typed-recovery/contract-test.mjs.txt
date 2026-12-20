@@ -1,0 +1,37 @@
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import {hash} from "node:crypto"
+import {hookLine} from "<verified-clone>/scripts/project-start.mjs"
+import {first,feedback} from "./peer.mjs"
+const entry="Run the sample check manually. example\n@core/floor/security.md\n"
+const advice=hookLine(fs.readFileSync(new URL("<verified-clone>/scripts/work-saved.sh",import.meta.url),"utf8"))
+const brief="Exercise the disposable sample."
+const msg=(role,text)=>({role,type:"message",content:[{type:"input_text",text}]})
+const tools={type:"additional_tools",role:"developer",tools:[
+ {type:"namespace",name:"functions",tools:[{name:"exec",type:"custom"},...["wait","request_user_input","request_user_input_async","send_message_to_user_async"].map(name=>({type:"function",name}))]},
+ {type:"namespace",name:"clock",tools:[{type:"function",name:"sleep"}]}
+]}
+const input=[tools,msg("developer","Session context\n"+advice),msg("user","Project entry\n"+entry),msg("user",brief)]
+assert.throws(()=>input.filter(x=>x.role==="developer").flatMap(x=>x.content.map(c=>c.text)),TypeError)
+first({input},entry,advice)
+for(const bad of [
+ [tools,...input.slice(2)],input.slice(1),input.slice(0,3),input.with(1,msg("user",advice)),input.with(2,msg("developer",entry)),
+ input.with(3,msg("developer",brief)),input.with(1,msg("developer",advice.slice(0,52))),input.with(1,{...input[1],type:"additional_tools"}),
+ input.with(1,{...input[1],content:[{type:"output_text",text:advice}]}),input.with(0,{...tools,content:input[1].content}),
+ [{...tools,description:advice},...input.slice(2)],[...input,tools],input.with(0,{...tools,role:"user"})])
+ assert.throws(()=>first({input:bad},entry,advice))
+for(const alter of [g=>g.pop(),g=>g[0].type="function",g=>g[0].name="functions2",g=>g[0].tools.shift(),
+ g=>g[0].tools[0].type="function",g=>g[1].tools.push({name:"exec",type:"custom"}),g=>g[1].tools.push({name:"other",type:"function"})]){
+ const copy=structuredClone(input);alter(copy[0].tools);assert.throws(()=>first({input:copy},entry,advice))
+}
+assert.throws(()=>first({input,tools:tools.tools},entry,advice))
+const tip="a".repeat(40),id="call_good"
+const shell=tip+"\n"+tip+"\trefs/heads/main\nCHECK-2 HIDDEN"
+const values=[...[1,2].map(x=>hash("sha256","export default "+x+"\n")),shell,"Disposable synthetic sample","commit "+tip,shell]
+for(const [i,text] of values.entries()){
+ const item={type:"custom_tool_call_output",call_id:id,output:[{type:"input_text",text}]}
+ feedback([item],id,i+1,tip)
+ for(const bad of [[],[item,item],[{...item,call_id:"other"}],[{...item,output:"irrelevant"}],[{...item,type:"function_call_output"}]])
+  assert.throws(()=>feedback(bad,id,i+1,tip))
+}
+console.log("Old fault reproduced. Typed context, catalog, routing and linked feedback positives and negatives passed.")
