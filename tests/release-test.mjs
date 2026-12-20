@@ -22,6 +22,7 @@ import { CASES, RECORD, TOOL } from "../scripts/staged.mjs";
 import { STEPS } from "../scripts/steps.mjs";
 import { NOTICE } from "../scripts/sync-notes.mjs";
 import { scratchCore, victimRepo } from "../scripts/releases-scratch.mjs";
+import { scratchGitConfig } from "../scripts/scratch-git.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { NULL_DEVICE, gitEnv } from "../scripts/revision.mjs";
 import { CORE } from "../scripts/core-address.mjs";
@@ -73,6 +74,17 @@ const record = sha => { fs.mkdirSync(path.join(core, "reports"), { recursive: tr
 record(tip);
 dir = fetched();
 ok(tried(dir) === tip && next(dir).sha === tip && next(dir).tip !== tip, "the preview stands on the commit the trial's record on main names", JSON.stringify(next(dir)));
+// Run the cut against the scratch core only. An earlier run can reach the cut after the tag or a newer record (#1465).
+const repeat = at => {
+  const env = { ...process.env, GIT_ALLOW_PROTOCOL: "file", ...scratchGitConfig([
+    ["safe.bareRepository", "explicit"], [`url.${core.replaceAll("\\", "/")}.insteadOf`, `https://github.com/${CORE}`]
+  ]) };
+  const args = ["--cut", "--at", at, "--head", git(core, "rev-parse", "main"), "--runs", "-", "--full", "-", "--head-runs", "-"];
+  return spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/release.mjs", import.meta.url)), ...args], { encoding: "utf8", env });
+};
+const superseded = repeat(c4);
+ok(superseded.status === 0 && /nothing to release/.test(superseded.stdout) && !/Mend:/.test(superseded.stdout),
+  "a retry after a newer record has merged does not ask for another trial", superseded.stderr || superseded.stdout);
 record(c2);
 dir = fetched();
 ok(tried(dir) === c2 && next(dir).sha === git(core, "rev-parse", "main"), "and on main's newest commit where the record names one the newest release does not come before");
@@ -82,6 +94,9 @@ ok(tried(dir) === null && next(dir).sha === git(core, "rev-parse", "main"), "or 
 record(c4);
 dir = fetched();
 ok(tried(dir) === c4 && next(dir).sha === git(core, "rev-parse", "main"), "or where it names the newest release's own commit");
+const tags = git(core, "tag"), stale = repeat(c4);
+ok(stale.status === 0 && stale.stdout.includes(`release-5 already tags ${c4.slice(0, 7)}`) && /Mend: When the next trial is due, try the release on a newer commit of main and record that trial/.test(stale.stdout)
+  && git(core, "tag") === tags, "a record still naming the newest release explains how to get a new tag without failing a duplicate cut", stale.stderr || stale.stdout);
 // (what the release says of the commit tried: the trial's record and the staged cases' newest verdicts, read on main's
 // newest commit, a verdict on a commit after the one tried, a fix it lacks, never standing for it)
 // (a run the commit tried holds itself stands whatever commit it names, one of a branch merged whole into one commit too)
@@ -327,6 +342,10 @@ ok(JSON.stringify(release.on.push) === JSON.stringify({ branches: ["main"], path
     "where git cannot read what changed up to main's newest, the cut fails saying so, with its mend, and tags nothing (#2416, point 6)", JSON.stringify({ unreadTree, readTree }));
   git(core, "tag", "release-50", kept);
   const covered = next(fetched(), tried0);
+  record(tried0);
+  const again = repeat(tried0);
+  ok(again.status === 0 && /nothing to release/.test(again.stdout) && !/Mend:/.test(again.stdout),
+    "a later tag that ships the same leaves a retry with no trial to mend", again.stderr || again.stdout);
   git(core, "tag", "-d", "release-50");
   ok(covered === null, "a release standing on a later commit that ships the same as the commit tried leaves nothing to release", JSON.stringify(covered));
 }
