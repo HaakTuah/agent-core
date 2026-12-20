@@ -250,7 +250,7 @@ ok(open(r, null, "2026-11-02").at === "2026-11-02" && r.prunings.length === 3, "
   const command = flag => cli(cut, "scripts/pruning.mjs", flag, sample.name, dir);
   const setup = command("--set");
   ok(setup.status === 0, "the sample case was set from the pruned commit", setup.stderr);
-  const meta = JSON.parse(fs.readFileSync(metaFile)), [key] = sample.holds;
+  const meta = JSON.parse(fs.readFileSync(metaFile, "utf8")), [key] = sample.holds;
   const rejected = patch => {
     fs.writeFileSync(metaFile, JSON.stringify({ ...meta, ...patch }));
     const run = command("--read");

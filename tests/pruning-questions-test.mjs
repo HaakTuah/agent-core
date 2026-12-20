@@ -29,7 +29,7 @@ const added = "tasks/rules.md: A rule is for what an agent can do";
 const heldRules = new Map([["old", "The older rule"], [added, "The added rule"]]);
 const review = { name: "review", holds: ["old", added], inPart: [] };
 const removal = { name: "review", rules: { old: fingerprint(heldRules.get("old")), [added]: fingerprint(heldRules.get(added)) }, inPart: [] };
-const judge = (result, extra = {}) => changes({ key: added, texts: heldRules, checks: [], runs: [], cases: [review],
+const judge = (result, extra = {}) => changes({ key: added, texts: heldRules, checks: [], runs: [], cases: [review], partial: false, harm: false,
   now: { without: { review: result }, prevented: {} }, ...extra });
 for (const verdict of ["fail", "pass"]) {
   const result = { verdict, removal };
