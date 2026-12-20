@@ -568,6 +568,8 @@
      limits: 60 s for each of the workflow check's two tools on one file
      (zizmor and actionlint, `scripts/workflow-tools.mjs`, each file run on its own, one a tool stops on or cannot load said
      as a finding with its mend, and neither run in a session), 64 MB of a file for the licence check (256 MB for NuGet's),
+     200 nesting levels in Antigravity's native hooks JSON with unique keys, 1,048,576 UTF-16 units of hook
+     names, event paths and matchers expanded across handlers per file, the file held whole past that budget,
      64 MiB per regular stage-zero Git blob for the tracked model digest check (`scripts/licence-scan.mjs`),
      64 MiB each for the base tree listing, licence config and its configured audit, following at most
      40 links per path of up to 4096 bytes each within that tree to establish standing, 1
@@ -595,6 +597,7 @@
      is refused there. The reader treats manifest extensions as data. The exact-versions
      check holds their new requests to one version. npm 12 checks their hashes during `npm ci`),
      hostile tests: `tests/hostile-build-files-test.mjs`, `tests/npm-lock-test.mjs`,
+     `tests/agent-tools-copilot-antigravity-test.mjs` for native Antigravity hooks,
      `tests/licence-weight-digests-test.mjs` for tracked model blobs and the base licence config and audit, for the
      reader of where the tests run `tests/runners-test.mjs`, and for the owner's settings `tests/owner-settings-test.mjs`
      (the file missing, a link, on no fetched default branch or in the working tree alone, the core too) and `tests/review-caller-test.mjs` (no YAML, a call of another repository's or in another case, a root that does not hold the core or is not plain, jobs as a list, no call of the core's, an input read only at its run, a
