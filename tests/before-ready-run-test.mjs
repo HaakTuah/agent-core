@@ -167,11 +167,18 @@ if (fs.existsSync("base-only") && !fs.existsSync("staged")) {
   // Use the checkout's own entry point, with its YAML reader, without committing the tools to the fixture.
   for (const f of ["scripts", ".packages/package.json", ".packages/package-lock.json", ".packages/node_modules/.package-lock.json", ".packages/node_modules/yaml"])
     fs.cpSync(path.join(path.dirname(script), "..", f), path.join(dir, f), { recursive: true });
-  const local = () => spawnSync(process.execPath, ["scripts/before-ready.mjs", ...args], { cwd: dir, env, encoding: "utf8" });
+  const local = (nodeArgs = ["scripts/before-ready.mjs"]) => spawnSync(process.execPath, [...nodeArgs, ...args], { cwd: dir, env, encoding: "utf8" });
   const result = local();
   ok(result.status === 1 && result.stderr.includes("FAIL missing claim") && mended(result.stderr) && trees(dir) === 1,
     "the merge includes the new base, ignores the staged repair and fails with the inventory's mend", result.stderr);
-  ok(run(dir, ...args).status === 0, "an entry point outside this checkout cannot run its test");
+  // Keep the entry point's alias as Node can keep a short Windows temp path that Git expands.
+  const alias = path.join(tmp, "INVENT~1");
+  fs.symlinkSync(dir, alias, "junction");
+  const aliased = local(["--preserve-symlinks", "--preserve-symlinks-main", path.join(alias, "scripts/before-ready.mjs")]);
+  ok(aliased.status === 1 && aliased.stderr.includes("FAIL missing claim") && mended(aliased.stderr) && trees(dir) === 1,
+    "an alias for the same checkout still checks the committed inventory and cleans up its worktree", aliased.stderr);
+  const outside = run(dir, ...args);
+  ok(outside.status === 0 && !outside.out.includes(entry), "an entry point outside this checkout cannot run its test", outside.out);
   for (const change of ["deleted", "moved", "added", "content"]) {
     git(dir, "checkout", "-q", change);
     const x = local();
