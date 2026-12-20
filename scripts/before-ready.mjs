@@ -29,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { bothSignals } from "./core-both.mjs";
 import { MANIFEST, coreItself, corePath } from "./core-path.mjs";
 import { CORE_ROOT, ownText, readOwn } from "./own-read.mjs";
+import { CONDITIONS, runSteps } from "./before-ready-steps.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { hostTime } from "./pr-waits.mjs";
 import { started } from "./started.mjs";
@@ -43,16 +44,13 @@ guardProcess();
 export const JOBS = [[".github/workflows/own-description.yml", "own-description"], [".github/workflows/size.yml", "size"]];
 // What each expression a step of theirs holds stands for here, given the description, the base and the opening.
 export const EXPRESSIONS = {
+  ...CONDITIONS,
   "github.event.pull_request.body": v => v.body,
   "github.event.pull_request.created_at": v => v.created,
   "contains(github.event.pull_request.labels.*.name, 'hardening')": () => process.env.PR_HARDENING ?? "", // labels known on the host
   "github.event.pull_request.base.sha": v => v.base,
-  "github.event.pull_request.draft": () => "false",
   "github.token": () => process.env.GH_TOKEN ?? "",
   "github.event_name == 'pull_request' && 'HEAD^1' || ''": () => "HEAD^1",
-  "github.event_name == 'pull_request'": () => "true",
-  "github.base_ref == 'main'": v => String(v.baseRef === "main"), // (hidden.mjs's emptiness step: a pull request into main alone; the base `--base` names, as the host's base_ref)
-  "always()": () => "true", // (the host runs a step that says so whatever came before, on a pull request too: #1890)
 };
 // A step the host alone can run: it reads the pull request's comments, through files its first step puts by, or
 // another job's result (own-description.yml's step on the job bugs, which runs a bug's tests on the base).
@@ -68,17 +66,15 @@ const expr = /\$\{\{\s*(?!\s)((?:(?!\}\})\S|[^\S\n\r\u2028\u2029]+(?!\}\})(?=\S)
 export function stepsOf(top, values) {
   const out = [];
   for (const [file, job] of JOBS) {
-    let steps;
-    try { steps = parseYaml(readOwn(path.join(top, file), { root: top })).jobs[job].steps; } catch (e) { throw new Error(own`${file}'s job ${job} could not be read (${e.message}). Mend: run this from the core's own repository, its workflows as the default branch holds them.`); }
-    for (const s of steps) {
-      if (typeof s.run !== "string") continue;
+    let workflow;
+    try { workflow = parseYaml(readOwn(path.join(top, file), { root: top })); } catch (e) { throw new Error(own`${file}'s job ${job} could not be read (${e.message}). Mend: run this from the core's own repository, its workflows as the default branch holds them.`); }
+    for (const s of runSteps(workflow, file, job, values)) {
       const name = `${file.slice(file.lastIndexOf("/") + 1)}: ${s.name ?? s.run.split("\n")[0]}`;
       if (HOSTS.test(s.run) || Object.values(s.env ?? {}).some(v => HOSTS.test(String(v)))) { out.push({ name, host: true }); continue; }
       const given = text => String(text).replace(expr, (all, e) => {
-        if (!(e in EXPRESSIONS)) throw new Error(own`the step "${name}" holds \${{ ${e} }}, which this script does not know the value of. Mend: add it to EXPRESSIONS in scripts/before-ready.mjs with the value the host gives it on a pull request, or run the step on the host.`);
+        if (!Object.hasOwn(EXPRESSIONS, e)) throw new Error(own`the step "${name}" holds \${{ ${e} }}, which this script does not know the value of. Mend: add it to EXPRESSIONS in scripts/before-ready.mjs with the value the host gives it on a pull request, or run the step on the host.`);
         return EXPRESSIONS[e](values);
       });
-      if (s.if !== undefined && given(s.if).trim() !== "true") continue;
       out.push({ name, run: given(s.run), env: Object.fromEntries(Object.entries(s.env ?? {}).map(([k, v]) => [k, given(v)])) });
     }
   }
