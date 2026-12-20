@@ -14,6 +14,7 @@ import { pathToFileURL } from "node:url";
 import { bashCommands } from "../scripts/bash-commands.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { MARK, opener, withMark } from "../scripts/guards.mjs";
+import { mended } from "../scripts/mend.mjs";
 import { opener as packagesOpener, unmarked } from "../scripts/packages.mjs";
 import { asLog, asLogLine, failedAbove, printedSync, ruleOf } from "../scripts/printer.mjs";
 import { loadedBy, root, scratchDir, tally } from "../scripts/scratch-core.mjs";
@@ -209,6 +210,18 @@ console.log(String(process.env.CORE_PRINTER_MARK === undefined) + " " + seen.joi
     "a local failure gives the same whole rule and next step once, with the original mend and status", direct.stderr.slice(0, 500));
   ok(usage.status === 1 && usage.stderr.includes("Mend:") && !usage.stderr.includes("The check "),
     "a local check that could not run gives its mend alone");
+  const review = "scripts/code-review-wait.mjs", held = await ruleOf(process.execPath, [review], root);
+  for (const report of [null, "[", '["tasks/reviews.md: What a posted review declares"]']) {
+    ok(held.includes(`What the session ${review} stopped does`) && await ruleOf(process.execPath, [review], root, report) === held,
+      `a missing, malformed or nonempty code review report keeps all its rules (${report})`);
+  }
+  for (const [status, inputs, action] of [[2, [], "<the pull request, as JSON> <its comments, as JSON>"], [1, [comments, base], "GitHub API"]]) {
+    const call = [review, ...inputs];
+    const hand = local(call), log = printed([process.execPath, ...call], { cwd: root, env: { ...process.env, GITHUB_ACTIONS: "true" } });
+    ok([hand, log].every(p => p.status === status && !p.stdout && mended(p.stderr)) && log.stderr.split("::notice title=Mend::")[1]?.includes(action)
+      && /^FAIL: .+\n$/u.test(hand.stderr) && /^FAIL: .+\n::notice title=Mend::.+\n$/u.test(log.stderr),
+      `code review without usable inputs gives only its mend and no verdict (exit ${status})`, log.stderr.slice(0, 400));
+  }
   // Both workflow calls must distinguish a head they cannot read from a cap they can compare.
   const copy = path.join(tmp, "caps"), script = path.join(copy, "scripts/size.mjs");
   fs.mkdirSync(path.dirname(script), { recursive: true });

@@ -37,6 +37,7 @@ import { pinsAlone, queueOnly, whole } from "./review-two.mjs";
 import { RIGHTS_UNREAD, status } from "./review-status.mjs";
 import { afterReady, boundOf, eventsOf, pairedCount, readyOf } from "./security-review.mjs";
 import { direct, impactOf, incomplete, missingOf, policyOf } from "./review-every.mjs";
+import { reportRules } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { PASSED } from "./pure-revert.mjs";
 import { own } from "./own-mend.mjs";
@@ -446,7 +447,8 @@ function needs(pull, files, rules, copy, folders = [], all = false) {
 if (guard(import.meta.url)) {
   const [pullFile, commentsFile, commitsFile, filesFile, mergesFile] = process.argv.slice(2);
   if (!pullFile || !commentsFile) {
-    console.error("usage: node scripts/code-review-wait.mjs <the pull request, as JSON> <its comments, as JSON> [<its commits, as JSON> <its files, as JSON> [<the merges clean-merges.mjs proved, as JSON>]]");
+    reportRules([]);
+    console.error(own`FAIL: scripts/code-review-wait.mjs needs both the pull request and its comments. Mend: pass these files in order: <the pull request, as JSON> <its comments, as JSON> [<its commits, as JSON> <its files, as JSON> [<the merges clean-merges.mjs proved, as JSON>]]`);
     process.exit(2);
   }
   // (a file that is not JSON, or is gone, fails with its mend, never with a stack: the workflow writes each from gh api,
@@ -455,7 +457,11 @@ if (guard(import.meta.url)) {
   const ANSWER = 256 * MIB;
   const read = (file) => {
     try { return JSON.parse(readOwn(file, { root: path.dirname(file), bound: ANSWER })); }
-    catch (e) { console.error(e.code === "ENOTOWN" ? own`FAIL: scripts/code-review-wait.mjs did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner deletes those of other accounts and locks the conversation, steps only the owner can take (a deletion cannot be undone), which the session asks in an issue; then run the check again` : own`FAIL: scripts/code-review-wait.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`); process.exit(1); }
+    catch (e) {
+      reportRules([]);
+      console.error(e.code === "ENOTOWN" ? own`FAIL: scripts/code-review-wait.mjs did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner deletes those of other accounts and locks the conversation, steps only the owner can take (a deletion cannot be undone), which the session asks in an issue; then run the check again` : own`FAIL: scripts/code-review-wait.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`);
+      process.exit(1);
+    }
   };
   // (the project's own rule files, as its SECURITY.md names them: where it names none, every file is read as protected,
   // as in the core, saying the mend, since a list read as empty would let a change to one pass as docs alone, and a
