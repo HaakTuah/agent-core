@@ -16,6 +16,7 @@ import { packagesOf } from "../scripts/lookup.mjs";
 import { mended, unmended } from "../scripts/mend.mjs";
 import { parserLeftOut } from "../scripts/packages.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
+import { foregroundMaintenance } from "../scripts/scratch-git.mjs";
 
 // (each failure the check gives in this test, read as it prints it, for its mend; the last assertion says which did not
 // say one)
@@ -417,7 +418,7 @@ const inRepo = (to, text) => { fs.mkdirSync(path.dirname(path.join(repo, to)), {
 inRepo("src/App/App.csproj", "<Project />"); inRepo(L, lock(direct(["Copy.Left", "4.0.0"])));
 inRepo("checks/audit.json", JSON.stringify({ entries: [] }));
 inRepo("checks/licences.json", JSON.stringify({ ships: [], audit: "checks/audit.json", nuget: { ships: [L] } }));
-const git = (...args) => spawnSync("git", args, { cwd: repo, env, encoding: "utf8" });
+const git = (...args) => spawnSync("git", [...foregroundMaintenance, ...args], { cwd: repo, env, encoding: "utf8" });
 git("init", "-q", "-b", "main"); git("add", "-A"); git("commit", "-q", "-m", "a project");
 const run = (...args) => { const r = spawnSync(process.execPath, [path.join(repo, "core/scripts/nuget.mjs"), ...args], { cwd: repo, env, encoding: "utf8" }); return { status: r.status, out: heard(r.stdout + r.stderr), stdout: r.stdout }; };
 const left = restore("Copy.Left@4.0.0"), json = restore("Newtonsoft.Json@13.0.3");
