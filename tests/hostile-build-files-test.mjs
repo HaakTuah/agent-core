@@ -175,11 +175,20 @@ const tool = (e) => listed({ agentTools: [{ kind: "plugin", name: "p", publisher
   fs.mkdirSync(path.join(away, "build"));
   fs.symlinkSync(path.join(away, "../outside.props"), path.join(away, "build/x.xml"));
   for (const a of [["init", "-q"], ["add", "-A"]]) spawnSync("git", a, { cwd: away });
-  const here = process.cwd();
-  process.chdir(away);
-  let calls;
-  try { calls = moveCalls("b".repeat(40), path.join(away, "no-core"), ownFiles(away)); } finally { process.chdir(here); }
+  const move = () => {
+    const here = process.cwd();
+    process.chdir(away);
+    try { return moveCalls("b".repeat(40), path.join(away, "no-core"), ownFiles(away)); } finally { process.chdir(here); }
+  };
+  const missingJobs = move(), neighbor = path.join(away, ".github/workflows/b.yml");
+  ok(!missingJobs.moved.length && missingJobs.unread.slice().sort().join() === ".github/workflows/a.yml,.github/workflows/b.yml"
+    && fs.readFileSync(neighbor, "utf8") === "on: push\n" && fs.readFileSync(path.join(away, "../outside.yml"), "utf8") === call,
+  "the sync leaves both a linked workflow and its neighbor without jobs unread and unchanged");
+  const ordinary = "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps: [{run: echo ok}]\n";
+  fs.writeFileSync(neighbor, ordinary);
+  const calls = move();
   ok(calls.moved.length === 0 && calls.unread.join() === ".github/workflows/a.yml" && fs.readFileSync(path.join(away, "../outside.yml"), "utf8") === call, "the sync reads no workflow that is a link out of the project, names it unread, and writes nothing through it");
+  ok(fs.readFileSync(neighbor, "utf8") === ordinary, "the sync reads and leaves the neighboring workflow without a call unchanged");
   ok(readBuildFile(away, ".github/workflows/a.yml") === NOT_A_FILE && readBuildFile(away, "build/x.xml") === NOT_A_FILE && projectFilesByContent(away, ["build/x.xml"]).length === 0, "NuGet's readers read no file through a link out of the project, and take none for a project file");
   // (a link whose text steps back by a `..` after a folder link out of the project, its spelling naming a file of the
   // project's own: read where the system reads it, outside, so as none)

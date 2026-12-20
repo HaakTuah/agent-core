@@ -35,7 +35,13 @@ The [workflow call](../README.md#how-a-project-takes-the-core) gives the pin and
   changed. On a repeat sync an unchanged workflow can return to its pin on the project's `main`.
   The sync reports the local commit used for this comparison, preferring `origin/main` over `main`.
   It does not check upstream freshness. If that commit is behind, start again from an up-to-date clone.
-  A missing or ambiguous pin uses the branch's own pin. An unreadable ref or file is reported and stops `--entries`.
+  Where main has no call or several pins for one workflow, the branch supplies its pin.
+  Ordinary sync reads job calls in YAML and preserves the spelling of the repository address.
+  It reports unreadable files and leaves their pins alone. Use regular files up to 256 K characters
+  with direct calls at literal full pins. An unreadable ref or file also stops `--entries`,
+  which still requires the exact repository spelling. The copy installs its own YAML reader.
+  Before running sync or its proof from a separate trusted clone, run `node scripts/install.mjs all`
+  there. Rendering the kit can also require the shell parser for the project's own workflow steps.
   An ordinary sync then renders the kit's own workflows separately. For example, the kit's `look.yml`
   can take the new pin while a project-owned caller of the same unchanged workflow keeps its old pin.
   `core.yml` checks the called workflow against the copy's pin. For project-owned workflows,

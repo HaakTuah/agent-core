@@ -14,8 +14,8 @@
 // brings one the old copy's list did not hold, and at the first copy all of them (owner-settings.mjs; #1085), and at its end the one line that says whether the
 // project then holds the core whole and wired (attached.mjs, beside this file; #1081), for the sync PR's description, having written what the core owns, from the new copy's kit, by the one process that writes it for a new project too (converge.mjs, beside this file; #1083): they report and fail nothing (core-changes/projects.md of the core, "Nothing locks a project"). It commits and pushes nothing: the session that runs it reviews the diff and opens the PR,
 // which, a pure sync, its merger checks with `scripts/pure-sync.mjs` (floor rule 8). Git, tar, gh where it asks whose
-// account holds the repository (releases.mjs, hostAccount), Node's own modules and, for --entries with workflows,
-// the target checkout's locked YAML reader. The core's address:
+// account holds the repository (releases.mjs, hostAccount), Node's own modules and, for workflows,
+// the locked YAML reader. The core's address:
 // core-address.mjs, beside this file. Where the line says a library carries the core, it syncs nothing: the library's
 // own repository does (kinds/repositories.md).
 // Last line: yes
@@ -43,15 +43,17 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { RETRIED } from "./removal-retries.mjs";
-import { CORE } from "./core-address.mjs";
+import { CORE, CORE_SOURCE } from "./core-address.mjs";
 import { copyTree, coreIsFolder, entries, recordModes } from "./copy-tree.mjs";
 import { BLOCKS } from "./core-owned.mjs";
 import { CORE_ROOT, coreText, ownText } from "./own-read.mjs";
 import { liesOutside } from "./guards.mjs";
+import { LONGEST } from "./yaml-keys.mjs";
+import { rewritePins, workflowPins } from "./workflow-pins.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { readCore } from "./core-path.mjs";
 import { READ_MOST, ownFiles } from "./own-files.mjs";
-import { everyInstall, guardedStep, installed } from "./packages.mjs";
+import { everyInstall, guardedStep, installed, notInstalled } from "./packages.mjs";
 import { started } from "./started.mjs";
 import { NOTES, asksLeft, fetchCore, followsOf, gitDirOf, greenMain, hostSaid, inBare, jumped, newestRelease, past, pinsBefore, plainEnv, releasesIn, staysAt, untar } from "./releases.mjs";
 import { FOLDER } from "./sync-notes.mjs";
@@ -152,9 +154,6 @@ function releaseToTake({ text, old, at }, tmp) {
   return { pin: newest.sha, release: ` (${newest.name})` };
 }
 
-// A call to a core workflow at a full SHA, its workflow's file name and its pin captured (a fresh one for each use: it is global).
-const callsOf = () => new RegExp(`${CORE}/\\.github/workflows/([A-Za-z0-9._-]+\\.ya?ml)@([0-9a-f]{40})`, "g");
-
 const workflowFile = f => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f);
 
 // The host reads decoded uses, but the sync rewrites literal addresses and
@@ -165,7 +164,8 @@ function checkedCalls(src) {
   try { yaml = parseYaml(src, { strict: true }); } catch { return null; }
   const prefix = `${CORE}/.github/workflows/`.toLowerCase();
   const text = src.replace(/#.*$/gmu, "");
-  if (text.replace(callsOf(), "").toLowerCase().includes(prefix)) return null;
+  const exact = new RegExp(`(?<![^\\s"'])${CORE_SOURCE}/\\.github/workflows/[A-Za-z0-9._-]+\\.ya?ml@[0-9a-f]{40}(?=$|[\\s"',}\\]])`, "g"); // --entries still requires the spelling core.yml checks.
+  if (text.replace(exact, "").toLowerCase().includes(prefix)) return null;
   const decoded = [];
   for (const job of Object.values(yaml.jobs ?? {})) {
     const uses = job?.uses;
@@ -173,15 +173,15 @@ function checkedCalls(src) {
     if (typeof uses !== "string") return null;
     if (uses.trim().toLowerCase().startsWith(prefix)) decoded.push(uses);
   }
-  const literal = text.match(callsOf()) ?? [];
+  const literal = text.match(exact) ?? [];
   return JSON.stringify(decoded.sort()) === JSON.stringify(literal.sort()) ? text : null;
 }
 
 // Where one workflow calls both the queue proof and its consumer, their contract
 // requires the same pin (#750). A standalone call has no such dependency.
 const reviewCalls = ["queue-only.yml", "security-review.yml"];
-function dependencies(src) {
-  const called = new Set([...src.replace(/#.*$/gmu, "").matchAll(callsOf())].map(match => match[1]));
+function dependencies(calls) {
+  const called = new Set(calls.map(call => call.name));
   const linked = reviewCalls.every(name => called.has(name));
   return name => (linked && reviewCalls.includes(name) ? reviewCalls : [name]).map(file => `.github/workflows/${file}`);
 }
@@ -197,24 +197,27 @@ export function moveCalls(pin, tmp, own, onMain = mainCalls(), write = true) {
   const moved = [], unread = [];
   for (const p of own.listed.filter(workflowFile)) {
     const file = p.slice(".github/workflows/".length), raw = own.read(p, true);
-    const src = write || raw === null ? raw : checkedCalls(raw);
-    if (src === null) { unread.push(p); continue; }
+    const calls = workflowPins(raw);
+    if (!calls || (!write && checkedCalls(raw) === null)
+      || ownText(p, { linked: false, single: true, bound: READ_MOST }) !== raw) { unread.push(p); continue; }
     const main = onMain(p);
     if (main === null) { unread.push(p); continue; }
-    const paths = dependencies(src);
-    const out = src.replace(callsOf(),
-      (call, name, sha) => {
-        const from = main.get(name)?.size === 1 ? [...main.get(name)][0] : sha;
-        let same = false;
-        try { git(["diff", "--quiet", from, pin, "--", ...paths(name)], tmp); same = true; } catch {}
-        const to = same ? from : pin;
-        if (to === sha) return call;
-        moved.push(`${file}: ${name} ${sha.slice(0, 7)} -> ${to.slice(0, 7)}${to === pin ? "" : ", as main holds it, its workflow the same there and at the new pin"}`);
-        return `${CORE}/.github/workflows/${name}@${to}`;
-      });
-    if (write && out !== src) fs.writeFileSync(p, out);
+    const paths = dependencies(calls);
+    const out = rewritePins(raw, calls, ({ name, sha }) => {
+      const from = main.get(name)?.size === 1 ? [...main.get(name)][0] : sha;
+      let same = false;
+      try { git(["diff", "--quiet", from, pin, "--", ...paths(name)], tmp); same = true; } catch {}
+      const to = same ? from : pin;
+      if (to === sha) return sha;
+      moved.push(`${file}: ${name} ${sha.slice(0, 7)} -> ${to.slice(0, 7)}${to === pin ? "" : ", as main holds it, its workflow the same there and at the new pin"}`);
+      return to;
+    });
+    if (write && out !== raw) fs.writeFileSync(p, out);
   }
-  if (write && unread.length) console.log(ownMend`Workflows not read in the checkout or on main, their calls left alone: ${unread.join(", ")}. Mend: check the selected main and use regular files of at most ${READ_MOST} bytes, then reconcile the pins under review`);
+  if (write && unread.length) {
+    if (!installed("yaml")) console.log(notInstalled("yaml"));
+    console.log(ownMend`Workflows not read in the checkout or on main, their calls left alone: ${unread.join(", ")}. Mend: check the selected main and use regular YAML workflows up to ${LONGEST} characters with direct literal calls at full pins and reconcile the pins under review`);
+  }
   return { moved, unread };
 }
 
@@ -263,7 +266,9 @@ function callsAt(read, commit, file) {
   if (!blob || blob[3] !== file || Number(blob[2]) > READ_MOST) return null;
   const data = read("cat-file", "blob", blob[1]);
   if (data.status !== 0 || data.error) return null;
-  for (const [, name, sha] of data.stdout.matchAll(callsOf())) calls.set(name, (calls.get(name) ?? new Set()).add(sha));
+  const pins = workflowPins(data.stdout);
+  if (!pins) return null;
+  for (const { name, sha } of pins) calls.set(name, (calls.get(name) ?? new Set()).add(sha));
   return calls;
 }
 
