@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Last line: yes
+// Done: Keep pull requests that fail the queue-only eligibility conditions from receiving a queue-only proof.
 // Is this pull request queue-only (floor rule 8; #750, point 2)? A pull request that only changes lines of the
 // *progress file* needs no review of its own where this proves it: GitHub's list of its files holds that one file
 // alone, whole, changed in place, its patch given, from a branch of the repository's own, never a fork's (floor rule

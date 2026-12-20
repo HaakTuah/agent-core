@@ -12,7 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LIST, SENDERS, SEVERAL, SINCE, STATES, byAgent, cameOn, check, found, opens, report, strayViews, TEMPLATE_MOST, gather, templatesIn, toMake } from "../scripts/labels.mjs";
 import { SENDERS as FILE_SENDERS, STATES as FILE_STATES } from "../scripts/inbox.mjs";
-import { LABEL as LEASE } from "../scripts/lease.mjs";
+import { handOverText, LABEL as LEASE, leaseText } from "../scripts/lease.mjs";
 import { shapeFaults } from "../scripts/schemas.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -107,6 +107,20 @@ ok(kind("One state label") === "#2,#3", "a state label missing or doubled is rep
 ok(kind("One sender label") === "#4", "a sender label missing on the owner's account's issue; none asked of another account's", kind("One sender label"));
 ok(kind("Found while") === "#6,#7", "an agent's issue since the rule came lacks its \"Found while:\" line, a chat session's too; one from before, or the owner's own, is not asked", kind("Found while"));
 ok(kind("opening line") === "u2", "an agent's comment since the rule came with no opener; one from before, the owner's own and another account's are not read", kind("opening line"));
+{
+  const bodies = {
+    lease: leaseText({ session: "example-session", tool: "claude", builders: 1 }),
+    handover: handOverText("example-successor"),
+    adviser: `From the owner's adviser session, on #8:\n\nA note.${sig}`,
+    orchestrator: `From the orchestrator, on #8: A note.${sig}`,
+    wrongRole: `From a builder session, on its lease:\n\nA note.${sig}`,
+    trailingText: `From the orchestrator, on its lease: A note.${sig}`,
+    wrongTask: `From the owner's adviser session, on #x:\n\nA note.${sig}`,
+  };
+  const comments = Object.entries(bodies).map(([url, body]) => ({ issue: 8, user: me, body, created_at: late, html_url: url }));
+  const advice = check({ issues, comments, owner, have: all }).find(f => f.what.startsWith("An opening line"))?.items.join();
+  ok(advice === "wrongRole,trailingText,wrongTask", "the labels report keeps lease, hand-over and adviser comments as written and flags neighbouring malformed openers", advice);
+}
 ok(kind("view in an item") === "#7,u6", "a view under another heading, in an item of the owner's voice and in an agent's note on it", kind("view in an item"));
 ok(kind("current text") === "#1", `${SEVERAL} notes in the owner's voice after the description are reported; a current text edited after its notes, or one with fewer after it, is not`, kind("current text"));
 ok(!kind("labels of the list"), "every label stands: none to make is reported");
