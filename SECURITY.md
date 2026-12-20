@@ -78,7 +78,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      reported by effort alone. Hostile tests: `tests/usage-attempts-test.mjs`.
    - what a pull request changes, its files' paths and content and its commits, a fork's among them: read by the
      proofs of a pure sync, of a pure revert and of a change of comments alone (`scripts/pure-sync.mjs`,
-     `scripts/pure-revert.mjs`, `scripts/comment-only.mjs`),
+     `scripts/pure-revert.mjs`, `scripts/comment-only.mjs`, `scripts/comment-only-yaml.mjs`),
      the words check (`scripts/general.mjs`, a forced text diff for rules and dated records, including the
      changed records' context to distinguish binary evidence on either side from words),
      the licence check for standing model pins (`scripts/licences.mjs`, the raw NUL-separated Git diff
