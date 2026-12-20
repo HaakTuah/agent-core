@@ -393,7 +393,7 @@ function reviewRan(sha, posted, review, pull, commits, bound, merges, clear = ne
   return bound ? { sha, done: false, why } : { sha, done: true, why: `before this check came, so not waited for: ${why}` };
 }
 // why the status holds on `held`, a commit with a blocking finding of Codex's code review open
-const openWhy = (held) => own`Blocked ${held.slice(0, 7)}. Mend: fix; new comment opens: ${formOf("Code review")}`;
+const openWhy = (held) => own`Blocked ${held.slice(0, 7)}. Mend: fix or reviewer posts: ${formOf("Code review")}`;
 // reviewRan's verdict where it is done, else why it holds
 function ranWhy(sha, posted, review, pull, commits, merges, clear, checked, open, drafted = false, lost = false) {
   const seen = new Set(posted);
@@ -409,7 +409,7 @@ function ranWhy(sha, posted, review, pull, commits, merges, clear, checked, open
     ? own`merge ${cut.slice(0, 7)} unproved. Mend: new comment opens: ${formOf("Code review")}`
     // (one posted on the draft alone stands in for no review of Codex's: #2497)
     : drafted ? own`draft's review is no Codex's. Mend: wait for Codex's, or post one after the ready mark`
-    : own`no code review. Mend: new review comment opens: ${formOf("Code review")}`;
+    : own`no code review. Mend: reviewer's new post opens: ${formOf("Code review")}`;
 }
 
 // whether a pull request needs a code review: not where it holds docs alone, or has a sync's shape (the manifest's pin

@@ -224,7 +224,7 @@ function marksOf({ integrated = false, pull, comments, files, chain, carried, wh
   if (unstanced(comments, whose)) return UNSTANCED;
   if (unjobbed(comments, whose)) return UNJOBBED;
   // The combined record requires its own Design line. A separate duty still holds on dissent.
-  if (!integrated && files !== undefined && chain !== undefined && designAsked(pull, files, core) && !designed(comments, whose, chain, carried ?? chain)) return own`no design check. Mend: new comment opens:${formOf(KINDS.design)}`;
+  if (!integrated && files !== undefined && chain !== undefined && designAsked(pull, files, core) && !designed(comments, whose, chain, carried ?? chain)) return own`no design check. Mend: new comment opens: ${formOf(KINDS.design)}`;
   return null;
 }
 

@@ -63,7 +63,14 @@ const commit = (sha, ...parents) => ({ sha, parents: parents.map((p) => ({ sha: 
 const line = [commit(OLD, "8".repeat(40)), commit(HEAD, OLD)]; // OLD, then HEAD on it
 const code = [{ filename: "src/x.js", status: "modified", patch: "@@ -1 +1 @@\n-a\n+b" }];
 const had = (comments, commits = line, files = code, p = pull, rules = [], bound = true, copy = null) => judge({ commits: commits.length, changed_files: files.length, ...p }, comments, commits, files, rules, bound, undefined, copy);
-ok(is(had([]), false, "no code review") && is(had([summary({ commit_sha: null, status: null })]), false, "new review comment opens"), "one that needs a code review and had none waits, and says how to mend it");
+// #2292: pin the actual message, including the space before the form and the longer prefix.
+const wholeMend = (verdict, message) => [true, false].every(advisory => {
+  const expected = `${advisory ? "Advisory" : "Waiting"}: ${message}: <whole SHA>⏎Blocking findings: N.⏎Other findings: M.⏎Score: S of 10.`;
+  return verdict?.sha === HEAD && verdict.done === false && expected.length <= 140 && status(verdict, advisory, undefined, CONTEXT).description === expected;
+});
+const missingCode = "no code review. Mend: reviewer's new post opens: Code review";
+ok(wholeMend(had([]), missingCode) && wholeMend(had([summary({ commit_sha: null, status: null })]), missingCode),
+  "a missing code review calls for the reviewer's new post, with the opener and form intact");
 ok(is(had([summary(done)]), true, "a code review has run") && is(had([said(`Code review: of ${HEAD}`)]), true, "a code review has run") && is(had([said(`**Code review:** of ${HEAD}`, "COLLABORATOR")]), true, "a code review has run"), "Codex's completed on the head, or one posted naming the head whole, settles it");
 ok(is(had([summary({ ...done, commit_sha: OLD })]), false, "no code review") && is(had([said(`Code review: of ${OLD}`)]), false, "no code review"), "one of an earlier commit with a commit of the builder's after it does not");
 ok(is(had([said(`Code review: of ${HEAD.slice(0, 39)}`)]), false, "no code review") && is(had([said(`Code review: of ${HEAD}`, "NONE")]), false, "no code review") && is(had([said(`Security review: of ${HEAD}`)]), false, "no code review"), "nor one naming part of the SHA, by another account, or that is no code review");
@@ -78,7 +85,7 @@ ok(is(had([said(`Code review: of ${HEAD.slice(0, 39)}`)]), false, "no code revie
   "one posted on the draft alone stands in for no review of Codex's, nor ends the wait for a running one; one after the ready mark does, as Codex's completed does; events unread count none", drafted?.why);
 }
 // (#2287: a review edited to mend it, or opened by another line, never counted, and the mend did not say so)
-const NEW = "no code review. Mend: new review comment opens: Code review: <whole SHA>⏎";
+const NEW = `${missingCode}: <whole SHA>⏎`;
 ok(is(had([{ ...said(`Code review: of ${HEAD}`), updated_at: "2026-11-14T12:00:00Z" }]), false, NEW) && is(had([said(`From a reviewer session, on #1:\nCode review: of ${HEAD}`)]), false, NEW)
   && is(had([said(`Code review: of ${HEAD}`)]), true, "a code review has run"), "a code review edited after it was posted, or with a line before its own, counts for nothing, and the mend asks a new comment that opens with the form; one as first posted counts");
 const updated = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD, M, "7".repeat(40))];
@@ -173,8 +180,8 @@ const updated = [commit(OLD, "8".repeat(40)), commit(M, OLD, MAIN), commit(HEAD,
   const clean = (sha) => said(`Code review: ${sha}\nBlocking findings: 0.\nOther findings: 0.`);
   // the mend for a blocking finding of Codex's left open stands whole in the status too (#2124)
   const open = on([summary(done)], [p1(HEAD, "2026-11-14T11:20:00Z")]);
-  ok([true, false].every((advisory) => { const d = status(open, advisory).description; return d.length <= 140 && d.endsWith("Score: S of 10.") && d.includes("Code review: <whole SHA>"); }),
-    "the mend for an open blocking finding of Codex's names the whole form within 140 characters", status(open, false).description);
+  ok(wholeMend(open, `Blocked ${HEAD.slice(0, 7)}. Mend: fix or reviewer posts: Code review`),
+    "the status offers a fix or the reviewer's verdict and shows the whole form within 140 characters");
   ok(is(on([summary(done)], []), true, "a code review has run") && is(on([summary(done)], [p1(HEAD, "2026-11-14T11:20:00Z")]), false, "Blocked ")
     && is(on([summary({ ...done, has_any_findings: true, has_unresolved_findings: true })], []), false, "Blocked "),
     "Codex's completed code review of the head does not settle it where it holds a blocking finding on the head, or says it found something none of which is read here");
@@ -340,7 +347,9 @@ ok(is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but 
   ok(is(had([...ran, now(`Code review: of ${HEAD}`, "OWNER", "2026-11-17T23:59:59Z")]), true, "a code review has run") && is(had([...ran, { ...now(`Code review: of ${HEAD}`, "NONE"), user: { login: "stranger", type: "User" } }]), true, "a code review has run"),
     "a review posted before the rule's day, or by an account the host does not let write, is not read");
   const tasks = [{ filename: "tasks/reviews.md", status: "modified", patch: "@@ -1 +1 @@\n-a\n+b" }], core = { ...pull, created_at: at, base: { repo: { owner: { login: "someone" }, full_name: CORE } } };
-  ok(is(had(ran, line, tasks, core), false, "no design check") && mended(`FAIL ${had(ran, line, tasks, core).why}`), "if a pull request of the core that changes tasks/ has no design check of its head, the status waits, saying its mend");
+  const missingDesign = had(ran, line, tasks, core);
+  ok(wholeMend(missingDesign, "no design check. Mend: new comment opens: Design check") && mended(`FAIL ${missingDesign.why}`),
+    "a missing separate design check names the opener after a space and shows the whole form");
   const projectRule = [{ ...tasks[0], filename: "setup/rules/updates.md" }];
   ok(is(had(ran, line, projectRule, core), false, "no design check"),
     "a core pull request changing a file in setup/rules/ waits for a design check");
@@ -494,10 +503,10 @@ ok(is(proved([summary({ ...done, commit_sha: OLD })], [HEAD, M]), true, "nothing
 ok(is(stopped, false, "merge eeeeeee unproved. Mend: new comment opens") && is(proved([said(`Code review: of ${OLD}`)], []), false, "merge ccccccc unproved") && is(proved([summary({ ...done, commit_sha: OLD })], {}), false, "merge ccccccc unproved")
   && mended(`Waiting: ${stopped.why}`) && [`Waiting: ${stopped.why}`, `Advisory: ${stopped.why}`, `Advisory: ${proved([], []).why}`].every((d) => d.length <= 140), "one of an earlier commit with a merge not proved after it waits, naming that merge and the mend, within GitHub's 140 characters (a list that is no list proves none)");
 // (each mend names what the posted review carries: its kind and whole SHA, its two lines of counts and its score; #403, #710)
-ok(is(stopped, false, "Mend: new comment opens: Code review: <whole SHA>⏎Blocking findings: N.⏎Other findings: M.⏎Score: S of 10.") && is(proved([], []), false, "Mend: new review comment opens: Code review: <whole SHA>⏎Blocking findings: N.⏎Other findings: M.⏎Score: S of 10."),
+ok(wholeMend(stopped, "merge eeeeeee unproved. Mend: new comment opens: Code review") && wholeMend(proved([], []), missingCode),
   "each mend names the posted review's form, its two lines of counts and its score");
 ok([stopped, proved([], [])].every((v) => [true, false].every((a) => status(v, a, undefined, CONTEXT).description === `${a ? "Advisory" : "Waiting"}: ${v.why}`)), "each mend stands whole in its status, advisory or not, within GitHub's 140 characters");
-ok(is(proved([], []), false, "no code review. Mend: new review comment opens") && is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but updates"), "with no review behind the merge it waits as before, and given no list of the merges proved (an older workflow) the parents alone are read, as before");
+ok(is(proved([], []), false, missingCode) && is(had([summary({ ...done, commit_sha: OLD })], updated), true, "nothing but updates"), "with no review behind the merge it waits as before, and given no list of the merges proved (an older workflow) the parents alone are read, as before");
 const mixed = [commit(OLD, "8".repeat(40)), commit(F, OLD), commit(HEAD, F, MAIN)];
 const branch = [commit(OLD, "8".repeat(40)), commit(F, "6".repeat(40)), commit(HEAD, OLD, F)];
 ok(is(had([summary({ ...done, commit_sha: OLD })], mixed), false, "no code review") && is(had([summary({ ...done, commit_sha: OLD })], branch), false, "no code review") && is(had([summary({ ...done, commit_sha: OLD })], [commit(HEAD, "5".repeat(40), OLD)]), false, "no code review"), "not with a commit of the builder's among them, a merge of a branch of the pull request's own, or a merge whose first parent is not the pull request's");
