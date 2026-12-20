@@ -254,6 +254,7 @@ if (started(import.meta.url)) {
   const at = process.argv.indexOf("--fetched");
   try {
     const found = attached(process.cwd(), { fetched: at < 0 ? null : path.resolve(process.argv[at + 1]) });
+    if (process.argv.includes("--pending-types")) found.way.push(own`the starter kit: type setup is pending for sources that differ from the index. Mend: match the sources to the intended commit and finish the type step for any code kept.`);
     console.log(process.argv.includes("--line") ? verdict(found) : report(found));
   } catch (e) {
     console.error(own`FAIL: whether the core is attached could not be read (${plain(e.message)}). Mend: run it from the project's root, beside ${MANIFEST}, as node ${path.relative(process.cwd(), HERE) || "."}/attached.mjs`);

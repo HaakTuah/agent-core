@@ -228,9 +228,9 @@ function writeKit(o, here, pin, out, held) {
   // (the folder of the mutation tool the manifest names, its package list and npm config written as mutation-tools.mjs
   // --write writes them, before the licence check's config, which names that npm config)
   const tool = setUp(here, o.mutation), mutation = MUTATION.tools[o.mutation?.tool];
-  const made = [...tool.written, ...firstTypes(here, held)];
+  const types = firstTypes(here, held), made = [...tool.written, ...types.staged];
   // (the shape and type baselines and the tool's lock file are generated and never split)
-  const skip = ["checks/shape-baseline.json", ...made.filter(f => f.endsWith("-baseline.json")), ...(mutation?.folder ? [`${mutation.folder}/package-lock.json`] : [])];
+  const skip = ["checks/shape-baseline.json", ...[...made, ...types.unstaged].filter(f => f.endsWith("-baseline.json")), ...(mutation?.folder ? [`${mutation.folder}/package-lock.json`] : [])];
   if (!there("checks/sizes.json")) { write("checks/sizes.json", `${JSON.stringify(sizes(Object.fromEntries(startOf(Object.fromEntries(out)).filter(there).map(f => [f, sizeOf(path.join(here, f), here)])), skip), null, 2)}\n`); made.push("checks/sizes.json"); }
   // (the versions check's config, with no entry yet: the project names each version Dependabot cannot see; #1095, point 6)
   if (o.versions && !there(VERSIONS)) { write(VERSIONS, `${JSON.stringify(VERSIONS_START, null, 2)}\n`); made.push(VERSIONS); }
@@ -241,13 +241,13 @@ function writeKit(o, here, pin, out, held) {
   }
   git(["add", "--", ...written, ...made, "core"], here, guarded());
   // (what is left for the tool: where the licence check's config stood, the project's own, each entry it would name is asked)
-  return { written, left, made: [...made, ...firstBaselines(here)], tool: [tool.blocked, ...leftFor(mutation, there, config)].filter(Boolean) };
+  return { pending: types.pending, written, left, made: [...made, ...firstBaselines(here)], tool: [tool.blocked, ...leftFor(mutation, there, config)].filter(Boolean) };
 }
 
 // What the kit wrote, and what it leaves for the project and for the owner.
 function sayLeft(o, pin, out, { written, left, made, tool }) {
   const list = m => m.length > 1 ? `${m.slice(0, -1).join(", ")} and ${m.at(-1)}` : m.join("");
-  console.log(`The starter kit is written: ${written.length + made.length} files${made.length ? ` (the checks' first configs and baselines ${list(made)} among them)` : ""}, and core/ at ${pin.slice(0, 7)}. All of it is staged; nothing is committed.`);
+  console.log(`The starter kit is written and staged: ${written.length + made.length} files${made.length ? ` (the checks' first configs and baselines ${list(made)} among them)` : ""}, and core/ at ${pin.slice(0, 7)}. Nothing is committed.`);
   if (left.length) console.log(`\nLeft as the project's, never written over (each a difference the manifest's "Differences" declares on the owner's word, or a task the project's agents take):\n${left.map(l => `  ${l}`).join("\n")}`);
   const open = out.filter(([to]) => written.includes(to)).flatMap(([to, text]) => text.split("\n").map((line, i) => line.includes("FILL IN:") ? `  ${to}:${i + 1}: ${line.slice(line.indexOf("FILL IN:") + 9).replace(/\s*\|\s*$/, "").trim()}` : null).filter(Boolean));
   console.log(`\nLeft for the project, each marked FILL IN:\n${open.join("\n")}`);
@@ -323,9 +323,10 @@ function init(argv) {
   if (kinds) console.log(`${kinds[0]}${o.writers ? "" : " No host writer count given (--writers), so teams is not inferred."}`);
   refuseTaken(here, kit);
   const empty = unheld(here);
-  sayLeft(o, pin, out, writeKit(o, here, pin, out, held));
+  const kitWritten = writeKit(o, here, pin, out, held);
+  sayLeft(o, pin, out, kitWritten);
   reportForms(forms);
-  if (!o.noVerdict) verdict(here, empty);
+  if (!o.noVerdict) verdict(here, empty, kitWritten.pending);
 }
 
 // Whether the repository at `here` holds nothing of its own: no file but git's own folder, none in its index and no
@@ -341,7 +342,7 @@ function unheld(here) {
 // today (core-reading.mjs; tasks/core-reading.md, "A project is read against the core once, then for what each release
 // changes"), and staged with the rest. Each runs with the project's own git settings that run a command turned off, as
 // every call the kit makes in the project does (guarded(), above).
-function verdict(here, empty) {
+function verdict(here, empty, pending) {
   const run = (script, args = []) => {
     const at = path.join(here, "core", "scripts", script);
     return fs.existsSync(at) ? spawnSync(process.execPath, [at, ...args], { cwd: here, env: guarded(), encoding: "utf8", timeout: 600000 }) : null;
@@ -352,7 +353,7 @@ function verdict(here, empty) {
     try { git(["add", "--", RECORD], here, guarded()); } catch { staged = false; }
     console.log(`\nNothing of the project's own stood to be read against the core: its reading is recorded as made today, ${staged ? "and staged" : own`but not staged, since git refused. Mend: run git add checks/core-reading.json once git answers, as with any file the kit wrote`} (checks/core-reading.json).`);
   }
-  const a = run("attached.mjs");
+  const a = run("attached.mjs", pending ? ["--pending-types"] : []);
   console.log(a?.stdout?.trim() ? `\n${a.stdout.trim()}` : own`\nattached: not read, since the copy's attached.mjs gave no answer. Mend: run node core/scripts/attached.mjs`);
 }
 

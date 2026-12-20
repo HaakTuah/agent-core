@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { scratch, scratchEnv } from "../scripts/scratch-core.mjs";
+import { removeScratch, scratch, scratchEnv } from "../scripts/scratch-core.mjs";
 
 const { core, tmp, env, fresh, script, run, git } = scratch("kit-types-");
 Object.assign(env, scratchEnv(core, tmp));
@@ -39,6 +39,7 @@ for (const [name, code, expected] of [
     assert.deepEqual(Object.values(saved), expected[kind] ? [{ [expected[kind]]: 1 }] : []);
   }
   assert.equal(git(dir, "status", "--porcelain", "--", ...Object.keys(code)), "");
+  removeScratch(dir);
   console.log(`ok   ${name} attached with the first counts staged and existing code untouched`);
 }
 
@@ -56,5 +57,81 @@ for (const [name, code, expected] of [
   assert.match(out, /types-python\.json/u);
   assert.equal(git(dir, "status", "--porcelain", "--untracked-files=all", "--", ".github/types.json"), "?? .github/types.json");
   for (const f of ["mine.json", ".github/types-python.json", "checks/types-python-baseline.json"]) assert.ok(!fs.existsSync(path.join(dir, f)), f);
+  removeScratch(dir);
   console.log("ok   project config and disabling directive left to the verdict");
+}
+
+// A missing baseline already named by the other checker is the project's too.
+for (const python of [false, true]) {
+  const dir = fresh(python ? "python-claim" : "typescript-claim");
+  fs.mkdirSync(path.join(dir, ".github"));
+  const project = python ? "types-python" : "types", other = python ? "types" : "types-python";
+  const baseline = `checks/${other}-baseline.json`, config = `.github/${project}.json`;
+  fs.writeFileSync(path.join(dir, "a.ts"), python ? "const n = 1" : "const n: number = 'x'");
+  fs.writeFileSync(path.join(dir, "b.py"), python ? "n: int = 'x'" : "n = 1");
+  const text = JSON.stringify({ ...(python ? { language: "python" } : {}), tool: "core/.packages/types", paths: [python ? "b.py" : "a.ts"], baseline });
+  fs.writeFileSync(path.join(dir, config), text);
+  git(dir, "add", ".");
+  git(dir, "commit", "-qm", "project config");
+  const out = start(dir);
+  assert.match(out, /^attached: no/mu);
+  assert.ok(out.includes(baseline));
+  assert.equal(git(dir, "show", `:${config}`), text);
+  for (const f of [baseline, `.github/${other}.json`]) assert.ok(!fs.existsSync(path.join(dir, f)), f);
+  removeScratch(dir);
+  console.log(`ok   ${project} keeps its claim to ${baseline}`);
+}
+
+// Only code in the candidate may earn a staged count. Compare the files too, even where git hides a change.
+const bad = "const n: number = 'x'", good = "const n: number = 1";
+for (const name of ["worse", "better", "deleted", "mixed", "hidden", "module", "intent", "new"]) {
+  const dir = fresh(name), source = path.join(dir, "a.ts");
+  const put = (file, content) => fs.writeFileSync(path.join(dir, file), content);
+  put("a.ts", name === "module" ? "export const a = await Promise.resolve(42)" : good);
+  if (name === "new") put("a.ts", bad);
+  else if (name === "intent") {
+    put("a.ts", "");
+    git(dir, "add", "--intent-to-add", "a.ts");
+  } else {
+    git(dir, "add", "a.ts");
+    git(dir, "commit", "-qm", "existing");
+  }
+  if (name === "worse") {
+    put("a.ts", bad);
+    put("b.py", "n: int = 'x'");
+    git(dir, "add", "b.py");
+    put("note.md", "mine");
+  }
+  if (name === "better") {
+    put("a.ts", bad);
+    git(dir, "add", "a.ts");
+    put("a.ts", good);
+  }
+  if (name === "hidden") {
+    git(dir, "update-index", "--skip-worktree", "a.ts");
+    put("a.ts", bad);
+  }
+  if (name === "mixed") put("extra.ts", bad);
+  if (name === "module") put("package.json", JSON.stringify({ type: "module" }));
+  if (name === "deleted") fs.unlinkSync(source);
+  const entries = () => git(dir, "ls-files", "--stage", "--", "a.ts", "extra.ts", "b.py", "note.md", "package.json");
+  const onDisk = () => fs.existsSync(source) ? fs.readFileSync(source, "utf8") : null;
+  const before = entries(), text = onDisk(), out = start(dir);
+  assert.equal(entries(), before);
+  assert.equal(onDisk(), text);
+  const baseline = "checks/types-baseline.json", pair = [".github/types.json", baseline];
+  assert.equal(git(dir, "ls-files", "--", ...pair), "");
+  if (name === "new" || name === "intent") {
+    assert.match(out, /unstaged.*sources/u);
+    assert.match(out, /^attached: yes$/mu);
+    const saved = JSON.parse(fs.readFileSync(path.join(dir, baseline), "utf8"));
+    assert.deepEqual(Object.values(saved), name === "new" ? [{ TS2322: 1 }] : []);
+    assert.ok(JSON.parse(git(dir, "show", ":checks/sizes.json")).skip.includes(baseline));
+  } else {
+    assert.match(out, /^attached: no/mu);
+    for (const f of pair) assert.ok(!fs.existsSync(path.join(dir, f)), f);
+  }
+  if (name === "worse") assert.deepEqual(Object.values(JSON.parse(git(dir, "show", ":checks/types-python-baseline.json"))), [{ reportAssignmentType: 1 }]);
+  removeScratch(dir);
+  console.log(`ok   ${name} source kept apart from the staged type counts`);
 }
