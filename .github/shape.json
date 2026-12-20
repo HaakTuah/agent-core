@@ -1,7 +1,7 @@
 {
   "baseline": ".github/shape-baseline.json",
   "code": ["scripts", "core-changes"],
-  "tests": ["tests/*-test.mjs"],
+  "tests": ["tests/*-test.mjs", "tests/round-trip-writers.mjs"],
   "processes": ["scripts/check-runs.mjs"],
   "select": {
     "whole": ["tests/init-test.mjs", "tests/init-dotnet-test.mjs", "tests/upgrade-test.mjs", "tests/staged-first-test.mjs", "tests/staged-second-test.mjs", "tests/staged-third-test.mjs", "tests/staged-steps-test.mjs", "tests/core-yml-test.mjs", "tests/pure-sync-test.mjs", "tests/pure-sync-later-test.mjs", "tests/copy-tree-test.mjs", "tests/copy-left-out-test.mjs", "tests/parse-errors-test.mjs"],

@@ -59,4 +59,14 @@ ok(["builder", "reviewer"].every(role => {
   critique?.includes(`\`${roles}\``) && !critique.includes("`tools/"),
   "the screen module reaches builder and reviewer on demand and assigns the critique through shared roles");
 
+// A project's own PR check can be a script or a step in a workflow (#2596).
+const tests = "tasks/tests.md";
+const mend = rulesOf(tests, fs.readFileSync(path.join(core, tests), "utf8"))
+  .find(r => r.lead === "A PR check says how to mend each failure");
+for (const kind of ["check", "workflow"]) {
+  const plan = reading(visible, { role: "builder", kinds: [kind] });
+  ok(!plan.start.includes(tests) && plan.task.some(t => t.file === tests) && mend?.text.includes("Mend:"),
+    `a project's builder gets the mend rule on demand for a ${kind} task`);
+}
+
 done("the reading script's check that every file says when it is read");

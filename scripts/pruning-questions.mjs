@@ -9,8 +9,8 @@
 //     it on core pull requests, and an exemption can work without failing. The record proves neither execution of
 //     the check nor its purpose from a quiet step. Rare and severe harm is judged by staged cases alone.
 //   - Does it reach the session when its case comes up? Yes where it is read at a role's or its tool's start, its file
-//     says when scripts/reading.mjs picks it for a task, or a check holds it, run by a hook at the action or failing on
-//     a pull request with its mend (own-mend.mjs); a rule that reaches no one changes nothing.
+//     says when scripts/reading.mjs picks it for a task, or a check holds it. These routes indicate possible reach.
+//     A script path in Claude settings gives no evidence that a hook ran.
 //   - What does it cost where it lives? Its bytes, read at a start by each merged pull request of the span ("merged";
 //     at a tool's start, by at most each), or on need each time a merged pull request's line "Read for it:" named its
 //     file ("picked", by file); its checks' run time (the median seconds of each step that runs one, check-cost.mjs's);
@@ -34,9 +34,9 @@ export function calledOf(when) {
   return said.length ? said.join("; ") : null;
 }
 
-// The scripts a hook runs at the action, from the text of `.claude/settings.json`: each path under scripts/, read whole
-// and its trailing dots, slashes and dashes cut, that ends .mjs or .sh (one pattern that stopped at the first .mjs read
-// some texts in time out of step with their length; tests/backtracking-test.mjs).
+// Match paths anywhere in `.claude/settings.json`, even outside hook commands. Read each path whole, trim
+// trailing dots, slashes and dashes, then test the extension. Stopping at the first .mjs made some inputs
+// take more than linear time (tests/backtracking-test.mjs).
 const trimmed = t => { let end = t.length; while (end && "./-".includes(t[end - 1])) end -= 1; return t.slice(0, end); };
 export const hooksOf = settings => new Set([...String(settings ?? "").matchAll(/\bscripts\/[\w./-]+/gu)].map(m => trimmed(m[0])).filter(t => /\.(?:mjs|sh)$/u.test(t)));
 
@@ -182,13 +182,13 @@ function countGaps(checks, runs, now) {
 
 // Does it reach the session when its case comes up: { answer: "yes" | "no", why: [...] }. `where`: "start" (a role's),
 // "tool" (its tool's) or "need"; `called`, what its file's opening says picks it for a task, or null; `picks`, how often a
-// merged pull request named its file; `hooks`, the scripts a hook runs at the action.
+// merged pull request named its file; `hooks`, the script paths found by hooksOf.
 export function reaches({ checks, where, called, picks, hooks }) {
   const how = [], hooked = checks.filter(c => hooks.has(c)), failing = checks.filter(c => !hooks.has(c));
   if (where === "start") how.push("read at a role's start");
   if (where === "tool") how.push("read at its tool's start");
   if (called) how.push(`picked for the task by scripts/reading.mjs, for ${called}${counted(picks) ? `, ${times(picks, "time")} in the span` : ""}`);
-  if (hooked.length) how.push(`said by a hook at the action (${hooked.join(", ")})`);
+  if (hooked.length) how.push(`Claude settings mention ${hooked.join(", ")}`);
   if (failing.length) how.push(`said by its check's failure, which names the mend (${failing.join(", ")})`);
   return how.length ? { answer: "yes", why: how } : { answer: "no", why: ["read at no start, picked for no task, said by no hook or check"] };
 }

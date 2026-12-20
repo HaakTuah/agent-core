@@ -42,13 +42,14 @@ Read at the start of every task.
   - **One current text:** an issue's description or the *owner's account*'s newest gathered note, saying at its top
     "This is the issue's current text."; whoever adds a note that changes what it asks updates it in the same step, and
     a builder builds from it, the older notes kept as the record. Reason: notes overturning notes leave no one text.
-- **The *progress file* holds order only**: each item's issue, who builds it and what it waits on, nothing done; a
-  stage of the project's design needs no issue, says what is next and points to its PRs for the rest.
-  - Its one writer, the orchestrator or the design session, adds issues in a PR: no issue is built
-    before its line joins, save a bug ("Bugs don't wait"). Any other session changes only its own line; a closed
-    issue's line stays, readers skip it, and the file's next PR takes it out. Bugs, tests, checks of standing rules and
-    tasks the scheduled look opens need no word of the owner's.
-  - Reason: every session reads it at its start. Its own size mark comes with its first trim (`core/scripts/steps.mjs`).
+- **The *progress file* holds order only**. List issue, builder and waits, nothing done. A design
+  stage needs no issue. Say what's next and link its PRs for the rest.
+  - One writer (orchestrator or design session) adds issues by PR. Others edit only their own line.
+    Build after the line joins, except bugs ("Bugs don't wait"). Bugs, tests, checks of standing
+    rules and tasks the scheduled look opens need no word from the owner.
+  - Skip lines once all their issues close. Clear them all together in the file's next PR
+    (`node core/scripts/queue.mjs --clear`). Nothing changes it. Held in part by `--check`.
+  - Reason: all read it at start and edits collide. Set its size mark at first trim (`core/scripts/steps.mjs`).
 - **An obvious improvement is built at once,** in its own PR, save where the floor needs the owner's yes.
 - **Other ideas are cheap to file,** a line each, at most a couple per task.
   - A verdict the stand-in is sure of decides one: a yes is queued last and marked `stand-in-yes` until the owner

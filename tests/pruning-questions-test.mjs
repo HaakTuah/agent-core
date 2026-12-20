@@ -12,7 +12,7 @@ let count = 0, failed = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
 const show = x => JSON.stringify(x);
 
-// ---- what holds a rule, what picks it, what a hook runs ----
+// ---- what holds a rule, what picks it, script paths in settings ----
 ok(testOf("scripts/a.mjs") === "tests/a-test.mjs" && testOf(".github/workflows/x.yml") === null && show(checkFiles(["scripts/a.mjs", "scripts/a.mjs", ".github/workflows/x.yml"])) === show(["scripts/a.mjs", "tests/a-test.mjs", ".github/workflows/x.yml"]),
   "the files whose bugs count against a rule are its checks and their tests, each once");
 ok(calledOf(null) === null && calledOf({ start: false, kinds: [], paths: [], tools: [], others: [], roles: [] }) === null
@@ -21,7 +21,7 @@ ok(calledOf(null) === null && calledOf({ start: false, kinds: [], paths: [], too
 const settings = `{"hooks": {"Stop": [{"hooks": [{"command": "bash -c 'f=$(git show origin/main:scripts/tool-hooks.mjs) ... scripts/work-saved.sh stop'"}]}]}}`;
 ok(show([...hooksOf(settings)].sort()) === show(["scripts/tool-hooks.mjs", "scripts/work-saved.sh"]) && hooksOf("").size === 0
   && show([...hooksOf("node scripts/a.mjs. then scripts/b.mjs.bak and scripts/c/ and -scripts/-scripts/- scripts/d.sh/ scripts/e.mjs-")]) === show(["scripts/a.mjs", "scripts/d.sh", "scripts/e.mjs"]),
-  "the scripts a hook runs are read from the settings' commands, a trailing dot, slash or dash cut and a path that ends otherwise left out");
+  "script paths are read from the settings text, a trailing dot, slash or dash cut and a path that ends otherwise left out");
 
 // ---- does it change what happens ----
 // #3097: review gained a fifth rule after the recorded failure. No old verdict proves its removal.
@@ -122,11 +122,11 @@ ok(changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]], harm: true }).
   "a rule that guards against rare harm is judged by its staged case alone: neither its check nor a correction counts for it");
 
 // ---- does it reach the session ----
-const hooks = new Set(["scripts/tool-hooks.mjs"]);
+const hooks = hooksOf(settings);
 ok(show(reaches({ checks: [], where: "start", called: null, picks: null, hooks }).why) === show(["read at a role's start"]) && reaches({ checks: [], where: "tool", called: null, picks: 0, hooks }).why[0] === "read at its tool's start",
   "a rule read at a role's or a tool's start reaches its session");
-ok(show(reaches({ checks: ["scripts/tool-hooks.mjs", "scripts/a.mjs"], where: "need", called: "the kinds bug", picks: 1, hooks }).why) === show(["picked for the task by scripts/reading.mjs, for the kinds bug, 1 time in the span", "said by a hook at the action (scripts/tool-hooks.mjs)", "said by its check's failure, which names the mend (scripts/a.mjs)"]),
-  "one picked for its task, said by a hook or by its check's failure reaches it too");
+ok(show(reaches({ checks: ["scripts/tool-hooks.mjs", "scripts/a.mjs"], where: "need", called: "the kinds bug", picks: 1, hooks }).why) === show(["picked for the task by scripts/reading.mjs, for the kinds bug, 1 time in the span", "Claude settings mention scripts/tool-hooks.mjs", "said by its check's failure, which names the mend (scripts/a.mjs)"]),
+  "task selection, a script named in Claude settings and a separate check each contribute to possible reach");
 ok(reaches({ checks: [], where: "need", called: null, picks: 3, hooks }).answer === "no", "one read at no start, picked for no task and held by no check reaches no one");
 
 // ---- what does it cost ----

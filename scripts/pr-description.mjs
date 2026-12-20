@@ -65,6 +65,7 @@
 // bug's mend (pr-bugs.mjs; tasks/bugs.md; #308). And, of one opened since the copy on its base held LINE_SINCE that
 // names its line's issue, that it closes it or names a part of it (pr-line.mjs; tasks/planning.md; #2375).
 // Since SPEED_SINCE it asks a comparison table of a change made for speed (pr-speed.mjs; #1840).
+// Since FOLLOW_UP_SINCE it asks for an issue beside an explicit follow-up (pr-follow-ups.mjs; #1992).
 // Each line's check stands in a file beside this one (#888), read alone by whoever changes it, and is exported from here: the
 // line "Waits on:" in pr-waits.mjs, the cost line in pr-cost.mjs, the rule's number in pr-number.mjs, "Read for it:" in
 // pr-reads.mjs, "Reasons read:" in pr-reasons.mjs, "Taken as obvious:" in pr-obvious.mjs, "Reading only:" in pr-form.mjs, a bug's lines in pr-bugs.mjs, its line's issue in pr-line.mjs, a queue planned from an outline in pr-outline.mjs, what the description names that its head does not hold in pr-head.mjs; this file holds the parts, the days from which each line is asked and
@@ -84,6 +85,7 @@ import { proven } from "./path-only.mjs";
 import { lineMend, pathIn, textOf, whole } from "./reading.mjs";
 import { changedMend, plain, testsChanged } from "./weakened.mjs";
 import { bugCheck, said } from "./pr-bugs.mjs";
+import { followUpMends } from "./pr-follow-ups.mjs";
 import { lineCheck } from "./pr-line.mjs";
 import { speedCheck } from "./pr-speed.mjs";
 import { outlineCheck } from "./pr-outline.mjs";
@@ -171,6 +173,8 @@ export const lineAsked = (created, then) => String(created) >= LINE_SINCE && Boo
 export const SPEED_SINCE = "2026-12-17T00:00:00Z";
 export const speedAsked = (created, then) => String(created) >= SPEED_SINCE && Boolean(then?.includes("export const SPEED_SINCE"));
 
+export const FOLLOW_UP_SINCE = "2026-12-20T00:00:00Z";
+
 // Only the event's hardening label asks for the kind of weakness (floor rule 9, #1527).
 export const HARDENING_SINCE = "2026-12-17T00:00:00Z";
 
@@ -236,6 +240,9 @@ if (guard(import.meta.url)) {
     if (here.mend) mends.push(here.mend); // The failed location read can affect several rules.
     if (then?.includes("export const WAITS_SINCE")) { const mend = waitsMend(process.env.PR_BODY); if (mend) fail("roles/shared/work-flow.md: Nothing waits silently", mend); }
     else console.log(`ok   the line "${WAITS}" is not asked here: ${why}`);
+    if (created >= FOLLOW_UP_SINCE && then?.includes("export const FOLLOW_UP_SINCE")) {
+      fail("roles/shared/inbox.md: Bugs don't wait", ...followUpMends(process.env.PR_BODY));
+    } else console.log(`ok   follow-up issues are not asked here: ${why}`);
     if (process.env.PR_HARDENING === "true") {
       if (created < HARDENING_SINCE || !then?.includes("export const HARDENING_SINCE")) console.log(`ok   the line "Hardens against:" is not asked here: ${why}`);
       else if (!said(process.env.PR_BODY, "Hardens against:")) fail("floor/topics/weaknesses.md: A weakness fixed twice is fixed at its root",

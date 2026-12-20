@@ -16,7 +16,7 @@ import { closeness, unitsOf } from "../scripts/twice-text.mjs";
 import { findings, projectOf, report, withoutJob } from "../scripts/twice.mjs";
 import { untar } from "../scripts/releases.mjs";
 import { root, tally } from "../scripts/scratch-core.mjs";
-import { A, FLOOR, GUIDE_OLD, NEAR, OTHER, RULE, SAFE, WORKFLOW, core, earlier, fetched, git, project, run, tmp, write } from "../scripts/twice-scratch.mjs";
+import { A, FLOOR, GUIDE_OLD, LONE, NEAR, OTHER, RULE, SAFE, WORKFLOW, core, earlier, fetched, git, project, run, tmp, write } from "../scripts/twice-scratch.mjs";
 
 const { ok, done } = tally();
 
@@ -37,7 +37,7 @@ const { ok, done } = tally();
 // The findings on the project, with the core fetched.
 {
   const dir = project("found");
-  write(dir, { "core/notes/part/a": "", "core/notes/part/b": "" });
+  write(dir, { "core/notes/part/a": "", "core/notes/part/b": "", "SECURITY.inputs.md": LONE });
   const before = fs.readFileSync(path.join(dir, "AGENTS.md"), "utf8"), notes = fs.readFileSync(path.join(dir, "docs/notes.md"), "utf8");
   const p = projectOf(dir, { fetched: path.join(core, ".git"), since: earlier });
   ok([...p.copyFolders].filter(f => f.startsWith("notes")).join() === "notes,notes/part", "the copy lists shared folders once, parent first, without trailing slashes");
@@ -52,6 +52,8 @@ const { ok, done } = tally();
   ok(line(/the job three calls/u) && !line(/the job three calls/u).fix, "a call with other inputs is listed, not corrected");
   ok(line(/^CLAUDE\.md:\d+ names core\/old\/place\.md, .*moved it unchanged to core\/new\/place\.md/u)?.fix, "a pointer to a file the core moved unchanged moves to where it stands");
   ok(line(/^CLAUDE\.md:\d+ names core\/gone\.md, which the copy does not hold$/u) && !line(/core\/gone\.md/u).fix, "a pointer to a file the core took out is listed");
+  ok(line(/^SECURITY\.inputs\.md .*the floor's text or a safety rule/u) && !line(/^SECURITY\.inputs\.md/u).fix,
+    "a rule 5 list stays even when it equals a file otherwise taken out");
   ok(line(/^SECURITY\.md:3 is a copy of core\/tasks\/x\.md:3, the core's text/u), "a rule that is a copy of the core's is listed for the auditor", close.join("\n"));
   ok(line(/^AGENTS\.md:3 reads close to core\/tasks\/x\.md:3 \(\d+% of its runs of words shared\), the core's text/u), "a rule that reads close to the core's is listed");
   ok(line(/^AGENTS\.md:7 is a copy of CLAUDE\.md:3, the project's own/u), "the same rule twice in the project's own files is listed");

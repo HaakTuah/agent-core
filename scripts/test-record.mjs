@@ -18,6 +18,10 @@ import { ghApi } from "./labels.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { coreItself, rulesFile } from "./core-path.mjs";
 import { andHidden } from "./hidden.mjs";
+import { ownFiles } from "./own-files.mjs";
+import { INPUTS, inputRule } from "./rule-files.mjs";
+import { separateInputs } from "./step-checks-hostile.mjs";
+import { Unread } from "./workflow-calls.mjs";
 import { matcher } from "./select-matcher.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
 import { isObject } from "./shape-config.mjs";
@@ -271,10 +275,31 @@ export const saysWhatItGuards = text => {
   return /^\s*(\/\/|#|\/\*|<!--|"{3}|'{3})/u.test(first) && /(#\d+\b|[\w./-]+\.md\b)/u.test(first);
 };
 
+// Inline references keep their own reader. Only a declaration needs the project's file list.
+function securityTexts() {
+  const security = ownText("SECURITY.md");
+  const texts = [andHidden(".", "SECURITY.md", security, ownText)];
+  try {
+    if (security === null && fs.existsSync("SECURITY.md")) throw new Unread(`cannot read SECURITY.md within ${MIB} bytes`);
+    const rule = inputRule(security);
+    if (!rule?.separate) return texts;
+    const { listed, safe } = ownFiles(".");
+    if (!safe("SECURITY.md")) throw new Unread(`the declaration of ${INPUTS} must be in the project's SECURITY.md`);
+    const read = f => ownText(f, { linked: false, bound: MIB });
+    texts.push(separateInputs({ root: ".", files: listed, read, bound: MIB }, rule));
+  } catch (e) {
+    if (!(e instanceof Unread)) throw e;
+    console.error(`Incomplete test record: ${e.message}. Check rule 5 and its files.`);
+  }
+  return texts;
+}
+
 // Keep external mentions separate from the file's own claim.
 function references(tests) {
   const entries = fs.existsSync("scripts/holders") ? fs.readdirSync("scripts/holders").map(f => `scripts/holders/${f}`) : [];
-  const rules = ["AGENTS.md", "SECURITY.md", ...coreItself(".") ? [] : ["core-manifest.md"], ...entries].map(f => andHidden(".", f, ownText(f), ownText)).filter(t => t !== null).join("\n");
+  const read = f => andHidden(".", f, ownText(f), ownText);
+  if (!coreItself(".")) entries.push("core-manifest.md");
+  const rules = [...securityTexts(), read("AGENTS.md"), ...entries.map(read)].filter(t => t !== null).join("\n");
   return new Set([...tests].filter(t => rules.includes(t)));
 }
 

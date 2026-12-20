@@ -123,9 +123,12 @@ r = run(root, "builder", "--kind", "audit", "--kind", "bug", "--path", "reports/
 ok(r.status === 0 && /  core-changes\/holders\.md +the kind audit\n/.test(r.out) && /  core-changes\/releases\.md +the kind audit\n/.test(r.out) && /  core-changes\/parts\.md +the kind bug\n/.test(r.out)
   && ["release-trial.json", "pruning.json", "unheld/rule.json"].every(f => run(root, "builder", "--path", `reports/${f}`).out.includes(`  core-changes/${f === "release-trial.json" ? "releases" : "holders"}.md`)),
   "in the core, the state report and the review of the core, a bug, the trial's record and the pruning's are each called to the files of core-changes/ whose rules bind them (#1202)", r.out);
-const procedure = [["--kind", "rule"], ["--kind", "security-review"], ...["SECURITY.md", "floor/security.md", "roles/shared/review-guidelines.md", ".claude/settings.json", "setup/template/claude-settings.json.tmpl"].map(p => ["--path", p])];
+const procedure = [["--kind", "rule"], ["--kind", "security-review"], ...["SECURITY.md", "SECURITY.inputs.md", "floor/security.md", "roles/shared/review-guidelines.md", ".claude/settings.json", "setup/template/claude-settings.json.tmpl"].map(p => ["--path", p])];
 const unreached = procedure.filter(a => !/  floor\/topics\/protected-files\.md +the (kind|path) /.test(run(root, "builder", ...a).out));
 ok(unreached.length === 0, "floor rule 3's owner's yes and its line on .claude/settings.json, moved to floor/topics/protected-files.md (#2265, point 1; #1796), are called for in each of their cases: a change to the floor, the review guidelines or .claude/settings.json (a project's, or the kit's template of it), and a security review", unreached.map(a => a.join(" ")).join("; "));
+const needsInputs = file => run(root, "reviewer", "--path", file).out.includes("  floor/topics/input.md ");
+ok(needsInputs("SECURITY.inputs.md") && !needsInputs("docs/SECURITY.inputs.md"),
+  "only the root list calls for rule 5 as well as the protected file procedure");
 const spared = [["--kind", "review"], ["--kind", "security-review"]].filter(a => !/  floor\/topics\/reviews\.md +the kind /.test(run(root, "builder", ...a).out));
 ok(spared.length === 0, "floor rule 8's PRs that a check spares a review, moved to floor/topics/reviews.md (#2265, point 1), are called for by a review and a security review", spared.map(a => a.join(" ")).join("; "));
 ok(run(root, "--kinds").status === 0 && /^screen +kinds\/screens\.md, kinds\/game\/game-design\.md, kinds\/game\/game-design\.online\.md, kinds\/game\/game-design\.screen\.md$/m.test(run(root, "--kinds").out) && /^workflow +tasks\/test-runs\.md, tasks\/tests\.md, floor\/topics\/workflows\.md$/m.test(run(root, "--kinds").out), "--kinds lists each kind with its files");

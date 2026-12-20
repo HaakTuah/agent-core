@@ -1,7 +1,7 @@
 // #2390: a well-formed wait can go stale. Use invented replies and a fixed clock for both readers.
 import { tally } from "../scripts/scratch-core.mjs";
 import { commentTime, waitFacts } from "../scripts/wait-facts.mjs";
-import { loops } from "../scripts/stalled.mjs";
+import { loops, openPulls } from "../scripts/stalled.mjs";
 import { reportIdle } from "../scripts/look-pulls.mjs";
 import { keepIssues } from "../scripts/look-keep.mjs";
 import { TITLES } from "../scripts/look-kinds.mjs";
@@ -146,6 +146,59 @@ const look = (pulls, options) => {
   ok(!api.calls.length && !got.report && got.unread?.includes("#1") && !/other|path|<x>/u.test(got.unread),
     "no cross-repository requests, unconstrained routes or body text in a finding");
 }
+// #1993: read a current head claim, never a hash from the history of the work.
+{
+  const note = "Hand-off: Branch `lane/x`, head `" + other + "`. Verify the change.";
+  const at = fresh(1, "").at, commit = [at, 1, other, sha].join("\t");
+  const pull = (text, header = commit, wait = "a review") => openPulls(repo, route => {
+    if (route.includes("/pulls?")) return JSON.stringify([1, "", "lane/x", sha, repo, false, text + "\r\nWaits on: " + wait, []]);
+    if (route !== base + "/commits/" + sha) throw new Error("unexpected read");
+    return header + "\nNext: a review";
+  });
+  const active = () => host({ push: recentPush });
+  const api = active(), result = inspect(pull(note), api);
+  ok(result.report?.includes("#1: the branch has moved past the hand-off's head") && result.report.includes("Waits on:")
+    && result.report.includes("Next:") && !result.report.includes(other) && !result.unread && api.calls.length === 1,
+    "a busy lane with an obsolete head gets fixed advice to refresh both lines, with no extra reads");
+  const daily = look(pull("Hand-off: head " + other + "."), active());
+  ok(daily.body === result.report && daily.requeue?.(daily.body.split("\n").at(-1)), "the daily issue carries the same task even before the idle mark");
+  const bridge = "c".repeat(40);
+  let projected;
+  const merged = actual => openPulls(repo, (route, jq) => {
+    if (route.includes("/pulls?")) return JSON.stringify([1, "", "lane/x", sha, repo, true,
+      "Prior review: " + bridge + "\n**Hand-off:** Current head: " + other + "\nWaits on: nothing", []]);
+    projected = jq;
+    if (route.endsWith(sha)) return [at, 2, bridge, actual].join("\t") + "\nMerge";
+    if (route.endsWith(bridge)) return [recent, 1, other, bridge].join("\t") + "\nNext: check the fix";
+    throw new Error("extra read");
+  });
+  const good = merged(sha), broken = inspect(merged(bridge), active());
+  ok(projected.includes(".parents[0].sha, .sha") && inspect(good, active()).report === result.report && good[0].at === at && good[0].message === "Next: check the fix",
+    "a merge keeps the witnessed first-parent chain, tip time and latest non-merge message");
+  ok(!broken.report && broken.unread?.includes("Hand-off head: unverified for #1"), "a link after a mismatched reply proves nothing");
+  const both = inspect(pull(note, commit, "checks"), active());
+  const advice = both.report?.split("\n");
+  ok(advice?.length === 3 && advice[1].includes("all checks") && advice[2] === result.report.split("\n").at(-1),
+    "each finding keeps its own queue key when the other goes away");
+  const outside = inspect(pull(note, commit, "another/project#7"), host());
+  ok(outside.report === result.report && outside.unread?.includes("Waits on: unverified for #1"), "a known old head settles no external wait");
+  for (const text of [note.replace(other, sha), note.replace("lane/x", "elsewhere"), note.replace(other, other.slice(0, 8)),
+    note.replace(other, other + "a"), note.replace(other, "../path"), note.replace(other, "<b>" + other + "</b>"),
+    note.replace("`. Verify", "` was tested. Verify"), "Hand-off: Reviewed " + other, "Done: head " + other,
+    "> " + note, "<!--\n" + note + "\n-->", "```\n" + note + "\n```", note + "\n" + note, note + " Now " + sha.slice(0, 8),
+    note + "\nWaits on: nothing\nNow " + sha, note.replace("lane/x", "../path")]) {
+    const got = inspect(pull(text), active());
+    ok(!got.report && !got.unread, "current, historical, ambiguous, hidden or malformed references give no task");
+  }
+  for (const header of [at, commit.replace(other, "c".repeat(40)), commit.replace(sha, other), commit.replace("\t1\t", "\t-1\t")]) {
+    const got = inspect(pull(note, header), active());
+    ok(!got.report && got.unread?.includes("#1"), "an unproved relation to the head is unknown, never evidence of a stale hand-off");
+  }
+  const big = inspect(pull(note + "z".repeat(256 * 1024)), active());
+  ok(!big.report && big.unread, "an overlong description supplies no hand-off");
+  ok(!inspect(pull(note, commit, "the owner: proceed?"), active()).report, "leave a wait on the owner alone");
+}
+
 {
   const change = (finding, previous, labels) => {
     const writes = [], kept = new Map([[TITLES.idle, { number: 8, state: "open", body: previous, labels }]]);
@@ -156,6 +209,26 @@ const look = (pulls, options) => {
     return writes[0].payload;
   };
   const owner = ["by:look", "needs-owner", "other"];
+  const note = "Hand-off: head " + other + ".", wait = "Waits on: #7", current = "Current head: " + sha;
+  const open = () => host({ issue: { ...issue, state: "open" } });
+  for (const [body, flag, why] of [
+    [note + "\n  " + wait, true, "an indented wait"],
+    [note + "\r\t" + wait, true, "a tab after a bare carriage return"],
+    [note + "\r\n<!--\n" + wait + "\n-->\r\n" + wait, true, "only one visible wait"],
+    [note + "\n" + wait + "\n" + current + "\n  " + wait, false, "a correction before an indented final wait"],
+    [note + "\n  " + wait + "\n" + wait, false, "two visible waits, first indented"],
+    [wait + "\n" + note + "\n" + wait, false, "a visible wait before the hand-off too"],
+    [note + "\n" + wait + ", " + current, false, "a competing head on the wait line"],
+    [note + "\n" + wait + "\n" + current, false, "a competing head after the wait"],
+  ]) {
+    const pull = { ...fresh(1, ""), body, firstParents: [other] };
+    const api = open(), wake = inspect([pull], api);
+    const daily = look([pull, lane(2, "the owner: proceed?")], open());
+    const update = change(daily, "", owner);
+    ok(Boolean(wake.report) === flag && !wake.unread && api.calls.join() === base + "/issues/7"
+      && (flag ? daily.body.includes(wake.report) : !daily.body.includes("#1:")), "both reports respect " + why);
+    ok(flag ? update.labels?.join() === "by:look,other,queued" : !update.labels, "idle issue routing respects " + why);
+  }
   const ordinary = look([lane(1, "the owner: go on?")], host());
   const stale = look([fresh(1, "#7")], host());
   const created = [];

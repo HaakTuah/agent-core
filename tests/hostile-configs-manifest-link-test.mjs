@@ -1,5 +1,5 @@
 // Hostile tests of sync.mjs and look.mjs, run from a scratch project's copy of the core, and the checks that read the
-// manifest (SECURITY.md, rule 5; the cases each file tries stand in scripts/hostile.mjs, "what the tests of the readers
+// manifest or the named input list (SECURITY.md, rule 5; the cases each file tries stand in scripts/hostile.mjs, "what the tests of the readers
 // of a project's configs share"). Run by the core's tests workflow (.github/workflows/tests.yml). Git and Node's own
 // modules.
 //
@@ -8,9 +8,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { configProject, pipe, raw } from "../scripts/hostile.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
+import { notDone, STEPS } from "../scripts/steps.mjs";
 
 const { ok, done } = tally();
-const { p, outside, run, fails, confined } = configProject("manifest-link", { core: true });
+const { p, outside, write, run, fails, confined } = configProject("manifest-link", { core: true });
 pipe(path.join(outside, "pipe"));
 
 // ---- sync.mjs and look.mjs: core-manifest.md, read as the steps read it (own-files.mjs; #446) ----
@@ -33,7 +34,18 @@ if (process.platform !== "win32") {
   }
   ok(fs.readFileSync(away, "utf8") === was, "sync.mjs: the manifest outside, which a link named, is left as it was");
   fs.rmSync(away);
-} else console.log("not run: sync.mjs and look.mjs: a manifest that is a link out: Windows makes no link here");
+
+  const step = STEPS.filter(s => s.lead === "16 November 2026, hostile tests for every named input");
+  const file = "SECURITY.inputs.md", at = path.join(p, file);
+  write("SECURITY.md", "5. **Inputs**\n   Inputs in `SECURITY.inputs.md`.\n");
+  write(file, "- a message, limits: 1 KB, hostile tests: `a.md`.\n");
+  const before = notDone(p, step);
+  fs.renameSync(at, path.join(p, "other.md"));
+  fs.symlinkSync("other.md", at);
+  const after = notDone(p, step);
+  ok(!before.length && after.length === 1 && after[0].unread && after[0].mend.includes(file),
+    "steps.mjs: the protected input list must hold the items itself, even for a link to another project file");
+} else console.log("not run: links for the manifest and rule 5 list need file links unavailable here on Windows");
 fs.rmSync(path.join(outside, "pipe"), { force: true });
-ok(confined(), "sync.mjs and look.mjs: nothing was written outside the project");
-done("sync.mjs and look.mjs's hostile manifests");
+ok(confined(), "nothing was written outside the project");
+done("hostile links in the manifest and named input list");

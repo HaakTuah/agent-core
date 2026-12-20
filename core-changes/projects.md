@@ -89,12 +89,13 @@ comes from", and `core-changes/parts.md`, "Nothing duplicates the host".
   the checks' configs, the manifest's), written in projects of each kind the upgrade test holds, and the test fails
   where a reader cannot read it or reads another meaning. Nothing changes it. The trigger is a pull request that adds a
   script that writes a file, or a reader of what one writes, or changes the form either takes: its builder adds the
-  round trip in the same pull request, in `tests/round-trip-test.mjs` or the writer's own test, and lists the script
-  there, or names it there with why it writes nothing a reader of the core reads in a project. It does not mean that a
-  property-testing library is added, nor that a project is asked anything. Reason: on 22 November 2026 only the upgrade
-  test, a run of whole projects, found that the core's YAML reader could not read the `core.yml` the one process wrote.
+  round trip in the same pull request, in `tests/round-trip-test.mjs` or the writer's own test, and lists the script in
+  `WRITERS` in `tests/round-trip-writers.mjs`, or in `ELSEWHERE` there with why it writes nothing a reader of the core
+  reads in a project. It does not mean that a property-testing library is added, nor that a project is asked anything.
+  Reason: on 22 November 2026 only the upgrade test, a run of whole projects, found that the core's YAML reader could
+  not read the `core.yml` the one process wrote.
   Held by `tests/round-trip-test.mjs`, in `.github/workflows/tests.yml`, which fails a script that writes a file and
-  stands in neither of its lists, and a writer whose round trip did not run; that a new reader brings its round trip,
+  stands in neither list, and a writer whose round trip did not run; that a new reader brings its round trip,
   by none.
 - **The host is read and written by the look** (#1092). By default a step of the sync notes whose state is the host's,
   not a file's (a label, a setting, the look's own record, an account's right), is told done by a check of what the host
@@ -145,20 +146,16 @@ comes from", and `core-changes/parts.md`, "Nothing duplicates the host".
   but one the release adds that it asks of every project (a check's own list to write), which is reported and done
   by its mend as written; each step added since the release started from, taken out, is reported and its mend as
   written makes it done, and steps taken out at random are reported, exactly those, and done by the writers.
-- **A check that fails says the mend** (#254). Every check of the core, a script under `scripts/` or
-  a workflow's own step that fails a pull request, fails with a line that says what is wrong and where, then "Mend:"
-  and what a session does about it, in words it acts on with no rule file open (the form: `scripts/mend.mjs`). Where
-  the mend is a step only the owner can take (a yes floor rule 14 names), it says so, and the session's part is the
-  issue it files for it. Under the printer the mend reaches a session as a field of its own (#1825): the check
+- **A check that fails says the mend** (#254). For every core check (a script under `scripts/` or a workflow's
+  own step that fails a pull request), follow `tasks/tests.md`, "A PR check says how to mend each failure".
+  Under the printer the mend reaches a session as a field of its own (#1825). The check
   writes each literal that says one with the tag `own`, which records it from the check's own words, each value put
   in among them quoted as data, and the printer gives it apart from the line (`scripts/own-mend.mjs`); there a session acts on that field alone, never on the words
-  a line shows, and a failure that gives none gives no mend, its words found in the check's script. Where no printer
-  runs (a run by hand, the start hook's lines), the mend is read from the line's words, as `scripts/mend.mjs` says.
-  Whoever writes or changes a check writes each failure so, and its test runs it where it fails and reads the mend. It
-  does not mean that a project's own checks are asked anything, nor a test's own assertions, which are no check.
-  Reason: a session that met a failing check had to find the rule behind it before it could act, and on 14 November
-  one stopped at a draft for want of a rule that said what came next; and a mend read back from the words a line shows
-  could be one a project's text planted there, which four stricter readings of the shown words did not end (#1825). Held by
+  a line shows, and a failure that gives none gives no mend, its words found in the check's script.
+  The one condition that changes it is a run without the printer (by hand or in the start hook).
+  Then read the mend from the line as `scripts/mend.mjs` says.
+  Whoever writes or changes a core check tests it where it fails and reads the mend in that test.
+  Reason: text a check shows could supply a false mend despite four stricter readings (#1825). Held by
   `tests/mend-test.mjs`, in `.github/workflows/tests.yml`: each script a workflow names, and each workflow with a
   step that fails by itself, is a check with its test, or is listed with why it fails no pull request, and each
   check's test reads its failures with `mended()`; that the field is the check's own whatever a line shows, by

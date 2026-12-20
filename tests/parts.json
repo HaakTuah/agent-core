@@ -243,7 +243,7 @@
     "tests/path-only-test.mjs": "third",
     "tests/meaning-kept-test.mjs": "third",
     "tests/started-test.mjs": "third",
-    "tests/init-test.mjs": "kit",
+    "tests/init-test.mjs": "fresh",
     "tests/kit-skills-test.mjs": "kit",
     "tests/nuget-gate-test.mjs": "licences",
     "tests/replay-revised-test.mjs": "licences",

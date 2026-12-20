@@ -46,7 +46,7 @@ const FORM = /^(?:(check): (.+?)|(audit)|(describes))(, in part)?$/u;
 export const holderInForm = value => typeof value === "string" && FORM.test(value);
 // A key in the archive's form, as the schema reads it: a number up to the last numbered item, or "#N" or "#N.P".
 export const archiveKey = n => (Number.isInteger(n) && n >= 1 && n <= LAST_NUMBERED) || (typeof n === "string" && KEY.test(n));
-// The hooks a check may name: what a tool runs by itself in a session, which a session of another tool never runs.
+// Tools may share a hook script without running it for the same actions.
 export const HOOKS = new Set(["scripts/work-saved.sh", "scripts/helper-call.mjs", "scripts/merge-report.mjs", "scripts/tool-hooks.mjs", "setup/template/claude-settings.json.tmpl"]);
 export const hook = x => x.kind === "check" && HOOKS.has(x.by);
 // The names of a check that are paths, read as there or not (the core's list; a project's passes its own).
@@ -72,10 +72,8 @@ export const SETTINGS = new Set([
 // (a reason: a string of two words of letters at least, so that a mark alone gives none)
 export const reason = v => typeof v === "string" && (v.match(/\p{L}{2,}/gu) ?? []).length >= 2;
 
-// Whether a rule's holders (`h`, [{ kind, by, part }]) name a check or staged case that holds it, as a rule a pull
-// request adds or changes is asked (pr-form.mjs's "Reading only:"; holders-named.mjs): a check named by a path of CHECKS
-// or a setting of SETTINGS, save a hook, which a session of another tool never runs; or a staged case; or "describes"
-// alone, which binds no one.
+// For pr-form.mjs and holders-named.mjs, a staged case or a check named by CHECKS or SETTINGS counts.
+// Hooks alone cannot guarantee coverage (tasks/tools.md). A rule marked only "describes" binds no one.
 const checkOrCase = x => (x.kind === "check" && !hook(x) && (CHECKS.test(x.by) || SETTINGS.has(x.by))) || x.kind === "case";
 export const checkHeld = h => h.some(checkOrCase) || (h.length > 0 && h.every(x => x.kind === "describes"));
 

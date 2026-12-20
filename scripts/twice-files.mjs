@@ -7,6 +7,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { INPUTS } from "./rule-files.mjs";
 import { whole } from "./core-owned.mjs";
 import { READ_MOST } from "./own-files.mjs";
 import { readOwn } from "./own-read.mjs";
@@ -79,7 +80,7 @@ function equalTo(p, byId, f, id) {
   const hits = size < SMALLEST ? null : byId.get(id);
   if (!hits) return null;
   const found = { file: f, core: hits[0].file, at: hits[0].at, goes: true };
-  if (hits.some(h => FLOOR.test(h.file)) || p.safety.has(f)) Object.assign(found, { goes: false, why: "it is the floor's text or a safety rule, which goes only on its owner's word" });
+  if (f === INPUTS || hits.some(h => h.file === INPUTS || FLOOR.test(h.file)) || p.safety.has(f)) Object.assign(found, { goes: false, why: "it is the floor's text or a safety rule, which goes only on its owner's word" });
   else if (!MARKDOWN.test(f)) Object.assign(found, { goes: false, why: "it is no Markdown, which may be run or found where it stands in ways no file names" });
   else if (BY_PLACE.test(f)) Object.assign(found, { goes: false, why: "a tool may look for it where it stands" });
   return found;

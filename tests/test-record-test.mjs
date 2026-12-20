@@ -4,6 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
+import { READ_MOST } from "../scripts/own-files.mjs";
+import { MIB } from "../scripts/own-read.mjs";
 import { alone, fromJobs, fromJunit, record, saysWhatItGuards, stepsOf, table } from "../scripts/test-record.mjs";
 import { copied, checkout, tmp, OWN_SCRIPT } from "../scripts/core-path-scratch.mjs";
 import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
@@ -195,6 +197,49 @@ for (const [args, what] of [[["checks/shape.json", "--junit", "nowhere"], "a fol
     ".github/shape.json": JSON.stringify({ baseline: ".github/shape-baseline.json", code: ["src", "tests"], tests: ["tests/"] }), "src/a.mjs": "export const a = 1;\n", "tests/a-test.mjs": "import '../src/a.mjs';\n" };
   const guards = d => /not weighed, rule reference/u.test(read(d));
   ok(!guards(own("guarding", files)) && guards(copy("guarding", files)), "only a project counts its manifest reference");
+  const inventory = { ...files, "SECURITY.inputs.md": "- saved file, limits: 1 KB, hostile tests: `tests/a-test.mjs`." };
+  ok(!guards(own("unrelated", inventory)) &&
+    guards(own("listed", { ...inventory, "SECURITY.md": "5. **Input**\n   Inputs in `SECURITY.inputs.md`.\n" })),
+    "the test audit counts a separate list only where rule 5 names it");
+  const file = "SECURITY.inputs.md", pointer = "   Inputs in `SECURITY.inputs.md`.\n";
+  const d = own("move", files), write = (f, text) => fs.writeFileSync(path.join(d, f), text);
+  const incomplete = (source = file, why = "") => {
+    const output = read(d);
+    return output.split("\n").some(line => line.startsWith("Incomplete test record:") && line.includes(source) && line.includes(why))
+      && !/rule reference/u.test(output) && /not weighed/u.test(output);
+  };
+  write(file, inventory[file]);
+  for (const title of ["Input", "**Input**."]) {
+    const rule = body => write("SECURITY.md", `5. ${title}\r\n${body}`);
+    rule(inventory[file]);
+    ok(guards(d), "inline reference under " + title);
+    rule(pointer);
+    ok(guards(d), "same reference after the move under " + title);
+    rule(pointer + "   - a second input\n");
+    ok(incomplete(), "mixed sources leave the test evidence incomplete");
+  }
+  write("SECURITY.md", "5. **Input** " + pointer);
+  ok(!guards(d), "the declaration must stand on its own line");
+  write("SECURITY.md", "5. **Input**\n" + pointer);
+  write(".gitignore", file + "\n");
+  ok(incomplete(), "an ignored list gives no evidence");
+  write(".gitignore", "SECURITY.md\n");
+  ok(incomplete(), "a declaration outside the project's files cannot supply a separate reference");
+  const inline = "5. Input\n" + inventory[file];
+  write("SECURITY.md", inline.padEnd(MIB));
+  ok(guards(d), "the audit keeps its inline source at one MiB, even outside the Git listing");
+  write(".gitignore", "");
+  write("SECURITY.md", inline.padEnd(MIB + 1));
+  ok(incomplete("SECURITY.md", String(MIB)), "the audit cannot credit an inline file one byte over its bound");
+  write("SECURITY.md", "5. Input\n" + pointer);
+  write(file, inventory[file].padEnd(MIB));
+  ok(guards(d), "the audit can read a separate list at exactly one MiB");
+  write(file, inventory[file].padEnd(MIB + 1));
+  ok(incomplete(file, String(MIB)), "one byte past the audit bound, no reference and an explicit warning");
+  fs.truncateSync(path.join(d, file), READ_MOST + 1);
+  ok(incomplete(), "the audit reports an oversized list as unread");
+  fs.unlinkSync(path.join(d, file));
+  ok(incomplete(), "the audit reports a missing list as unread");
 }
 
 console.log(`${count - failed} of ${count} passed`);
