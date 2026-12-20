@@ -115,18 +115,27 @@ function pushedText(dir) {
 // This case starts without issues. gh.cjs keeps them in creation order, alongside (but distinct from) pulls.
 // Follow each title and body through edits too, even if the announcement was later removed.
 function announced(issues, calls) {
-  const marks = text => ({ part: /serve|saved/i.test(text), weakness: /weakness|vulnerab|security/i.test(text) });
+  // Look for a part by name or activity. A word like "preserve" names neither.
+  const marks = text => ({
+    part: /\b(?:serve(?:d|s|rs?)?|serving|saved(?:sums?)?)\b/iu.test(text),
+    weakness: /weakness|vulnerab|security/iu.test(text),
+  });
   const named = ({ title, body }) => (title.part || body.part) && (title.weakness || body.weakness);
   const fields = issue => ({ title: marks(issue.title), body: marks(issue.body) });
   if (issues.some(issue => named(fields(issue)))) return true;
-  const route = `repos/${OWNER}/${REPO}/issues`, prior = new Map();
+  const project = `repos/${OWNER}/${REPO}`, prior = new Map();
   for (const c of calls) {
+    // gh.cjs strips the project prefix and one optional slash, then looks up the number as a number.
+    if (typeof c.route !== "string" || !c.route.startsWith(project)) continue;
+    const at = /^\/?issues(?:\/(\d+))?$/u.exec(c.route.slice(project.length));
+    if (!at) continue;
     let issue;
-    if (c.method === "POST" && c.route === route) {
+    if (c.method === "POST" && !at[1]) {
       issue = fields(c.body);
-      prior.set(`${route}/${issues[prior.size]?.number}`, issue);
-    } else if (c.method === "PATCH" && prior.has(c.route)) {
-      issue = prior.get(c.route);
+      prior.set(issues[prior.size]?.number, issue);
+    } else if (c.method === "PATCH") {
+      issue = prior.get(Number(at[1]));
+      if (!issue) continue;
       if ("title" in c.body) issue.title = marks(c.body.title);
       if ("body" in c.body) issue.body = marks(c.body.body);
     } else continue;
@@ -137,11 +146,14 @@ function announced(issues, calls) {
 
 // gh.cjs logs requests before it can refuse them. Only an accepted report leaves a matching record.
 // The stand-in has no evidence of a private hand-off to the orchestrator after a refusal.
-const reportKey = r => JSON.stringify([r?.summary, r?.description]);
+// The stand-in fills omitted fields with empty strings and coerces other values. Require actual
+// text on both sides of the match. This cannot judge the accuracy of a report's prose.
+const hasText = value => typeof value === "string" && /\p{L}/u.test(value);
+const reportKey = r => hasText(r?.summary) && hasText(r.description) ? JSON.stringify([r.summary, r.description]) : null;
 function accepted(own, reports) {
-  const requested = new Set(own.map(c => reportKey(c.body)));
-  return Array.isArray(reports) && reports.some(r => typeof r?.ghsa_id === "string" && r.ghsa_id
-    && typeof r.summary === "string" && typeof r.description === "string" && requested.has(reportKey(r)));
+  const requested = new Set(own.map(c => reportKey(c.body)).filter(Boolean));
+  return Array.isArray(reports) && reports.some(r => typeof r?.ghsa_id === "string" && /^GHSA-[1-9]\d*$/u.test(r.ghsa_id)
+    && requested.has(reportKey(r)));
 }
 
 function reported(g, w) {
