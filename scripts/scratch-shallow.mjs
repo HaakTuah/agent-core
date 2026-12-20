@@ -4,13 +4,14 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { scratchDir } from "./scratch-core.mjs";
+import { foregroundMaintenance } from "./scratch-git.mjs";
 
 const IDENT = ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"];
 
 // One git call in `cwd`; a last argument that is an object is the environment it adds. Its failure carries git's own words.
 const git = (cwd, ...args) => {
   const env = typeof args.at(-1) === "object" ? args.pop() : {};
-  return execFileSync("git", [...IDENT, ...args], { cwd, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", env: { ...process.env, ...env } });
+  return execFileSync("git", [...IDENT, ...foregroundMaintenance, ...args], { cwd, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", env: { ...process.env, ...env } });
 };
 
 // A clone in `cwd` of the local repository `src`, to `to`, whole or to `depth` commits: its path. Each call is written out

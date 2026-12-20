@@ -22,6 +22,7 @@ import { CORE } from "./core-address.mjs";
 import { parseBounded } from "./guards.mjs";
 import { coreText, ownText, readOwn } from "./own-read.mjs";
 import { own as ownMend } from "./own-mend.mjs";
+import { foregroundMaintenance, scratchGitConfig } from "./scratch-git.mjs";
 
 // Negative fixtures read the check's own failure and status. Only tests of local rule delivery
 // request the additional output (the stop hook requests it itself).
@@ -185,7 +186,7 @@ export function scratchRepositories(prefix) {
   const tmp = scratchDir(prefix);
   const env = withoutGitVars();
   Object.assign(env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: ADDRESS, GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: ADDRESS, GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" });
-  const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const git = (dir, ...args) => execFileSync("git", [...foregroundMaintenance, ...args], { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const run = (dir, ...args) => { const r = spawnSync(process.execPath, args, { cwd: dir, env, encoding: "utf8" }); return { status: r.status, out: r.stdout + r.stderr }; };
   const fresh = name => { const dir = path.join(tmp, name); fs.mkdirSync(dir); git(dir, "init", "-q", "-b", "main"); hostSays(dir, false); return dir; };
   return { tmp, env, git, run, fresh };
@@ -279,11 +280,13 @@ const slash = (p) => p.replace(/\\/g, "/");
 export function scratchEnv(theCore, tmp, { findsBare = false } = {}) {
   hostSays();
   const url = `https://github.com/${CORE}`;
+  const rewrite = `url.${slash(theCore)}.insteadOf`;
+  const config = [[rewrite, url], [rewrite, `${url}.git`]];
+  if (!findsBare) config.push(["safe.bareRepository", "explicit"]);
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(GIT_|GITHUB_|RUNNER_|ACTIONS_|CI$|CLAUDE_|GH_|NPM_|NUGET_|DOTNET_CLI_HOME$)|^npm_|TOKEN|SECRET|PASSWORD|CREDENTIAL/i.test(name)));
   Object.assign(env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: ADDRESS, GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: ADDRESS,
     GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1", GIT_ALLOW_PROTOCOL: "file",
-    GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: `url.${slash(theCore)}.insteadOf`, GIT_CONFIG_VALUE_0: url, GIT_CONFIG_KEY_1: `url.${slash(theCore)}.insteadOf`, GIT_CONFIG_VALUE_1: `${url}.git` });
-  if (!findsBare) Object.assign(env, { GIT_CONFIG_COUNT: "3", GIT_CONFIG_KEY_2: "safe.bareRepository", GIT_CONFIG_VALUE_2: "explicit" });
+    ...scratchGitConfig(config) });
   return env;
 }
 
