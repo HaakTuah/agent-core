@@ -80,15 +80,15 @@ const contents = manifest => JSON.stringify({ content: Buffer.from(manifest).toS
   const listed = "user/repos?affiliation=owner,collaborator&per_page=100&page=1";
   const repo = (full_name, owner, fork = false) => ({ full_name, owner: { login: owner }, fork, private: false, archived: false });
   const fork = repo("o/fork", "o", true), worked = repo("x/worked", "x"), hit = repo("y/search-only", "y");
-  const run = (list, search, whole) => {
+  const run = (list, search, whole, named = []) => {
     const calls = [], rows = [], log = console.log;
     console.log = line => rows.push(line);
     try {
-      projects([], (route, method, endpoint) => {
+      projects(named, (route, method, endpoint) => {
         calls.push(endpoint === "search/code" ? endpoint : route);
         if (route === "user") return "o\n";
         if (route === listed) return JSON.stringify(list);
-        if (route === "repos/o/fork") return JSON.stringify(whole);
+        if (route.toLowerCase() === "repos/o/fork") return JSON.stringify(whole);
         if (endpoint === "search/code") return search;
         if (route.endsWith("/contents/core-manifest.md")) return contents(pinned);
         if (route.includes("/issues?")) return "[]";
@@ -114,6 +114,38 @@ const contents = manifest => JSON.stringify({ content: Buffer.from(manifest).toS
     "a malformed owned or collaborator list, or missing fork provenance, stops discovery before report reads");
   const mine = { owner: { login: "O" } };
   const owned = { ...fork, parent: mine, source: mine };
+  const candidate = { ...fork, id: 7 }, detail = { ...owned, id: 7 };
+  const verified = run([candidate], "{}", { ...detail, full_name: "O/Fork", owner: mine.owner });
+  ok(!verified.unread && verified.rows.join("\n").includes("`o/fork`"),
+    "consistent ownership evidence accepts case differences");
+  for (const changes of [
+    { full_name: undefined }, { full_name: "o/other" }, { owner: {} }, { owner: worked.owner },
+    { id: 8 }, { id: undefined }, { fork: false }, { private: true },
+  ]) {
+    const answer = { ...detail, ...changes };
+    const result = run([candidate], "{}", answer);
+    ok(ownWhole("o", candidate, () => answer) === null && result.unread && !result.rows.length
+      && result.calls.join(" ") === `user ${listed} repos/o/fork`,
+      `unverified ${Object.keys(changes)} stops discovery at the ownership check`);
+  }
+  const resolved = run([{ ...candidate, fork: undefined }], "{}", { ...candidate, fork: false });
+  ok(!resolved.unread && resolved.rows.join("\n").includes("`o/fork`"),
+    "a verified non-fork answer resolves an omitted fork flag in the listing");
+  for (const changes of [{ id: 0 }, { id: "7" }, { private: undefined }, { full_name: "../fork" }]) {
+    const row = { ...candidate, ...changes }, answer = { ...detail, ...changes };
+    const result = run([row], "{}", answer);
+    ok(ownWhole("o", row, () => answer) === null && result.unread && !result.rows.length
+      && !result.calls.includes("search/code") && !result.calls.some(call => call.includes("..")),
+      "unread repository metadata stops discovery even when repeated");
+  }
+  const named = answer => run([], "{}", answer, ["O/Fork"]);
+  const privateRow = named({ ...detail, private: true });
+  const privateText = privateRow.rows.join("\n");
+  ok(!privateRow.unread && privateText.includes("a private project of the owner's") && !privateText.includes("o/fork")
+    && privateRow.calls.length === 4, "a named private fork stays anonymous with one repository read");
+  const other = named({ ...detail, full_name: "o/other" });
+  ok(other.unread && !other.rows.length && other.calls.join(" ") === "user repos/O/Fork",
+    "a named project needs verified ownership before discovery continues");
   for (const [field, answer] of [
     ["fork flag", { ...owned, fork: undefined }],
     ["parent owner", { ...owned, parent: {} }],

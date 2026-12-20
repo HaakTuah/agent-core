@@ -2,18 +2,33 @@
 // the owner's own (scripts/state-report.mjs). Node alone.
 // Last line: yes
 // Done: refuse unread fork ancestry or archive state before the state report classifies a project.
+import { aRepository } from "./guards.mjs";
 
 export function archived(r) {
   if (typeof r.archived !== "boolean") throw new Error("GitHub did not say whether the repository is archived");
   return r.archived;
 }
 
-// Whether the repository GitHub answers for as `r` is `account`'s own all the way back: the account owns it, and it is
-// no fork, or a fork whose parent and source the account owns too: true or false. Where `r` gives a fork, or a
-// repository it does not say is none, no parent or source (as a list's answer does), the repository's own answer,
-// `whole(its full name)`, is read, and where that gives none, or one that does not say whether it is a fork or, for a
-// fork, whose its parent and source are, null: not read, never read as own or not.
-export function ownWhole(account, r, whole) {
+// Both named and listed repositories use GitHub's case-insensitive owner/name.
+function identifies(repo, name) {
+  if (!aRepository(repo?.full_name) || typeof repo.owner?.login !== "string") return false;
+  const full = repo.full_name.toLowerCase();
+  return full === name.toLowerCase() && full.split("/")[0] === repo.owner.login.toLowerCase();
+}
+
+// Only use a detail answer consistent with the candidate that needed it.
+function details(r, whole) {
+  const full = whole(r.full_name);
+  if (!identifies(full, r.full_name) || full.private !== r.private) return null;
+  if (r.id !== undefined && (!Number.isSafeInteger(r.id) || r.id <= 0 || full.id !== r.id)) return null;
+  if (r.fork !== undefined && full.fork !== r.fork) return null;
+  return full;
+}
+
+// True for the account's own repositories, including forks with both ancestors owned.
+// Null means unread. Only a candidate without ancestry needs a detail lookup.
+export function ownWhole(account, r, whole, name = r.full_name) {
+  if (!identifies(r, name) || typeof r.private !== "boolean") return null;
   const owned = repo => {
     const login = repo?.owner?.login;
     if (typeof login !== "string" || !login.trim()) return null;
@@ -21,7 +36,7 @@ export function ownWhole(account, r, whole) {
   };
   if (!owned(r)) return false;
   if (r.fork === false) return true;
-  const full = r.parent || r.source ? r : whole(r.full_name);
+  const full = r.parent || r.source ? r : details(r, whole);
   if (full?.fork === false) return true;
   if (full?.fork !== true) return null;
   const parent = owned(full.parent), source = owned(full.source);
