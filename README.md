@@ -71,7 +71,10 @@ Suppose you report that a calendar export drops the last day of a trip.
    picks up the outstanding findings. With access to the review, “Retest the one-day case in
    review 2” can suffice. Without it, “Check that a Friday-only trip exports as one day.
    The weekend test passed before the last edit.” See [Recovering work](tasks/hosts.md) for
-   what to verify and where confidential hand-offs belong. Only a pull request that passes its checks, reviews and
+   what to verify and where confidential hand-offs belong. If the organiser can still renew
+   its lease but can no longer get work done, it limits retries, protects unfinished work
+   and hands over once it has accounted for the workers and cancelled its own wakes.
+   Only a pull request that passes its checks, reviews and
    required approvals can change `main`.
 
 A paragraph in an agent's instructions could ask for all that. The difference shows up when the agent

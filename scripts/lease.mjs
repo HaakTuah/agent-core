@@ -41,7 +41,9 @@
 //
 //   node core/scripts/lease.mjs                                  who holds the lease, and whether one may be started
 //   node core/scripts/lease.mjs --session <id> --tool <t> [--builders <n>] [--expect <UTC second>]   at a wake: renew, claim, or Stop
-//   node core/scripts/lease.mjs --hand-over <id or any> [--tool <t>]   hand the lease over
+//   node core/scripts/lease.mjs --hand-over <id or any> [--tool <t>] [--from <holder>]   hand the lease over
+//   --from guards a holder's own recovery against a changed lease or a lost reply. Check actual workers,
+//   access and cancellation separately. Issue comments are not atomic. Confirm the write at source.
 //   ... [--repo <owner>/<name>] [--owner <login>]               the repository and the owner's account, where not read
 import { spawnSync } from "node:child_process";
 import { CORE } from "./core-address.mjs";
@@ -142,6 +144,9 @@ export function holding(entries, now) {
 export function decide(entries, me, now) {
   const h = holding(entries, now);
   if (!h) return { act: "claim", why: "no lease stands" };
+  // Never recycle a superseded holder, even after the successor goes stale.
+  if (h.holder !== me && entries.some(e => e.kind === "lease" && e.session === me))
+    return { act: "stop", why: "another session already replaced this holder" };
   if (h.handedTo !== null) {
     if (h.handedTo === me) return { act: "claim", why: "the lease was handed over to this session" };
     if (h.holder === me) return { act: "stop", why: "a hand-over note newer than this session's lease replaced it" };
@@ -448,7 +453,7 @@ export function dueIssue(ctx, host = undefined) {
   } catch (e) { return { title: TITLE, body: null, unread: `the orchestrator's lease could not be read: ${oneLine(String(e.message)).slice(0, 200)}` }; }
 }
 
-const KEYS = { "--session": "session", "--tool": "tool", "--builders": "builders", "--expect": "expect", "--hand-over": "handOver", "--repo": "repo", "--owner": "owner" };
+const KEYS = { "--session": "session", "--tool": "tool", "--builders": "builders", "--expect": "expect", "--hand-over": "handOver", "--from": "from", "--repo": "repo", "--owner": "owner" };
 // What makes the options wrong, each with what it says: the first that holds fails them.
 const WRONG = [
   [o => o.expect !== null && (!o.session || wakeTime(o.expect) === null), "--expect needs --session and a UTC time YYYY-MM-DDTHH:MM:SSZ"],
@@ -458,18 +463,19 @@ const WRONG = [
   [o => !Number.isInteger(o.builders) || o.builders < 0 || o.builders > 999, "--builders is a whole number of builders running"],
   [o => o.handOver !== null && o.handOver !== "any" && !SESSION.test(o.handOver), "--hand-over names a session, or any"],
   [o => o.handOver !== null && o.session !== null, "--hand-over and --session go apart"],
+  [o => o.from !== null && (!SESSION.test(o.from) || !o.handOver || o.from === o.handOver), "--from needs the current holder and --hand-over to a different session or any"],
   [o => o.repo !== null && !aRepository(o.repo), "--repo is owner/name"],
   [o => o.owner !== null && !aLogin(o.owner), "--owner is an account's login"],
 ];
 
 // The options, or { fail }.
 export function optionsOf(argv) {
-  const o = { session: null, tool: null, builders: 0, expect: null, handOver: null, repo: null, owner: null };
+  const o = { session: null, tool: null, builders: 0, expect: null, handOver: null, from: null, repo: null, owner: null };
   for (let i = 0; i < argv.length; i += 2) {
     const key = KEYS[argv[i]], value = argv[i + 1];
-    if (!key) return { fail: `${oneLine(argv[i])} is no option of this script (${Object.keys(KEYS).join(", ")})` };
+    if (!Object.hasOwn(KEYS, argv[i])) return { fail: `${oneLine(argv[i])} is no option of this script (${Object.keys(KEYS).join(", ")})` };
     if (value === undefined || value.startsWith("--")) return { fail: `${argv[i]} needs a value` };
-    if (key === "expect" && o.expect !== null) return { fail: "--expect given twice" };
+    if (["from", "handOver", "expect"].includes(key) && o[key] !== null) return { fail: `${argv[i]} given twice` };
     o[key] = key === "builders" ? Number(value) : value;
   }
   const wrong = WRONG.find(([holds]) => holds(o));
@@ -491,7 +497,11 @@ export const noLease = why => `No lease can stand here: ${why}. The wake goes on
 // writes nothing and asks not), else what it acts as.
 function standing(h, o, print) {
   const got = h.repository();
-  if (got && typeof got === "object" && got.has_issues === false) { print(noLease("its issues are switched off")); return { code: 0 }; }
+  if (got?.has_issues === false) {
+    if (o.from) throw new Error("issues are switched off");
+    print(noLease("its issues are switched off"));
+    return { code: 0 };
+  }
   const login = o.session !== null || o.handOver !== null ? h.login() : o.who;
   const as = sameLogin(login, o.who) ? null : `gh acts as ${aLogin(login ?? "") ? login : "no account it could name"}, not the owner's account ${o.who}`;
   if (as && o.handOver !== null) { console.error(own`FAIL: ${as}, so it wrote no hand-over note. Mend: sign gh in as ${o.who}, then run it again`); return { code: 1 }; }
@@ -515,6 +525,16 @@ function currentIssue(all, read, session, now) {
   const act = session && decide(entries, session, now).act;
   if (act === "stop" || (act === "renew" && holding(entries, now).fresh)) return issue;
   throw new Error("the latest lease or hand-over is incomplete");
+}
+
+// A failed check never falls back to the starter's unguarded hand-over.
+function guardRelease(h, all, entries, from, now) {
+  if (!from) return;
+  const current = holding(entries, now);
+  if (all.length !== 1 || current?.holder !== from || current.handedTo || !current.fresh || current.at > now)
+    throw new Error("no single current lease for this holder or already handed over");
+  if (current.builders || current.expect !== undefined || h.stopped() !== false)
+    throw new Error("check workers, cancellation and stop switch before releasing the lease");
 }
 
 // What a run with an issue (or none) does, once the host answers: prints its lines and gives its exit code.
@@ -543,6 +563,7 @@ function run(h, o, now, print) {
     return 0;
   }
   if (o.handOver !== null) {
+    guardRelease(h, all, entries, o.from, now);
     h.comment(issue.number, handOverText(o.handOver, OPENER, o.tool));
     print(`Handed the lease (#${issue.number}) over to ${o.handOver === "any" ? "the next that wakes" : o.handOver}.`);
     return 0;
@@ -576,10 +597,15 @@ export function main(argv, { host = hostOf, now = Date.now(), print = console.lo
   if (o.fail) { console.error(own`FAIL: ${o.fail}. Mend: run it as its header shows`); return 1; }
   if (o.expect && wakeTime(o.expect) <= now) { console.error(own`FAIL: --expect is not in the future. Mend: check the clock and supply the next justified wake in UTC`); return 1; }
   const where = o.repo ?? repo ?? here();
+  if (!where && o.from) { console.error(own`FAIL: no repository. Mend: check origin and the lease before any hand-over`); return 1; }
   if (!where) { print(noLease("no repository on github.com could be read from origin (give --repo <owner>/<name> where it is one)")); return 0; }
   o.who = o.owner ?? owner ?? manifestOwner() ?? where.split("/")[0];
   try { return run(host(where), o, now, print); }
   catch (e) {
+    if (o.from) {
+      console.error(own`FAIL: hand-over unconfirmed. Mend: read the lease, stop switch, workers and continuations at source before any further action. Never repeat a posted hand-over`);
+      return 1;
+    }
     if (e.refused && o.handOver === null) { print(noLease(e.refused)); return 0; }
     console.error(own`FAIL: ${oneLine(String(e.message)).slice(0, 300)}. Mend: this wake works no lane and keeps its next only while work is in flight, for a concrete expected change or necessary productive continuation. Report continued failure`);
     return 1;

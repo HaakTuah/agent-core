@@ -13,7 +13,9 @@
 // could read: what to do with a session named stays its starter's. Node's own modules only.
 //
 //   node core/scripts/session-watch.mjs --sessions <file>
+//   node core/scripts/session-watch.mjs --recovery <file>  (session-recovery.mjs, #3063)
 import path from "node:path";
+import { recovery } from "./session-recovery.mjs";
 import { jsonWithin } from "./guards.mjs";
 import { named, readOwn } from "./own-read.mjs";
 import { markOf, setPoint } from "./session-cost.mjs";
@@ -116,6 +118,7 @@ export function lines({ named, unread }, total) {
 // What the program prints for `args`, at `now` against the point the project sets (`set`, 0 where none): { lines } or
 // { problem } with its mend.
 export function run(args, { now, set = 0 }) {
+  if (args.length === 2 && args[0] === "--recovery") return recovery(args[1]);
   if (args.length !== 2 || args[0] !== "--sessions") return { problem: ownMend`give the sessions' records, and nothing else: node core/scripts/session-watch.mjs --sessions <file>. Mend: write the records of the running sessions the core started that you can read, as the session tool gives them, to a file and give its path` };
   const sessions = sessionsIn(path.resolve(args[1]));
   if (!Array.isArray(sessions)) return sessions;

@@ -44,6 +44,10 @@ existing assignments and authority. Check actual waits and running work before r
   stop switch, holds and each current assignment against the launcher, local work where
   accessible and remote results. An empty list can miss workers. Resolve missing identities
   and interrupted operations at source before resuming or replacing anything.
+- For loss or uncertainty cross-check these observations with
+  `node core/scripts/session-watch.mjs --recovery <file>` where available (temporary input
+  as in `scripts/session-recovery.mjs`). Verify facts at source even if the check cannot run.
+  Advice grants no authority.
 - With executable work due, continue through productive paths, including independent ones.
   For a failed path try at most two materially different safe remedies across wakes and
   condensations, fewer if unsafe or unavailable. Record attempts and results in the hand-off.
@@ -54,9 +58,11 @@ existing assignments and authority. Check actual waits and running work before r
 - If neither local nor independent execution can continue, prepare succession immediately.
   Recheck actual workers and recipient access to the repository, evidence and required tools.
   Verify cancellation of all your continuations, leaving the independent look alone. With work
-  protected or gaps recorded and no worker running, recheck ownership and hand over once through
-  the lease. Release unnamed if no recipient is confirmed. Verify the record before assuming
-  success. On doubt reconcile before any further action. The former holder stays stopped.
+  protected or gaps recorded and no worker running, update the lease count and remove the
+  expectation. Recheck ownership, stops and holds. Hand over once through the lease, adding
+  `--from <your session>` to `--hand-over` on this path. Release unnamed if no recipient
+  is confirmed. Verify at source. If interrupted, reconcile before any further action.
+  Never repeat a posted transfer or force a claim. The former holder stays stopped.
   The successor verifies its own claim, access and useful execution. No finding, overdue wake,
   interruption or genuine wait permits takeover.
 - At hand-off, point to the authorized sources the recipient can use. For files give the pushed branch
@@ -90,7 +96,9 @@ existing assignments and authority. Check actual waits and running work before r
   Never infer permission or success, reroute a refusal or publish the details. Continue independent work.
 
 It does not mean keeping another queue or copying logs. Reason: after a session was lost, the host kept its PR
-heads but a summary hid a failed group. Held by nothing yet.
+heads but a summary hid a failed group. Even a broken holder could renew. Held in part by
+`scripts/session-watch.mjs` for reported observations and `scripts/lease.mjs` for the holder's
+guarded hand-over. Neither verifies the observations or prevents concurrent writes.
 
 **Proven host by host.** GitHub is proven: every project of the core's runs there. Any other host
 "should work" until a project runs there with `check.mjs` in its pipeline on a pull request whose checks pass, and

@@ -3,5 +3,5 @@
   "behind": ["#2682", "#2697.11", "#2697.19", "#3063"],
   "number": "findings; outcome: robust; rare harm",
   "moment": "task",
-  "noCheck": "the repository cannot see a session's private access, unpublished work or which results it relied on"
+  "holder": ["check: scripts/session-watch.mjs, in part", "check: scripts/lease.mjs, in part"]
 }

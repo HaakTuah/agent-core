@@ -255,3 +255,44 @@ quiet(recovered);
 assert.equal(plan(recovered.what, issue, recovered.unread), "close");
 assert.match(run(cold, 295, wake("first"), 2), /^Stop:/u);
 console.log("ok   expected wake, scheduled look, single named succession, stop and recovery");
+
+// #3063. Same lease and host, including the old caller's wake and the independent look.
+const release = ["--hand-over", "next", "--from", "first"];
+for (const args of [["--from", "first"], [...release, "--from", "other"], [...release, "--hand-over", "other"],
+  ["--hand-over", "first", "--from", "first"], ["--hand-over", "next", "--from", "../first"]])
+  assert.ok(optionsOf(args).fail);
+
+const active = note(leaseText({ session: "first", tool: "codex", builders: 1 }));
+const other = note(leaseText({ session: "other", tool: "codex", builders: 0 }), 1);
+for (const f of [fixture([old], 10, [{ ref: stop }]), fixture([old], 10, null),
+  fixture([old], 10, [], 1, "other"), fixture([old], 10, [], 2), fixture([old], 180), fixture([old], -1),
+  fixture([old, other], 10), fixture([active], 10), fixture([expected], 10), fixture([old, hand], 62)]) {
+  assert.equal(main(release, f), 1);
+  assert.deepEqual(f.writes, []);
+}
+
+// A lost reply is ambiguous to the writer even though the record reached the host.
+const sequence = [old];
+run(sequence, 1, wake("first"));
+const disconnected = fixture(sequence, 2);
+const bridge = disconnected.host();
+const post = bridge.comment;
+bridge.comment = (...args) => { post(...args); throw new Error("lost reply"); };
+assert.equal(main(release, { ...disconnected, host: () => bridge }), 1);
+assert.equal(disconnected.writes.length, 1);
+assert.match(run(sequence, 3, []), /Handed over to next/u);
+run(sequence, 4, release, 1);
+run(sequence, 4, wake("first"), 2);
+run(sequence, 4, wake("other"), 2);
+run(sequence, 5, wake("next"));
+run(sequence, 6, release, 1);
+run(sequence, 6, wake("first"), 2);
+assert.equal(sequence.filter(r => r.body.includes("Hand-over:")).length, 1);
+quiet(look(sequence, 7));
+run(sequence, 187, wake("first"), 2);
+run(sequence, 187, wake("fresh"));
+const unnamed = [old];
+run(unnamed, 1, ["--hand-over", "any", "--from", "first"]);
+run(unnamed, 2, wake("first"), 2);
+run(unnamed, 3, wake("other"));
+console.log("ok   guarded hand-over, lost reply, independent look and resumption by one successor");
