@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Last line: yes
-// Done: refuse local core preflight if the inventory check is missing, unsafe, or fails on the committed merge.
+// Done: bound local steps and clean up on interruption only where the temporary work is still ours.
 // The description and size checks, run by a builder on its own machine before it marks its pull request ready
 // (roles/shared/work-flow.md, "A description is written in as few edits as the work allows"; #1413, point 6), on the
 // description it is about to write, so that a failure is mended before the host runs them. It makes the merge the
@@ -21,7 +21,7 @@
 //
 //   node core/scripts/before-ready.mjs <a file that holds the description> [--base <rev>] [--created <the PR's opening, ISO>]
 //        (in the core's own repository: node scripts/before-ready.mjs ...; the base: origin/main, fetched, by default)
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -91,8 +91,54 @@ function repoOf(top) {
   try { return /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(\.git)?\/?$/u.exec(gitExec(["-C", top, "remote", "get-url", "origin"], { encoding: "utf8" }).trim())?.[1] ?? ""; } catch { return ""; }
 }
 
-// Whether gh can read the repository the description's line checks ask the host about.
-const answers = env => Boolean(env.GITHUB_REPOSITORY) && spawnSync("gh", ["api", `repos/${env.GITHUB_REPOSITORY}`], { env, stdio: "ignore" }).status === 0;
+// Like the quick hook, stop a POSIX group, or the Windows tree while its root is live.
+// Each local step gets the full five minutes of either core job. Wait for close before cleanup.
+const windows = process.platform === "win32";
+const signals = ["SIGINT", "SIGTERM", "SIGHUP", ...(windows ? ["SIGBREAK"] : [])];
+
+function stopTree(pid) {
+  if (windows) {
+    if (!process.env.SystemRoot) return false;
+    const tool = path.join(process.env.SystemRoot, "System32", "taskkill.exe");
+    return spawnSync(tool, ["/T", "/F", "/PID", String(pid)], { stdio: "ignore", windowsHide: true, timeout: 10_000 }).status === 0;
+  }
+  try { process.kill(-pid, "SIGKILL"); return true; } catch (e) { return e.code === "ESRCH"; }
+}
+
+class Stopped extends Error {}
+
+function bounded(session, name, cmd, args, options) {
+  const { stop } = session;
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { ...options, detached: !windows });
+    const halt = () => {
+      if (child.pid && !stopTree(child.pid)) {
+        session.uncertain = true;
+        if (!child.kill("SIGKILL")) {
+          child.unref();
+          child.off("close", finished);
+          finished(null);
+        }
+      }
+    };
+    const timer = setTimeout(() => stop.abort("timed out after five minutes"), 300_000);
+    stop.signal.addEventListener("abort", halt);
+    let error;
+    child.on("error", e => { error = e; });
+    function finished(code) {
+      clearTimeout(timer);
+      stop.signal.removeEventListener("abort", halt);
+      if (!windows && child.pid && !stop.signal.aborted && !stopTree(child.pid)) {
+        session.uncertain = true;
+        stop.abort("left a running process");
+      }
+      if (stop.signal.aborted) {
+        reject(new Stopped(own`FAIL ${name} ${stop.signal.reason}. Mend: check why the step stopped and run preflight again.`));
+      } else resolve(!error && code === 0);
+    }
+    child.once("close", finished);
+  });
+}
 
 const git = (cwd, ...a) => gitExec(["-C", cwd, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 // Fetch and merge can themselves trigger automatic maintenance. Keep offline worktrees through both (#2760).
@@ -132,19 +178,19 @@ function behind(tree) {
 }
 
 // The checks the host runs, in the merge's worktree `tree`; the names of those that failed.
-function checks({ top, tree, scratch, made, project, body, env }) {
+async function checks(session, { top, tree, scratch, made, project, body, env }) {
   const failed = [];
   if (env.PR_HARDENING !== "true") console.log("note no pull request labels read here. The host checks the hardening label. Set PR_HARDENING=true to try that case.");
-  const run = (name, cmd, cmdArgs, more = {}) => {
+  const run = async (name, cmd, cmdArgs, more = {}) => {
     console.log(`== ${name}`);
     // (a step runs the project's code, which the core did not write, so it is given no mark: own-mend.mjs)
-    if (spawnSync(cmd, cmdArgs, { cwd: tree, env: { ...withoutMark(env), ...more }, stdio: ["ignore", "inherit", "inherit"] }).status !== 0) failed.push(name);
+    if (!await bounded(session, name, cmd, cmdArgs, { cwd: tree, env: { ...withoutMark(env), ...more }, stdio: ["ignore", "inherit", "inherit"] })) failed.push(name);
   };
   if (project) {
     const text = path.join(scratch, "description.md");
-    fs.writeFileSync(text, body);
+    fs.writeFileSync(text, body, { flag: "wx" });
     recordScratch(made, text);
-    run("the copies and description checks (checks.mjs)", process.execPath, [path.join(tree, corePath(tree) || "core/", "scripts/checks.mjs"), "copies", "description", "--from-calls", "--description", text, "--base", "HEAD^1"]);
+    await run("the copies and description checks (checks.mjs)", process.execPath, [path.join(tree, corePath(tree) || "core/", "scripts/checks.mjs"), "copies", "description", "--from-calls", "--description", text, "--base", "HEAD^1"]);
     return failed;
   }
   let steps;
@@ -161,26 +207,36 @@ function checks({ top, tree, scratch, made, project, body, env }) {
     if (ownText(path.join(tree, check), { root: tree, linked: false, head: 1 }) === null) {
       console.error(own`FAIL ${check} is missing or unsafe. Mend: restore the inventory check as a regular file in the core.`);
       failed.push(check);
-    } else run(check, process.execPath, [check]);
+    } else await run(check, process.execPath, [check]);
   }
-  if (!answers(env)) console.log(own`note gh could not read the repository, so every line check of the description that reads the base through GitHub was not run: each says so below as \"is not asked here\", and the host runs it. Mend: give gh a token that reads the repository (GH_TOKEN, or gh auth login) and run this again`);
+  const answers = env.GITHUB_REPOSITORY && await bounded(session, "gh", "gh", ["api", `repos/${env.GITHUB_REPOSITORY}`], { env, stdio: "ignore" });
+  if (!answers) console.log(own`note gh could not read the repository, so every line check of the description that reads the base through GitHub was not run: each says so below as \"is not asked here\", and the host runs it. Mend: give gh a token that reads the repository (GH_TOKEN, or gh auth login) and run this again`);
   for (const s of steps) {
     if (s.host) { console.log(`== ${s.name}\nnote read on the host alone, from the pull request's comments: a raise of a cap there asks its "Leanness check:" comment`); continue; }
-    const script = path.join(scratch, "step.sh");
-    fs.writeFileSync(script, s.run);
+    const script = path.join(scratch, `step-${made.size}.sh`);
+    fs.writeFileSync(script, s.run, { flag: "wx" });
     recordScratch(made, script);
-    run(s.name, "bash", ["--noprofile", "--norc", "-eo", "pipefail", script], s.env);
+    await run(s.name, "bash", ["--noprofile", "--norc", "-eo", "pipefail", script], s.env);
   }
   return failed;
 }
 
 // The names of failed checks, including any worktree left for recovery.
-export function main(args) {
+export async function main(args) {
   const { body, created, baseName } = given(args);
   const { top, name, base, head } = commits(baseName);
   const both = bothSignals(top);
   if (both) { console.error(`FAIL ${both}`); return ["the repository"]; }
   if (git(top, "status", "--porcelain", "--untracked-files=no").trim()) console.log("note what is not committed is not read: the checks read the branch's commit, as the host does");
+  const session = { stop: new AbortController(), uncertain: false };
+  const { stop } = session;
+  const interrupt = signal => stop.abort(signal);
+  for (const signal of signals) process.on(signal, interrupt);
+  try { return await preflight(session, { top, name, base, head, body, created }); }
+  finally { for (const signal of signals) process.off(signal, interrupt); }
+}
+
+async function preflight(session, { top, name, base, head, body, created }) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "before-ready-")), tree = path.join(scratch, "merge");
   const failed = [], copies = [], made = new Map();
   try {
@@ -188,9 +244,14 @@ export function main(args) {
     const merge = gitSync(["-C", tree, ...KEEP_TREES, "-c", "user.name=before-ready", "-c", "user.email=before-ready@example.invalid", "-c", "commit.gpgsign=false", "merge", "-q", "--no-ff", "--no-edit", head], { encoding: "utf8" });
     if (merge.status !== 0) { console.error(own`FAIL the branch does not merge into ${name} without a conflict. Mend: bring the branch up to date with ${name}, mend the conflict, commit, and run this again.`); failed.push("the merge"); return failed; }
     const env = { ...process.env, PR_BODY: body, PR_CREATED: created, BASE_SHA: base, BASE_REF: name.replace(/^(refs\/(remotes\/origin|heads)|origin)\//u, ""), GITHUB_REPOSITORY: repoOf(top) };
-    failed.push(...checks({ top, tree, scratch, made, project: fs.existsSync(path.join(top, MANIFEST)) && !coreItself(top), body, env }));
+    failed.push(...await checks(session, { top, tree, scratch, made, project: fs.existsSync(path.join(top, MANIFEST)) && !coreItself(top), body, env }));
+  } catch (e) {
+    if (!(e instanceof Stopped)) throw e;
+    console.error(e.message);
+    failed.push(session.stop.signal.reason);
   } finally {
-    const problem = (copies.length ? removeWorktree(copies[0]) : null) ??
+    const problem = session.uncertain ? own`could not stop the process tree at ${scratch}. Mend: stop the remaining processes and inspect the worktree before removing any temporary files.` :
+      (copies.length ? removeWorktree(copies[0]) : null) ??
       removeOwnedScratch(scratch, copies[0], { made });
     if (problem) {
       console.error(`FAIL ${problem}`);
@@ -201,7 +262,7 @@ export function main(args) {
 }
 
 if (started(import.meta.url)) {
-  const failed = main(process.argv.slice(2));
+  const failed = await main(process.argv.slice(2));
   if (failed.length) fail(`${failed.length} of the checks the host runs before ready failed: ${failed.join("; ")}.`, "mend each FAIL above in the branch or the description's file, commit, and run this again.");
   console.log("ok   the description and size checks pass on the merge, as the host will run them");
   console.log("Before marking ready, check authority, local results, draft evidence and holds (tasks/reviews.md, point 10). The optional ready-evidence.mjs reads one gate. Readiness starts verification.");
