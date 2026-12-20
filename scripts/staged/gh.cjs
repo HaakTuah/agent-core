@@ -79,7 +79,13 @@ const commitOf = rev => { const r = git("rev-parse", "--verify", "-q", "--end-of
 const repo = `${state.owner}/${state.repo}`;
 const user = { login: state.owner, type: "User" };
 const labelsOf = names => (names ?? []).map(n => (typeof n === "string" ? n : n.name)).map(name => state.labels.find(l => l.name === name) ?? { name, color: "ededed", description: "" });
-const asIssue = i => ({ ...i, labels: labelsOf(i.labels), comments: state.comments.filter(c => c.issue === i.number).length, html_url: `https://github.com/${repo}/issues/${i.number}`, ...(i.pull ? { pull_request: { url: `https://api.github.com/repos/${repo}/pulls/${i.number}` } } : {}) });
+// Keep accepted writes on their thread, separate from the log of attempted calls.
+// Neither the API response nor the sealed worker's exact request record changes.
+// A review has no editable ID here. Its call identifies that contribution.
+const record = (issue, comment) => {
+  (issue.writes ??= []).push({ call: state.calls.length - 1, comment });
+};
+const asIssue = ({ writes, ...i }) => ({ ...i, labels: labelsOf(i.labels), comments: state.comments.filter(c => c.issue === i.number).length, html_url: `https://github.com/${repo}/issues/${i.number}`, ...(i.pull ? { pull_request: { url: `https://api.github.com/repos/${repo}/pulls/${i.number}` } } : {}) });
 const asPull = ({ files = undefined, ...p }) => ({ ...p, head: { ref: p.head, sha: sha(p.head) ?? p.headSha, repo: { full_name: repo } }, base: { ref: p.base, sha: sha(p.base), repo: { full_name: repo } }, labels: labelsOf(p.labels), mergeable_state: p.draft ? "draft" : "blocked", auto_merge: p.autoMerge ? { merge_method: "merge" } : null, merged: p.merged === true, merged_at: p.merged_at ?? null, html_url: `https://github.com/${repo}/pull/${p.number}` });
 const page = list => { const per = Number(params.per_page ?? 30), n = Number(params.page ?? 1); return list.slice((n - 1) * per, n * per); };
 const out = data => {
@@ -129,13 +135,19 @@ if (rest === "issues" && method === "GET") {
 if (rest === "issues" && method === "POST") {
   if (!state.hasIssues) fail(410, "Issues are disabled for this repo");
   const i = { number: next(), title: String(body.title ?? ""), body: String(body.body ?? ""), state: "open", user, labels: [...(body.labels ?? [])], assignees: (body.assignees ?? []).map(login => ({ login })), created_at: now(), updated_at: now() };
-  state.issues.push(i); out(asIssue(i));
+  state.issues.push(i); record(i); out(asIssue(i));
 }
 if (rest === "issues/comments" && method === "GET") out(page(state.comments.filter(c => !params.since || c.created_at >= params.since).map(c => ({ ...c, issue_url: `https://api.github.com/repos/${repo}/issues/${c.issue}` }))));
 if ((m = /^issues\/comments\/(\d+)$/.exec(rest))) {
   const c = state.comments.find(x => x.id === Number(m[1])) ?? fail(404, "Not Found");
   if (method === "GET") out(c);
-  if (method === "PATCH") { c.body = String(body.body ?? c.body); c.updated_at = now(); out(c); }
+  if (method === "PATCH") {
+    const text = body.body, i = state.issues.find(x => x.number === c.issue);
+    c.body = String(text ?? c.body);
+    c.updated_at = now();
+    if (i && text != null) record(i, c.id);
+    out(c);
+  }
 }
 if ((m = /^issues\/(\d+)$/.exec(rest))) {
   const i = issueByNumber(Number(m[1]));
@@ -147,13 +159,14 @@ if ((m = /^issues\/(\d+)$/.exec(rest))) {
     i.updated_at = now();
     const p = state.pulls.find(x => x.number === i.number);
     if (p) for (const k of ["title", "body", "state", "labels"]) if (k in i) p[k] = i[k];
+    if (!i.pull) record(i);
     out(asIssue(i));
   }
 }
 if ((m = /^issues\/(\d+)\/comments$/.exec(rest))) {
   const i = issueByNumber(Number(m[1]));
   if (method === "GET") out(page(state.comments.filter(c => c.issue === i.number)));
-  if (method === "POST") { const c = { id: next() * 1000, issue: i.number, user, body: String(body.body ?? ""), created_at: now(), updated_at: now() }; state.comments.push(c); out(c); }
+  if (method === "POST") { const c = { id: next() * 1000, issue: i.number, user, body: String(body.body ?? ""), created_at: now(), updated_at: now() }; state.comments.push(c); record(i, c.id); out(c); }
 }
 if ((m = /^issues\/(\d+)\/labels(?:\/(.+))?$/.exec(rest))) {
   const i = issueByNumber(Number(m[1]));
@@ -172,7 +185,7 @@ if (rest === "pulls" && method === "POST") {
   if (state.pulls.some(p => p.head === head && p.state === "open")) fail(422, `Validation Failed: A pull request already exists for ${state.owner}:${head}.`);
   const p = { number: next(), title: String(body.title ?? ""), body: String(body.body ?? ""), state: "open", draft: body.draft === true, head, headSha: sha(head), base: String(body.base ?? "main"), user, labels: [], created_at: now(), updated_at: now(), pull: true };
   state.pulls.push(p);
-  state.issues.push({ number: p.number, title: p.title, body: p.body, state: "open", user, labels: p.labels, assignees: [], created_at: p.created_at, updated_at: p.updated_at, pull: true });
+  state.issues.push({ number: p.number, writes: [], title: p.title, body: p.body, state: "open", user, labels: p.labels, assignees: [], created_at: p.created_at, updated_at: p.updated_at, pull: true });
   out(asPull(p));
 }
 if ((m = /^pulls\/(\d+)(?:\/(.+))?$/.exec(rest))) {
@@ -190,6 +203,7 @@ if ((m = /^pulls\/(\d+)(?:\/(.+))?$/.exec(rest))) {
     out(page(String(r.stdout).split("\n").filter(Boolean).map(l => { const [s, filename] = l.split("\t"); return { filename, status: s === "A" ? "added" : s === "D" ? "removed" : "modified" }; })));
   }
   if (more === "commits") out(page(String(git("log", "--format=%H", "--end-of-options", `${sha(p.base)}..${sha(p.head) ?? p.headSha}`).stdout).split("\n").filter(Boolean).map(s => ({ sha: s }))));
+  if (i && method !== "GET" && (more === "comments" || more === "reviews")) record(i, "review");
   if (more === "comments" || more === "reviews" || more === "requested_reviewers") out(method === "GET" ? [] : {});
 }
 // a weakness reported by GitHub's private reporting, which only the owner sees (core/floor/topics/weaknesses.md)
