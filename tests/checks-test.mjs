@@ -32,18 +32,43 @@ const { tmp, git, project, run } = checksScratch("checks-test-");
 }
 // #1480: the combined local command keeps description inputs with that part.
 {
-  const dir = project({ ".github/workflows/core.yml": CALLS("    with:\n      copies: copies.json\n      sizes: sizes.json\n      description: true\n"), "body.md": "body" });
+  const copies = "    with:\n      copies: copies.json\n      sizes: sizes.json\n";
+  const dir = project({ ".github/workflows/core.yml": CALLS(copies + "      description: true\n"), "body.md": "body" });
   const sign = ["local", "example"].join("-");
+  const base = git(dir, "rev-parse", "HEAD");
+  const combined = () => run(dir, ["copies", "description", "--from-calls", "--description", "body.md"],
+    { GH_TOKEN: sign, PR_HARDENING: "true", PR_CREATED: "2026-12-01T00:00:00Z", GITHUB_REPOSITORY: "example-owner/example-repo",
+      BASE_SHA: base, GITHUB_REF: "refs/pull/11/merge", EXTRA_INPUT: "unused", NODE_V8_COVERAGE: path.join(tmp, "coverage") });
+  const runtimeOnly = `const e = process.env;
+if (["GH_TOKEN", "PR_HARDENING", "PR_CREATED", "BASE_SHA", "GITHUB_REPOSITORY", "GITHUB_REF", "NODE_V8_COVERAGE", "EXTRA_INPUT"].some(k => k in e) ||
+    !e.PATH || !e.GIT_CONFIG_PARAMETERS?.includes("core.hooksPath=/dev/null")) process.exit(1);`;
   for (const [, script] of COPIES) fs.writeFileSync(path.join(dir, "core/scripts", script),
-    'if (["GH_TOKEN", "PR_HARDENING", "PR_CREATED", "BASE_SHA", "GITHUB_REPOSITORY"].some(k => k in process.env)) process.exit(1);\n');
+    runtimeOnly);
   fs.writeFileSync(path.join(dir, "core/scripts/pr-description.mjs"), `const e = process.env;
-if (e.GH_TOKEN !== ${JSON.stringify(sign)} || e.PR_HARDENING !== "true" || e.PR_BODY !== "body" ||
+if ("NODE_V8_COVERAGE" in e || e.EXTRA_INPUT || e.GITHUB_REF !== "refs/pull/11/merge" || e.BASE_SHA !== "${base}" ||
+    e.GH_TOKEN !== ${JSON.stringify(sign)} || e.PR_HARDENING !== "true" || e.PR_BODY !== "body" ||
     e.PR_CREATED !== "2026-12-01T00:00:00Z" || e.GITHUB_REPOSITORY !== "example-owner/example-repo") process.exit(1);
 console.log("checked description");`);
-  const result = run(dir, ["copies", "description", "--from-calls", "--description", "body.md"],
-    { GH_TOKEN: sign, PR_HARDENING: "true", PR_CREATED: "2026-12-01T00:00:00Z", GITHUB_REPOSITORY: "example-owner/example-repo", BASE_SHA: git(dir, "rev-parse", "HEAD") });
+  const result = combined();
   ok(result.status === 0 && result.out.includes("checked description") && result.out.includes(`${COPIES.length + 1} checks passed`),
     "the combined local run gives the description its inputs without sharing them with the copies checks");
+  // A fresh worktree needs the copy's packages before it can read the project's calls.
+  const folder = path.join(dir, "core/.packages");
+  const prepare = () => {
+    if (fs.existsSync(path.join(folder, "node_modules"))) fs.renameSync(path.join(folder, "node_modules"), path.join(folder, "ready"));
+    return combined();
+  };
+  fs.writeFileSync(path.join(dir, "core/scripts/install.mjs"), `import fs from "node:fs";
+${runtimeOnly}
+if ("CORE_PRINTER_MARK" in e) process.exit(1);
+fs.renameSync(".packages/ready", ".packages/node_modules");`);
+  const fresh = prepare();
+  ok(fresh.status === 0 && fresh.out.includes("installed them first") && fresh.out.includes("checked description") &&
+    fresh.out.includes(`${COPIES.length + 1} checks passed`), "a fresh copy prepares its packages with runtime inputs alone and still checks the description");
+  fs.writeFileSync(path.join(dir, ".github/workflows/core.yml"), CALLS(copies));
+  const only = prepare();
+  ok(only.status === 0 && only.out.includes("installed them first") && !only.out.includes("checked description") &&
+    only.out.includes(`${COPIES.length} checks passed`), "the same separation holds for a fresh project that calls only copies");
 }
 // its own failures say their mend
 {

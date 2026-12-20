@@ -1,5 +1,5 @@
 // Last line: yes
-// Done: keep the combined local preflight's description inputs out of its copies checks.
+// Done: keep the combined local preflight's description inputs out of preparation and copies checks.
 // The core's pull-request checks that need no secret, from one script (#376): the steps of the job the core's
 // .github/workflows/core.yml runs after its own check of the copy, and of copies.yml, pr-description.yml,
 // signatures.yml and nuget.yml, which run its parts one each. A session may also start it by hand in the folder it works
@@ -54,7 +54,7 @@ import { hostTime } from "./pr-waits.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { asLog, printedSync } from "./printer.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
-import { localEnv } from "./before-ready-env.mjs";
+import { reserveDescription } from "./before-ready-env.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitCall, gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -81,6 +81,8 @@ export const COPIES = [
 function fail(what, mend) { console.log(ownMend`FAIL ${what} Mend: ${mend}`); process.exit(1); }
 
 function main() {
+  const o = options(process.argv.slice(2));
+  const descriptionInputs = reserveDescription(o);
   // (no program is looked for in the folder a check runs in, which the change under check fills: neither by Node when it
   // starts one nor by a shell it starts, on Windows by default and on any system by a relative entry on the PATH)
   lookOnlyOnPath();
@@ -88,7 +90,6 @@ function main() {
   try { root = gitExec(["rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); }
   catch { fail("this folder is in no git repository.", "run it from the project's root, in its clone."); }
   process.chdir(root);
-  const o = options(process.argv.slice(2));
   if (!o.parts.length || o.fromCalls) Object.assign(o, fromCalls(root, o));
   const coreAt = copyAt(root);
   const temp = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP || os.tmpdir(), "core-checks-"));
@@ -101,7 +102,7 @@ function main() {
     // restore, which runs the pull request's own build files, so that no config's restore runs before another's lookup)
     if (o.parts.includes("nuget")) for (const settings of runsOf(o, "nuget")) lookUp({ ...o, ...settings }, { coreAt, check });
     // (each part once for each call that runs it with settings of its own, as two calls for two lock files' folders)
-    for (const part of PARTS.filter(p => o.parts.includes(p))) for (const settings of runsOf(o, part)) RUN[part]({ ...o, ...settings }, { coreAt, temp, check });
+    for (const part of PARTS.filter(p => o.parts.includes(p))) for (const settings of runsOf(o, part)) RUN[part]({ ...o, ...settings }, { coreAt, temp, check, descriptionInputs });
   } finally { fs.rmSync(temp, { recursive: true, force: true, ...RETRIED }); }
   const failed = results.filter(([, passed, unrun]) => !passed && !unrun).map(([name]) => name);
   const unrun = results.filter(([, , u]) => u).map(([name]) => name), wants = [...lacking].join(", ");
@@ -254,8 +255,8 @@ function begun(r, what, cwd, mend = "") {
 // A program run with the given variables added to the inherited environment, its output passed on through the printer, as
 // every program's here is (printer.mjs), given no mark where it runs code the core did not write (`outside`); whether it
 // passed.
-function run(cmd, args, { env = {}, cwd = undefined, outside = false, inherit = process.env } = {}) {
-  const r = printedSync(cmd, args, { cwd, env: { ...inherit, ...env }, outside });
+function run(cmd, args, { env = {}, cwd = undefined, outside = false } = {}) {
+  const r = printedSync(cmd, args, { cwd, env: { ...process.env, ...env }, outside });
   return begun(r, cmd, cwd);
 }
 const node = (coreAt, script, args, opts) => run(process.execPath, [`${coreAt}scripts/${script}`, ...args], opts);
@@ -305,21 +306,20 @@ const RUN = {
     // wherever a check reads it; #674)
     let base = o.base ?? "";
     if (o.base) check("The base the change merges into", () => { try { base = baseCommit(o.base, false); return true; } catch (e) { console.log(e.message); return false; } });
-    // The local preflight combines two workflow steps. Only description needs its host inputs.
-    const inherit = o.fromCalls && o.description !== undefined ? localEnv() : process.env;
-    for (const [name, script, arg, baseVar] of COPIES) check(name, () => node(coreAt, script, arg ? [o[arg]] : [], { inherit, env: baseVar ? { [baseVar]: base } : {} }));
+    for (const [name, script, arg, baseVar] of COPIES) check(name, () => node(coreAt, script, arg ? [o[arg]] : [], { env: baseVar ? { [baseVar]: base } : {} }));
   },
 
-  description(o, { coreAt, check }) {
+  description(o, { coreAt, check, descriptionInputs }) {
     let body = process.env.PR_BODY;
     if (o.description !== undefined) {
       try { body = readOwn(o.description, { root: path.dirname(o.description) }); } catch { fail(`--description ${o.description} cannot be read.`, "give the path of a file that holds the pull request's description."); }
     }
     // (a time given with milliseconds is the same moment in the host's form; any other form goes on as it is, for the check to say it is out of form: #1887)
     // (and one of that shape that is no real moment, such as a 13th month, which Date would throw on or roll forward, the same)
-    const given = process.env.PR_CREATED, whole = given?.replace(/\.\d+Z$/u, "Z");
+    const inputs = descriptionInputs ?? process.env;
+    const given = inputs.PR_CREATED, whole = given?.replace(/\.\d+Z$/u, "Z");
     const opened = !given ? hostTime(Date.now()) : whole !== given && Number.isFinite(Date.parse(given)) && hostTime(given) === whole ? whole : given;
-    const env = { PR_BODY: body, PR_CREATED: opened, BASE_SHA: process.env.BASE_SHA || baseCommit(o.base) };
+    const env = { ...descriptionInputs, PR_BODY: body, PR_CREATED: opened, BASE_SHA: inputs.BASE_SHA || baseCommit(o.base) };
     check("The description has its parts", () => node(coreAt, "pr-description.mjs", [o.headings ?? ""], { env }));
   },
 

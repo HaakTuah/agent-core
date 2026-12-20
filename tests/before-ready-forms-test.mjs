@@ -42,7 +42,7 @@ ok(r.status === 0 && r.out.includes(`args ["copies","description","--from-calls"
 {
   const dir = repo("inputs"), created = "2026-12-01T00:00:00Z";
   const sign = ["fixture", "only"].join("-");
-  const supplied = { ...env, EXTRA_INPUT: "unused", GH_TOKEN: sign, GITHUB_REPOSITORY: "example-owner/example-repo",
+  const supplied = { ...env, EXTRA_INPUT: "unused", NODE_V8_COVERAGE: path.join(tmp, "coverage"), GH_TOKEN: sign, GITHUB_REPOSITORY: "example-owner/example-repo",
     PR_HARDENING: "true", GITHUB_REF: "refs/pull/11/merge", CORE_PRINTER_MARK: "a".repeat(32), GIT_CONFIG_PARAMETERS: "'core.autocrlf=false'" };
   const setup = `import cp from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
@@ -54,7 +54,7 @@ cp.spawn = (cmd, args, options) => {
 };
 syncBuiltinESMExports();`;
   write(dir, "inputs.mjs", `const e = process.env, mode = process.argv[2];
-if (e.EXTRA_INPUT || e.CORE_PRINTER_MARK || !e.PATH || e.GIT_ALLOW_PROTOCOL !== "file" ||
+if (e.EXTRA_INPUT || "NODE_V8_COVERAGE" in e || e.CORE_PRINTER_MARK || !e.PATH || e.GIT_ALLOW_PROTOCOL !== "file" ||
     !e.GIT_CONFIG_PARAMETERS?.includes("core.hooksPath=/dev/null") || e.GIT_CONFIG_PARAMETERS.includes("core.autocrlf")) process.exit(1);
 if (mode === "ordinary") {
   if (["GH_TOKEN", "PR_BODY", "PR_CREATED", "BASE_SHA", "BASE_REF", "PR_HARDENING", "GITHUB_REPOSITORY", "GITHUB_REF", "INPUT"].some(k => k in e)) process.exit(1);

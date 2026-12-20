@@ -12,7 +12,8 @@ const runtime = ["PATH", "HOME", "TMPDIR", "TEMP", "TMP", "LANG", "LC_ALL", "GIT
 const windows = process.platform === "win32";
 
 export function localEnv(inputs = {}) {
-  const env = take(runtime);
+  // Node otherwise adds the parent's coverage path even to an explicit environment.
+  const env = { NODE_V8_COVERAGE: undefined, ...take(runtime) };
   if (windows) Object.assign(env, take(["SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA"]), { NoDefaultCurrentDirectoryInExePath: "1" });
   // Rebuild Git's protections without carrying the caller's configuration into the worktree.
   return guardedEnv(gitEnv(withAbsolutePath(withoutMark({ ...env, ...inputs }))), foregroundMaintenance);
@@ -23,4 +24,16 @@ export function hostEnv(repo, inputs) {
   const context = take(["GH_HOST", "GH_CONFIG_DIR", "GH_PROMPT_DISABLED"]);
   if ("PR_CREATED" in inputs) Object.assign(context, take(["GITHUB_REF"]));
   return { ...context, GITHUB_REPOSITORY: repo, ...inputs };
+}
+
+// Only in the combined project CLI. Before any child starts (including the copy's
+// package setup), leave just the shared runtime in the process. Pass the saved
+// inputs directly to the description check, never back through process.env.
+export function reserveDescription({ fromCalls, description, parts }) {
+  if (!fromCalls || description === undefined || parts.length !== 2 || !parts.includes("copies") || !parts.includes("description")) return undefined;
+  const inputs = hostEnv(process.env.GITHUB_REPOSITORY, take(["GH_TOKEN", "PR_CREATED", "PR_HARDENING", "BASE_SHA"]));
+  const { NODE_V8_COVERAGE: _coverage, ...shared } = localEnv();
+  for (const key of Object.keys(process.env)) if (!Object.hasOwn(shared, key)) delete process.env[key];
+  Object.assign(process.env, shared);
+  return inputs;
 }
