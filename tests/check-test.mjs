@@ -25,6 +25,8 @@ import { trialRecord } from "../scripts/release-trial.mjs";
 const { ok, done } = tally();
 const win = process.platform === "win32";
 const { tmp, git, core, project, fresh } = scratch("check-test-");
+// Pack the core and each starter snapshot once so Git can reuse their packs across checker clones and fetches.
+git(core, "repack", "-adq");
 // (the core's packages installed by the real npm once, and linked into each job's clone after: npm-once.mjs; the real
 // npm reading a copy of the machine's cache first, so no job reaches the registry: scratch-core.mjs, npmWithCache, #772)
 const env = npmOnce(scratchEnv(core, tmp), tmp, { real: npmWithCache(tmp), retries: RETRIED });
@@ -54,6 +56,7 @@ const p = project("a-project", "--owner", "someone");
 ok(p.status === 0, "the starter kit writes a project", p.out);
 const dir = p.dir;
 commit(dir, "the starter kit");
+git(dir, "repack", "-adq");
 let r = check(dir);
 ok(r.status === 0 && /ok {3}core\.yml\/core\/core/.test(r.out) && /ok {3}copies\.yml\/copies/.test(r.out), "a project as the kit writes it passes on a push to main, its copy and its copies checked", r.out);
 // (with --own, the project's own workflows run too, its jobs that call no workflow, after the core's; with --verdicts,
@@ -184,6 +187,7 @@ ok(r.status === 1 && /FAIL copies\.yml\/copies\/copies: its step "The copies, po
   const q = project("a-private-project", "--owner", "someone", "--private");
   ok(q.status === 0, "the starter kit writes a private project", q.out);
   commit(q.dir, "the starter kit");
+  git(q.dir, "repack", "-adq");
   const qConfig = path.join(q.dir, "checks", "copies.json");
   fs.writeFileSync(qConfig, JSON.stringify({ ...JSON.parse(fs.readFileSync(qConfig, "utf8")), code: ["src"] }, null, 2));
   commit(q.dir, "the code the copies check reads");
@@ -345,6 +349,7 @@ ok(r.status === 1 && r.out.includes("does not merge into its base without a conf
   // (a workflow of the project's own that reads the commit as a pull request's merge, its second parent a change of nothing)
   fs.writeFileSync(path.join(one.dir, ".github", "workflows", "parents.yml"), "on: [pull_request]\njobs:\n  parents:\n    runs-on: ubuntu-latest\n    steps:\n      - run: git rev-parse -q --verify 'HEAD^2' && git diff --quiet 'HEAD^1' 'HEAD^2' && git diff --quiet 'HEAD^1' HEAD\n");
   commit(one.dir, "the starter kit");
+  git(one.dir, "repack", "-adq");
   r = check(one.dir, "--base", "HEAD", "--own");
   ok(r.status === 0 && /ok {3}copies\.yml\/copies\/copies/.test(r.out) && /ok {3}parents\.yml\/parents/.test(r.out), "and in a repository of one commit, a head that is its base passes the copies checks, its base read, the commit a merge of two parents that adds nothing to it", r.out);
 }
