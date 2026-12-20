@@ -26,7 +26,7 @@ import { HOOKS } from "./holders.mjs";
 import { FILES, TEMPLATES } from "./kit-files.mjs";
 import { ENTRY_FILES } from "./rule-files.mjs";
 import { MODULE as WAYS_MODULE, readWays } from "./ways.mjs";
-import { asText, parseBounded } from "./guards.mjs";
+import { asText, parseBounded, reportRules } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { HIDDEN, filesWithHidden, mirrored, readWithHidden } from "./hidden.mjs";
 import { coreText } from "./own-read.mjs";
@@ -150,11 +150,12 @@ export function wrong({ root = ROOT, tools, tracked, isOpen = () => null, read =
     if (!stands(root, x.part, true)) out.push(ownMend`${home}: the column ${x.name} names its part ${x.part}, which is no file in the repository. Mend: name in the heading the tool's part as it stands under tools/`);
     else out.push(...ways(x.part, read(x.part)));
   }
+  let malformed = 0;
   for (const r of t.rows) r.cells.forEach((cell, i) => {
     const where = `${home}, the row "${r.what}", the column ${t.tools[i].name}`;
     for (const m of cell.matchAll(/`([^`]+)`/gu)) named.add(m[1]);
-    if (!cell) { out.push(ownMend`${where} is empty. Mend: write "carried: " and the file that carries it, "cannot: <the page of its documentation>, read <the day>", or "not yet: #<an open issue>"`); return; }
-    if (!FORMS.some(f => f.test(cell))) { out.push(ownMend`${where} says "${cell}", in none of the three forms. Mend: write "carried: " and the file that carries it, "cannot: <the page of its documentation>, read <the day, as 18 November 2026>", or "not yet: #<an open issue>"`); return; }
+    if (!cell) { malformed++; out.push(ownMend`${where} is empty. Mend: write "carried: " and the file that carries it, "cannot: <the page of its documentation>, read <the day>", or "not yet: #<an open issue>"`); return; }
+    if (!FORMS.some(f => f.test(cell))) { malformed++; out.push(ownMend`${where} says "${cell}", in none of the three forms. Mend: write "carried: " and the file that carries it, "cannot: <the page of its documentation>, read <the day, as 18 November 2026>", or "not yet: #<an open issue>"`); return; }
     if (cell.startsWith("carried")) out.push(...carriedWrong({ root, what: r.what, cell, where, read }));
     let n = /^not yet: #(\d+)$/u.exec(cell)?.[1];
     if (cell === "not yet") {
@@ -168,7 +169,7 @@ export function wrong({ root = ROOT, tools, tracked, isOpen = () => null, read =
   try { waysText = read(WAYS_MODULE); } catch { out.push(ownMend`${WAYS_MODULE} cannot be read. Mend: put back the module of the ways of running sessions, a part for each way`); }
   if (waysText !== null) out.push(...readWays(waysText).problems);
   for (const f of toolFiles(root, tracked).filter(f => !f.by.some(b => named.has(b)))) out.push(ownMend`${f.file} is a file of a tool's own that no cell of the table in ${home} names. Mend: name it in the cell of the row it carries, or add the row for what it offers and fill that row for each tool`);
-  return { wrong: out, unread: [...new Set(unread)], gaps };
+  return { wrong: out, malformed, unread: [...new Set(unread)], gaps };
 }
 
 const gitFiles = root => gitExec(["-C", root, "ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
@@ -179,9 +180,16 @@ const ghOpen = n => { try { return openFrom(execFileSync("gh", ["api", `repos/{o
 
 if (guard(import.meta.url)) {
   const tools = parseBounded(coreText("scripts/staged-tools.json")).tools;
-  const r = wrong({ tools, tracked: gitFiles(ROOT), isOpen: process.argv.includes("--open") ? ghOpen : () => null });
-  console.log(`The table of what the core offers each tool: ${tools.length} tools, ${r.wrong.length} wrong${r.unread.length && process.argv.includes("--open") ? `; gh could not say whether ${r.unread.map(n => `#${n}`).join(", ")} ${r.unread.length > 1 ? "are" : "is"} open, so nothing fails for ${r.unread.length > 1 ? "them" : "it"}` : ""}.`);
+  const open = process.argv.includes("--open");
+  const r = wrong({ tools, tracked: gitFiles(ROOT), isOpen: open ? ghOpen : () => null });
+  console.log(`The table of what the core offers each tool: ${tools.length} tools, ${r.wrong.length} wrong${r.unread.length && open ? `; gh could not say whether ${r.unread.map(n => `#${n}`).join(", ")} ${r.unread.length > 1 ? "are" : "is"} open, so nothing fails for ${r.unread.length > 1 ? "them" : "it"}` : ""}.`);
   if (process.argv.includes("--gaps")) for (const line of r.gaps) console.log(asText(line));
   for (const w of r.wrong) console.log(asText(`FAIL ${w}`)); // (as text alone: a file's name in it is the pull request's; #1348)
-  if (r.wrong.length) process.exitCode = 1;
+  if (r.wrong.length) {
+    process.exitCode = 1;
+    // Only the table rule sets the cell forms. Keep every rule for mixed or incomplete checks.
+    if (r.malformed === r.wrong.length && !(open && r.unread.length)) {
+      reportRules(["core-changes/tools.md: What the core offers one tool, it offers each"]);
+    }
+  }
 }

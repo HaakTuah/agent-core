@@ -291,11 +291,12 @@ export function context(cwd = process.cwd(), root = ROOT) {
 function failedRules(applicable, ctx, check, report) {
   const holders = named(ROOT).named;
   const fallback = () => ofCheck(applicable, holders, check);
-  if (!report || !["scripts/pr-description.mjs", "scripts/size.mjs", "scripts/security-review.mjs", "scripts/general.mjs", "scripts/holders.mjs", "scripts/shape.mjs"].includes(check)) return fallback();
+  if (!report || !["scripts/pr-description.mjs", "scripts/size.mjs", "scripts/security-review.mjs", "scripts/general.mjs", "scripts/holders.mjs", "scripts/shape.mjs", "scripts/tools-offer.mjs"].includes(check)) return fallback();
   let keys;
   try { keys = parseBounded(report); } catch { return fallback(); }
   if (!Array.isArray(keys)) return fallback();
-  if (!keys.length) return [];
+  // The offer check reports only a positive count of malformed cells.
+  if (!keys.length) return check === "scripts/tools-offer.mjs" ? fallback() : [];
   // Some entries name the part directly. The core's own workflow holds its extra headings and numbers.
   const parts = [check];
   if (check === "scripts/pr-description.mjs") parts.push("scripts/pr-bugs.mjs", "scripts/pr-line.mjs", "scripts/pr-head.mjs", "scripts/pr-obvious.mjs",
