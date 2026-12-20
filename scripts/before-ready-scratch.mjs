@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { scratchDir } from "./scratch-core.mjs";
+import { foregroundMaintenance } from "./scratch-git.mjs";
 
 let failed = 0, count = 0;
 export const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -23,7 +24,7 @@ const noSignIn = Object.fromEntries(Object.entries(process.env).filter(([k]) => 
 fs.mkdirSync(path.join(tmp, "gh-config"));
 export const standIn = process.platform === "win32" ? "" : fake("gh-default", `printf '%s\\n' "$*" >> "${asked}"\nexit 1`);
 export const env = { ...noSignIn, ...(standIn && { PATH: `${standIn}${path.delimiter}${process.env.PATH}` }), GH_HOST: "gh.invalid", GH_CONFIG_DIR: path.join(tmp, "gh-config"), GH_PROMPT_DISABLED: "1", GIT_AUTHOR_NAME: "test", GIT_AUTHOR_EMAIL: "test@example.invalid", GIT_COMMITTER_NAME: "test", GIT_COMMITTER_EMAIL: "test@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
-export const git = (dir, ...args) => execFileSync("git", ["-C", dir, ...args], { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+export const git = (dir, ...args) => execFileSync("git", ["-C", dir, ...foregroundMaintenance, ...args], { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 export const write = (dir, f, text) => { fs.mkdirSync(path.join(dir, path.dirname(f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
 export const repo = name => { const dir = path.join(tmp, name); fs.mkdirSync(dir); git(dir, "init", "-q", "-b", "main"); return dir; };
 let written = 0;

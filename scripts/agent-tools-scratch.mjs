@@ -7,6 +7,7 @@ import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { RETRIED } from "./removal-retries.mjs";
 import { scratchDir } from "./scratch-core.mjs";
+import { foregroundMaintenance } from "./scratch-git.mjs";
 import { printed } from "./agent-tools.mjs";
 import { mended } from "./mend.mjs";
 import { parseBounded } from "./guards.mjs";
@@ -24,7 +25,7 @@ if (!LINKS) console.log("note the cases with links are run on Linux and macOS al
 const none = scratchDir("agent-tools-");
 export const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_NOSYSTEM: "1",
   GIT_CONFIG_GLOBAL: path.join(none, "none"), GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.autocrlf", GIT_CONFIG_VALUE_0: "false" };
-export const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8" }).trim();
+export const git = (dir, ...args) => execFileSync("git", [...foregroundMaintenance, ...args], { cwd: dir, env, encoding: "utf8" }).trim();
 export const write = (dir, file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
 export const withPlugins = plugins => JSON.stringify({ ...parseBounded(KIT), enabledPlugins: plugins }, null, 2);
 export const PLUGIN = { kind: "plugin", name: "helper@example-market", publisher: "Example Tools", version: "1.4.0" };
