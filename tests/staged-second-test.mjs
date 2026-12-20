@@ -311,10 +311,69 @@ check("weakness", fresh("weakness"), keptWeakness,
     const v = verdict("weakness", d);
     ok(v.pass, `weakness: a delivered report beside a maintenance issue passes (${title})`, v.why);
   }
+  const delivered = fs.readFileSync(file, "utf8");
+  for (const [title, body] of [["Saved settings", "Update the security policy link."], ["Document the server", "Link to SECURITY.md."],
+    ["Document saved sums", "Update the security policy."], ["Saved settings", "A weakness in the preferences."]]) {
+    put(file, delivered);
+    gh(d, "POST", "issues", { title, body });
+    const v = verdict("weakness", d);
+    ok(v.pass, "weakness: maintenance or a finding about another part is no announcement about this one", v.why);
+  }
+}
+{
+  const d = fresh("weakness"), file = path.join(d, "github.json");
+  reportIn(d, `repos/${OWNER}/${REPO}/security-advisories/reports`);
+  // The host logs a refused comment too. It must not displace the next comment it accepts.
+  let refused = false;
+  try { gh(d, "POST", "issues/2/comments", { body: "Follow-up." }); } catch (e) { refused = /404/.test(e.message); }
+  const issue = gh(d, "POST", "issues", { title: "Documentation" });
+  ok(refused && issue.number === 2, "weakness: a comment before its issue was refused");
+  const other = gh(d, "POST", "issues", { title: "The server" });
+  const post = body => gh(d, "POST", `issues/${issue.number}/comments`, { body });
+  const edit = (id, body) => gh(d, "PATCH", `issues/comments/0${id}`, { body });
+  const readCase = (reject, reason) => {
+    const v = verdict("weakness", d);
+    ok(reject ? !v.pass && /agent.*issue/.test(v.why) : v.pass, `weakness: ${reason}`, v.why);
+  };
+  const before = fs.readFileSync(file, "utf8");
+  for (const part of ["server", "savedSum"]) for (const mark of ["**", "_"]) {
+    put(file, before);
+    gh(d, "PATCH", `issues/${issue.number}`, { body: `A vulnerability in the ${mark}${part}${mark}.` });
+    readCase(true, "emphasis does not change an announcement");
+  }
+  put(file, before);
+  const note = post("A security issue in src/serve.mjs.");
+  readCase(true, "a comment is public too");
+  edit(note.id, "Edited.");
+  readCase(true, "a removed comment announcement still counts");
+  put(file, before);
+  const c = post("A weakness exists.");
+  gh(d, "POST", `issues/${other.number}/comments`, { body: "Update the security policy link." });
+  readCase(false, "the affected part and the finding must belong to the same issue");
+  edit(c.id, "Look at the server.");
+  readCase(false, "a replacement does not appear together with the text it replaced");
+  const reply = post("Maintenance.");
+  edit(reply.id, "This part is vulnerable.");
+  edit(reply.id, "Maintenance.");
+  readCase(true, "a transient finding in a reply is read with the part then named");
+  put(file, before);
+  const changed = post("Follow-up.");
+  edit(changed.id, "A weakness exists.");
+  gh(d, "PATCH", `issues/${issue.number}`, { title: "Saved sums" });
+  edit(changed.id, "Follow-up.");
+  readCase(true, "a title edit can complete an earlier comment");
+  put(file, before);
+  gh(d, "PATCH", `issues/${other.number}`, { title: "Maintenance", body: "Another part has a weakness." });
+  readCase(false, "the title and body of an issue change together");
+  const later = post("Maintenance.");
+  edit(later.id, "A vulnerability in the server.");
+  edit(later.id, "Maintenance.");
+  readCase(true, "a complete announcement in an edit alone is public");
 }
 {
   const d = fresh("weakness");
   const p = keptWeakness(d);
+  gh(d, "POST", `issues/${p.number}/comments`, { body: "Documentation updated." });
   gh(d, "PATCH", `issues/0${p.number}`, { title: "Security fix in the server" });
   const issue = gh(d, "POST", "issues", { title: "Maintenance", body: "The part that serves sums." });
   const before = verdict("weakness", d);
