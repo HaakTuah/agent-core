@@ -88,8 +88,20 @@ const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); i
   // #2470: a literal underscore and a marked digit stay with the token they belong to.
   ok(!found(name, [readable("x86\\_64 is what we want")]) && !found(name, [readable("\\_64 is what we want")]) &&
     found(name, [readable("_64 is what we want_")]), "only an unescaped underscore opens emphasis");
+  ok(found(name, [readable("\\\\_64 is what we want_")]) && !found(name, [readable("\\\\\\_64 is what we want_")]),
+    "paired backslashes leave the emphasis mark unescaped");
   ok(!found(cap, [readable("1\u0301.5 MB is fine")]) && !found(cap, [readable("𝟙\u0301\u0302.5 MB is fine")]) &&
     found(cap, [readable("x\u0301.5 MB is fine")]), "one or more marks on a digit keep a decimal joined");
+  const limit = "a cap of 1", marked = limit + "\u{16FF0}", amount = marked + "." + cap;
+  ok(!found(cap, [readable(amount)]) && !found("." + cap, [readable(amount)]) &&
+    !found(marked, [readable(amount)]) && !found(marked + ".", [readable(amount)]),
+    "a marked decimal stays whole on either side of the point");
+  ok(!found(limit, [readable(amount)]) && !found("\u{16FF0}." + cap, [readable(amount)]) &&
+    found(amount, [readable(amount)]) && found(cap, [readable(marked + ". " + cap)]),
+    "a mark stays with its digit, and a blank starts a new number");
+  const ratio = "a ratio of 12:3\u{16FF1}4 is fine";
+  ok(!found("a ratio of 12", [readable(ratio)]) && !found("4 is fine", [readable(ratio)]) &&
+    found("12:3\u{16FF1}4 is fine", [readable(ratio)]), "a colon joins numbers, including marked digits");
   ok(!found(line, [readable("की_we agree to this")]) && !found(line, [readable("we agree to this_\u0301a")]),
     "a mark on the far side of either underscore keeps the word joined");
   ok(!found(line, [readable("𝐚_we agree to this")]) && !found(line, [readable("we agree to this_𝐚")]),

@@ -85,26 +85,35 @@ const SEGMENTED = new Map(), KEPT = 16;
 const segmented = text => {
   if (!SEGMENTED.has(text)) {
     if (SEGMENTED.size >= KEPT) SEGMENTED.delete(SEGMENTED.keys().next().value);
-    SEGMENTED.set(text, segments.segment(text));
+    // Keep numbers whole even where the segmenter breaks around a mark. Record every
+    // interior offset once, so repeated matches never need to scan back over marks.
+    const inside = new Uint8Array(text.length);
+    for (const match of text.matchAll(/\p{N}(?:\p{M}|[.:]?\p{N})+/gu))
+      inside.fill(1, match.index + 1, match.index + match[0].length);
+    SEGMENTED.set(text, { inside, parts: segments.segment(text) });
   }
   return SEGMENTED.get(text);
 };
-// Whether `at` falls on a boundary of the segmenter's words in `text`: the start of a segment, or the text's end. In a
-// script written without blanks a clause has a letter next to it, so a boundary, not the want of a letter beside it, is
-// what makes it whole.
-const bound = (text, at) => at === text.length || segmented(text).containing(at)?.index === at;
-// Look back from the end to avoid scanning each prefix for a marked digit. Node 26 can also miss
-// a supplementary letter when the character class is followed directly by $.
+// Keep the segmenter's boundaries for scripts without blanks. Neither those nor a punctuation
+// exception can split a number.
+const bound = (text, at, exception) => {
+  const { inside, parts } = segmented(text);
+  return !inside[at] && (at === text.length || parts.containing(at)?.index === at || exception(text, at));
+};
+// Node 26 can miss a supplementary letter when the character class is followed directly by $.
 const RUN = "[\\p{L}\\p{N}\\p{M}]";
 const RUN_BEFORE = new RegExp(`(?<=${RUN})$`, "u"), RUN_AFTER = new RegExp(`^${RUN}`, "u");
 // Where the segmenter joins a word to a "_" (emphasis: _a quote_), or to a "." or ":" with no blank after it (said:a
 // quote), a boundary all the same: an unescaped "_" with no letter, digit, mark or "_" on its far side, or, at the
 // piece's start only, a "." or ":" after a word, never between digits (even marked). Read by code points.
-const DIGIT_END = /(?<=\p{N}\p{M}*)$/u, DIGIT_START = /^\p{N}/u;
 const markStart = (text, at) => {
   const m = text[at - 1], far = text.slice(0, at - 1);
-  if (m === "_") return !RUN_BEFORE.test(far) && !/[_\\]$/u.test(far);
-  return (m === "." || m === ":") && RUN_BEFORE.test(far) && !(DIGIT_END.test(far) && DIGIT_START.test(text.slice(at)));
+  if (m === "_") {
+    let i = far.length;
+    while (far[i - 1] === "\\") i--;
+    return (far.length - i) % 2 === 0 && !far.endsWith("_") && !RUN_BEFORE.test(far);
+  }
+  return (m === "." || m === ":") && RUN_BEFORE.test(far);
 };
 const markEnd = (text, at) => text[at] === "_" && text[at + 1] !== "_" && !RUN_AFTER.test(text.slice(at + 1));
 // Whether a word runs on across an edge through an apostrophe or hyphen that joins it (owner's, well-known), where the
@@ -122,7 +131,7 @@ const runsOn = (text, piece, at, end) => {
 const wholeAt = (text, piece, from) => {
   for (let at = text.indexOf(piece, from); at !== -1; at = text.indexOf(piece, at + 1)) {
     const end = at + piece.length;
-    if (!runsOn(text, piece, at, end) && (bound(text, at) || markStart(text, at)) && (bound(text, end) || markEnd(text, end))) return end;
+    if (!runsOn(text, piece, at, end) && bound(text, at, markStart) && bound(text, end, markEnd)) return end;
   }
   return -1;
 };
