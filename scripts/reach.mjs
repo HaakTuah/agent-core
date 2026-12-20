@@ -7,9 +7,9 @@ export function reach(start, next) {
   return seen;
 }
 
-// What `closure` holds at once and does in all, in words of 32 bits (about 128 MB, and about a second here), and the
-// shown nodes its answers of `by` hold in all (about 64 MB), past which it gives no answer: some graphs hold more to
-// say of each node than a pass can carry, and the lookup says so.
+// ROOM and WORK bound what `closure` holds at once and does in all, in words of 32 bits (about 128 MB and a second
+// here). OUT budgets shown nodes for all possible answers of `by` (about 64 MB), even ones the caller skips.
+// Past this limit no list is given, and the lookup says so.
 const ROOM = 1 << 25, WORK = 1 << 26, OUT = 1 << 23;
 const OVER = new Error("past what the closure holds or does");
 
@@ -58,7 +58,8 @@ export function closure(nodes, children, shown) {
 }
 
 // Whether the answers of `by` hold OUT shown nodes at most in all: one answer a cycle for its members not shown (one a
-// set, where the cycle shows none), and a fresh one for each it shows, which leaves itself out.
+// set, where the cycle shows none), and a fresh one for each it shows, which leaves itself out. A PyPI name shown
+// on one marker line can still need `by` on another.
 function fitting(comps, own, anc) {
   const seen = new Set(), size = (s) => { let k = 0; if (s) each(s, () => k++); return k; };
   let out = 0;

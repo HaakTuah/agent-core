@@ -4,7 +4,7 @@
 // network (floor rule 8: no live call, no real package): what a requirements file in PyPI's lock form holds and what PyPI
 // says. The check run on a project whose licence config names one under "pypi" is lookup-run-test.mjs's. Run: node
 // tests/lookup-pypi-test.mjs
-import { changedLines, lookUp, newPackages, YOUNG } from "../scripts/lookup.mjs";
+import { changedLines, lookUp, newPackages, pypiNew, YOUNG } from "../scripts/lookup.mjs";
 import { pep440, pypiFacts, pypiHashes, pypiPackages } from "../scripts/lookup-pypi.mjs";
 import { NOW, ago } from "./lookup-stage.mjs";
 import { mended } from "../scripts/mend.mjs";
@@ -193,6 +193,21 @@ ok(quick(() => (kept = newPackages([["requirements.txt", many], ["dev.txt", many
 ok(quick(() => pypiFacts(doc("tidy-moss-format", ago(800)), "v1.1", () => null, kept[0].lines).failures.length === 0), "each of 100,000 lines at a version PyPI keys otherwise is held to its list, quickly, the version found and its digests gathered once");
 r = await one(pkg("digestless-moss", { hashes: [sha("a")] }));
 ok(r.failures.length === 1 && /PyPI lists for no file of version 1\.1\.0/u.test(r.failures[0]), `where PyPI lists no sha256 for the version's files, its hashes fail (${r.failures})`);
+
+// (#1442: finding new names does not read the graph before PyPI has checked the parents)
+const unchecked = pypiPackages(compiled, "requirements.txt"), previous = [unchecked[0]];
+let graphReads = 0;
+for (const p of unchecked) for (const key of ["brings", "by"]) Object.defineProperty(p, key, { get() { graphReads++; } });
+const parents = [];
+const compared = await pypiNew({ head: [["requirements.txt", unchecked]], base: [previous], held: [["requirements.txt", previous]] }, async url => {
+  parents.push(url);
+  return { status: 200, json: { info: { requires_dist: ["brand-new-moss"] } } };
+});
+ok(!graphReads && parents.join() === "https://pypi.org/pypi/tidy-moss-format/1.1.0/json,https://pypi.org/pypi/brand-new-moss/1.1.0/json",
+  `only the checked graph is read, each new child's parent asked once (${graphReads} unchecked reads, ${parents})`);
+ok(!compared.changed.length && compared.fresh.map(p => p.name).join() === "brand-new-moss,deep-moss,own-moss"
+  && compared.fresh[0].by.join() === "tidy-moss-format" && compared.fresh[0].brings === 0 && compared.fresh[1].direct,
+  "the held name still brings a confirmed child, but an unconfirmed edge contributes neither a descendant nor a parent");
 
 // (#1388, point 1: a line the pull request changes of a package its base held has its hashes alone compared)
 const locked = (path, ...hashes) => [[path, [pkg("tidy-moss-format", { hashes: hashes.map(sha) })]]];

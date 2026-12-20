@@ -164,23 +164,31 @@ export function nugetPackages(text, lockPath) {
 
 // ---- What is new
 
-/** The packages of `head` (lists of packages, one for each lock file) whose name no list of `base` holds, one for each
- *  name, its lock file named: npm's names as written, NuGet's in any case. */
-export function newPackages(head, base, nuget = false) {
+// Each entry no list of the base holds, without copying it: PyPI needs the names before it checks the graph.
+function* newEntries(head, base, nuget) {
   // (an entry from elsewhere than the registry is kept apart from one of the same name the registry gives, so that it
   // never stands in for the one the lookup asks of)
   const key = (p) => `${nuget ? p.name.toLowerCase() : p.name}${p.from ? "\u0000from" : ""}`;
   // (a registry name is held only by the base's registry entry: a name the base took from git, which the pull request
   // now takes from the registry, may be another publisher's package, and is looked up)
-  const held = new Set(base.flat().map(key)), out = new Map();
+  const held = new Set(base.flat().map(key));
   for (const [lockPath, packages] of head) for (const p of packages) {
-    if (held.has(key(p))) continue;
-    const was = out.get(key(p));
+    const id = key(p);
+    if (!held.has(id)) yield { id, lockPath, p };
+  }
+}
+
+/** The packages of `head` (lists of packages, one for each lock file) whose name no list of `base` holds, one for each
+ *  name, its lock file named: npm's names as written, NuGet's in any case. */
+export function newPackages(head, base, nuget = false) {
+  const out = new Map();
+  for (const { id, lockPath, p } of newEntries(head, base, nuget)) {
+    const was = out.get(id);
     // (a package of PyPI's keeps the hashes of each file that names it, each held to PyPI's list: #1368, point 1; one
     // list for each name, added to in place, so a name given any number of times is kept in one pass)
     const lines = p.hashes ? (was?.lines ?? []) : was?.lines;
     if (p.hashes) lines.push({ lockPath, version: p.version, hashes: p.hashes });
-    if (!was || (p.direct && !was.direct)) out.set(key(p), { ...p, lockPath, ...(lines && { lines }) });
+    if (!was || (p.direct && !was.direct)) out.set(id, { ...p, lockPath, ...(lines && { lines }) });
     else if (lines) was.lines = lines;
   }
   return [...out.values()];
@@ -459,8 +467,9 @@ function pypiLists(config, root, base, baseConfig) {
 // PyPI's part of the lookup, from its `lists`: `fresh`, the packages new to the project, each "# via" parent of one held
 // to what PyPI lists that parent as requiring at the version its file holds (#1388, point 2); and `changed`, the lines
 // the pull request adds or changes of a package its base held, whose hashes alone are compared with PyPI's (point 1).
-async function pypiNew(lists, get) {
-  const names = new Set(newPackages(lists.head, lists.base).map((p) => p.name));
+export async function pypiNew(lists, get) {
+  const names = new Set();
+  for (const { p } of newEntries(lists.head, lists.base, false)) names.add(p.name);
   // (each parent a new package's line names, at each version its file holds it, asked of PyPI once)
   const asked = new Map();
   for (const [, packages] of lists.head) {
