@@ -18,7 +18,7 @@ const report = path.join(dir, file);
 const clock = `data:text/javascript,${encodeURIComponent('import { mock } from "node:test"; mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 10, 20) });')}`;
 const look = (...args) => run(dir, "--import", clock, path.join(root, "scripts", "look.mjs"), ...args);
 const offline = result => result.status === 0 && result.out.includes("Issues cannot be read and written here");
-const mentionsReport = result => result.out.includes(`- ${title}: ${file}`);
+const mentionsReport = result => result.out.includes(`- ${title}: ${path.normalize(file)}`);
 
 git(dir, "branch", "-m", "trunk");
 git(dir, "commit", "-qm", "Start checkout", "--allow-empty");
