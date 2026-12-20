@@ -5,6 +5,7 @@
 //   node tests/state-report-test.mjs
 import { before, body, copies, countsFrom, projects, reportOf, rowOf, shape, share, SHARES, shownAs } from "../scripts/state-report.mjs";
 import { CORE } from "../scripts/core-address.mjs";
+import { ownWhole } from "../scripts/own-repo.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { installed, notInstalled } from "../scripts/packages.mjs";
@@ -111,6 +112,26 @@ const contents = manifest => JSON.stringify({ content: Buffer.from(manifest).toS
   const unread = [run({ items: list }, "{}", whole), run([null], "{}", whole), run(list, "{}", { ...whole, source: null })];
   ok(unread.every(result => result.unread && result.rows.length === 0 && !result.calls.includes("search/code")),
     "a malformed owned or collaborator list, or missing fork provenance, stops discovery before report reads");
+  const mine = { owner: { login: "O" } };
+  const owned = { ...fork, parent: mine, source: mine };
+  for (const [field, answer] of [
+    ["fork flag", { ...owned, fork: undefined }],
+    ["parent owner", { ...owned, parent: {} }],
+    ["source login", { ...owned, source: { owner: {} } }],
+    ["blank parent login", { ...owned, parent: { owner: { login: " " } } }],
+    ["non-string source login", { ...owned, source: { owner: { login: ["o"] } } }],
+  ]) {
+    const result = run([fork], "{}", answer);
+    const reading = ownWhole("o", answer, () => { throw new Error("unexpected second lookup"); });
+    ok(reading === null && result.unread && !result.rows.length && result.calls.join(" ") === `user ${listed} repos/o/fork`,
+      `unread ${field} stops discovery after the fork lookup (#1462)`, JSON.stringify({ reading, ...result }));
+  }
+  for (const [parent, source, own] of [[mine, mine, true], [worked, mine, false], [mine, worked, false]]) {
+    const result = run([fork], "{}", { ...fork, parent, source });
+    const report = result.rows.join("\n");
+    ok(!result.unread && report.includes("o/fork") === own && report.includes("a project of another owner") === !own,
+      "only a fork with both logins matching the account, ignoring case, is named", report);
+  }
   const searchDown = run([list[0]], "<html>unavailable</html>");
   ok(!searchDown.unread && searchDown.rows.join("\n").includes("`o/owned`") && searchDown.rows[0].includes("code search gave no answer"),
     "malformed code search leaves projects already reached and reports that sharing discovery was unread");

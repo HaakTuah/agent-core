@@ -1,7 +1,7 @@
 // Whether a repository is an account's own all the way back, one reading for every script that asks which projects are
 // the owner's own (scripts/state-report.mjs). Node alone.
 // Last line: yes
-// Done: refuse an unknown archive state before the state report describes a project as read-only or active.
+// Done: refuse unread fork ancestry or archive state before the state report classifies a project.
 
 export function archived(r) {
   if (typeof r.archived !== "boolean") throw new Error("GitHub did not say whether the repository is archived");
@@ -14,11 +14,16 @@ export function archived(r) {
 // `whole(its full name)`, is read, and where that gives none, or one that does not say whether it is a fork or, for a
 // fork, whose its parent and source are, null: not read, never read as own or not.
 export function ownWhole(account, r, whole) {
-  const is = x => typeof x?.owner?.login === "string" && x.owner.login.toLowerCase() === String(account).toLowerCase();
-  if (!is(r)) return false;
+  const owned = repo => {
+    const login = repo?.owner?.login;
+    if (typeof login !== "string" || !login.trim()) return null;
+    return login.toLowerCase() === String(account).toLowerCase();
+  };
+  if (!owned(r)) return false;
   if (r.fork === false) return true;
   const full = r.parent || r.source ? r : whole(r.full_name);
   if (full?.fork === false) return true;
-  if (full?.fork !== true || !full.parent || !full.source) return null;
-  return is(full.parent) && is(full.source);
+  if (full?.fork !== true) return null;
+  const parent = owned(full.parent), source = owned(full.source);
+  return parent === null || source === null ? null : parent && source;
 }
