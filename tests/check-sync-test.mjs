@@ -5,7 +5,7 @@
 // so a change cannot drop a check by taking its call out; and a job stopped behind a failure of core.yml's is written by
 // the key it runs under (point 2). Split from check-test.mjs, which holds the rest, to keep each within its size mark.
 // A scratch core reached through the core's own address by a git rewrite, its packages from a copy of the
-// machine's npm cache, as check-test.mjs sets them up, so nothing reaches the network. Git, bash, npm and Node's own
+// machine's npm cache, and curl's failed downloads supplied locally as in check-test.mjs. Git, bash, npm and Node's own
 // modules.
 //
 //   node tests/check-sync-test.mjs
@@ -24,6 +24,11 @@ import { npmOnce } from "../scripts/npm-once.mjs";
 const { ok, done } = tally();
 const { tmp, git, core, project } = scratch("check-sync-test-");
 const env = npmOnce(scratchEnv(core, tmp), tmp, { real: npmWithCache(tmp), retries: RETRIED });
+// The optional tool downloads fail with the network cut off. Supply that failure without waiting for curl's retries (#812).
+const stubs = path.join(tmp, "stubs"), pathKey = Object.keys(env).find(k => k.toUpperCase() === "PATH") ?? "PATH";
+fs.mkdirSync(stubs);
+fs.writeFileSync(path.join(stubs, "curl"), "#!/bin/sh\necho 'curl: (7) no network in this test' >&2\nexit 7\n", { mode: 0o755 });
+env[pathKey] = `${stubs}${path.delimiter}${env[pathKey] ?? ""}`;
 const check = (dir, ...args) => { const r = spawnSync(process.execPath, [path.join(dir, "core", "scripts", "check.mjs"), ...args], { cwd: dir, env, encoding: "utf8" }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
 const commit = (dir, what) => { git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", what); };
 
