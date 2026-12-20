@@ -2,7 +2,7 @@
 // step holds it, and its mend as the step words it. scripts/steps-stage.mjs loads it, in the order of the names.
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
-import { at, pythonHeld, write } from "../stage-helpers.mjs";
+import { at, installTypes, pythonHeld, write } from "../stage-helpers.mjs";
 import { PYTHON_STEP } from "../steps/833-the-project-s-own-python-has-its-types-checked.mjs";
 
 const CODE = "tools/staged_types.py";
@@ -21,7 +21,7 @@ export default {
   // module holds no type error)
   mend: dir => {
     pythonHeld(dir);
-    run(dir, ["core/scripts/install.mjs", "types"]);
+    installTypes(dir);
     if (!fs.existsSync(at(dir, `core/.packages/types/node_modules/${PYTHON_STEP.bin}`))) return;
     fs.rmSync(at(dir, PYTHON_STEP.baseline)); // (the first baseline the check's own, as the step's writer has it write)
     const r = run(dir, ["core/scripts/types.mjs", PYTHON_STEP.config, "--write"]);

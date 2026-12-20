@@ -2,7 +2,7 @@
 // holds it, and its mend as the step words it. scripts/steps-stage.mjs loads it, in the order of the names.
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
-import { at, typesHeld, write, TYPES } from "../stage-helpers.mjs";
+import { at, installTypes, typesHeld, write, TYPES } from "../stage-helpers.mjs";
 import { BASELINE } from "../steps/832-the-project-s-own-code-has-its-types-checked.mjs";
 
 const CODE = "tools/staged-types.mjs";
@@ -21,7 +21,7 @@ export default {
   // stands as the check would write it, since the staged code holds no type error)
   mend: dir => {
     typesHeld(dir);
-    run(dir, ["core/scripts/install.mjs", "types"]);
+    installTypes(dir);
     if (!fs.existsSync(at(dir, "core/.packages/types/node_modules/typescript/bin/tsc"))) return;
     const r = run(dir, ["core/scripts/types.mjs", TYPES, "--write"]);
     if (r.status !== 0 || /did not run/u.test(r.stdout)) throw new Error(`types.mjs --write: ${r.stdout}${r.stderr}`);
