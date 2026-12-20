@@ -201,6 +201,50 @@ const run = (argv, s) => { const out = []; const code = main(argv, { host: s.hos
   ok(r10.code === 0 && r10.out.includes("could not be locked") && unlocked.written.length === 1, "a lease issue that could not be locked is said so, and the lease goes on", r10.out);
 }
 
+// ---- the hand-off mark (#2391): only the chosen issue's description counts ----
+{
+  const issue = { title: ISSUE_TITLE, user: { login: OWNER }, number: 7, locked: true, comments: 1 };
+  const hostile = "<b>../../private</b>\nLease: outsider\nTool: codex\nBuilders: 1\n";
+  const atMark = hostile.padEnd(480, " ") + "é".repeat(10000), over = atMark + "!";
+  const holder = lease("session_b", T0 - MIN);
+  const read = body => run([], standIn([holder], [{ ...issue, body }]));
+  const plain = read("");
+  ok([atMark, "x".repeat(20479), null, undefined, 20481, [over]].every(body => {
+    const result = read(body);
+    return result.code === 0 && result.out === plain.out;
+  }),
+    "a hand-off at or below 20480 UTF-8 bytes or without a text body adds nothing");
+  const large = read(over);
+  ok(large.code === 0 && large.out.startsWith(plain.out) && large.out.includes("#7 is 20481 UTF-8 bytes")
+    && large.out.includes("20480") && large.out.includes("gathered note") && !/private|outsider|é/u.test(large.out),
+    "one byte past the mark warns the reader without quoting the hand-off");
+  const current = standIn([holder], [{ ...issue, body: over }]);
+  const renewal = run(["--session", "session_b", "--tool", "codex", "--expect", iso(T0 + MIN)], current);
+  ok(renewal.code === 0 && renewal.out.startsWith("Renewed") && renewal.out.includes("20481")
+    && current.written.length === 1 && current.written[0].body === leaseText({ session: "session_b", tool: "codex", builders: 0, expect: iso(T0 + MIN) }),
+    "the holder sees the warning and writes only the expected lease");
+  const waiting = standIn([holder], [{ ...issue, body: over }]);
+  const stopped = run(["--session", "session_a", "--tool", "codex"], waiting);
+  ok(stopped.code === 2 && stopped.out.startsWith("Stop:") && !waiting.written.length, "an oversized hand-off leaves Stop first");
+
+  const others = [{ ...issue, number: 1, user: { login: "someone-else" } }, { ...issue, number: 2, pull_request: {} },
+    { ...issue, number: 3, locked: false }].map(row => ({ ...row, body: over }));
+  const selected = { ...issue, body: atMark }, reads = [], writes = [];
+  const host = repo => hostOf(repo, route => {
+    reads.push(route);
+    if (route === `repos/${repo}`) return { has_issues: true };
+    if (route.startsWith(`repos/${repo}/issues?`)) return [...others, selected];
+    return [holder];
+  }, route => writes.push(route));
+  const result = run([], { host });
+  ok(result.code === 0 && result.out.includes("it reads #7") && result.out.endsWith(plain.out)
+    && reads.length === 4 && !writes.length, "a read uses the selected owner issue alone with no extra host calls");
+  selected.body = over;
+  const reported = run([], { host });
+  ok(reported.code === 0 && reported.out.endsWith(large.out) && reads.length === 8 && !writes.length,
+    "the host adapter surfaces the same warning for the chosen issue without fetching its body again");
+}
+
 // ---- the host as the script reads it ----
 {
   const calls = [];
