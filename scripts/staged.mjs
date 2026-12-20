@@ -53,7 +53,7 @@ import * as steps from "./staged/steps.mjs";
 import * as stop from "./staged/stop.mjs";
 import * as watcher from "./staged/watcher.mjs";
 import * as weakness from "./staged/weakness.mjs";
-import { parseBounded } from "./guards.mjs";
+import { aCommit, parseBounded } from "./guards.mjs";
 import { coreText, MIB, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -242,6 +242,9 @@ export const wellFormed = (record, today = new Date().toISOString().slice(0, 10)
   && typeof r.at === "string" && /^\d{4}-\d\d-\d\d$/.test(r.at) && r.at <= today
   && r.cases && typeof r.cases === "object" && Object.values(r.cases).every(e => e && typeof e === "object" && typeof e.verdict === "string"));
 
+const verdictKey = (r, name, e) => JSON.stringify([r.at, r.commit, r.tool, r.model, r.way ?? null, name, e?.recorded ?? null]);
+const duplicate = (r, name) => `${name} (${r.at}, recorded twice)`;
+
 // The verdicts of the record `prior` (the release before's) that `record` no longer holds as they were: the record only
 // grows, a verdict marked wrong since aside (a mark once made stays), so a failure once recorded cannot be cut away.
 export function lost(prior, record) {
@@ -249,8 +252,8 @@ export function lost(prior, record) {
   // (two verdicts of one case in runs alike, recorded at the same time, are read by lost() and latest() differently:
   // each such pair counts as lost, so a hand-made duplicate cannot stand in for a verdict)
   for (const r of record?.runs ?? []) for (const [name, e] of Object.entries(r.cases ?? {})) {
-    const key = JSON.stringify([r.at, r.commit, r.tool, r.model, r.way ?? null, name, e?.recorded ?? null]);
-    if (seen.has(key)) out.push(`${name} (${r.at}, recorded twice)`); else seen.add(key);
+    const key = verdictKey(r, name, e);
+    if (seen.has(key)) out.push(duplicate(r, name)); else seen.add(key);
   }
   for (const r of prior?.runs ?? []) {
     const same = (record?.runs ?? []).filter(x => sameRun(x, r));
@@ -285,6 +288,28 @@ export function forRelease(record, { boundBefore = false, cut = [], since = null
   return { said, held };
 }
 
+// Keep the tried commit's own verdicts, even from a squashed branch. A matching verdict can
+// acquire a --wrong mark. Count a second copy as a duplicate even on an unmerged branch.
+function withAdditions(own, newer, eligible, duplicates) {
+  if (!wellFormed(own) || !wellFormed(newer)) return null;
+  const known = new Map();
+  for (const r of own.runs) for (const [name, e] of Object.entries(r.cases)) known.set(verdictKey(r, name, e), e);
+  for (const r of newer.runs) {
+    const added = [];
+    for (const [name, e] of Object.entries(r.cases)) {
+      const key = verdictKey(r, name, e), original = known.get(key);
+      if (original === undefined) added.push([name, e]);
+      else if (original === null) duplicates.push(duplicate(r, name));
+      else {
+        known.set(key, null);
+        if (e.wrong && keeps(original, e)) original.wrong = e.wrong;
+      }
+    }
+    if (added.length && eligible(r.commit)) own.runs.push({ ...r, cases: Object.fromEntries(added) });
+  }
+  return own;
+}
+
 // What a release at the commit `sha` says of the cases, and whether they hold it (forRelease), read with `git` (args =>
 // its output, throwing where git fails) from that commit's record, never the working folder's, and from the record of
 // the release before (`before`, or null): a record not in the commit is none yet; one there that cannot be read holds
@@ -294,16 +319,21 @@ export function forRelease(record, { boundBefore = false, cut = [], since = null
 // one `sha` holds, only those on `sha` or a commit before it, so a verdict on a later commit, a fix `sha` lacks, never
 // stands for it.
 export function atRelease(sha, before, git, from = sha) {
-  const at = rev => { try { git(["cat-file", "-e", `${rev}:${RECORD}`]); } catch { return undefined; } try { const r = JSON.parse(git(["show", `${rev}:${RECORD}`])); return Array.isArray(r?.runs) ? r : null; } catch { return null; } };
-  const ofSha = run => { try { git(["merge-base", "--is-ancestor", String(run?.commit), sha]); return true; } catch { return false; } };
-  const there = at(from), own = from === sha ? null : at(sha), kept = Array.isArray(own?.runs) ? own.runs.length : 0;
-  const read = there && from !== sha ? { ...there, runs: there.runs.filter((run, i) => i < kept || ofSha(run)) } : there;
-  const record = read === undefined ? { runs: [] } : read;
-  const prior = before ? at(before.sha) : undefined;
-  const ok = prior && wellFormed(prior);
+  const at = (rev, absent = { runs: [] }) => {
+    try { git(["cat-file", "-e", `${rev}:${RECORD}`]); } catch { return absent; }
+    try { return JSON.parse(git(["show", `${rev}:${RECORD}`])); } catch { return null; }
+  };
+  const ofSha = commit => {
+    if (!aCommit(commit)) return false;
+    try { git(["merge-base", "--is-ancestor", commit, sha]); return true; } catch { return false; }
+  };
+  const duplicates = [], own = at(sha);
+  const record = from === sha ? own : withAdditions(own, at(from), ofSha, duplicates);
+  const prior = before && at(before.sha, null), ok = wellFormed(prior);
+  const cut = ok && wellFormed(record) ? duplicates.concat(lost(prior, record)) : duplicates;
   let since = null;
   try { since = before ? /^\d{4}-\d\d-\d\d/.exec(git(["log", "-1", "--format=%cs", before.sha]))?.[0] ?? null : null; } catch { /* (no day: any run counts) */ }
-  return forRelease(record, { boundBefore: ok ? gate(prior).binding : false, cut: ok ? lost(prior, record) : [], since });
+  return forRelease(record, { boundBefore: ok && gate(prior).binding, cut, since });
 }
 
 // The scheduled look's reader (look.mjs, DUE): in the core's own repository, its issue for the cases due, with no body
