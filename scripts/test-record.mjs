@@ -18,7 +18,10 @@ import { ghApi } from "./labels.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { coreItself, rulesFile } from "./core-path.mjs";
 import { andHidden } from "./hidden.mjs";
-import { INPUTS, inputRule } from "./rule-files.mjs";
+import { ownFiles } from "./own-files.mjs";
+import { inputRule } from "./rule-files.mjs";
+import { separateInputs } from "./step-checks-hostile.mjs";
+import { Unread } from "./workflow-calls.mjs";
 import { matcher } from "./select-matcher.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
 import { isObject } from "./shape-config.mjs";
@@ -272,14 +275,27 @@ export const saysWhatItGuards = text => {
   return /^\s*(\/\/|#|\/\*|<!--|"{3}|'{3})/u.test(first) && /(#\d+\b|[\w./-]+\.md\b)/u.test(first);
 };
 
+// A missing source leaves a gap in the evidence. Keep reporting the other sources.
+function securityTexts() {
+  const { listed, read } = ownFiles(".");
+  const security = read("SECURITY.md");
+  const texts = [andHidden(".", "SECURITY.md", security, ownText)];
+  try {
+    if (security === null) throw new Unread("cannot read the project's SECURITY.md");
+    texts.push(separateInputs({ root: ".", files: listed, read }, inputRule(security)));
+  } catch (e) {
+    if (!(e instanceof Unread)) throw e;
+    console.error(`Incomplete test record: ${e.message}. Check rule 5 and its files.`);
+  }
+  return texts;
+}
+
 // Keep external mentions separate from the file's own claim.
 function references(tests) {
   const entries = fs.existsSync("scripts/holders") ? fs.readdirSync("scripts/holders").map(f => `scripts/holders/${f}`) : [];
-  const read = f => andHidden(".", f, ownText(f, { linked: f !== INPUTS }), ownText);
-  const security = read("SECURITY.md"), rule = inputRule(security);
-  if (rule?.separate && !rule.mixed) entries.push(INPUTS);
+  const read = f => andHidden(".", f, ownText(f), ownText);
   if (!coreItself(".")) entries.push("core-manifest.md");
-  const rules = [security, read("AGENTS.md"), ...entries.map(read)].filter(t => t !== null).join("\n");
+  const rules = [...securityTexts(), read("AGENTS.md"), ...entries.map(read)].filter(t => t !== null).join("\n");
   return new Set([...tests].filter(t => rules.includes(t)));
 }
 

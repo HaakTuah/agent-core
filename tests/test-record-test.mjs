@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
+import { READ_MOST } from "../scripts/own-files.mjs";
 import { alone, fromJobs, fromJunit, record, saysWhatItGuards, stepsOf, table } from "../scripts/test-record.mjs";
 import { copied, checkout, tmp, OWN_SCRIPT } from "../scripts/core-path-scratch.mjs";
 import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
@@ -199,6 +200,34 @@ for (const [args, what] of [[["checks/shape.json", "--junit", "nowhere"], "a fol
   ok(!guards(own("unrelated", inventory)) &&
     guards(own("listed", { ...inventory, "SECURITY.md": "5. **Input**\n   Inputs in `SECURITY.inputs.md`.\n" })),
     "the test audit counts a separate list only where rule 5 names it");
+  const file = "SECURITY.inputs.md", pointer = "   Inputs in `SECURITY.inputs.md`.\n";
+  const d = own("move", files), write = (f, text) => fs.writeFileSync(path.join(d, f), text);
+  const incomplete = () => {
+    const output = read(d);
+    return /Incomplete test record:.*SECURITY\.inputs\.md/u.test(output) && !/rule reference/u.test(output) && /not weighed/u.test(output);
+  };
+  write(file, inventory[file]);
+  for (const title of ["Input", "**Input**."]) {
+    const rule = body => write("SECURITY.md", `5. ${title}\r\n${body}`);
+    rule(inventory[file]);
+    ok(guards(d), "inline reference under " + title);
+    rule(pointer);
+    ok(guards(d), "same reference after the move under " + title);
+    rule(pointer + "   - a second input\n");
+    ok(incomplete(), "mixed sources leave the test evidence incomplete");
+  }
+  write("SECURITY.md", "5. **Input** " + pointer);
+  ok(!guards(d), "the declaration must stand on its own line");
+  write("SECURITY.md", "5. **Input**\n" + pointer);
+  write(".gitignore", file + "\n");
+  ok(incomplete(), "an ignored list gives no evidence");
+  write(".gitignore", "");
+  write(file, inventory[file] + "\n" + " ".repeat(1 << 20));
+  ok(guards(d), "the audit can read a list past one MiB within the steps' bound");
+  fs.truncateSync(path.join(d, file), READ_MOST + 1);
+  ok(incomplete(), "the audit reports an oversized list as unread");
+  fs.unlinkSync(path.join(d, file));
+  ok(incomplete(), "the audit reports a missing list as unread");
 }
 
 console.log(`${count - failed} of ${count} passed`);

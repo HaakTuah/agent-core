@@ -219,9 +219,13 @@ export function inputRule(text) {
   const lines = text?.split("\n") ?? [], at = lines.findIndex(l => /^5\.\s/.test(l));
   if (at < 0) return null;
   const end = lines.findIndex((l, i) => i > at && /^(\d+\.\s|#)/.test(l));
-  const block = [lines[at].replace(/^5\.\s*(\*\*[^*]*\*\*)?:?/, ""), ...lines.slice(at + 1, end < 0 ? undefined : end)];
-  const separate = block.some(l => l.trim() === INPUT_POINTER);
-  return { block, separate, mixed: separate && block.join("\n").trim() !== INPUT_POINTER };
+  // Keep the numbered line for inline answers. A declaration must stand below it,
+  // independent of how the project styles or punctuates its title.
+  const first = lines[at].replace(/^5\.\s*(\*\*[^*]*\*\*)?:?/, "");
+  const body = lines.slice(at + 1, end < 0 ? undefined : end);
+  const separate = body.some(l => l.trim() === INPUT_POINTER);
+  const inline = /^\s*(?:[-*]\s|None\b|FILL IN\b)/i.test(first) || first.trim() === INPUT_POINTER;
+  return { block: [first, ...body], separate, mixed: separate && (inline || body.join("\n").trim() !== INPUT_POINTER) };
 }
 
 // SECURITY.md's mark before its list of the project's own rule files, which runs to the first ";" after it (read with

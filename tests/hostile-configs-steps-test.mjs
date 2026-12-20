@@ -33,6 +33,18 @@ const unread = n => n.length === 1 && n[0].mend.includes("could not read the pro
   const read = text => { write(file, text); return rule5(pointer); };
   ok(unread(rule5(pointer)), "a named list must be there");
   ok(!read(entry).length && !rule5(entry).length, "an input with its tests and limits reads done either way");
+  for (const title of ["Untrusted input", "**Untrusted input, and its checks**."]) {
+    const titled = body => sec(`5. ${title}\r\n${body}\r\n7. Other\r\n`);
+    ok(!titled(entry).length && !titled(pointer).length, `the same item may move under ${title}`);
+    ok(reported(titled(entry + pointer), "only the pointer"), "the title does not excuse a mixed body");
+    write(file, "   - a message, hostile tests: `a.md`.\n");
+    ok(reported(titled(pointer), file, "limits:", "a message"), "a moved item still needs limits");
+    write(file, entry);
+  }
+  ok(["", "**Input** "].every(prefix => sec("5. " + prefix + pointer).length === 1),
+    "a declaration on the title line does not select the file");
+  ok(["None", entry, "**Input** - another input"].every(first => reported(sec("5. " + first + "\n" + pointer), "only the pointer")),
+    "inline answers on the numbered line cannot be hidden by a pointer");
   ok(reported(read(entry + "   - a link\n"), file, "a link", "limits:", "hostile tests:") &&
     reported(read(entry.replace(", version 3", "")), file, "newest version"), "the separate list names every input's tests, limits and version");
   ok(["", "None", "FILL IN", pointer, "<p>example</p>"].every(text => read(text).length === 1),

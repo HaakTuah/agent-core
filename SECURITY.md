@@ -330,13 +330,17 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      999,999,999 or a mergeable no true, false or null, is refused and the push read there, never left to a pull
      request; limits: 1 MB of each answer, nested 200 deep, 15 s a call, 6 tries 4 s apart, the job's 5 minutes; hostile tests:
      `tests/personal-terms-test.mjs`.
-   - a project's configs of the core's checks, its manifest and its `SECURITY.md`: read by the copies, shape, size,
+   - a project's configs of the core's checks, its manifest, its `SECURITY.md` and the optional
+     SECURITY.inputs.md named under rule 5: read by the copies, shape, size,
      licence and manifest checks (`scripts/copies.mjs`, `scripts/shape.mjs`, `scripts/size.mjs`,
      `scripts/reading-size.mjs`, `scripts/licences.mjs`, `scripts/manifest-reads.mjs`), the sync and its steps
-     (`scripts/sync.mjs`, `scripts/steps.mjs`), the reader of the checks that read nothing (`scripts/read-nothing.mjs`,
+     (`scripts/sync.mjs`, `scripts/steps.mjs`), the test audit (`scripts/test-record.mjs`),
+     the reader of the checks that read nothing (`scripts/read-nothing.mjs`,
      from the steps and the state report, listing files by the shape check's own lister) and the scheduled look
-     (`scripts/look.mjs`); limits: 64 MB of a file the steps read, past which it is reported unread, and none of their
-     own in count, since a project's config is its own; hostile tests: a file for each reader,
+     (`scripts/look.mjs`). Limits: 64 MiB per file the steps read, past which it is reported unread.
+     The steps and audit read the same rule 5 sources (`scripts/own-files.mjs`, `scripts/step-checks-hostile.mjs`).
+     The separate list is one regular file at the root listed by Git, never a link.
+     No further count limit on a project's own configs. The readers' hostile tests: `tests/test-record-test.mjs`,
      `tests/hostile-configs-copies-test.mjs`, `tests/hostile-configs-reading-size-test.mjs`,
      `tests/hostile-configs-shape-test.mjs`, `tests/hostile-configs-size-test.mjs`,
      `tests/hostile-configs-manifest-reads-test.mjs`, `tests/hostile-configs-manifest-link-test.mjs`,
