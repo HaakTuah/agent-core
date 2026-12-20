@@ -5,6 +5,7 @@ import { CORE } from "../scripts/core-address.mjs";
 import { ownFiles, READ_MOST } from "../scripts/own-files.mjs";
 import { installed, notInstalled } from "../scripts/packages.mjs";
 import { scratchRepositories, tally } from "../scripts/scratch-core.mjs";
+import { onlyWorkflowPins } from "../scripts/workflow-pins.mjs";
 import { moveCalls } from "../scripts/sync.mjs";
 
 const { fresh, git } = scratchRepositories("sync-main-"), { ok, done } = tally();
@@ -106,8 +107,67 @@ try {
   fs.writeFileSync(path.join(project, first), other);
   ok(!run().moved.length && read(first) === other, "another owner, a different path and malformed pins stay untouched");
 
+  // One real caller. Preserve the surrounding YAML byte for byte, including
+  // descriptive text, comments, a local job's steps and CRLF endings.
+  const value = pin => `${lower}/${folder}task.yml@${pin}`;
+  const example = pin => `\ufeffname: "sample 📝"\n# ${value(current)}
+jobs:
+  one: {uses: '${value(pin)}'}
+  local:
+    runs-on: ubuntu-latest
+    steps:
+      - name: ${value(current)}
+        run: |
+          echo "${value(current)}"
+`.replaceAll("\n", "\r\n");
+  const put = text => fs.writeFileSync(path.join(project, first), text);
+  put(example(current));
+  ok(run().moved.length === 1 && read(first) === example(target),
+    "only the genuine job caller changes, including in a flow mapping");
+  ok(onlyWorkflowPins(example(current), example(target), target)
+    && !onlyWorkflowPins(example(current), example(target).replace("sample", "new"), target)
+    && !onlyWorkflowPins(example(current), example(old), target),
+  "the pin comparison accepts the same move and requires the exact surrounding text and target");
+  put(example(old));
+  git(project, "update-ref", origin, commit(project));
+  write(first, current);
+  run();
+  ok(read(first) === workflow(old), "descriptive text on main cannot supply a competing starting pin");
+  git(project, "update-ref", "-d", origin);
+
+  const escaped = JSON.stringify(value(current)).replaceAll("/", "\\/");
+  for (const [what, scalar] of [
+    ["longer reference", JSON.stringify(value(current) + ",other")],
+    ["escaped spelling", escaped],
+    ["shared scalar", `&shared ${value(current)}`],
+    ["ambiguous mapping", `${value(current)}\n    uses: ${value(old)}`],
+  ]) {
+    const text = workflow(current) + `  b:\n    uses: ${scalar}\n`;
+    put(text);
+    const result = run();
+    ok(result.unread.join() === first && !result.moved.length && read(first) === text,
+      `${what}: name the unresolved file and leave every byte alone`, JSON.stringify(result));
+  }
+  put(`jobs:\n  a:\n    uses: ${escaped}\n`);
+  git(project, "update-ref", origin, commit(project));
+  write(first, current);
+  ok(run().unread.join() === first && read(first) === workflow(current), "unresolved main calls cannot fall back to the checkout");
+  git(project, "update-ref", "-d", origin);
+
+  fs.writeFileSync(path.join(core, folder, "security-review.yml"), "name: review\n");
+  const review = commit(core);
+  const pair = (pin, linked) => `jobs:\n  proof:\n    uses: ${upper}/${folder}queue-only.yml@${pin}\n`
+    + `  other:\n    ${linked ? "uses" : "name"}: ${lower}/${folder}security-review.yml@${pin}\n`;
+  for (const linked of [false, true]) {
+    put(pair(current, linked));
+    const result = moveCalls(review, path.join(core, ".git"), { ...ownFiles(project), listed: [first] });
+    ok(result.moved.length === (linked ? 2 : 0) && !result.unread.length && read(first) === pair(linked ? review : current, linked),
+      linked ? "a genuine pair moves together" : "a job name does not link a standalone proof to another workflow");
+  }
+
   // Populate the tree directly so this works without OS permission to make symlinks.
   write(first, target);
+  git(project, "add", first);
   for (const file of [link, sub, large]) write(file, current);
   const blob = git(project, "rev-parse", `${earlier}:${first}`);
   git(project, "update-ref", origin, blob);

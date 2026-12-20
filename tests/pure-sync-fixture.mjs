@@ -145,6 +145,13 @@ const pure = (...args) => {
     return { status: r.status, out: `${r.stdout}${r.stderr}` };
   } finally { git(p, "remote", "set-url", "origin", origin); }
 };
+// A trusted full clone needs its own locked install. The default branch's
+// project copy, tested by the workflow below, prepares itself.
+const unread = pure();
+ok(unread.status === 1 && unread.out.includes("workflow calls unread") && !unread.out.includes("sha=") && unread.out.includes("install.mjs"),
+  "the workflow proof needs the trusted YAML reader", unread.out);
+const prepared = node(theCore, "scripts/install.mjs");
+ok(prepared.status === 0, "the trusted checkout installs its locked workflow reader", prepared.out);
 const coreCheck = () => {
   const sha = git(p, "rev-parse", "HEAD");
   git(p, "push", "-q", "-f", "origin", "HEAD:refs/heads/check");

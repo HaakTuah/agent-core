@@ -211,6 +211,8 @@ fs.cpSync(root, theCore, { recursive: true, filter: src => !["/.git", "/node_mod
 git(theCore, "add", "-A");
 if (git(theCore, "status", "--porcelain")) git(theCore, "commit", "-q", "-m", "the core as it stands");
 const head = git(theCore, "rev-parse", "HEAD");
+const reader = node(theCore, "scripts/install.mjs");
+ok(reader.status === 0, "the trusted release checkout prepares its workflow reader", reader.out);
 const number = t => Number(t.slice("release-".length));
 const isAncestor = (a, b) => { try { git(theCore, "merge-base", "--is-ancestor", a, b); return true; } catch { return false; } };
 const cut = releases.filter(t => isAncestor(`${t}^{commit}`, head)).sort((a, b) => number(a) - number(b));
