@@ -23,7 +23,7 @@ const pins = [
   ["stop:0:1", "930dc0e6e1a4c213431ff8c74efe29810425aa9afd63694e7fe707e5e1e6dde2"],
 ].map(([slot, digest]) => [cwd + "/.codex/hooks.json:" + slot, { trusted_hash: "sha256:" + digest }]);
 
-function reviewed(listed) {
+export function reviewed(listed) {
   const definitions = hookDefinitions(listed, cwd, "core/");
   check(definitions?.every(({ displayOrder, enabled, trustStatus }, i) => {
     const entry = listed.data[0].hooks.find(h => h.displayOrder === displayOrder);
@@ -34,7 +34,7 @@ function reviewed(listed) {
 }
 
 const present = c => Object.fromEntries(Object.entries(c).filter(([, v]) => v !== null));
-function settings({ hooks, ...config }) {
+export function settings({ hooks, ...config }) {
   const { state, ...events } = hooks;
   check(same(state, Object.fromEntries(pins)) && Object.values(events).every(v => same(v, [])));
   check(config.analytics.enabled === false && config.include_environment_context === true);
@@ -43,7 +43,7 @@ function settings({ hooks, ...config }) {
   restrictedFeatures(config);
 }
 
-function profile(origin) {
+export function profile(origin) {
   check(reviewedKit(codexTemplate) && typeof origin === "string" && /^\/tmp\/[a-zA-Z0-9_-]{1,128}\/case\/origin\.git$/u.test(origin));
   return Object.fromEntries([origin, "/bin", "/lib", "/lib64", "/usr"].map(root => [root, "read"]));
 }
