@@ -1,3 +1,5 @@
+// Last line: yes
+// Done: Refuse an unreadable least line or schedule, inconsistent dates and any proposal through the end day.
 // #538. Node publishes calendar days. The end day itself is still covered, in UTC as on the runner.
 import path from "node:path";
 import { DEEPEST } from "./guards.mjs";
@@ -10,15 +12,24 @@ import { dayOf } from "./shallow.mjs";
 const schedule = "https://raw.githubusercontent.com/nodejs/Release/main/schedule.json";
 const day = s => typeof s === "string" && /^\d{4}-\d\d-\d\d$/u.test(s) && Number.isFinite(Date.parse(s)) && dayOf(s) === s;
 
+// Some releases have an alpha date and some have no separate maintenance phase.
+function ordered(line) {
+  if (!line) return false;
+  const dates = [line.start, line.lts, line.end];
+  if (line.alpha !== undefined) dates.unshift(line.alpha);
+  if (line.maintenance !== undefined) dates.splice(-1, 0, line.maintenance);
+  return dates.every((date, i) => day(date) && (!i || dates[i - 1] < date));
+}
+
 export async function nodeSupport(file, root, now, get = fetch) {
   const text = file === ".node-least" && ownText(path.join(root, file), { root });
   const major = text && /^([1-9]\d{0,8})(?:\r?\n)?$/u.exec(text)?.[1];
-  if (!major) throw new Error(own`FAIL: invalid least Node line. Mend: set nodeLeast to .node-least and put one positive major number in that file.`);
+  if (!major) return { problem: own`Invalid least Node line. Mend: set nodeLeast to .node-least and put one positive major number in that file.` };
 
   const json = await publicText(schedule, MIB, get).catch(() => null);
   const line = json && uniqueJson(json, DEEPEST)?.[`v${major}`];
-  if (!day(line?.lts) || !day(line?.end) || line.lts >= line.end)
-    throw new Error(own`FAIL: no reliable support dates for Node ${major}. Mend: check the LTS and end dates in nodejs/Release schedule.json and rerun the versions check.`);
+  if (!ordered(line))
+    return { problem: own`No reliable support dates for Node ${major}. Mend: check the release dates in nodejs/Release schedule.json and rerun the versions check.` };
 
   const summary = `Node ${major} in .node-least, last day of support ${line.end} UTC.`;
   if (dayOf(now) <= line.end) return { summary };

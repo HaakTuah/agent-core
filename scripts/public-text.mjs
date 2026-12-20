@@ -1,3 +1,5 @@
+// Last line: yes
+// Done: Refuse redirects, non-200 responses, invalid UTF-8 and bodies beyond the caller's byte limit.
 // For fixed publisher addresses only. Never follow a redirect or forward credentials.
 export async function publicText(url, limit, get) {
   const response = await get(url, { signal: AbortSignal.timeout(4500), redirect: "error", credentials: "omit" });
