@@ -30,6 +30,21 @@ const { tmp, git, project, run } = checksScratch("checks-test-");
   const none = run(dir, ["copies", "--copies", "c.json", "--sizes", "s.json", "--base", ""]);
   ok(/^ran copies\.mjs \[c\.json\] COPIES_BASE=(,|$)/m.test(none.out), "with the base given empty, as on a push to main, each check is given none", none.out);
 }
+// #1480: the combined local command keeps description inputs with that part.
+{
+  const dir = project({ ".github/workflows/core.yml": CALLS("    with:\n      copies: copies.json\n      sizes: sizes.json\n      description: true\n"), "body.md": "body" });
+  const sign = ["local", "example"].join("-");
+  for (const [, script] of COPIES) fs.writeFileSync(path.join(dir, "core/scripts", script),
+    'if (["GH_TOKEN", "PR_HARDENING", "PR_CREATED", "BASE_SHA", "GITHUB_REPOSITORY"].some(k => k in process.env)) process.exit(1);\n');
+  fs.writeFileSync(path.join(dir, "core/scripts/pr-description.mjs"), `const e = process.env;
+if (e.GH_TOKEN !== ${JSON.stringify(sign)} || e.PR_HARDENING !== "true" || e.PR_BODY !== "body" ||
+    e.PR_CREATED !== "2026-12-01T00:00:00Z" || e.GITHUB_REPOSITORY !== "example-owner/example-repo") process.exit(1);
+console.log("checked description");`);
+  const result = run(dir, ["copies", "description", "--from-calls", "--description", "body.md"],
+    { GH_TOKEN: sign, PR_HARDENING: "true", PR_CREATED: "2026-12-01T00:00:00Z", GITHUB_REPOSITORY: "example-owner/example-repo", BASE_SHA: git(dir, "rev-parse", "HEAD") });
+  ok(result.status === 0 && result.out.includes("checked description") && result.out.includes(`${COPIES.length + 1} checks passed`),
+    "the combined local run gives the description its inputs without sharing them with the copies checks");
+}
 // its own failures say their mend
 {
   const dir = project();

@@ -1,3 +1,5 @@
+// Last line: yes
+// Done: keep the combined local preflight's description inputs out of its copies checks.
 // The core's pull-request checks that need no secret, from one script (#376): the steps of the job the core's
 // .github/workflows/core.yml runs after its own check of the copy, and of copies.yml, pr-description.yml,
 // signatures.yml and nuget.yml, which run its parts one each. A session may also start it by hand in the folder it works
@@ -52,6 +54,7 @@ import { hostTime } from "./pr-waits.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { asLog, printedSync } from "./printer.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
+import { localEnv } from "./before-ready-env.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitCall, gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -248,11 +251,11 @@ function begun(r, what, cwd, mend = "") {
   if (r.error.code === "ENOENT" && !noFolder(r, cwd)) { lacking.add(String(r.error.path)); starts.lacked++; }
   return false;
 }
-// A program run with the variables given added to this script's own, its output passed on through the printer, as
+// A program run with the given variables added to the inherited environment, its output passed on through the printer, as
 // every program's here is (printer.mjs), given no mark where it runs code the core did not write (`outside`); whether it
 // passed.
-function run(cmd, args, { env = {}, cwd = undefined, outside = false } = {}) {
-  const r = printedSync(cmd, args, { cwd, env: { ...process.env, ...env }, outside });
+function run(cmd, args, { env = {}, cwd = undefined, outside = false, inherit = process.env } = {}) {
+  const r = printedSync(cmd, args, { cwd, env: { ...inherit, ...env }, outside });
   return begun(r, cmd, cwd);
 }
 const node = (coreAt, script, args, opts) => run(process.execPath, [`${coreAt}scripts/${script}`, ...args], opts);
@@ -302,7 +305,9 @@ const RUN = {
     // wherever a check reads it; #674)
     let base = o.base ?? "";
     if (o.base) check("The base the change merges into", () => { try { base = baseCommit(o.base, false); return true; } catch (e) { console.log(e.message); return false; } });
-    for (const [name, script, arg, baseVar] of COPIES) check(name, () => node(coreAt, script, arg ? [o[arg]] : [], { env: baseVar ? { [baseVar]: base } : {} }));
+    // The local preflight combines two workflow steps. Only description needs its host inputs.
+    const inherit = o.fromCalls && o.description !== undefined ? localEnv() : process.env;
+    for (const [name, script, arg, baseVar] of COPIES) check(name, () => node(coreAt, script, arg ? [o[arg]] : [], { inherit, env: baseVar ? { [baseVar]: base } : {} }));
   },
 
   description(o, { coreAt, check }) {
