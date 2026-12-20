@@ -200,11 +200,20 @@ const at = (checks, x = "2026-12-01") => ({ at: x, checks });
 ok(costLines([at(undefined)])[0].includes("no pruning has counted their cost yet"), "with no counts yet, the lines say the next --record counts them");
 const lines = costLines([at({ [B]: { fired: 1, wrongly: 0, rounds: 1, seconds: 5, weak: HARDENED - 1 } }, "2026-10-01"),
   at({ [A]: { fired: 6, stopped: 3, wrongly: 2, rounds: 6, seconds: 20, weak: 0 }, [B]: { fired: 4, stopped: 4, wrongly: 2, rounds: 3, seconds: 5, weak: 1 } })]);
-ok(lines[0].startsWith("- Checks counted: 2 steps, fired 10 times, wrongly 4, over 9 rounds; security finds on 1")
-  && lines.some(l => l.startsWith(`- Check ${A}: it fired wrongly on 2 of the 3 pull requests it stopped, more often than rightly: it is mended or goes, as a rule would. Fired 6 on 3 pull requests, wrongly 2, rounds 6, 20 s a run where a step failed, weak on 0.`))
-  && lines.some(l => l.startsWith(`- Check ${B}: security reviews found it weak on ${HARDENED} pull requests over its last two prunings: it is weighed against a maintained tool`)) && !lines.some(l => l.includes(`${B}: it fired wrongly`)),
-  "a check wrong on more of the pull requests it stopped than right is to be mended or go, though it failed twice on each; one weak at its last two prunings together is weighed against a maintained tool; one wrong half the time is not listed for it", lines.join("\n"));
-ok(costLines([at({ [A]: { fired: 2, wrongly: 1, rounds: 1, seconds: null, weak: 1 } })]).at(-1).startsWith("- No check listed"), "a quiet check lists nothing");
+const on = key => lines.find(l => l.startsWith(`- Check ${key}:`));
+ok(lines[0].includes("2 steps, 10 failures, 4 check/report pairs, 9 rounds, 1 check/PR pair")
+  && on(A)?.includes("6 failures, 3 stopped PRs, 2 reports, 6 rounds, median 20 s, weak on 0 PRs")
+  && on(B)?.includes("4 failures, 4 stopped PRs, 2 reports, 3 rounds, median 5 s, weak on 1 PR")
+  && !lines.some(l => l.includes("it fired wrongly on")) && lines.some(l => l.includes("more PRs wrongly than rightly")),
+  "neither two reports for three stops nor two for four establish a majority, even with repeated failures", lines.join("\n"));
+ok(on(B)?.includes("previously weak on 1 PR") && on(B).includes("verify") && on(B).includes("maintained tool")
+  && !on(A).includes("maintained tool"), "one PR in each span needs a distinctness check before weighing a replacement");
+const report = wronglyOf(issues.slice(0, 1), { ...span, known: new Set([A]) });
+const alone = costLines([at(costs({ wrongly: report }))]).join("\n");
+ok(alone.includes(A) && alone.includes("0 stopped PRs, 1 report") && !alone.includes("1 of the 0"), "a report alone shows both counts and no ratio");
+const legacy = at({ [A]: { fired: 2, wrongly: 1, rounds: 1, seconds: null, weak: 1 } });
+ok(costLines([legacy]).at(-1).includes("unread stopped PRs, 1 report"), "legacy failures cannot supply a missing stop count");
+ok(costLines([at(costs({ weak: { [A]: 1 } }))]).at(-1).startsWith("- No check listed"), "a quiet check lists nothing");
 
 console.log(failed ? `${failed} of ${count} failed` : `all ${count} passed`);
 process.exit(failed ? 1 : 0);

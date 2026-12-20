@@ -1,14 +1,7 @@
-// The checks watched for what they cost (core-changes/holders.md, "The checks are watched for what they cost"; #692,
-// point 10). A check here is a step of a workflow that runs one, "<workflow>#<its name>", as the pruning reads them
-// (pruning-read.mjs, beside this file). Each pruning's --record counts, for each such step in its span: how often it
-// fired (it failed on a pull request), how often it fired wrongly (bugs from the owner's account, not closed as not planned, whose text holds the
-// line "Fired wrongly: <workflow>#<its name>", as the session a check stopped files them, #692's point 12), the rounds
-// pull requests took for it (the heads it failed on), the time it adds (its median run time, in seconds, over the runs
-// read, those where a step failed) and the weaknesses security reviews found in it (the pull requests with a hosted security find or an attributable
-// direct protection finding on a script or workflow step, with gaps reported separately). The pruning's list (pruning-list.mjs) then names
-// each check that fired wrongly on more of the pull requests it stopped than rightly, to be mended or to go, as a rule would, and each that security
-// reviews found weak on HARDENED pull requests or more over its last two prunings, to be weighed against a maintained
-// tool or the host's own feature that does its work. It removes nothing: it is weighed with its rule's three questions (pruning-questions.mjs; #2407). Node's own modules.
+// The checks watched for what they cost (core-changes/holders.md, #692 point 10). Each pruning counts
+// known workflow steps. Reports come from owner-filed bugs, stops from failed runs, weaknesses from
+// hosted and direct security findings. The list flags evidence to review against the rule's three
+// questions. The record has no report-to-stop links or PR identities to compare across spans.
 import { codexFind } from "./review-comments.mjs";
 import { currentFiles, currentStep } from "./pruning-questions.mjs";
 
@@ -116,7 +109,8 @@ export function weakOf(inline, { from, to, steps, known, posted = [] }) {
 const median = xs => { const s = [...xs].sort((x, y) => x - y); return s.length ? Math.round(s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null; };
 
 // Each step's counts, from what the runs gave (`fired`, `ran`: pruning-read.mjs's runsRead), `wrongly` and `weak`:
-// { step: { fired, stopped, wrongly, rounds, seconds, weak } }, `stopped` the pull requests it failed on, a step none of them names left out.
+// A step no source names is omitted. `stopped` counts run identifiers for failed PRs (including tally's
+// branch and head fallbacks), `wrongly` counts bug reports and `weak` counts PRs within one span.
 export function costs({ fired = {}, ran = {}, wrongly = {}, weak = {} }) {
   const out = {};
   for (const step of [...new Set([...Object.keys(fired), ...Object.keys(ran), ...Object.keys(wrongly), ...Object.keys(weak)])].sort()) {
@@ -125,22 +119,64 @@ export function costs({ fired = {}, ran = {}, wrongly = {}, weak = {} }) {
   return out;
 }
 
-// The list's lines for the checks, from the prunings `p` (oldest first, the newest last).
-export function costLines(p) {
-  const now = p.at(-1)?.checks, before = p.at(-2)?.checks ?? {};
-  if (!now) return ["- Checks: no pruning has counted their cost yet; the next `--record` does (`scripts/check-cost.mjs`)."];
-  const all = Object.values(now), listed = [];
-  for (const [step, c] of Object.entries(now)) {
-    const signs = [], weak = c.weak + (before[step]?.weak ?? 0);
-    if (c.wrongly > 0 && c.wrongly > (c.stopped ?? c.fired) - c.wrongly) signs.push(`it fired wrongly on ${c.wrongly} of the ${c.stopped ?? c.fired} pull requests it stopped, more often than rightly: it is mended or goes, as a rule would`);
-    if (weak >= HARDENED) signs.push(`security reviews found it weak on ${weak} pull requests over its last two prunings: it is weighed against a maintained tool or the host's own feature that does its work`);
-    if (signs.length) listed.push(`- Check ${step}: ${signs.join("; ")}. Fired ${c.fired} on ${c.stopped ?? "?"} pull requests, wrongly ${c.wrongly}, rounds ${c.rounds}, ${c.seconds ?? "unread"} s a run where a step failed, weak on ${c.weak}.`);
+// Missing fields in older records are unknown. Keep the subtotal where only some steps have a count.
+const counted = x => Number.isSafeInteger(x) && x >= 0;
+const reported = c => counted(c?.wrongly) && c.wrongly > 0;
+const amount = (n, unit) => `${n ?? "unread"} ${unit}${n === 1 ? "" : "s"}`;
+function summary(checks, when) {
+  if (!checks) return `- ${when} check counts unread. See the pruning record.`;
+  const rows = Object.values(checks);
+  const total = (key, unit) => {
+    const values = rows.map(c => c?.[key]).filter(counted);
+    const sum = values.reduce((a, b) => a + b, 0);
+    if (values.length === rows.length) return amount(sum, unit);
+    return amount(values.length ? `${sum} + unread` : null, unit);
+  };
+  const totals = [amount(rows.length, "step"), total("fired", "failure"), total("wrongly", "check/report pair"),
+    total("rounds", "round"), `${total("weak", "check/PR pair")} with security findings`, total("stopped", "check/stop pair")];
+  return `- ${when} checks counted (\`scripts/check-cost.mjs\`): ${totals.join(", ")}.`;
+}
+
+function details(c) {
+  const field = (key, unit) => amount(counted(c[key]) ? c[key] : null, unit);
+  const median = Number.isFinite(c.seconds) ? `${c.seconds} s` : "unread";
+  return `${field("fired", "failure")}, ${field("stopped", "stopped PR")}, ${field("wrongly", "report")}, ${field("rounds", "round")}, median ${median}, weak on ${field("weak", "PR")}`;
+}
+
+// Compare only recorded step keys. A threshold met within one span needs no cross-span PR arithmetic.
+function leads(now, before) {
+  const lines = [];
+  for (const step of new Set([...Object.keys(now ?? {}), ...Object.keys(before ?? {})])) {
+    const c = now?.[step], old = before?.[step];
+    const weak = [old?.weak, c?.weak].filter(counted);
+    const weigh = weak.some(n => n >= HARDENED);
+    const possible = weak.reduce((a, b) => a + b, 0) >= HARDENED;
+    if (!reported(c) && !possible) continue;
+    const current = c ? details(c) : now ? "no current row" : "current counts unread";
+    const prior = old ? `previously weak on ${amount(counted(old.weak) ? old.weak : null, "PR")}` : before ? "no previous row" : "previous counts unavailable";
+    const action = weigh ? "Weigh" : `First verify the same check and at least ${HARDENED} distinct PRs across spans. If confirmed, weigh`;
+    const advice = possible ? ` ${action} this check against a maintained tool or the host's own feature.` : "";
+    lines.push(`- Check ${step}: ${current}, ${prior}.${advice}`);
   }
-  const gaps = p.slice(-2).some(row => row.unreadWeak?.length);
-  const sum = k => all.reduce((n, c) => n + c[k], 0);
-  return [
-    `- Checks counted: ${all.length} steps, fired ${sum("fired")} times, wrongly ${sum("wrongly")}, over ${sum("rounds")} rounds; security finds on ${sum("weak")} check and PR pairs (\`scripts/check-cost.mjs\`). Each two-span total adds the per-span PR counts. The same PR can count once in each span.`,
-    ...(gaps ? ["- Direct findings remain unassigned. Weak counts are lower bounds within each span. See unreadWeak in the last two records for the affected pull requests."] : []),
-    ...(listed.length ? listed : ["- No check listed by the recorded counts."]),
-  ];
+  return lines;
+}
+
+// The list's lines for the checks, from the prunings (oldest first).
+export function costLines(p) {
+  const spans = p.slice(-2), now = spans.at(-1)?.checks, before = spans.at(-2)?.checks;
+  const listed = leads(now, before);
+  const lines = spans.length < 2 && !now
+    ? ["- Checks: no pruning has counted their cost yet. The next `--record` does (`scripts/check-cost.mjs`)."]
+    : [summary(now, "Current")];
+  if (spans.length === 2) {
+    lines.push(summary(before, "Previous"),
+      "- Weak counts are per step name and span. The same PR can count once in each span, even for disjoint dates. Confirm step identity and PRs before combining counts.");
+  }
+  if (spans.some(row => row?.unreadWeak?.length)) lines.push("- Direct findings remain unassigned. Weak counts are lower bounds within each span. See unreadWeak in the last two records for the affected pull requests.");
+  if (spans.some(row => row?.unreadFires?.length)) lines.push("- Some failures could not be attributed. See unreadFires in the last two records.");
+  if (now || before) lines.push("- Reports count owner-filed bugs by filing date. Stops use run creation dates and may use a branch or head in place of a PR number. Medians cover sampled runs only.");
+  if (Object.values(now ?? {}).some(reported)) lines.push(
+    "- Whether most stops were wrong is unknown. Reports may repeat a PR or concern another span. Match reports to runs and count each distinct stopped PR once. If the check stopped more PRs wrongly than rightly, mend it or remove it after review.");
+  if (listed.length) lines.push("- Review each check with its rule's three questions. Counts alone never remove a check.");
+  return [...lines, ...(listed.length ? listed : ["- No check listed by the recorded counts."])];
 }
