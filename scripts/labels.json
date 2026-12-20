@@ -24,6 +24,7 @@
   },
   "openers": [
     "From the owner's design session",
+    "From the owner's adviser session",
     "From a chat session with the owner",
     "From a builder session",
     "From the orchestrator",
