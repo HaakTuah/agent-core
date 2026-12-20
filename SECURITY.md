@@ -30,13 +30,13 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      on standard input (`scripts/speed-budget.mjs`). Limits: 1 MiB per input, 100 costs each, 10,000 samples
      per cost up to 9,007,199,254,740,991, names up to 64 characters, labels up to 120, base revision up to
      256 characters and 5 s per git call. Hostile tests: `tests/speed-budget-test.mjs`.
-   - a pull request's description: read by the description checks (`scripts/pr-description.mjs`, and the lines it asks in `pr-waits.mjs`, `pr-cost.mjs`, `pr-speed.mjs` for speed comparisons, `pr-number.mjs`, `pr-reasons.mjs`, `pr-head.mjs`, `pr-figures.mjs` for exact byte counts in the core, `pr-form.mjs`, which reads the lines "Reading only:", "Reads from:" and "Floor guide unchanged:", and `pr-obvious.mjs`, which reads the line "Taken as obvious:", beside it, and the line
+   - a pull request's description: read by the description checks (`scripts/pr-description.mjs`, and the lines it asks in `pr-waits.mjs`, `pr-cost.mjs`, `pr-follow-ups.mjs` for follow-up issues, `pr-speed.mjs` for speed comparisons, `pr-number.mjs`, `pr-reasons.mjs`, `pr-head.mjs`, `pr-figures.mjs` for exact byte counts in the core, `pr-form.mjs`, which reads the lines "Reading only:", "Reads from:" and "Floor guide unchanged:", and `pr-obvious.mjs`, which reads the line "Taken as obvious:", beside it, and the line
      "Read for it:" by `scripts/reading.mjs`, and the line "Never needed:" by `scripts/read-total.mjs`, line by line);
      limits: none of its own on the text, which GitHub holds to 65,536 characters; 100 commits, one page; 8 s for the
      reading list's calls. A count names a file only in the head's listing (4 MB at most) or a start the core's
      `read-total.mjs` and `project-start.mjs` measure. The figures check takes no path to open or argument to git from the description.
      The speed check caps each table at 65,536 cells including padding and edge pipes, before Marked reads it.
-     The hostile tests: `tests/hostile-pr-text-test.mjs` and `tests/pr-speed-test.mjs`.
+     The hostile tests: `tests/hostile-pr-text-test.mjs`, `tests/pr-follow-ups-test.mjs` and `tests/pr-speed-test.mjs`.
    - the *purpose page* and the *progress file* at a pull request's head, a fork's among them, the page at the path the
      base's manifest gives: read by the description check's line for a queue planned from an outline
      (`scripts/pr-outline.mjs`, through `scripts/outline.mjs`'s reading), the page by `git show` at the merge commit,

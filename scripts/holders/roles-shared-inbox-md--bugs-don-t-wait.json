@@ -5,7 +5,8 @@
   ],
   "holder": [
     "check: GitHub's closing of an issue whose \"Fixes #n\" reaches the default branch, in part",
-    "check: scripts/look.mjs, in part"
+    "check: scripts/look.mjs, in part",
+    "check: scripts/pr-description.mjs, in part"
   ],
   "number": "findings; outcome: fast"
 }
