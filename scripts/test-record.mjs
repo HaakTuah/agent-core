@@ -19,7 +19,7 @@ import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { coreItself, rulesFile } from "./core-path.mjs";
 import { andHidden } from "./hidden.mjs";
 import { ownFiles } from "./own-files.mjs";
-import { inputRule } from "./rule-files.mjs";
+import { INPUTS, inputRule } from "./rule-files.mjs";
 import { separateInputs } from "./step-checks-hostile.mjs";
 import { Unread } from "./workflow-calls.mjs";
 import { matcher } from "./select-matcher.mjs";
@@ -275,14 +275,18 @@ export const saysWhatItGuards = text => {
   return /^\s*(\/\/|#|\/\*|<!--|"{3}|'{3})/u.test(first) && /(#\d+\b|[\w./-]+\.md\b)/u.test(first);
 };
 
-// A missing source leaves a gap in the evidence. Keep reporting the other sources.
+// Inline references keep their own reader. Only a declaration needs the project's file list.
 function securityTexts() {
-  const { listed, read } = ownFiles(".");
-  const security = read("SECURITY.md");
+  const security = ownText("SECURITY.md");
   const texts = [andHidden(".", "SECURITY.md", security, ownText)];
   try {
-    if (security === null) throw new Unread("cannot read the project's SECURITY.md");
-    texts.push(separateInputs({ root: ".", files: listed, read }, inputRule(security)));
+    if (security === null && fs.existsSync("SECURITY.md")) throw new Unread(`cannot read SECURITY.md within ${MIB} bytes`);
+    const rule = inputRule(security);
+    if (!rule?.separate) return texts;
+    const { listed, safe } = ownFiles(".");
+    if (!safe("SECURITY.md")) throw new Unread(`the declaration of ${INPUTS} must be in the project's SECURITY.md`);
+    const read = f => ownText(f, { linked: false, bound: MIB });
+    texts.push(separateInputs({ root: ".", files: listed, read, bound: MIB }, rule));
   } catch (e) {
     if (!(e instanceof Unread)) throw e;
     console.error(`Incomplete test record: ${e.message}. Check rule 5 and its files.`);

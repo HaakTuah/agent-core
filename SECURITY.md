@@ -338,8 +338,9 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      the reader of the checks that read nothing (`scripts/read-nothing.mjs`,
      from the steps and the state report, listing files by the shape check's own lister) and the scheduled look
      (`scripts/look.mjs`). Limits: 64 MiB per file the steps read, past which it is reported unread.
-     The steps and audit read the same rule 5 sources (`scripts/own-files.mjs`, `scripts/step-checks-hostile.mjs`).
-     The separate list is one regular file at the root listed by Git, never a link.
+     The audit reads up to 1 MiB per rule file (`scripts/own-read.mjs`) and reports unavailable references.
+     For both readers the separate list is one regular file at the root listed by Git, never a link
+     (`scripts/own-files.mjs`, `scripts/step-checks-hostile.mjs`).
      No further count limit on a project's own configs. The readers' hostile tests: `tests/test-record-test.mjs`,
      `tests/hostile-configs-copies-test.mjs`, `tests/hostile-configs-reading-size-test.mjs`,
      `tests/hostile-configs-shape-test.mjs`, `tests/hostile-configs-size-test.mjs`,

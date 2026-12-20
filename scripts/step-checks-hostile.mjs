@@ -7,12 +7,13 @@ import { READ_MOST } from "./own-files.mjs";
 import { INPUTS, inputRule, isLinkHere } from "./rule-files.mjs";
 import { Unread } from "./workflow-calls.mjs";
 
-// The sync, core check and test audit share the same project reader. No path from the text is opened.
+// The sync, core check and test audit share file eligibility. Each reader keeps its own byte bound.
+// No path from the text is opened.
 export function separateInputs(p, rule) {
   if (!rule?.separate) return null;
   if (rule.mixed) throw new Unread(`in SECURITY.md, rule 5, keep only the pointer to ${INPUTS} or only the inline list`);
   const text = p.files.includes(INPUTS) && !isLinkHere(path.join(p.root, INPUTS)) ? p.read(INPUTS) : null;
-  if (text === null) throw new Unread(`put the named list in a regular file ${INPUTS} at the project root, listed by Git and at most ${READ_MOST} bytes`);
+  if (text === null) throw new Unread(`put the named list in a regular file ${INPUTS} at the project root, listed by Git and at most ${p.bound ?? READ_MOST} bytes`);
   return text;
 }
 

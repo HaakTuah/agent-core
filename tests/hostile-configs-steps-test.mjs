@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { STEPS, notDone } from "../scripts/steps.mjs";
 import { READ_MOST } from "../scripts/own-files.mjs";
+import { MIB } from "../scripts/own-read.mjs";
 import { BIG, configProject, timed } from "../scripts/hostile.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 
@@ -56,6 +57,7 @@ const unread = n => n.length === 1 && n[0].mend.includes("could not read the pro
   write("other.md", entry);
   ok(rule5("   Inputs in `../outside/tests/t.mjs`.").length === 1 && rule5("   Inputs in `other.md`.").length === 1 &&
     !sec("5. None\n6. **Elsewhere**\n" + pointer).length, "no other path or marker under another rule selects a list");
+  ok(!read(entry.padEnd(MIB + 1)).length, "the step still checks lists above the audit's one MiB bound");
   fs.truncateSync(at, READ_MOST + 1);
   const tooLong = rule5(pointer);
   ok(unread(tooLong) && tooLong.unread.includes(file), "the same byte limit and unread report as for SECURITY.md");
