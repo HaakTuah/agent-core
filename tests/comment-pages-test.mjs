@@ -5,7 +5,9 @@ import * as reviews from "../scripts/review-record.mjs";
 import * as prune from "../scripts/pruning-read.mjs";
 import * as records from "../scripts/stand-in-record.mjs";
 import { weakOf } from "../scripts/check-cost.mjs";
+import { gitExec } from "../scripts/git-entry.mjs";
 import { pagesOf } from "../scripts/labels.mjs";
+import { scratchHistory } from "../scripts/scratch-shallow.mjs";
 import { dueIssue, readFrom } from "../scripts/stand-in-missed.mjs";
 
 const repo = "o/r", owner = "o", filed = "2026-10-10T00:00:00Z", at = "2026-10-11T00:00:00Z";
@@ -76,17 +78,32 @@ const find = { user: bot, body: "<!-- codex-security-review-finding:v1 -->\n![P1
 const review = { user: { login: "O" }, body: "Code review: read\nRule: tasks/x.md: Two" };
 const pull = { number: 7, created_at: filed, merged_at: at };
 const span = { owner, repo, from: filed, to: "2026-10-12T00:00:00Z" };
-const inline = { ...find, pull_request_url: "pulls/8", created_at: at, path: "x.yml", original_line: 8 };
+// #3163: the page reducer must retain the evidence for the reviewed range, even on an unmerged PR.
+const path = ".github/workflows/x.yml", key = path + "#a", pulls = `https://api.github.com/repos/${repo}/pulls/`;
+const { src } = scratchHistory("comment-pages-", [{
+  day: "2026-10-10", subject: "reviewed", files: { [path]: "jobs:\n  test:\n    steps:\n      - name: a\n        run: echo a\n" },
+}]);
+const revision = gitExec(["rev-parse", "HEAD"], { cwd: src, encoding: "utf8" }).trim();
+const inline = { ...find, pull_request_url: pulls + "8", created_at: at, path, subject_type: "line",
+  original_commit_id: revision, original_start_line: 4, original_line: 5, start_side: "RIGHT", side: "RIGHT" };
 const pruning = await prune.findingsOf({ ...span, gh: route => {
   if (route.includes("/pulls?")) return JSON.stringify([pull]);
   assert.ok(route.includes("?since=2026-10-09T23:59:59Z&sort=created&direction=asc&per_page=100&page=1"));
   if (route.includes("/issues/comments")) return JSON.stringify([null, { ...review, issue_url: "issues/7" }]);
-  return JSON.stringify([{ ...inline, diff_hunk: "discard", user: { ...bot, id: 1 } }, { ...inline, pull_request_url: "pulls/7" }, { ...inline, in_reply_to_id: 4 }]);
+  return JSON.stringify([{ ...inline, diff_hunk: "discard", user: { ...bot, id: 1 } }, { ...inline, pull_request_url: pulls + "7" }, { ...inline, in_reply_to_id: 4 }]);
 } });
 assert.deepEqual(pruning.findings, new Map([["tasks/x.md: one", 1], ["tasks/x.md: two", 1]]));
 assert.equal(pruning.inline.length, 2);
 assert.ok(!("diff_hunk" in pruning.inline[0]) && !("id" in pruning.inline[0].user));
-assert.deepEqual(weakOf(pruning.inline, { ...span, steps: { "x.yml": [{ name: "a", lines: [8, 9] }] }, known: ["x.yml#a"] }), { "x.yml#a": 2 });
+for (const field of ["original_commit_id", "original_start_line", "original_line", "start_side", "side", "subject_type"]) {
+  assert.equal(pruning.inline[0][field], inline[field], field);
+}
+const scope = { ...span, steps: await prune.stepsAt(src), known: new Set([key]), unreadInline: new Set() };
+assert.deepEqual(weakOf(pruning.inline, scope), { [key]: 2 });
+assert.equal(scope.unreadInline.size, 0);
+const [unmerged, merged] = pruning.inline;
+assert.deepEqual(weakOf([merged, merged, { ...unmerged, original_commit_id: null }], scope), { [key]: 1 });
+assert.deepEqual([...scope.unreadInline], [8]);
 
 const mark = { ...review, issue: 7, login: "O" }, bug = { ...mark, issue: 9 }, receipt = { issue: 7, ...find };
 const result = reviews.commentsOf(repo, [pull], [{ number: 9 }], owner, (route, jq, keep) => {
