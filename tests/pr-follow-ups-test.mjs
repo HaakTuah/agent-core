@@ -129,3 +129,20 @@ test("list markers and indentation still matter to the heading reader", () => {
   assert.deepEqual(followUpMends(`- ${left}\n${missing}`), []);
   assert.equal(followUpMends(`${left}\n- Export\n    ## Example\n    ${missing}`).length, 1);
 });
+
+test("a simple negative subject denies only its own follow-up", () => {
+  const affirmative = "Two bugs were left for a follow-up.";
+  for (const heading of [readings, left]) {
+    const check = words => followUpMends(`${heading}\n${words}`);
+    assert.equal(check(affirmative).length, 1);
+    assert.equal(check("No tests failed. " + affirmative).length, 1);
+    for (const subject of ["No bugs were", "No work was", "No issues are", "No defects have been", "No regressions"]) {
+      const denial = `${subject} left for a follow-up.`;
+      assert.deepEqual(check(denial), [], denial);
+      assert.equal(check(`${denial} ${affirmative}`).length, 1);
+      assert.equal(check(`${affirmative} ${denial}`).length, 1);
+      assert.equal(check(`${denial}\n${missing}`).length, 1);
+      assert.deepEqual(check(`${denial} ${affirmative} See #42.`), []);
+    }
+  }
+});

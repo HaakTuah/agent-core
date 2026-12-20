@@ -7,7 +7,9 @@ import { own } from "./own-mend.mjs";
 import { DOUBLE_QUOTE, linesOf } from "./pr-head.mjs";
 import { HEADING } from "./pr-number.mjs";
 
-const report = /\b(?:(?<!\b(?:nothing(?: (?:is|was|has been|had been))?|not) )left for a follow-up|not filed)\b/iu;
+// Bind a denial to the phrase it qualifies. "No" takes one word, so an earlier
+// negative clause cannot excuse a separate report in the same paragraph.
+const report = /\b(?:not filed|(?<!\b(?:not|(?:nothing|no \p{L}+)(?: (?:is|are|was|were|has been|have been|had been))?) )left for a follow-up)\b/iu;
 const singleQuote = /(?<!\w)'[^']*'(?!\w)|‘[^‘’]*’/gu;
 const number = /(?<![\w./&#-]|\]\()(?:[\w-]+\/[\w.-]+)?#[1-9]\d{0,8}(?![\w-])/u;
 const link = /(?:^|[\s[(<])https:\/\/github\.com\/[\w-]+\/[\w.-]+\/issues\/[1-9]\d{0,8}(?![\w-])/iu;
