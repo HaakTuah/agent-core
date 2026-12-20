@@ -15,6 +15,10 @@
 // It reads the core's own repository alone: in a project's copy it says so and decides nothing. It reads only, git's
 // settings that run commands off; what it reads of a pull request is data, held to LIMITS, its names printed safe.
 //
+// Last line: yes
+// Done: with --compare, reject detected cuts or joins that fail the total or reader conditions above,
+// and module renames or joins without a mapping to an existing destination.
+//
 //   node scripts/read-total.mjs [--from <rev>]          the sum on this tree, the tasks from <rev>'s history (HEAD)
 //   node scripts/read-total.mjs --compare <base>        the sums and conditions, with exact deltas for a split by place
 //   node scripts/read-total.mjs --candidates            the files several kinds of task open, by what is read of each

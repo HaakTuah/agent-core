@@ -21,6 +21,9 @@
 # change of base reruns this check (scripts/hidden.mjs; #692, point 13's plan, step 4). This repository only;
 # no project calls it. Reads only, with no secret: the description reaches the script through env and is never
 # written into a run line (floor rule 2).
+# Last line: yes
+# Done: on PRs other than Dependabot's, require an empty hidden place when targeting main, even on drafts.
+# On ready PRs also require the description, changed queue and total read checks to pass and the bugs job to succeed.
 name: own-description
 
 on:

@@ -8,6 +8,9 @@
 // runs again when a pull request's base changes, on one into `main` alone, so a trial's own branches and the runs of
 // their checks never meet it. Node's own modules and the core's scripts beside it.
 //
+// Last line: yes
+// Done: with --empty, reject any entry at the repository's hidden path except an empty directory.
+//
 //   node scripts/hidden.mjs --empty   fails where the hidden place, at the root of the repository it lies in, holds anything
 import fs from "node:fs";
 import path from "node:path";
