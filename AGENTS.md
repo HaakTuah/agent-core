@@ -70,10 +70,10 @@ The main lane follows file order.
   audit (#259) and a change to a rule that keeps its meaning (#886, point 2) join without the owner's word: the design
   check of the PR that builds such a change states it, as `roles/shared/review-guidelines.md` says of the floor ("A
   change that keeps the meaning is stated so"), and where it does not, that PR waits for the owner's yes, held for the
-  floor and the guidelines by `scripts/meaning-kept.mjs` and for any other rule by nothing yet. A closed issue's line goes as that
-  module says, all such lines together (`node scripts/queue.mjs --clear`; #750, point 1), since PRs merging side by
-  side collided on it. Held here by `own-description.yml`, which fails a ready PR that changes the
-  file and leaves one.
+  floor and the guidelines by `scripts/meaning-kept.mjs` and for any other rule by nothing yet.
+  For closed lines follow the progress file rule in `roles/shared/inbox.md` (omit `core/` here).
+  Nothing changes it. Reason: parallel edits collide. Held here by `own-description.yml`, which
+  fails a ready PR that changes the file and leaves a closed line.
 - **Queued means wanted: nothing queued waits for a second word.** Where the floor asks the owner's
   yes in a PR (floor rule 3), the yes the owner
   gave when its issue was queued is that yes: the builder relays it into the PR word for word as it was recorded,
