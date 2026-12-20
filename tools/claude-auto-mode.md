@@ -82,8 +82,8 @@ that only comments or a reply to a review's comment. The `deny` entries block a 
 deletion by a push or a host call, or a push on `agents-stop` or gh step that names it, a second line beside the host's
 protection, which alone holds `main`. Since every entry matches the command's words alone, which can carry more than its
 kind, the hook before a shell command (`scripts/tool-hooks.mjs`) refuses, in every mode, a step an allow entry matches
-that is not its kind's plain form, each refusal saying why and its mend; what it reads to tell so, `SECURITY.md`, rule
-5, lists. When the checks pass, the hook leaves the permission decision to the tool. The tool applies the settings
+that is not its kind's plain form, each refusal saying why and its mend. See the core's `SECURITY.inputs.md`
+for its inputs. When the checks pass, the hook leaves the permission decision to the tool. The tool applies the settings
 it has loaded to each call. No session adds or widens an entry (floor rule 3).
 It does not mean that a session reads an entry as leave beyond its kind: it writes each
 call as `tasks/github-calls.md` does and turns on auto-merge only for a pull request of its own, since the entry tells
