@@ -6,6 +6,7 @@
 //   node tests/pruning-questions-test.mjs
 import { calledOf, changes, checkCost, checkFiles, costOrder, costSaid, costs, ever, hooksOf, reaches, step, testOf } from "../scripts/pruning-questions.mjs";
 import { questionsOf } from "../scripts/pruning-read.mjs";
+import { fingerprint } from "../scripts/rules.mjs";
 
 let count = 0, failed = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -23,26 +24,71 @@ ok(show([...hooksOf(settings)].sort()) === show(["scripts/tool-hooks.mjs", "scri
   "the scripts a hook runs are read from the settings' commands, a trailing dot, slash or dash cut and a path that ends otherwise left out");
 
 // ---- does it change what happens ----
-const now = { at: "2026-11-01", from: "2026-09-01T00:00:00Z", whole: true, fired: { "w#A": 2 }, prevented: { k: 1 }, without: { a: { verdict: "fail" }, b: { verdict: "pass" } } };
-const base = { key: "x", checks: [], runs: [], cases: [], harm: false, now };
+// #3097: review gained a fifth rule after the recorded failure. No old verdict proves its removal.
+const added = "tasks/rules.md: A rule is for what an agent can do";
+const heldRules = new Map([["old", "The older rule"], [added, "The added rule"]]);
+const review = { name: "review", holds: ["old", added], inPart: [] };
+const removal = { name: "review", rules: { old: fingerprint(heldRules.get("old")), [added]: fingerprint(heldRules.get(added)) }, inPart: [] };
+const judge = (result, extra = {}) => changes({ key: added, texts: heldRules, checks: [], runs: [], cases: [review],
+  now: { without: { review: result }, prevented: {} }, ...extra });
+for (const verdict of ["fail", "pass"]) {
+  const result = { verdict, removal };
+  ok(judge(result).answer === (verdict === "fail" ? "yes" : "no"), `a matching ${verdict} answers for the rule removed`);
+  for (const [why, prior] of [
+    ["no removal record", { verdict }],
+    ["only the older rule removed", { verdict, removal: { ...removal, rules: { old: removal.rules.old } } }],
+    ["an extra rule", { verdict, removal: { ...removal, rules: { ...removal.rules, extra: fingerprint("extra") } } }],
+    ["a different case", { verdict, removal: { ...removal, name: "another" } }],
+    ["missing coverage", { verdict, removal: { ...removal, inPart: undefined } }],
+    ["changed coverage", { verdict, removal: { ...removal, inPart: [added] } }],
+  ]) {
+    ok([false, true].every(harm => judge(prior, { harm }).answer === "unread"),
+      `a ${verdict} with ${why} cannot answer for the added rule`, show(judge(prior)));
+  }
+}
+const stale = { verdict: "fail" }, changed = new Map(heldRules).set("old", "Changed");
+ok(judge({ verdict: "pass", removal }, { texts: changed }).answer === "unread"
+  && judge({ verdict: "fail", removal }, { texts: changed }).answer === "unread", "changing a co-removed rule invalidates both verdicts");
+const other = { ...review, name: "other" };
+const both = { without: { review: stale, other: { verdict: "pass", removal: { ...removal, name: other.name } } }, prevented: {} };
+ok([false, true].every(harm => judge(stale, { cases: [review, other], now: both, harm }).answer === "unread"),
+  "a verified pass beside an unverified failure leaves a gap");
+const independent = { ...both, fired: { "w#B": 1 }, prevented: { [added]: 1 } };
+ok(show(judge(stale, { now: independent, runs: [["w#B"]] }).sources) === show(["step", "correction"])
+  && judge(stale, { now: independent, runs: [["w#B"]], harm: true }).answer === "unread",
+  "an old failure gets no credit beside independent positives, which still do not apply to rare harm");
+const verified = { verdict: "fail", removal: { ...removal, name: other.name } };
+ok([false, true].every(harm => {
+  const now = { without: { review: stale, other: verified } };
+  return show(judge(stale, { cases: [review, other], now, harm }).why) === show(["its staged case other failed without it"]);
+}), "an independently verified case can still show a change");
+
+const texts = new Map([["x", "First"], ["k", "Second"], ["other", "Third"]]);
+const fixture = (name, inPart) => ({ name, holds: [...texts.keys()], inPart });
+const a = fixture("a", ["x"]), b = fixture("b", ["other"]), part = fixture("b", ["x"]);
+const resultOf = ({ name, inPart }, verdict) => ({ verdict, removal: {
+  name, rules: Object.fromEntries([...texts].map(([key, text]) => [key, fingerprint(text)])), inPart,
+} });
+const now = { at: "2026-11-01", from: "2026-09-01T00:00:00Z", whole: true, fired: { "w#A": 2 }, prevented: { k: 1 }, without: { a: resultOf(a, "fail"), b: resultOf(b, "pass") } };
+const base = { texts, key: "x", checks: [], runs: [], cases: [], harm: false, now };
 ok(changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]] }).answer === "yes" && changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]] }).why[0] === "2 recorded step failures on pull requests (w#A)",
   "a failed step counts toward change without attributing it to a particular check");
-ok(changes({ ...base, key: "k" }).why[0] === "1 correction names it as one that would have prevented it" && changes({ ...base, cases: [{ name: "a" }] }).why[0] === "its staged case a failed without it",
+ok(changes({ ...base, key: "k" }).why[0] === "1 correction names it as one that would have prevented it" && changes({ ...base, cases: [a] }).why[0] === "its staged case a failed without it",
   "so does a rule a correction names, and one whose staged case failed without it");
-const no = changes({ ...base, checks: ["scripts/b.mjs"], runs: [["w#B"]], cases: [{ name: "b", inPart: [] }] });
+const no = changes({ ...base, checks: ["scripts/b.mjs"], runs: [["w#B"]], cases: [b] });
 ok(no.answer === "no" && show(no.why) === show(["its staged case b passed without it", "no recorded step failure from 2026-09-01T00:00:00Z to 2026-11-01 (w#B)", "no correction names it"]),
   "a quiet step, a pass without the rule and no correction show no recorded change", show(no));
 const quiet = { ...base, checks: ["scripts/b.mjs"], runs: [["w#B"]] };
-const partial = [{ name: "b", inPart: ["x"] }];
+const partial = { cases: [part], now: { ...now, without: { b: resultOf(part, "pass") } } };
 ok(changes(quiet).answer === "unread" && changes({ ...quiet, now: { ...now, checks: { "w#B": { seconds: 4 } } } }).answer === "unread",
   "neither an absent failure nor a timed step shows a check enforced the rule on a core pull request");
 ok([false, true].every(harm => {
-  const result = changes({ ...base, cases: partial, harm });
+  const result = changes({ ...base, ...partial, harm });
   return result.answer === "unread" && result.why.some(w => w.includes("b") && w.includes("in part"))
-    && changes({ ...base, cases: [{ name: "a", inPart: ["x"] }], harm }).answer === "yes";
+    && changes({ ...base, cases: [a], harm }).answer === "yes";
 }), "a partial case can show a change but a pass cannot clear the whole rule, even for rare harm");
-ok(changes({ ...quiet, cases: partial }).answer === "unread" && changes({ ...quiet, cases: [{ name: "b" }] }).answer === "unread"
-  && changes({ ...quiet, cases: [{ name: "b", inPart: ["other"] }] }).answer === "no",
+ok(changes({ ...quiet, ...partial }).answer === "unread" && changes({ ...quiet, cases: [{ ...b, inPart: undefined }] }).answer === "unread"
+  && changes({ ...quiet, cases: [b] }).answer === "no",
   "silence cannot fill a partial pass or missing coverage data, and a case's coverage is per rule");
 ok(changes(base).answer === "unread" && changes(base).why[0].startsWith("no check or staged case holds it, and a correction, its one record left, says only yes") && changes({ ...base, key: "k" }).answer === "yes",
   "a rule nothing holds is not judged, since a correction, its one record left, can say yes but never alone a no");
@@ -67,12 +113,12 @@ ok(show(seen.fired) === show({ "w#A": 3, "w#B": 1 }) && show(seen.prevented) ===
 ok(changes({ ...base, checks: ["GitHub's ruleset"], runs: [[]] }).answer === "unread" && changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]], now: { at: "2026-11-01", prevented: {} } }).answer === "unread"
   && changes({ ...base, now: { at: "2026-11-01", fired: {} } }).answer === "unread",
   "a check no step runs, a span whose failed steps or corrections were not counted, leave the answer unread");
-const unrun = changes({ ...base, cases: [{ name: "c" }] }), half = changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#B"]], cases: [{ name: "b", inPart: [] }, { name: "c" }] });
+const unrun = changes({ ...base, cases: [{ name: "c" }] }), half = changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#B"]], cases: [b, { name: "c" }] });
 ok(unrun.answer === "unread" && unrun.why.includes("its staged case c was not run without it in this pruning") && half.answer === "unread" && half.why.some(w => w.startsWith("its staged case c was not run"))
-  && changes({ ...base, harm: true, cases: [{ name: "b", inPart: [] }, { name: "c" }] }).answer === "unread",
+  && changes({ ...base, harm: true, cases: [b, { name: "c" }] }).answer === "unread",
   "a staged case whose verdict without the rule was not read leaves the answer unread, never a no, for a rule that guards against rare harm too", `${JSON.stringify(unrun)} ${JSON.stringify(half)}`);
-ok(changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]], harm: true }).answer === "unread" && changes({ ...base, harm: true, cases: [{ name: "b", inPart: [] }] }).answer === "no"
-  && changes({ ...base, harm: true, key: "k", cases: [{ name: "a" }] }).why.length === 1,
+ok(changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]], harm: true }).answer === "unread" && changes({ ...base, harm: true, cases: [b] }).answer === "no"
+  && changes({ ...base, harm: true, key: "k", cases: [a] }).why.length === 1,
   "a rule that guards against rare harm is judged by its staged case alone: neither its check nor a correction counts for it");
 
 // ---- does it reach the session ----

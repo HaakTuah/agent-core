@@ -7,7 +7,7 @@ import { list, stepsOf } from "../scripts/pruning-list.mjs";
 import { filesOf, wronglyOf } from "../scripts/check-cost.mjs";
 import { changes, ever } from "../scripts/pruning-questions.mjs";
 import { counts, runsRead, stepsAt } from "../scripts/pruning-read.mjs";
-import { R } from "../scripts/pruning-scratch.mjs";
+import { R, wholePass } from "../scripts/pruning-scratch.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 import { scratchHistory } from "../scripts/scratch-shallow.mjs";
 import { LONGEST } from "../scripts/yaml-keys.mjs";
@@ -100,8 +100,7 @@ const combined = (steps, prior) => ever([prior, span("2026-01-05", {})], "2026-0
 const answer = (steps, now, script) => {
   const checks = [`scripts/${script}.mjs`];
   // A whole staged pass would support a no only if the history is clear.
-  return changes({ key: rule.key, checks, runs: checks.map(x => stepsOf(x, steps)), cases: [{ name: "example", inPart: [] }], harm: false,
-    now: { ...now, without: { example: { verdict: "pass" } } } }).answer;
+  return changes({ key: rule.key, checks, runs: checks.map(x => stepsOf(x, steps)), harm: false, ...wholePass(now, rule) }).answer;
 };
 const after = combined(atC, back);
 ok(saved.fired[id("B")] === 1 && saved.numbers.overlap === 1 && saved.fireRevisions?.[workflow] === revision(first.src)

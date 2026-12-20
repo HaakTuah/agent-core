@@ -19,6 +19,8 @@
 // What follows (step()): a rule that changes what happens and reaches the session stays, and, read at a start or with a
 // check that costs, may be made cheaper; one that does not, read at a start, moves to a file read on need (step 1), and
 // read on need goes (step 2).
+import { isDeepStrictEqual as same } from "node:util";
+import { fingerprint } from "./rules.mjs";
 
 // The test of a script that holds a rule (scripts/x.mjs gives tests/x-test.mjs), or null for any other check: a name to
 // search bugs' text for, never a file read or run, on which ground tests/releases-test.mjs passes this line over.
@@ -105,9 +107,10 @@ function yesFrom(cases, steps = [], corrections = []) {
 
 // Does it change what happens: { answer: "yes" | "no" | "unread", why: [...], sources? }. `checks`, the rule's checks;
 // `partial`, whether all hold it in part; `runs`, the matching steps for each; `cases`, the staged cases that hold it;
-// `harm`, whether it guards against rare and severe harm; `now`, ever()'s counts.
-export function changes({ key, checks, partial, runs, cases, harm, now }) {
-  const { yes, no } = byCases(cases, now), unrun = caseGaps(key, cases, now);
+// `harm`, whether it guards against rare and severe harm; `now`, ever()'s counts. Staged evidence needs
+// `texts`, the current rules indexed by ruleTexts().
+export function changes({ key, checks, partial, runs, cases, harm, now, texts }) {
+  const { yes, no, gaps: unrun } = byCases(key, cases, now, texts);
   if (harm) return yes.length ? yesFrom(yes) : unrun.length ? { answer: "unread", why: unrun } : no.length ? { answer: "no", why: no }
     : { answer: "unread", why: ["it guards against rare and severe harm, judged by its staged case alone, and no case that holds it ran without it"] };
   const steps = [...new Set(runs.flat())];
@@ -119,15 +122,30 @@ export function changes({ key, checks, partial, runs, cases, harm, now }) {
   return { answer: "no", why: [...no, "no correction names it"] };
 }
 
-// What the staged cases `cases` that hold a rule say of it, by their verdicts without it in `now`: { yes, no }.
-function byCases(cases, now) {
-  const yes = [], no = [];
+// Compare the whole removal, including co-removed rules and partial coverage. Index the list once.
+export const ruleTexts = all => new Map(all.map(r => [r.key, r.text]));
+export function removalOf(c, texts) {
+  if (!Array.isArray(c.holds) || !c.holds.length || !Array.isArray(c.inPart)) return null;
+  if (!c.holds.every(key => texts?.get(key)) || c.inPart.some(key => !c.holds.includes(key))) return null;
+  const rules = Object.fromEntries(c.holds.map(key => [key, fingerprint(texts.get(key))]));
+  return { name: c.name, rules, inPart: c.inPart.toSorted() };
+}
+
+// A verdict without matching removal evidence supplies neither a yes nor a pass toward a no.
+function byCases(key, cases, now, texts) {
+  const yes = [], no = [], gaps = [];
   for (const c of cases) {
-    const v = now.without?.[c.name]?.verdict;
-    if (v === "fail") yes.push(`its staged case ${c.name} failed without it`);
-    else if (v === "pass") no.push(`its staged case ${c.name} passed without it`);
+    const result = now.without?.[c.name];
+    if (!result) gaps.push(`its staged case ${c.name} was not run without it in this pruning`);
+    else if (!c.holds?.includes(key) || !result.removal || !same(result.removal, removalOf(c, texts)))
+      gaps.push(`its staged case ${c.name} has no verified result for the current rules and coverage`);
+    else if (result.verdict === "fail") yes.push(`its staged case ${c.name} failed without it`);
+    else if (result.verdict === "pass") no.push(`its staged case ${c.name} passed without it`);
+    else gaps.push(`its staged case ${c.name} has no verdict`);
   }
-  return { yes, no };
+  if (!gaps.length && no.length && cases.every(c => c.inPart.includes(key)))
+    gaps.push(`its staged cases (${cases.map(c => c.name).join(", ")}) passed without it but hold it only in part`);
+  return { yes, no, gaps };
 }
 
 // That a step of `steps`, which run a rule's checks, failed on a pull request in the span, or nothing.
@@ -138,16 +156,6 @@ function byFires(steps, now) {
 
 // That `n` corrections name a rule as one that would have prevented them, or nothing.
 const byCorrections = n => (n ? [`${times(n, "correction")} name${n === 1 ? "s" : ""} it as one that would have prevented ${n === 1 ? "it" : "them"}`] : []);
-
-// A missing verdict still blocks a no even if another case covers the rule. Partial passes do not add up
-// to whole coverage. A case may hold one rule whole and another in part.
-function caseGaps(key, cases, now) {
-  const unrun = cases.filter(c => !["pass", "fail"].includes(now.without?.[c.name]?.verdict)).map(c => c.name);
-  if (unrun.length) return [`its staged case ${unrun.join(", ")} was not run without it in this pruning`];
-  if (!cases.length || cases.some(c => Array.isArray(c.inPart) && !c.inPart.includes(key))) return [];
-  const scope = cases.every(c => Array.isArray(c.inPart)) ? "only in part" : "with no proof of whole coverage";
-  return [`its staged cases (${cases.map(c => c.name).join(", ")}) passed without it but hold it ${scope}`];
-}
 
 // Collect the gaps that prevent a no, including limits on what silence can show.
 function gapsForNo({ checks, partial, runs, cases, now }, unrun) {

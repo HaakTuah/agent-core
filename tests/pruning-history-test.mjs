@@ -6,6 +6,7 @@ import { wronglyOf } from "../scripts/check-cost.mjs";
 import { stepsOf } from "../scripts/pruning-list.mjs";
 import { changes, ever } from "../scripts/pruning-questions.mjs";
 import { runsRead, stepsAt } from "../scripts/pruning-read.mjs";
+import { wholePass } from "../scripts/pruning-scratch.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 import { scratchHistory } from "../scripts/scratch-shallow.mjs";
 
@@ -42,8 +43,7 @@ const answer = (span, script) => {
   const checks = ["scripts/" + script + ".mjs"], runs = checks.map(c => stepsOf(c, steps));
   const now = ever([{ at: to, from, recorded: true, prevented: {}, ...span }], from, steps);
   // A whole staged pass would support a no only if the history is clear.
-  return changes({ key: "rule", checks, runs, cases: [{ name: "example", inPart: [] }], harm: false,
-    now: { ...now, without: { example: { verdict: "pass" } } } }).answer;
+  return changes({ key: "rule", checks, runs, harm: false, ...wholePass(now, { key: "rule", text: "a rule" }) }).answer;
 };
 const legacy = { fired: { [shared]: 1 } };
 ok(answer(legacy, "left") === "unread" && answer({ ...legacy, fireRevisions: { [longer]: old } }, "left") === "unread",

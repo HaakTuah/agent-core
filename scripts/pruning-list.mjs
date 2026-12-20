@@ -2,7 +2,7 @@
 // functions over the rules, their numbers, the checks' steps and the record, which read nothing from the host, and the
 // proposals folder UNHELD. pruning.mjs, beside this file, says what the list holds and exports these.
 import { UNHELD, ordered, overlapNote } from "./pruning-record.mjs";
-import { changes, reaches, costs, step, costSaid, costOrder, checkFiles, ever } from "./pruning-questions.mjs";
+import { changes, reaches, costs, step, costSaid, costOrder, checkFiles, ever, ruleTexts } from "./pruning-questions.mjs";
 import { byReason, decisions, note, proposal } from "./pruning-note.mjs";
 import { ROOT } from "./rules.mjs";
 import { entryFile, readEntries, reason } from "./holder-form.mjs";
@@ -129,12 +129,12 @@ export function unheldLines({ all, none = [], ownNone = [], noChecks = {}, start
 }
 
 // The three answers of the rule `r` (pruning-questions.mjs), `a`, and the step that follows, `s`, from what list() reads.
-function judged(r, { named, numbers, cases, steps, starts, toolStarts, called, hooks, now, seen }) {
+function judged(r, { named, numbers, cases, steps, starts, toolStarts, called, hooks, now, seen, texts }) {
   const holders = checkHolders(r.key, named), checks = holders.map(h => h.by);
   const runs = checks.map(by => stepsOf(by, steps)), held = cases.filter(c => c.holds.includes(r.key));
   const where = starts.has(r.key) ? "start" : toolStarts.has(r.key) ? "tool" : "need";
   const a = {
-    changes: changes({ key: r.key, checks, partial: holders.every(h => h.part), runs, cases: held, harm: rare(r, numbers[r.key]), now: seen }),
+    changes: changes({ key: r.key, checks, partial: holders.every(h => h.part), runs, cases: held, harm: rare(r, numbers[r.key]), now: seen, texts }),
     reaches: reaches({ checks, where, called: called[r.file] ?? null, picks: now.picked ? now.picked[r.file] ?? 0 : null, hooks }),
     cost: costs({ key: r.key, file: r.file, text: r.text, where, steps: runs.flat(), files: checkFiles(checks), now }),
   };
@@ -163,9 +163,10 @@ export function list(input) {
   const absent = "- No pruning is recorded yet: nothing to answer (`node scripts/pruning.mjs --due`).";
   if (!now) return note(full, refs => [...first(refs), absent], [absent]);
   const goes = [], cheaper = [], early = [], unread = [], unjudged = [], seen = ever(p, since, steps);
+  const texts = ruleTexts(all);
   let stays = 0;
   for (const r of all) {
-    const j = judged(r, { named, numbers, cases, steps, starts, toolStarts, called, hooks, now, seen });
+    const j = judged(r, { named, numbers, cases, steps, starts, toolStarts, called, hooks, now, seen, texts });
     if (j.s.step === "stays") stays++;
     else if (j.s.step === "unjudged") unjudged.push({ key: r.key, why: j.a.changes.why.join("; ") });
     else {
