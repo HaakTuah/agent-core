@@ -1,6 +1,6 @@
 // The stalled lanes (roles/orchestrator.md, "A stalled lane"; core archive 200): run in a project's clone on every
 // wake of its orchestrator, it reads the repository's open pull requests (gh, page by page) and the time of each one's
-// newest commit, and prints those whose branch has had no push for longer than the given hours (HOURS unless --hours
+// newest commit, prints obsolete waits and lists lanes with no push for longer than the given hours (HOURS unless --hours
 // says otherwise), oldest first, so that no session's word that a lane is "running" stands in for the clock, each
 // marked where its description holds no hand-off note (tasks/tools.md, "A change of tool loses nothing"; #306), the
 // line "Hand-off:" the fresh builder reads first, and where its newest commit that is no merge names no next step (tasks/tools.md, "Each
@@ -19,11 +19,12 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { REPO } from "./core-cost.mjs";
-import { aBranch, aRepository, jsonWithin, parseBounded } from "./guards.mjs";
+import { aRepository, jsonWithin, parseBounded } from "./guards.mjs";
 import { readOwn } from "./own-read.mjs";
 import { read } from "./queue.mjs";
 import { reviewEvents } from "./review-comments.mjs";
 import { LOOP, afterCleared, loopLines, loopOf, roundHeads } from "./review-rounds.mjs";
+import { BODY_BYTES, branchOf, commentTime, waitFacts } from "./wait-facts.mjs";
 import { timeOf } from "./moment.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -120,8 +121,8 @@ export function standingStill({ queue, closed, pulls, notices, now, latest = nul
 export const MERGES_SKIPPED = 10;
 
 export const OPEN_PAGES = 50;
+const PAGES = 30;
 const PAGE_BYTES = 64 * (1 << 20);
-const BODY_BYTES = 256 * (1 << 10);
 const openRoute = repo => `repos/${repo}/pulls?state=open`;
 // A missing body projects as false. GitHub's explicit null says the pull request has no description.
 const PULL_ROW = '[.number, .title, .head.ref, .head.sha, .head.repo.full_name, .draft, (if has("body") then .body else false end), (.labels | if type == "array" then map(if type == "object" then .name else null end) else null end), .base.ref, .base.repo.default_branch]';
@@ -134,7 +135,7 @@ const PULL_ROW = '[.number, .title, .head.ref, .head.sha, .head.repo.full_name, 
 export function openPulls(repo, api) {
   const pulls = paged(api, openRoute(repo), `.[] | ${PULL_ROW} + [.base.sha] | @json`, OPEN_PAGES)
     .map(([number, title, ref, sha, from, draft, body, labels, base, trunk, baseSha]) => ({
-      number, title, ref, sha, baseSha, own: aRepository(from) ? from.toLowerCase() === repo.toLowerCase() : null, draft, body: body || "", labels, base: base ?? "", trunk: trunk ?? "",
+      number, title, ref, sha, baseSha, own: aRepository(from) ? from.toLowerCase() === repo.toLowerCase() : null, draft, body: body === null ? "" : body, labels, base: base ?? "", trunk: trunk ?? "",
     }));
   for (const p of pulls) {
     if (!p.own || !/^[0-9a-f]{40}$/.test(p.sha)) continue;
@@ -159,7 +160,7 @@ export function openPulls(repo, api) {
 // The rows of a list GitHub gives a page at a time, through `api` as openPulls takes it, each row a line of JSON that
 // `jq` writes unless a reader is given for the whole page; up to `most` pages.
 /** @param {(text: string, page: number) => any[]} [readPage] */
-export function paged(api, route, jq, most = 30, readPage = text => text.split("\n").filter(Boolean).map(l => parseBounded(l))) {
+export function paged(api, route, jq, most = PAGES, readPage = text => text.split("\n").filter(Boolean).map(l => parseBounded(l))) {
   const rows = [];
   for (let page = 1; page <= most; page++) {
     const got = readPage(api(`${route}${route.includes("?") ? "&" : "?"}per_page=100&page=${page}`, jq), page);
@@ -177,8 +178,6 @@ function inventoryPage(text, page) {
   if (page === OPEN_PAGES && rows.length === 100) throw new Error(`the open pull request list may continue past ${OPEN_PAGES} pages`);
   return rows;
 }
-
-const branchOf = ref => typeof ref === "string" && Buffer.byteLength(ref) <= 255 && aBranch(ref) ? ref : null;
 
 const labelName = name => typeof name === "string" && /^[^\u0000-\u001f\u007f-\u009f]{1,50}$/u.test(name) && name === name.trim();
 
@@ -239,13 +238,15 @@ export function changedSince(repo, api, sha, head) {
 // themselves"; #1182), each with loopOf's answer, or a problem where its comments, commits or files could not be read;
 // and those, in a loop or not, with a round asked after one that found nothing blocking (`after`, afterCleared's).
 // The reviews counted are those review-record.mjs counts, posted by `owner`'s account or Codex's. Reads only.
-export function loops(repo, api, pulls, owner) {
+export function loops(repo, api, pulls, owner, times = null) {
   const out = [];
   for (const p of pulls.filter(p => p.own && !String(p.ref).startsWith("dependabot/") && /^[0-9a-f]{40}$/.test(p.sha))) {
     try {
       const user = '{login: .user.login, type: .user.type}';
-      const comments = paged(api, `repos/${repo}/issues/${p.number}/comments`, `.[] | {at: .created_at, user: ${user}, body} | @json`);
-      const inline = paged(api, `repos/${repo}/pulls/${p.number}/comments`, `.[] | {in_reply_to_id, at: .created_at, commit_id, original_commit_id, path, user: ${user}, body} | @json`);
+      const rows = 'if type == "array" then .[] else null end';
+      const comments = paged(api, `repos/${repo}/issues/${p.number}/comments`, `${rows} | {at: .created_at, user: ${user}, body} | @json`);
+      const inline = paged(api, `repos/${repo}/pulls/${p.number}/comments`, `${rows} | {in_reply_to_id, at: .created_at, commit_id, original_commit_id, path, user: ${user}, body} | @json`);
+      times?.set(p.number, commentTime(comments, inline, PAGES * 100));
       const commits = paged(api, `repos/${repo}/pulls/${p.number}/commits`, ".[] | {sha, at: .commit.committer.date, parents: [.parents[] | {sha}]} | @json", 3);
       const events = reviewEvents(comments, inline, owner);
       const heads = roundHeads(events, commits), after = afterCleared(heads);
@@ -283,9 +284,16 @@ function main(args) {
     openInventory(repo, read).then(rows => console.log(JSON.stringify(rows))).catch(e => fail(e.message));
     return;
   }
-  const pulls = openPulls(repo, api);
-  console.log(print(stalled(pulls, Date.now(), hours, states), pulls.length, hours, reported(pulls, states)));
-  console.log(loopLines(loops(repo, api, pulls, repo.split("/")[0]), plain));
+  reportLanes(repo, api, hours, states);
+}
+
+function reportLanes(repo, api, hours, states) {
+  const pulls = openPulls(repo, api), comments = new Map(), now = Date.now();
+  console.log(print(stalled(pulls, now, hours, states), pulls.length, hours, reported(pulls, states)));
+  console.log(loopLines(loops(repo, api, pulls, repo.split("/")[0], comments), plain));
+  const { report, unread } = waitFacts(repo, pulls, now, { comments });
+  if (report) console.log(report);
+  if (unread) console.log(unread);
 }
 
 if (started(import.meta.url)) main(process.argv.slice(2));

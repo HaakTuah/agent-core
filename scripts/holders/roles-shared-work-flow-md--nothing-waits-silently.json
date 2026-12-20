@@ -1,5 +1,5 @@
 {
   "rule": "roles/shared/work-flow.md: Nothing waits silently",
-  "holder": "check: scripts/pr-description.mjs, in part",
+  "holder": ["check: scripts/pr-description.mjs, in part", "check: scripts/stalled.mjs, in part", "check: scripts/look.mjs, in part"],
   "behind": [218]
 }
