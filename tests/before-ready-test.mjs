@@ -51,14 +51,24 @@ const root = path.dirname(path.dirname(fileURLToPath(new URL("../scripts/before-
   const read = (steps, job = {}, workflow = {}) => {
     const jobs = { size: { steps, ...job }, other: { env: { UNUSED: "other job" } } };
     fs.writeFileSync(path.join(workflows, "size.yml"), JSON.stringify({ jobs, ...workflow }));
-    return stepsOf(dir, { baseRef: "main" });
+    return stepsOf(dir, { baseRef: "main", body: "${{ literal }}" });
   };
   const run = "echo kept", env = { FLAG: "sample" }, checkout = { uses: "actions/checkout@v4" }, node = { uses: "actions/setup-node@v4" };
   const kept = read([checkout, node, { run, if: true, env },
     { run, if: false }, { run, if: "false" }, { run, if: "${{ github.base_ref == 'main' }}" }]);
   ok(kept.length === 2 && kept[0].env.FLAG === env.FLAG && kept[1].run === run,
     "local setup stands in for the known actions, with booleans, a known condition and step env read");
+  const [literal] = read([{ run, env: { LABEL: "$RUNNER_TEMP", DATA: "${{ github.event.pull_request.body }}" } }]);
+  ok(literal.run === run && literal.env.LABEL === "$RUNNER_TEMP" && literal.env.DATA === "${{ literal }}",
+    "ordinary step values and supplied data are preserved as text");
+  const defaults = { run: { shell: "sh" } };
   for (const [kind, steps, job, workflow] of [
+    ["defaults", [{ run }], { defaults }],
+    ["defaults", [{ run }], {}, { defaults }],
+    ["env", [{ run, env: { PAGER: "example" } }]],
+    ["env", [{ run, env: { PATH: "." } }]],
+    ["does not know", [{ run, env: { LINE: "${{ first\nsecond }}" } }]],
+    ["expression", [{ run: "echo ${{ unfinished" }]],
     ["uses", [{ uses: "actions/upload-artifact@v4" }]],
     ["uses", [{ uses: "actions/checkout-extra@v4" }]],
     ["uses", [{ ...checkout, with: { ref: "another" } }]],

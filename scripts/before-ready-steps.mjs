@@ -1,6 +1,7 @@
 // Last line: yes
 // Done: refuse unsupported steps, conditions and inherited environments before running either local job.
 // Only the core's own ready checks (#1480). The merge worktree and local Node stand in for setup.
+import { localEnv } from "./before-ready-env.mjs";
 import { own } from "./own-mend.mjs";
 
 export const CONDITIONS = {
@@ -35,8 +36,30 @@ function enabled(at, test, values) {
   return CONDITIONS[key](values) === "true";
 }
 
+// Only the cap checks sharing the runner's files and the result of the bugs job need the host.
+export function hostStep(job, { run, env }, name) {
+  if (job === "own-description" && env?.BUGS === "${{ needs.bugs.result }}" && run.includes("$BUGS")) return true;
+  if (job === "size") {
+    if (env?.NUMBER === "${{ github.event.pull_request.number }}" && run.includes('"$RUNNER_TEMP/raise"')) return true;
+    if (env?.OWNER === "${{ github.repository_owner }}" && run.includes(" --raise ") && run.includes('"$RUNNER_TEMP/raise/')) return true;
+  }
+  if (/\$(?:\{)?RUNNER_TEMP\b/u.test(run)) unsupported(name, "runner dependency");
+  return false;
+}
+
+// The same protections apply at launch. Never relax them to satisfy a workflow.
+export function stepInputs(name, env, given) {
+  const inputs = Object.fromEntries(Object.entries(env ?? {}).map(([k, v]) => [k, given(v)]));
+  const child = localEnv(inputs);
+  for (const [key, value] of Object.entries(inputs)) {
+    if (!/^[A-Za-z_]\w*$/u.test(key) || value.includes("\0") || !Object.hasOwn(child, key) || child[key] !== value) unsupported(name, "step env");
+  }
+  return inputs;
+}
+
 export function runSteps(workflow, file, id, values) {
   const job = workflow?.jobs?.[id], at = `${file}'s job ${id}`;
+  if (workflow?.defaults !== undefined || job?.defaults !== undefined) unsupported(at, "run defaults");
   if (workflow?.env !== undefined) unsupported(file, "workflow env");
   if (job?.env !== undefined) unsupported(at, "job env");
   if (!Array.isArray(job?.steps)) unsupported(at, "steps list");

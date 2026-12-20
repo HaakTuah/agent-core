@@ -162,7 +162,6 @@ function searchOf(literal) {
 // bounded, as by a length checked before, or its file in another open lane's pull request, named, to be rewritten once
 // that merges, or its mend in the issue named: { file, pattern (as /source/flags), why }.
 const LEFT = [
-  { file: "scripts/before-ready.mjs", pattern: "/\\$\\{\\{\\s*(?!\\s)((?:(?!\\}\\})\\S|[^\\S\\n\\r\\u2028\\u2029]+(?!\\}\\})(?=\\S))*)\\s*\\}\\}/gu", why: "own bounded text: run/env values of steps of the core's own two workflow jobs, read via readOwn" },
   { file: "scripts/comment-only-yaml.mjs", pattern: "/ +$/u", why: "outside input: Block scalar header line of a YAML file version in a pull request; mended under #2100" },
   { file: "scripts/comment-only-yaml.mjs", pattern: "/\\\\*\"$/u", why: "outside input: Quoted YAML value from before/after versions of a pull request's file; mended under #2100" },
   { file: "scripts/comment-only-yaml.mjs", pattern: "/'+$/u", why: "outside input: Quoted YAML value from before/after versions of a pull request's file; mended under #2100" },

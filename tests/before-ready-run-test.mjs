@@ -156,6 +156,7 @@ ok(ranFor("main") && !ranFor("trial/692-B"),
   write(dir, "inventory/a.md", "old\n");
   write(dir, "old", "x");
   write(dir, check, `import fs from "node:fs";
+if (process.env.BASE_SHA && !process.env.PR_BODY && !process.env.EXTRA_INPUT) console.error("inventory inputs checked");
 if (fs.existsSync("base-only") && !fs.existsSync("staged")) {
   console.error("FAIL missing claim. Mend: update the inventory");
   process.exitCode = 1;
@@ -175,8 +176,9 @@ if (fs.existsSync("base-only") && !fs.existsSync("staged")) {
   // Use the checkout's own entry point, with its YAML reader, without committing the tools to the fixture.
   for (const f of ["scripts", ".packages/package.json", ".packages/package-lock.json", ".packages/node_modules/.package-lock.json", ".packages/node_modules/yaml"])
     fs.cpSync(path.join(path.dirname(script), "..", f), path.join(dir, f), { recursive: true });
-  const local = (nodeArgs = ["scripts/before-ready.mjs"]) => spawnSync(process.execPath, [...nodeArgs, ...args], { cwd: dir, env, encoding: "utf8" });
+  const local = (nodeArgs = ["scripts/before-ready.mjs"]) => spawnSync(process.execPath, [...nodeArgs, ...args], { cwd: dir, env: { ...env, EXTRA_INPUT: "unused" }, encoding: "utf8" });
   const result = local();
+  ok(result.stderr.includes("inventory inputs checked"), "inventory gets its base without description or unrelated settings");
   ok(result.status === 1 && result.stderr.includes("FAIL missing claim") && mended(result.stderr) && trees(dir) === 1,
     "the merge includes the new base, ignores the staged repair and fails with the inventory's mend", result.stderr);
   // Model a short path that Node keeps and Git expands. Use a junction name that cannot be an 8.3 alias.

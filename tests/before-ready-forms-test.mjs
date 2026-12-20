@@ -38,6 +38,62 @@ r = run(project, description("the project's description\n"), "--base", "main");
 ok(r.status === 0 && r.out.includes(`args ["copies","description","--from-calls","--description","<file>","--base","HEAD^1"] body "the project's description\\n"`) && trees(project) === 1,
   "in a project it runs its copy's checks.mjs on the copies and description parts alone, each with the inputs the project's own calls give (#1785), never the package checks, on the description given, against the merge's base", r.out);
 
+// #1480: compare synthetic inputs at each child. Replace gh on all systems, including Windows.
+{
+  const dir = repo("inputs"), created = "2026-12-01T00:00:00Z";
+  const sign = ["fixture", "only"].join("-");
+  const supplied = { ...env, EXTRA_INPUT: "unused", NODE_V8_COVERAGE: path.join(tmp, "coverage"), GH_TOKEN: sign, GITHUB_REPOSITORY: "example-owner/example-repo",
+    PR_HARDENING: "true", GITHUB_REF: "refs/pull/11/merge", CORE_PRINTER_MARK: "a".repeat(32), GIT_CONFIG_PARAMETERS: "'core.autocrlf=false'" };
+  const setup = `import cp from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+const spawn = cp.spawn;
+cp.spawn = (cmd, args, options) => {
+  if (cmd !== "gh") return spawn(cmd, args, options);
+  console.log("checking probe");
+  return spawn(process.execPath, ["inputs.mjs", "probe"], options);
+};
+syncBuiltinESMExports();`;
+  write(dir, "inputs.mjs", `const e = process.env, mode = process.argv[2];
+if (e.EXTRA_INPUT || "NODE_V8_COVERAGE" in e || e.CORE_PRINTER_MARK || !e.PATH || e.GIT_ALLOW_PROTOCOL !== "file" ||
+    !e.GIT_CONFIG_PARAMETERS?.includes("core.hooksPath=/dev/null") || e.GIT_CONFIG_PARAMETERS.includes("core.autocrlf")) process.exit(1);
+if (mode === "ordinary") {
+  if (["GH_TOKEN", "PR_BODY", "PR_CREATED", "BASE_SHA", "BASE_REF", "PR_HARDENING", "GITHUB_REPOSITORY", "GITHUB_REF", "INPUT"].some(k => k in e)) process.exit(1);
+} else {
+  if (e.GH_TOKEN !== ${JSON.stringify(sign)} || e.GITHUB_REPOSITORY !== "example-owner/example-repo" || e.GH_HOST !== "gh.invalid") process.exit(1);
+  if (mode === "probe") {
+    if (e.PR_BODY || e.PR_CREATED || e.BASE_SHA || e.PR_HARDENING || e.GITHUB_REF) process.exit(1);
+  } else if (e.PR_CREATED !== "${created}" || e.PR_HARDENING !== "true" || e.GITHUB_REF !== "refs/pull/11/merge" || !/^[a-f0-9]{40}$/.test(e.BASE_SHA) ||
+      (mode === "named" ? e.PR_BODY !== "input" || e.INPUT !== "chosen" : "PR_BODY" in e)) process.exit(1);
+}
+console.log("checked", mode);`);
+  write(dir, ".github/workflows/own-description.yml", `jobs:
+  own-description:
+    steps:
+      - env:
+          INPUT: chosen
+          GH_TOKEN: \${{ github.token }}
+          PR_BODY: \${{ github.event.pull_request.body }}
+          PR_CREATED: \${{ github.event.pull_request.created_at }}
+          PR_HARDENING: \${{ contains(github.event.pull_request.labels.*.name, 'hardening') }}
+          BASE_SHA: \${{ github.event.pull_request.base.sha }}
+        run: node inputs.mjs named
+      - run: node inputs.mjs ordinary
+`);
+  write(dir, ".github/workflows/size.yml", "jobs:\n  size:\n    steps: []\n");
+  const check = name => {
+    git(dir, "add", "-A"); git(dir, "commit", "-qm", name);
+    return spawnSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(setup)}`, script,
+      description("input"), "--base", "HEAD", "--created", created], { cwd: dir, env: supplied, encoding: "utf8" });
+  };
+  const result = check("core");
+  ok(result.status === 0 && result.stdout.includes("checked named") && result.stdout.includes("checked ordinary") &&
+    result.stdout.includes("checking probe") && !result.stdout.includes("gh could not read"), "the probe and named core step get their own inputs, the next step only its runtime");
+  write(dir, "core-manifest.md", "# Core manifest\n");
+  write(dir, "core/scripts/checks.mjs", 'await import("../../inputs.mjs");\n');
+  const copy = check("project");
+  ok(copy.status === 0 && copy.stdout.includes("checked copies"), "checks.mjs gets the project description inputs with the body by file alone");
+}
+
 // #1480: a child that ignores TERM keeps the step waiting. Its final line reaches us through the
 // inherited pipe even if only the step dies. Advance just the preflight clock, once the child is live.
 const blocked = repo("blocked");
