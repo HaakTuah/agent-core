@@ -152,36 +152,36 @@ for (const lead of some) STAGES[lead].after?.(lockProject);
   for (const lead of Object.keys(STAGES).filter(l => pair.includes(l))) STAGES[lead].mend(lockProject);
   for (const lead of pair) STAGES[lead].after?.(lockProject);
 }
+function mendsBoth(pair, what) {
+  for (const lead of pair) STAGES[lead].stage(lockProject);
+  const together = notDone(lockProject);
+  ok(JSON.stringify(together.map(m => m.lead)) === JSON.stringify(pair), what, report(together));
+  for (const lead of Object.keys(STAGES).filter(l => pair.includes(l))) STAGES[lead].mend(lockProject);
+  const mended = notDone(lockProject);
+  ok(!mended.length, "and their mends make both done", report(mended));
+}
 // (two whose stages both write the manifest's row *mutation tool*, taken out together: each still reported, and their
 // mends make both done, as the upgrade test's random draw takes them, #1107)
-{
-  const pair = ["16 November 2026, how strong the tests are", "23 November 2026, the mutation tool named from the core's list"];
-  for (const lead of pair) STAGES[lead].stage(lockProject);
-  const together = notDone(lockProject);
-  ok(JSON.stringify(together.map(m => m.lead)) === JSON.stringify(pair), "how strong the tests are and the mutation tool named from the list, taken out together, are each reported, exactly those", report(together));
-  for (const lead of Object.keys(STAGES).filter(l => pair.includes(l))) STAGES[lead].mend(lockProject);
-  ok(!notDone(lockProject).length, "and their mends make both done", report(notDone(lockProject)));
-}
+mendsBoth(["16 November 2026, how strong the tests are", "23 November 2026, the mutation tool named from the core's list"],
+  "how strong the tests are and the mutation tool named from the list, taken out together, are each reported, exactly those");
 // (two whose stages both write the workflow that runs a bug's test on its base, taken out together: each still
 // reported, and their mends make both done, as the upgrade test's random draw takes them, #1894)
-{
-  const pair = ["19 November 2026, the project's tests at the pace of a release", "30 November 2026, a bug's test fails on its base"];
-  for (const lead of pair) STAGES[lead].stage(lockProject);
-  const together = notDone(lockProject);
-  ok(JSON.stringify(together.map(m => m.lead)) === JSON.stringify(pair), "the tests at the pace of a release and a bug's test on its base, taken out together, are each reported, exactly those", report(together));
-  for (const lead of Object.keys(STAGES).filter(l => pair.includes(l))) STAGES[lead].mend(lockProject);
-  ok(!notDone(lockProject).length, "and their mends make both done", report(notDone(lockProject)));
-  for (const lead of pair) STAGES[lead].after?.(lockProject);
-}
+const bugPair = ["19 November 2026, the project's tests at the pace of a release", "30 November 2026, a bug's test fails on its base"];
+mendsBoth(bugPair, "the tests at the pace of a release and a bug's test on its base, taken out together, are each reported, exactly those");
+for (const lead of bugPair) STAGES[lead].after?.(lockProject);
 
 // (the system the tests run on, taken out beside the two whose stages together write a Linux test job: the tests a
 // change can reach adds a test file, a tree that passed is not run again writes the job that runs `node --test` there,
 // so the step is unasked; either alone leaves it asked, as the upgrade test's random draw of #2362 found)
 {
   const SYSTEM = "8 December 2026, the system the tests run on", pair = ["16 November 2026, the tests a change can reach", "18 November 2026, a tree that passed is not run again"];
-  let made = 0;
-  const asked = leads => { const d = kit(`a-dotnet-project-system-${made++}`, { nuget: "src", private: true }, { held: false }); for (const l of leads) STAGES[l].stage(d); return notDone(d, only(SYSTEM)).length > 0; };
-  ok(asked([SYSTEM]) && asked([SYSTEM, pair[0]]) && asked([SYSTEM, pair[1]]) && !asked([SYSTEM, ...pair]) && hidden(SYSTEM, [SYSTEM, ...pair]) && !hidden(SYSTEM, [SYSTEM, pair[0]]) && !hidden(SYSTEM, [SYSTEM, pair[1]]),
+  const [alone, withReach] = ["alone", "with-reach"].map(name => kit(`a-dotnet-project-system-${name}`, { nuget: "src", private: true }, { held: false }));
+  for (const d of [alone, withReach]) STAGES[SYSTEM].stage(d);
+  const asked = (d, lead) => {
+    if (lead) STAGES[lead].stage(d);
+    return notDone(d, only(SYSTEM)).length > 0;
+  };
+  ok(asked(alone) && asked(withReach, pair[0]) && asked(alone, pair[1]) && !asked(withReach, pair[1]) && hidden(SYSTEM, [SYSTEM, ...pair]) && !hidden(SYSTEM, [SYSTEM, pair[0]]) && !hidden(SYSTEM, [SYSTEM, pair[1]]),
     "the system the tests run on is asked alone and beside either of the two, and unasked beside both, as hiddenBy says");
 }
 
