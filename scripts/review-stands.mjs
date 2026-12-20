@@ -20,12 +20,14 @@ export function forTheHead(pull, commits, sha, merges, posted, light) {
   const carried = chain === undefined || light === undefined ? chain : standsFrom(pull, flat(commits), sha, merges, light);
   // (Codex's review is read at one only where it found nothing open: codexClear)
   const stand = (at) => chain === undefined || carried.has(at);
-  const forHead = chain === undefined ? posted : posted.filter((comment) => named(comment.body).some((at) => chain.has(at) || (carried.has(at) && blockingOf(comment.body) === 0)));
+  const namesHead = comment => named(comment.body).some(at => chain === undefined || chain.has(at)
+    || (carried.has(at) && blockingOf(comment.body) === 0));
+  const forHead = chain === undefined ? posted : posted.filter(namesHead);
   // the merge from main where the chain stops for want of proof (#323): a review of it, or of a later commit, stands
   const cut = chain === undefined ? undefined : unproved(pull, flat(commits), sha, merges);
   // (whether every posted review that stands names only commits light commits follow, so that the status says so)
   const lightly = chain !== undefined && forHead.length > 0 && !forHead.some((comment) => named(comment.body).some((at) => chain.has(at)));
-  return { chain, stand, forHead, cut, lightly };
+  return { chain, stand, namesHead, forHead, cut, lightly };
 }
 // the commits a comment names by their whole SHA, all forty characters (a shorter one can be made to match another),
 // on its first line alone, as a posted review's form writes the commit it read (review-marks.mjs's formOf): a commit
