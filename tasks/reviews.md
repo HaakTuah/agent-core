@@ -379,7 +379,7 @@ point 18). Each has its own purpose. A status can require a reading even on docs
       as above. The one condition that changes it is paired hosted delivery where all of these hold:
       - The PR opened on or after 12 December 2026, changes nothing that runs with power (point 3)
         and is neither a sync nor a pure revert. The default branch requires `security-review`
-        with advisory off and has no failed check at its newest commit (`tasks/hosts.md`).
+        with advisory off and has no failed check at its newest commit (save as `tasks/hosts.md` says).
       - On the draft's head the builder has verified every obligation the host does not enforce,
         including the owner's yes where due, design, independence and stronger project requirements.
         Check actual rules and results. A count that also accepts a fallback cannot guarantee a
