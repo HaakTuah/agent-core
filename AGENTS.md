@@ -103,9 +103,8 @@ The main lane follows file order.
   (`core-changes/releases.md`, "Each release is tried on core fixtures first") finds a bug of the core's, it is filed and built like any bug
   (`roles/shared/inbox.md`, "Bugs don't wait"), the orchestrator giving it a lane with no line in this file first.
   Nothing changes it. It does not mean the release is cut before its trial passes on the fix, nor that an idea the
-  trial brings joins without a line. Reason: 47 of the 392 pull requests merged in the core from 19 to 26 November
-  2026 changed the queue alone, each running the checks and, where its line names a `by:chat` item, waiting for a code
-  review (#1339). Held by nothing yet.
+  trial brings joins without a line. Reason: queue-only PRs ran checks and, for `by:chat` items,
+  waited for code review. Held by nothing yet.
 - **A bug fix and a rework of tests are built on Sonnet** (#767). By default, where "The builders" of
   `roles/orchestrator.md` picks Claude for a line that fixes a bug or reworks tests, the orchestrator starts its builder
   on Sonnet at high for bugs (even in tests), at medium for other test rework (`tools/claude.md`). A
@@ -120,7 +119,7 @@ The main lane follows file order.
   own pull request. It does not mean the order of "The builders" changes; nor that a Haiku or Sonnet builder decides
   what needs judgement (`tools/claude.md`, "Who to call"); nor that a design check, or a review of a rule or of what
   runs with power, leaves Opus at high; nor that it reaches another tool's part.
-  Reason: trials settled model and effort (#1023, #767) but left cheaper models and review costs untested (#2463).
+  Reason: trials settled model and effort but left cheaper models and review costs untested.
   Held in part by `tests/review-record-test.mjs` and `tests/cheaper-trial-test.mjs`
   for the counts by builder or reviewer from the review record and cost lines, with nothing yet checking which
   model and effort the orchestrator starts.
