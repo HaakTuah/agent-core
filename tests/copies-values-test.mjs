@@ -41,7 +41,7 @@ ok(pins(`Core: source-${OTHER}/core at ${SHA} ${DIGEST}`).join() === [OTHER, DIG
 ok(["Core:  at ", "Core: repo\tat ", "Core: repo at  ", "Core: repo at \u2028"].every(prefix => pins(prefix + SHA).join() === SHA),
   "an empty address, different spacing or a line separator before the pin leaves it visible");
 
-// #2116: count characters requested from the line's prefix. A clock threshold would depend on the runner.
+// #2116: bound the total input to the anchored Core expression, including repeated tests of the full line.
 for (const [shape, piece, wanted] of [
   ["commit hashes", `-${SHA}`, SHA],
   ["SHA-256 digests", `-${DIGEST}`, DIGEST],
@@ -50,20 +50,19 @@ for (const [shape, piece, wanted] of [
 ]) {
   const size = 240_000, prefix = "Core: ";
   const line = (prefix + piece.repeat(Math.floor((size - prefix.length) / piece.length))).padEnd(size);
-  const slice = String.prototype.slice;
-  let sliced = 0, values;
+  const exec = RegExp.prototype.exec;
+  let scanned = 0, values;
   try {
-    String.prototype.slice = function (...args) {
-      const result = slice.apply(this, args);
-      if (this === line && args[0] === 0) sliced += result.length;
-      return result;
+    RegExp.prototype.exec = function (input) {
+      if (this.source.startsWith("^Core: ")) scanned += input.length;
+      return exec.call(this, input);
     };
     values = pins(line);
   } finally {
-    String.prototype.slice = slice;
+    RegExp.prototype.exec = exec;
   }
-  ok(values.join() === wanted && sliced <= line.length, `a dense line of ${shape} keeps pin visibility with linear prefix work`,
-    `${sliced} prefix characters sliced on a ${line.length}-character line`);
+  ok(values.join() === wanted && scanned <= line.length, `a dense line of ${shape} keeps pin visibility with linear prefix work`,
+    `${scanned} characters passed to the Core expression on a ${line.length}-character line`);
 }
 
 ok(widens("/^\\.github\\/workflows\\/[^/]+\\.ya?ml$/u") && widens("/a\\d{2}b/") && widens("/(one|two) words here/"), "a pattern with a class, a quantifier, a class escape or an alternation matches more than one text");
