@@ -77,12 +77,20 @@ const pairs = Object.fromEntries(Object.entries({ "a-private-npm-game": { packag
   fs.writeFileSync(manifest, was);
 }
 // ---- each step taken out: exactly it is reported, with its mend; the mend as written makes it done ----
+const BUG_STEP = "30 November 2026, a bug's test fails on its base";
 const dir = dirs["a-dotnet-project"];
 for (const step of STEPS.filter(s => s.check)) {
   STAGES[step.lead].stage(dir);
   const missed = notDone(dir), expected = withKindsStep([step.lead]);
   ok(missed.length === expected.length && missed.every((m, i) => m.lead === expected[i] && m.mend.length > 20 && m.cost === only(m.lead)[0].cost),
     `taken out, ${expected.join(" and ")} reported, alone, with each mend and cost`, report(missed));
+  if (step.lead === BUG_STEP) {
+    const permissions = "job-level `permissions:` with only `contents: read` and, in a private repository, `issues: read`";
+    const mend = missed.find(m => m.lead === BUG_STEP)?.mend;
+    const note = entries(printed).find(entry => entry.includes(BUG_STEP));
+    ok(mend?.includes(permissions), "the bug job's mend asks for only the reads it needs at job level", mend);
+    ok(note?.includes(permissions), "the bug job's sync note asks for the same least job-level permissions", note);
+  }
   for (const lead of expected) STAGES[lead].mend(dir);
   const mended = notDone(dir, STAGES[step.lead].after ? STEPS : STEPS.filter(s => expected.includes(s.lead)));
   ok(!mended.length, `and its mend as written makes it done`, report(mended));
@@ -166,7 +174,7 @@ mendsBoth(["16 November 2026, how strong the tests are", "23 November 2026, the 
   "how strong the tests are and the mutation tool named from the list, taken out together, are each reported, exactly those");
 // (two whose stages both write the workflow that runs a bug's test on its base, taken out together: each still
 // reported, and their mends make both done, as the upgrade test's random draw takes them, #1894)
-const bugPair = ["19 November 2026, the project's tests at the pace of a release", "30 November 2026, a bug's test fails on its base"];
+const bugPair = ["19 November 2026, the project's tests at the pace of a release", BUG_STEP];
 mendsBoth(bugPair, "the tests at the pace of a release and a bug's test on its base, taken out together, are each reported, exactly those");
 for (const lead of bugPair) STAGES[lead].after?.(lockProject);
 
