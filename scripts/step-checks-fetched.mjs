@@ -8,7 +8,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { lycheeReads, readable, run as linksOn } from "./links.mjs";
+import { lycheeReads, readable, run as linksOn, trackedFolders } from "./links.mjs";
 import { linksIn, ruleFiles, toolFiles } from "./rule-files.mjs";
 import { keysTwice, reads } from "./workflows.mjs";
 import { run as toolsOn } from "./workflow-tools.mjs";
@@ -54,7 +54,7 @@ export function linkFindings(p, env = process.env) {
   // leads: rule-files.mjs, linksIn)
   const read = Object.assign(f => p.read(f), linksIn(p.root)), under = dir => p.files.filter(f => dir === "." || f.startsWith(`${dir}/`));
   const own = ruleFiles(read, under), rules = [...new Set([...own, ...toolFiles(read, under)])];
-  const folders = new Set(p.files.flatMap(f => f.split("/").slice(0, -1).map((_, i, s) => `${s.slice(0, i + 1).join("/")}/`)));
+  const folders = trackedFolders(p.files);
   const files = rules.filter(f => p.files.includes(f) && p.safe(f) && lycheeReads(f) && readable(readOwn(path.join(p.root, f), { root: p.root, bytes: true, bound: READ_MOST })));
   const r = linksOn({ program: env.LYCHEE, root: fs.realpathSync(p.root), files, tracked: new Set(p.files), folders, text: read });
   if (r.unread) throw new Error(`lychee could not run on the rule files: ${r.unread}`);

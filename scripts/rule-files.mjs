@@ -97,6 +97,21 @@ export function inSubmodule(f, isLink, text, isFolder, gitlinks) {
   const at = followLinks(f, isLink, text, p => under(p) || [...subs].some(g => g.startsWith(`${p}/`)) || isFolder(p), passed);
   return under(path.posix.normalize(f)) || passed.some(under) || (at !== null && (at === "" || under(at) || [...subs].some(g => g.startsWith(`${at}/`))));
 }
+// For repository-relative paths, a known folder already has every ancestor in the index.
+// Only the copy reader lists parents first. Buffer just the new part of that path for it.
+export function parentFolders(files, { trailingSlash = false, parentsFirst = false } = {}) {
+  const folders = new Set(), pending = [];
+  for (const file of files) {
+    for (let cut = file.lastIndexOf("/"); cut > 0; cut = file.lastIndexOf("/", cut - 1)) {
+      const folder = file.slice(0, trailingSlash ? cut + 1 : cut);
+      if (folders.has(folder)) break;
+      if (parentsFirst) pending.push(folder);
+      else folders.add(folder);
+    }
+    while (pending.length) folders.add(pending.pop());
+  }
+  return folders;
+}
 // Where readAt(commit) reads a path from: the path, from the root, of the file it leads to, every link on its way
 // followed as readAt follows it, or null where readAt reads nothing there; `follow` gives where any path leads, a
 // folder too (followLinks), and `links` the links on a path's way; `gitlinks` the submodules the tree holds, by their
@@ -119,7 +134,7 @@ export function placeAt(commit, run = args => gitExec(args, { encoding: "utf8", 
   const size = at => (mode(at) === undefined ? undefined : sizes.get(at));
   let folders = null;
   const isFolder = at => {
-    if (!folders) { mode(""); folders = new Set([...modes.keys()].flatMap(k => k.split("/").slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join("/")))); }
+    if (!folders) { mode(""); folders = parentFolders(modes.keys()); }
     return folders.has(at);
   };
   // (a link's text, read only where it is at most 4096 bytes, as a system's paths are; a longer one is none)

@@ -82,6 +82,8 @@ if (process.platform !== "win32") {
   fs.rmSync(path.dirname(action), { recursive: true });
 
   const agents = path.join(d, "AGENTS.md"), text = fs.readFileSync(agents, "utf8");
+  fs.writeFileSync(agents, `${text}\nSee [the folder](docs/).\n`);
+  ok(!ran(env, LINKS), "a tracked folder in a rule file is a valid link");
   fs.writeFileSync(agents, `${text}\nSee [the notes](docs/gone.md).\n`);
   const link = ran(env, LINKS);
   ok(link && !link.unread && link.mend.includes("`AGENTS.md`:") && link.mend.includes("to docs/gone.md"), "a link in a rule file to no tracked file is listed by file, line and link", link?.mend);

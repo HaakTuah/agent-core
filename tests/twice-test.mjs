@@ -37,8 +37,10 @@ const { ok, done } = tally();
 // The findings on the project, with the core fetched.
 {
   const dir = project("found");
+  write(dir, { "core/notes/part/a": "", "core/notes/part/b": "" });
   const before = fs.readFileSync(path.join(dir, "AGENTS.md"), "utf8"), notes = fs.readFileSync(path.join(dir, "docs/notes.md"), "utf8");
   const p = projectOf(dir, { fetched: path.join(core, ".git"), since: earlier });
+  ok([...p.copyFolders].filter(f => f.startsWith("notes")).join() === "notes,notes/part", "the copy lists shared folders once, parent first, without trailing slashes");
   const found = findings(p), line = re => found.find(f => re.test(f.line));
   const exact = found.filter(f => f.fix).map(f => f.line), close = found.filter(f => !f.fix).map(f => f.line);
   ok(line(/^docs\/quartz\.md is the core's docs\/quartz\.md at [0-9a-f]{7}, an earlier copy, byte for byte: no file names it, so it goes$/u)?.fix, "a file equal to one of an earlier copy, that no file names, goes", exact.join("\n"));

@@ -2,6 +2,7 @@
 // its links share), and what a path holds in a commit: its entry, its kind, whether it is a file, a link or a library's.
 import path from "node:path";
 import { textAt, exactPath, objectAt as objectIn } from "./git-objects.mjs";
+import { parentFolders } from "./rule-files.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 guardProcess();
@@ -152,16 +153,7 @@ export function listing(root, rev) {
   found.others = new Set(entries.filter(([mode]) => mode !== "100644" && mode !== "100755" && mode !== "120000").map(([, at]) => at));
   // (a submodule's entry by its path, with the commit it names)
   found.gitlinks = new Map(entries.filter(([mode]) => mode === "160000").map(([, at, id]) => [at, id]));
-  // (each folder is built once, from the entry's own path cut at its last slash, up to one already held, whose own ways are
-  // held too, so the cost is what the folders are and not the depth of each entry's way)
-  found.dirs = new Set();
-  for (const [, at] of entries) {
-    for (let cut = at.lastIndexOf("/"); cut > 0; cut = at.lastIndexOf("/", cut - 1)) {
-      const dir = at.slice(0, cut);
-      if (found.dirs.has(dir)) break;
-      found.dirs.add(dir);
-    }
-  }
+  found.dirs = parentFolders(found.ids.keys());
   // (the names in each folder, "." the root's, built once)
   found.children = new Map();
   for (const at of [...entries.map(([, a]) => a), ...found.dirs]) {

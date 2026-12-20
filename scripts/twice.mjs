@@ -38,6 +38,7 @@ import { ownText } from "./own-read.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { providerChanges } from "./provider-changes.mjs";
 import { fetchCore, inBare, releasesIn } from "./releases.mjs";
+import { parentFolders } from "./rule-files.mjs";
 import { started } from "./started.mjs";
 import { SKIP, filesFound, linked, listTree, safetyOf, textFiles } from "./twice-files.mjs";
 import { textFound } from "./twice-text.mjs";
@@ -112,7 +113,7 @@ export function projectOf(root, { fetched = null, since = null } = {}) {
   if (!line.path || !fs.existsSync(path.join(root, line.path))) return null;
   const copy = line.path, copyDir = path.join(root, copy);
   const copyFiles = listCopy(copyDir), copySet = new Set(copyFiles);
-  const copyFolders = new Set(copyFiles.flatMap(f => f.split("/").slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join("/"))));
+  const copyFolders = parentFolders(copyFiles, { parentsFirst: true });
   // (the library that carries the core is another repository's, whose files this never reads as the project's own)
   const library = line.library ? `${line.library.replace(/(?<!\/)\/+$/u, "")}/` : null;
   const outside = own.listed.filter(f => !f.startsWith(copy) && !(library && f.startsWith(library)));
