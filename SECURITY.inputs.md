@@ -191,7 +191,9 @@
      of an answer (16 MB for the inbox's own), 500 pages of 100 (a full 500th page leaves the comment history
      unread for the two records, missed ideas and `scripts/pruning-read.mjs`), for the take-out 1,048,576 characters of a text, past
      which it is left unread, and the first 100 edits of its history, and for the lease 16 MB of an answer, 10 pages of
-     30 comments from the newest, 4,000 characters of a comment's body, past which each is unread, and 60 s a call.
+     30 comments from the newest and 60 s a call. Lease records take only unedited comments up to 4,000 characters.
+     For hand-off size alone, `scripts/lease.mjs` reads the description or gathered note from those answers,
+     up to 65,536 UTF-16 code units per text. It reports an unknown size if it cannot establish the current text.
      For a pending wake or claim, `scripts/lease-wake.mjs` reads a UTC second (20 characters) on the lease
      or the hand-over's host time and checks one matching-refs answer for the exact stop branch under those limits;
      `scripts/lease-builder-starts.mjs` reads those same bounded comments once for a `new-lane.mjs` sample, with one

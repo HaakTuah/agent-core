@@ -26,6 +26,7 @@
 //   - Read alone (no --session): who holds the lease, its tool, its last wake and how long ago, whether that is over
 //     COLD_MINUTES old (the holder's cache lapsed) and whether it had builders running, and so whether a new orchestrator
 //     may be started; it writes nothing. Whoever starts one (the owner, the adviser) reads it first.
+//   - A status read, claim or renewal reports an oversized hand-off. Its size never decides who may act.
 //   - --hand-over <session or "any">: the hand-over note, written by whoever starts a fresh orchestrator in place of a
 //     cold one, or by an orchestrator that stops keeping no wake; the session it names, or with "any" the next that
 //     wakes save the holder it replaced, takes the lease.
@@ -36,7 +37,7 @@
 //   - --expect records a justified wake with the lease. It never schedules or authorises one.
 // It writes on the host only the lease comment, the hand-over note, the lease issue and its lock, and only where it is
 // run with --session or --hand-over. Comments are read from the newest back, at most PAGES pages, never failing past
-// them; a comment edited since it was written (`updated_at` past `created_at`) reads as none, since it never edits its own.
+// them; an edited comment is never a lease record. The size advice alone reads the current brief, including edits.
 // Node's own modules and gh.
 //
 //   node core/scripts/lease.mjs                                  who holds the lease, and whether one may be started
@@ -67,6 +68,7 @@ export const TITLE = "The orchestrator's lease shows two holders or a late wake"
 // hour after its last step; the look reads this far back; the most comments read.
 export const TERM_HOURS = 3, COLD_MINUTES = 60, LOOK_HOURS = 26, PAGES = 10, PER_PAGE = 30;
 const MAX_LOOK_FINDINGS = 100; // Leave room for long session IDs and the issue's attribution.
+const HAND_OFF_MARK = 20 * 1024;
 export const SENDER = "by:orchestrator";
 const HOUR = 3600000, MINUTE = 60000;
 const SESSION = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}$/u, TOOL = /^[a-z][a-z0-9-]{0,39}$/u;
@@ -329,7 +331,7 @@ export function hostOf(repo, read = ghRead, write = ghWrite) {
 
 // The hand-off's frame, the lease issue's first text, which the orchestrator keeps current at each change.
 export const frame = () => [
-  "This is the issue's current text.",
+  LIST.headings.current,
   "",
   "The newest lease comment names the queue holder (core/tasks/tools.md, \"One orchestrator works a queue\"). Update this hand-off at each change so a fresh orchestrator can resume from it. Link accessible decisions and give any missing context safe to share.",
   "",
@@ -552,6 +554,46 @@ function handOver(h, o, all, issue, entries, now, print) {
   return 0;
 }
 
+// GitHub supplies the comments but has no size advisory for the current lease brief.
+// A newer gathered note settles the question even if earlier pages are missing.
+// The description needs complete history: the lease reader may have stopped at its time cutoff.
+const briefText = text => typeof text === "string" && text.length <= 65536;
+
+// "One current text": the declaration opens the note, optionally after its session opener.
+// Skip blank lines and up to three spaces (four can start a code block). Count the original text.
+const opening = body => body.replace(/^(?:[ \t]*\r?\n)* {0,3}/u, "");
+function declaresBrief(body) {
+  const start = opening(body), opener = start.slice(0, start.indexOf(":") + 1);
+  const sender = opener.slice(0, -1).replace(/, on #\d+$/u, "");
+  const session = opener === OPENER || (sender.startsWith("From ") && LIST.openers.includes(sender));
+  const text = session ? opening(start.slice(opener.length)) : start;
+  const marker = LIST.headings.current;
+  return text.startsWith(marker) && (text.length === marker.length || /\s/u.test(text[marker.length]));
+}
+
+function handOffText(issue, rows, owner) {
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i], author = row?.user?.login;
+    if (typeof author !== "string" || !author) return null;
+    if (!sameLogin(author, owner)) continue;
+    if (!briefText(row.body)) return null;
+    if (declaresBrief(row.body)) return row.body;
+  }
+  return !rows.short && rows.length === issue.comments && briefText(issue.body) ? issue.body : null;
+}
+
+function handOffAdvice(issue, rows, owner) {
+  const body = handOffText(issue, rows, owner);
+  if (body === null) return `\nHand-off #${issue.number} size unknown. Verify the issue's current text before relying on the brief.`;
+  const bytes = Buffer.byteLength(body);
+  if (bytes <= HAND_OFF_MARK) return "";
+  return `\nHand-off #${issue.number} is ${bytes} UTF-8 bytes, past the ${HAND_OFF_MARK}-byte mark. `
+    + "Use the newest gathered note marked current by the owner's account, or the description if none. "
+    + "The holder preserves older notes and moves only settled history to a signed note. "
+    + "Start each summary with YYYY-MM-DD. Use one dated line of prose in your own plain words "
+    + "with source links, no copied text or current-text markers.";
+}
+
 // What a run with an issue (or none) does, once the host answers: prints its lines and gives its exit code.
 function run(h, o, now, print) {
   const here = standing(h, o, print);
@@ -578,8 +620,8 @@ function run(h, o, now, print) {
     return 0;
   }
   if (o.handOver !== null) return handOver(h, o, all, issue, entries, now, print);
-  if (o.session === null) { print([`The lease: #${issue.number}.`, ...said(holding(entries, now))].join("\n")); return 0; }
-  return wake(h, issue, entries, o, now, print);
+  if (o.session === null) { print([`The lease: #${issue.number}.`, ...said(holding(entries, now))].join("\n") + handOffAdvice(issue, rows, o.who)); return 0; }
+  return wake(h, issue, rows, entries, o, now, print);
 }
 
 // A wake where gh acts as another account: it writes nothing, opening no issue and taking no lease; another session's
@@ -594,11 +636,12 @@ function readOnly(read, issue, o, now, print, as) {
 }
 
 // A wake: Stop where another holds the lease, else the lease comment written.
-function wake(h, issue, entries, o, now, print) {
+function wake(h, issue, rows, entries, o, now, print) {
   const d = decide(entries, o.session, now);
   if (d.act === "stop") { print(`Stop: ${d.why} (#${issue.number}). Delete every wake of your own and stop; keep no wake.`); return 2; }
+  const advice = handOffAdvice(issue, rows, o.who);
   h.comment(issue.number, leaseText(o));
-  print(`${d.act === "renew" ? "Renewed" : "Claimed"} the lease (#${issue.number}): ${d.why}.${o.expect ? ` Expected wake: ${o.expect}.` : ""} Schedule a wake only for a concrete expected change or necessary productive work in flight (core/tasks/tools.md).`);
+  print(`${d.act === "renew" ? "Renewed" : "Claimed"} the lease (#${issue.number}): ${d.why}.${o.expect ? ` Expected wake: ${o.expect}.` : ""} Schedule a wake only for a concrete expected change or necessary productive work in flight (core/tasks/tools.md).${advice}`);
   return 0;
 }
 
