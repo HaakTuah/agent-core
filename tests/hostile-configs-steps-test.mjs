@@ -55,9 +55,7 @@ const unread = n => n.length === 1 && n[0].mend.includes("could not read the pro
   fs.mkdirSync(at);
   ok(unread(rule5(pointer)), "a directory supplies no list");
   fs.rmdirSync(at);
-  fs.symlinkSync("other.md", at);
-  ok(unread(rule5(pointer)), "the protected file must hold the list itself");
-  fs.unlinkSync(at);
+  // The link case stands with the other link checks in hostile-configs-manifest-link-test.mjs.
 }
 ok(unread(sec("")) && unread(sec(Buffer.from([0, 0xff, 0x35, 0x2e, 0]))), "steps.mjs: an empty SECURITY.md, or one of bytes, is reported as not read, never done");
 fs.rmSync(path.join(p, "SECURITY.md"));
