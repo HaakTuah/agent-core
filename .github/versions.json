@@ -1,5 +1,6 @@
 {
   "about": "The versions the core pins that Dependabot cannot see, read by scripts/versions.mjs from where each is written (the version is never copied here); the core's own monthly run of .github/workflows/versions.yml opens an enhancement issue here for each one behind.",
+  "nodeLeast": ".node-least",
   "entries": [
     {
       "name": "node",

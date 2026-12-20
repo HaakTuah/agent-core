@@ -1,6 +1,7 @@
 // Weekly, in the core alone (#2649). A difference warrants inspection. It establishes neither a
 // material change nor access. Never forward publisher text or use a location from a response.
 import { createHash } from "node:crypto";
+import { publicText } from "../scripts/public-text.mjs";
 import { parseBounded } from "../scripts/guards.mjs";
 
 export const sources = Object.freeze({
@@ -39,21 +40,10 @@ function content(name, text) {
 }
 
 async function fingerprint(name, get) {
-  const response = await get(sources[name], { signal: AbortSignal.timeout(4500), redirect: "error", credentials: "omit" });
-  if (response.status !== 200 || !response.body) {
-    await response.body?.cancel();
-    return null;
-  }
-  // Bound decoded bytes even if compressed or sent without Content-Length.
   const limit = (name === "codex" ? 8 : name === "claude" || name === "antigravity" ? 3 : 1) * 1024 * 1024;
-  const decoder = new TextDecoder("utf8", { fatal: true });
-  let bytes = 0, text = "";
-  for await (const chunk of response.body) {
-    bytes += chunk.byteLength;
-    if (bytes > limit) return null;
-    text += decoder.decode(chunk, { stream: true });
-  }
-  const payload = content(name, (text + decoder.decode()).replaceAll("\r\n", "\n").trim());
+  const text = await publicText(sources[name], limit, get);
+  if (text === null) return null;
+  const payload = content(name, text.replaceAll("\r\n", "\n").trim());
   return payload && createHash("sha256").update(payload).digest("hex");
 }
 

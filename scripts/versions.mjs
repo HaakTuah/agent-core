@@ -1,3 +1,5 @@
+// Last line: yes
+// Done: Withhold a least Node proposal unless the selected line has passed its verified support end.
 // The versions check ("The newest stable version, unless there is a reason" in tasks/updates.md), for every project
 // that takes the core and for the core itself: each version in the config is read from its file and compared with its
 // registry's newest stable release old enough to take (floor rule 7). The config, a JSON file its versions workflow
@@ -7,14 +9,16 @@
 // "how" (what a builder does to take it). Run monthly by the versions workflow (.github/workflows/versions.yml), which
 // opens an enhancement issue for each one behind. Node's own modules, npm, and PyPI's JSON API for a "pypi" entry. It
 // reads files of the project it is run in (its git root), the config's path from the directory it starts in.
+// The core's config also names ".node-least" as "nodeLeast" for the end of long-term support.
 //
 //   node <core>/scripts/versions.mjs <config>            one line each: up to date, or behind
 //   node <core>/scripts/versions.mjs <config> --issues   JSON: an issue's key, title and body for each one behind
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { readOwn } from "./own-read.mjs";
+import { nodeSupport } from "./node-support.mjs";
 import { started } from "./started.mjs";
-import { parseBounded } from "./guards.mjs";
+import { opener, parseBounded } from "./guards.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 guardProcess();
@@ -76,9 +80,9 @@ export function pypiTimes(json) {
   if (!Object.keys(out).length) throw new Error("PyPI's answer dates no release");
   return out;
 }
-async function times(e) {
+async function times(e, get) {
   if (registryOf(e) === "pypi") {
-    const res = await fetch(`https://pypi.org/pypi/${encodeURIComponent(e.name)}/json`);
+    const res = await get(`https://pypi.org/pypi/${encodeURIComponent(e.name)}/json`);
     if (!res.ok) throw new Error(`${e.name}: PyPI answered ${res.status}`);
     return pypiTimes(await res.json());
   }
@@ -108,16 +112,36 @@ export const issue = (e, to, config) => ({
   ].join("\n"),
 });
 
+export async function versionIssues(config, root, now, { report = null, get = fetch, warn = null } = {}) {
+  const { entries, nodeLeast } = parseBounded(readOwn(config, { root: path.dirname(config) }));
+  const behind = [];
+  for (const e of current(entries, root)) {
+    const to = newest(await times(e, get), e, now);
+    if (to && later(to, e.version) > 0) behind.push(issue(e, to, config));
+    report?.(`${e.name}: ${e.version} in ${e.file}; newest at least ${e.days} days old: ${to}${to && later(to, e.version) > 0 ? " (behind)" : ""}`);
+  }
+  if (nodeLeast !== undefined) {
+    const support = await nodeSupport(nodeLeast, root, now, get);
+    // An unsuccessful --issues step prevents the workflow publishing even the pins it already verified.
+    if (support.problem) {
+      if (!warn || !behind.length) throw new Error("FAIL: " + support.problem);
+      warn("Incomplete versions check. Only verified pins are reported. " + support.problem);
+      return behind;
+    }
+    if (support.issue) behind.push(support.issue);
+    report?.(support.summary);
+  }
+  return behind;
+}
+
 if (started(import.meta.url)) {
   const config = process.argv[2];
   if (!config) { console.error("FAIL: name the config: node <core>/scripts/versions.mjs <config> [--issues]"); process.exit(1); }
-  const { entries } = parseBounded(readOwn(config, { root: path.dirname(config) }));
   const root = gitExec(["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
-  const now = Date.now(), behind = [];
-  for (const e of current(entries, root)) {
-    const to = newest(await times(e), e, now);
-    if (to && later(to, e.version) > 0) behind.push(issue(e, to, config));
-    if (!process.argv.includes("--issues")) console.log(`${e.name}: ${e.version} in ${e.file}; newest at least ${e.days} days old: ${to}${to && later(to, e.version) > 0 ? " (behind)" : ""}`);
-  }
-  if (process.argv.includes("--issues")) console.log(JSON.stringify(behind));
+  const issues = process.argv.includes("--issues");
+  try {
+    const behind = await versionIssues(config, root, Date.now(), issues
+      ? { warn: message => console.error(opener("warning") + message) } : { report: console.log });
+    if (issues) console.log(JSON.stringify(behind));
+  } catch (err) { console.error(err.message); process.exit(1); }
 }

@@ -11,6 +11,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    shape and refuse where it fails, as floor topic 5 asks, its hostile tests trying each case. Each answers in 5 s at
    most, as its hostile tests time it (`scripts/hostile.mjs`), and each JSON it parses is nested 200 deep at most
    (`scripts/guards.mjs`); its limits name what it reads beyond that.
+   - Node's release schedule and the least major in `.node-least` (`scripts/node-support.mjs`).
+     Limits: one fixed public request without credentials or redirects, 4.5 s, 1 MiB decoded.
+     One regular file up to 1 MiB, one positive major of up to 9 digits. Check that line's start, LTS
+     and end dates in order, including alpha and maintenance dates where given.
+     Hostile tests: `tests/node-support-test.mjs`.
    - the core's weekly capability sources (`core-changes/capability-sources.mjs`). Fixed public
      addresses, no credentials or redirects, 4.5 s per request. Decoded limits: 8 MiB for the
      combined changelog feed, 3 MiB for each long Markdown changelog and 1 MiB otherwise.
