@@ -24,7 +24,8 @@ import { NO_COST } from "./pr-cost.mjs";
 import { snapshotLine } from "./usage.mjs";
 import { seen } from "./guards.mjs";
 import { combinedDeclaration } from "./review-assessment.mjs";
-import { firstLine, postedKind } from "./review-record.mjs";
+import { postedKind } from "./review-record.mjs";
+import { named as reviewHeads } from "./review-stands.mjs";
 import { WORKFLOW, gitTree, setOf } from "./power.mjs";
 import { pricesFrom } from "./replay-results.mjs";
 import { started } from "./started.mjs";
@@ -105,7 +106,10 @@ function costReader(body) {
 // The last review may report its helper session for the whole revision (#2463). Two
 // observations can overlap, and a change of head says nothing about a change of session.
 function reviewCost(mine) {
-  const heads = new Set(mine.map(c => /\b[0-9a-f]{40}\b/u.exec(firstLine(c.body))?.[0]));
+  const heads = new Set(mine.map(({ body }) => {
+    const commits = reviewHeads(body);
+    return commits.length === 1 ? commits[0] : undefined;
+  }));
   const readers = new Set(mine.map(c => costReader(c.body)));
   if (heads.size !== 1 || heads.has(undefined) || readers.size !== 1 || readers.has(null)) return null;
   let cost = null;
