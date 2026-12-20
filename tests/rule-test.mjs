@@ -12,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { named } from "../scripts/holders.mjs";
+import { ruleOf } from "../scripts/printer.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 import { citation, context, coreSlots, filled, find, FIRED, fired, joined, manifestSlots, namesOf, ofCheck, pointed, run, titlesOf, uncited, unheld, whole } from "../scripts/rule.mjs";
 import { slotDefinitions } from "../scripts/slots.mjs";
@@ -143,6 +144,22 @@ ok(!open.length, "no rule of the core is given with a slot left in italics that 
 ok(ctx.values.get("progress file")?.startsWith("`QUEUE.md`") && ctx.values.get("owner's account") === `\`${CORE.split("/")[0]}\``,
   "the core fills its slots from its own AGENTS.md");
 ok(titlesOf(ctx.all, [fs.readFileSync(path.join(root, "roles/shared/inbox.md"), "utf8")]).has("bugs don't wait"), "a rule's lead is a title a quote may cite");
+
+// #3128: the words check used to explain its method outside the holder sentence.
+{
+  const { code, out } = run(["core-changes/rules.md: Rules are written for any project"], root);
+  const rule = out.split("\n\n")[0];
+  ok(code === 0 && !/general\.mjs|check reads|reads (?:each|added) line/u.test(rule),
+    "the words rule gives no detector or description of its search", rule);
+  ok(["what differs is a slot", "floor or the modules", "add the word to the list", "scripts/general.json",
+    "PR that rewords it", "new text", "archive/", "reports/", "never use a gendered pronoun", "for the owner",
+    "Leave older records", "own words quoted with `>`", "records moved word for word", "do not count as new text",
+    "Reason: projects differ", "an owner may be anyone"].every(part => rule.includes(part)),
+    "the rule keeps the list and its upkeep, the scope, exceptions and reason", rule);
+  const stopped = await ruleOf("node", ["scripts/general.mjs", "scripts/general.json", "--base", "HEAD^1"], root, null);
+  ok(stopped.includes(out) && out.includes("**A fact earns a module of its own by the measure**"),
+    "without a narrower report the stopped session gets the same whole rule and the rule it names", stopped);
+}
 
 // ---- the hidden place (#692, point 13's plan, step 4): a rule a trial's setup moved there is given whole under its old
 // key, and the slots of AGENTS.md's part there are filled ----
