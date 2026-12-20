@@ -1,5 +1,6 @@
 // The licence scan and sync step 840 must agree on addresses in files Git marks -text (#2256 point 6).
-import { PROJECT, asOutput, done, ok, run, write } from "../scripts/licence-scan-stage.mjs";
+import { PROJECT, asOutput, done, entry, json, ok, run, write } from "../scripts/licence-scan-stage.mjs";
+import { check, configAt, loadConfig } from "../scripts/licences.mjs";
 import { truncateSync } from "node:fs";
 import { join } from "node:path";
 import { mended } from "../scripts/mend.mjs";
@@ -13,6 +14,29 @@ const address = model(1);
 const script = (prefix, url = address) => write(file, `${prefix}fetch("${url}");\n`);
 const missing = message => message.includes(`${file} fetches a model's weights from ${address}`) && message.includes("names that address");
 const nothing = () => {};
+
+// The summary counts both scan and audit reports, even when the audit also fails (#3135).
+{
+  const seed = dir => {
+    script("")(dir);
+    entry({ name: "Fern", kind: "model", licence: "MIT", publisher: "Marsh", digest: "a".repeat(64) })(dir);
+  };
+  const result = run(dir => {
+    const path = join(dir, "licences.json"), config = loadConfig(path, dir);
+    const read = base => check(config, dir, base, configAt(dir, base, path));
+    const manual = read(null), standing = read("HEAD");
+    ok(manual.reports.length === 1 && missing(manual.reports[0]) && manual.failures.length === 1 &&
+      manual.failures[0].includes("one exact version") && mended(asOutput(manual.failures)) && manual.summary.includes("; 1 reported; 1 failing"),
+      "without a base the summary separates the address report from the missing version failure", manual.summary);
+    ok(standing.reports.length === 2 && !standing.failures.length && standing.summary.includes("; 2 reported; 0 failing"),
+      "the summary counts both standing findings without claiming a licence change", standing.summary);
+    json("audit.json", audit => Object.assign(audit.entries.at(-1), { version: "1", address }))(dir);
+    const clean = read(null);
+    ok(!clean.reports.length && !clean.failures.length && clean.summary.endsWith("files scanned for what the audit must hold; 0 failing (floor rule 10)"),
+      "a complete audit keeps the clean summary", clean.summary);
+  }, seed);
+  ok(!result.length && !result.reports.length, "the corrected entry covers the fetch", asOutput(result));
+}
 
 function both(prefix) {
   let ask;

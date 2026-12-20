@@ -598,11 +598,11 @@ export function check(config, root, base = null, baseConfig = undefined) {
     // (the owner's yeses, by what each names; `needed`: those something off its list stood on, `onList`: those nothing did)
     accepted: config.accepted ?? [], needed: new Set(), onList: new Set(),
   };
-  const { failures, reports } = ctx;
+  const { failures } = ctx;
   const packages = (config.lockfiles ?? []).flatMap((f) => lockfilePackages(root, f, config.ships.includes(posix.join(posix.dirname(f), "package.json"))));
   const twins = shrinkwrapFaults(root, config.lockfiles ?? [], base);
   failures.push(...twins.failures);
-  reports.push(...twins.reports);
+  ctx.reports.push(...twins.reports);
   for (const p of packages) checkPackage(ctx, p);
   const baseAudit = baseConfig === undefined ? config.audit : auditOf(ctx.then);
   const entries = config.audit ? checkAudit(ctx, baseAudit) : [];
@@ -615,8 +615,9 @@ export function check(config, root, base = null, baseConfig = undefined) {
   const unnamed = unnamedLocks(root, trackedIn(root), config, base, stoodAt(root, base, ctx.then));
   failures.push(...wait.failures, ...unnamed.failures);
   const all = [...new Set(failures)]; // (a package a lockfile holds twice fails once)
+  ctx.reports = [...ctx.reports, ...wait.reports, ...unnamed.reports, ...(scanned?.reports ?? [])];
   const summary = summaryOf(ctx, packages, entries, scanned, all.length);
-  return { failures: all, reports: [...reports, ...wait.reports, ...unnamed.reports, ...(scanned?.reports ?? [])], summary };
+  return { failures: all, reports: ctx.reports, summary };
 }
 
 // (the base's config, as it stands where its lists hold text alone: one that does not would have failed loadConfig when it
@@ -853,7 +854,7 @@ function summaryOf(ctx, packages, entries, scanned, failing) {
   const shippedCount = packages.filter((p) => p.shipped).length;
   return `${packages.length} packages checked (${shippedCount} shipped or may be, ${packages.length - shippedCount} tools that only run)` +
     `${config.audit ? `, ${entries.length} audit entries` : ""}${scanned ? `, ${scanned.scanned} files scanned for what the audit must hold` : ""}; ` +
-    `${needed.size ? `${needed.size} accepted on the owner's yes; ` : ""}${reports.length ? `${reports.length} shipped at the base under a licence moved off the list, reported; ` : ""}${failing} failing (floor rule 10)`;
+    `${needed.size ? `${needed.size} accepted on the owner's yes; ` : ""}${reports.length ? `${reports.length} reported; ` : ""}${failing} failing (floor rule 10)`;
 }
 
 /**
