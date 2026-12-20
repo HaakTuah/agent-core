@@ -1,30 +1,26 @@
-// #2541. One owner-started synthetic session. No staged brief, reader or standing.
+// #2541. Offline stamp protocol only. No staged brief, reader or standing.
 // Last line: yes
-// Done: Withhold the assignment unless the client reports ChatGPT, the required restrictions and budget,
+// Done: Refuse standalone runs before client discovery or launch. In simulations require
+// reported ChatGPT auth, the required restrictions and configured rollout threshold,
 // and an idle, fresh read-only fixture thread with no selected environment, tool network, hook or MCP server.
 // Bind every reply and turn snapshot to the fresh assignment. Refuse any controller action except one
 // matching stamp. Reject success unless the same thread and turn show unflagged activity, assignment,
 // stamp, returned receipt, positive usage, completion and return to idle, with a clean client exit,
 // verified fixture and successful cleanup.
-import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { isDeepStrictEqual as same } from "node:util";
 import { ownText } from "../scripts/own-read.mjs";
-import { installed, readAppServer } from "../scripts/qualify-local-codex.mjs";
-import { entryProblem } from "../scripts/qualify-local.mjs";
+import { readAppServer } from "../scripts/qualify-local-codex.mjs";
 import { guardProcess, guardedEnv } from "../scripts/revision.mjs";
 import { started } from "../scripts/started.mjs";
 import { threadWireTotal } from "../scripts/usage.mjs";
-import { core } from "./qualify-local-fixture.mjs";
 import { ambient, preflight, restrictedArgs } from "./worker-client.mjs";
 import { TURN_MESSAGES, turnRequest, usageEvidence, validId, watchTurn } from "./worker-turn.mjs";
 guardProcess();
 
-const windows = process.platform === "win32";
-const scope = "Synthetic controller stamp only. No shell, hooks, project behaviour, staged verdict or release credit.";
+const scope = "Offline synthetic controller stamp only. No shell, hooks, project behaviour, staged verdict or release credit.";
 const empty = a => same(a, []);
 const nonce = () => randomBytes(12).toString("hex");
 function requireThat(ok) { if (!ok) throw new Error(); }
@@ -238,25 +234,16 @@ function observe(child, cwd, report) {
   });
 }
 
-function controller(launch, client, cwd) {
-  const env = guardedEnv({ HOME: process.env.HOME, CODEX_HOME: process.env.CODEX_HOME,
-    NODE_V8_COVERAGE: undefined, PATH: "/usr/bin", LANG: "C.UTF-8", GIT_ALLOW_PROTOCOL: "file" });
-  if (windows) {
-    const { APPDATA, LOCALAPPDATA, SystemRoot, TEMP, TMP, USERPROFILE } = process.env;
-    Object.assign(env, { APPDATA, LOCALAPPDATA, SystemRoot, TEMP, TMP, USERPROFILE,
-      PATH: path.join(SystemRoot, "System32"), NoDefaultCurrentDirectoryInExePath: "1" });
-  }
-  return launch(client, restrictedArgs(), { cwd, env, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
-}
-
+// Only in-process test peers. Give them the protocol settings but no executable or account paths.
 export async function pilot({ launch, client, revision, temp }) {
-  const report = { scope, revision, status: "unknown", stage: "native client and checkout",
+  const report = { scope, revision, status: "unknown", stage: "offline pilot",
     submitted: false, usageEvidence: usageEvidence(false) };
   let cwd, outcome;
   try {
-    requireThat(revision && client);
+    requireThat(revision && client === "synthetic");
     cwd = fs.mkdtempSync(path.join(temp, "core-pilot-"));
-    outcome = await observe(controller(launch, client, cwd), cwd, report);
+    const env = guardedEnv({ GIT_ALLOW_PROTOCOL: "file", NODE_V8_COVERAGE: undefined });
+    outcome = await observe(launch(null, restrictedArgs(), { cwd, env }), cwd, report);
   } catch { outcome = report; }
   if (cwd) {
     try { fs.rmSync(cwd, { recursive: true }); }
@@ -266,7 +253,7 @@ export async function pilot({ launch, client, revision, temp }) {
   return outcome;
 }
 
-// Resolve only the native executable. Never start an npm wrapper or command interpreter.
+// Candidate layout only. No lookup or execution.
 export function windowsClients(base, arch) {
   const cpu = { x64: "x86_64", arm64: "aarch64" }[arch];
   if (!cpu || !base || !/^[a-z]:[\\/]/iu.test(base)) return [];
@@ -276,28 +263,7 @@ export function windowsClients(base, arch) {
     .map(dir => path.win32.join(dir, "vendor", cpu + "-pc-windows-msvc", "bin", "codex.exe"));
 }
 
-function native(given) {
-  if (!windows && process.platform !== "linux") return null;
-  const paths = given != null ? [given] : windows ? windowsClients(process.env.APPDATA, process.arch) : [installed()];
-  for (const file of paths) {
-    if (!file || !path.isAbsolute(file) || path.basename(file) !== (windows ? "codex.exe" : "codex")) continue;
-    if (windows && !/^[a-z]:[\\/]/iu.test(file)) continue;
-    const header = windows ? "MZ" : "\x7fELF";
-    if (ownText(file, { root: path.dirname(file), head: header.length, linked: false }) === header) return file;
-  }
-  return null;
-}
-
 if (started(import.meta.url)) {
-  if (![3, 4].includes(process.argv.length) || process.argv[2] !== "--live" || entryProblem(core, 2)) {
-    console.error("Only the owner should run node tests/worker-pilot.mjs --live in a reviewed core checkout. Uses ChatGPT quota.");
-    process.exitCode = 1;
-  } else {
-    const report = await pilot({ launch: spawn, client: native(process.argv[3]), revision: core.revision(), temp: windows ? os.tmpdir() : "/tmp" });
-    console.log(JSON.stringify(report, null, 2));
-    if (report.status !== "observed") {
-      console.error("Check the reported stage and local pilot prerequisites. No credit. Do not retry without new evidence.");
-      process.exitCode = 2;
-    }
-  }
+  console.error("Live pilot deferred. Cannot bound usage before each request. No credit.");
+  process.exitCode = 2;
 }

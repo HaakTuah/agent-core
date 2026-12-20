@@ -380,17 +380,18 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
    - Codex app-server v2 messages (`tests/worker-turn.mjs`). For a fixture turn the controller
      must bound input, verify startup and reserve the turn before any registered local handler
      can act. Each handler checks its own inputs. No live launcher for fixture turns.
-     The optional synthetic model pilot (`tests/worker-pilot.mjs`, `tests/worker-client.mjs`,
+     The offline synthetic pilot (`tests/worker-pilot.mjs`, `tests/worker-client.mjs`,
      `tests/worker-context.mjs`) accepts one matching stamp call and checks the returned receipt.
      Before sending the challenge the pilot requires the server to acknowledge
      `isolatedDynamicTools: true` for the standalone stamp function. It runs no worker command.
      Only the pilot and offline adviser-remark discovery
      require the base restrictions plus explicit false values for delegation, image
-     viewing and goals before thread creation. Git HEAD uses the local fixture reader above.
+     viewing and goals before thread creation. The standalone pilot exits before client discovery or sign-in access.
      Keep credentials, messages, paths and session identifiers private, including requests,
      replies and final text. limits: 1 MiB across 512 messages, 200 JSON levels, 256 characters
-     per ID and 20,000 tokens in one turn. The pilot configures that token budget and allows
-     90 s and one 49-byte file. hostile tests: `tests/worker-fixture-turn-test.mjs`, `tests/worker-pilot-test.mjs`.
+     per ID and 20,000 reported tokens in one turn. The pilot allows 90 s and one 49-byte file.
+     These evidence checks cannot bound spending before a request. hostile tests:
+     `tests/worker-fixture-turn-test.mjs`, `tests/worker-pilot-test.mjs`, `tests/worker-pilot-start-test.mjs`.
    - simulated setup and turn events in the offline batch
      (`tests/worker-batch.mjs`, `tests/worker-stream.mjs`). A fixed Node peer
      (`tests/worker-peer.mjs`) receives one private setup message from the controller
@@ -483,7 +484,8 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      as hex. Pass only the SHA-256 of this text in executor arguments. Send the text
      once in private app-server registration. No unauthenticated fallback or token
      in reports. Verify the base restrictions including
-     disabled shell tool, disabled web search and a 20,000-token budget via config/read.
+     disabled shell tool, disabled web search and the configured 20,000-token rollout
+     threshold via config/read. This verifies reported settings only.
      Require one direct ephemeral start, ready status and empty final scope.
      Bind both native processes to the same read-only project, repository and instruction
      source from 1 sealed fixture (`tests/worker-fixture.mjs`). Require installed handlers

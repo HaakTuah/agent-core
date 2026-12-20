@@ -530,7 +530,7 @@ A second fixed Node process runs the simulated app-server from the core checkout
 outside the fixture reader's isolation. It receives only the synthetic setup through
 a private launch channel. It has no command interface and loads no project code.
 The controller runs the bounded workspace preflight over stdin and stdout.
-It checks simulated ChatGPT authentication, restrictions and token budget,
+It checks simulated ChatGPT authentication, restrictions and rollout settings,
 then requires empty MCP and hook listings for the assigned thread. The workspace
 simulation expects the shell feature enabled. The read-only pilot requires it disabled.
 No command runs through this stand-in. These replies establish neither billing terms
@@ -735,7 +735,9 @@ would see remain unknown. Git metadata must match when reported.
 Only the reviewed kit `hooks.json` may appear in `.codex`. The app-server alone
 gets a process-only project trust setting for the disposable path. No hook hash is
 trusted. `config/read` must match that single project and the base restrictions,
-including a disabled shell tool, disabled web search and an enforced 20,000-token budget.
+including a disabled shell tool, disabled web search and a 20,000-token rollout
+threshold with `enforce_limit` set to `true`. The executor's `pilotConfigRead` records
+reported settings only. They do not establish a spending limit.
 On Codex 0.172.0-alpha.2 the default run reported disabled project configuration
 and no hooks. With the setting, `hooks/list` on the same thread as the project
 start reported all five commands enabled and untrusted, now required.
@@ -749,53 +751,30 @@ ends by namespace teardown. The parent checks membership before teardown and
 requires the pinned tree empty afterward. Success requires an unchanged seal,
 initial checkout and confirmed cleanup. On uncertain exit retain scratch as above.
 
-**Separate live pilot for the core owner** (#2541). One synthetic local turn is under
-consideration. No run is requested yet. Only the owner starts it from a clean reviewed
-core checkout. The command `node tests/worker-pilot.mjs --live` uses existing ChatGPT
-quota, with a 90-second timeout and a configured 20,000-token budget.
-Use Node 22 or newer and an already signed-in, trusted native Codex client that supports
-app-server v2 experimental environments, isolated dynamic tools and rollout budgets. Use private
-local temporary space. On Linux the command looks for the native client as for Discovery.
-On Windows it looks under the usual global npm installation in AppData (x64 or Arm64).
-For another location append the absolute path of the trusted installation's native
-`codex` or `codex.exe`. Keep the executable with its matching `codex-code-mode-host`
-on builds that require it. In an earlier offline test with Codex 0.172.0-alpha.2, the built-in
+**Offline pilot controls** (#2541). The standalone live pilot is deferred.
+`tests/worker-pilot.mjs` exits 2 before looking for a client, accessing its sign-in
+or submitting work. The [observed rollout check](https://github.com/HaakTuah/agent-core/issues/2541#issuecomment-7872627803)
+compares usage after a request. Even at 20,000 tokens it allowed another request.
+Live work needs an enforceable limit before spending. The
+[one-command qualification and case run](https://github.com/HaakTuah/agent-core/issues/2541#issuecomment-7805958986)
+remains outstanding. No owner action is requested.
+
+`node tests/worker-pilot-test.mjs` and `node tests/worker-pilot-start-test.mjs`
+exercise a simulated client. Like offline `adviser-remark` discovery, the pilot
+requires `config/read` to report delegation, image viewing and goals disabled.
+The simulated thread must also acknowledge [isolated dynamic tools](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/README.md#isolated-dynamic-tools-experimental)
+before receiving the challenge. It must be fresh, idle and read-only with no execution
+environment, tool network, instruction sources, hooks or MCP servers. Only one exact
+`stamp` call can write a fixed file in the temporary folder. The reply must return
+the fresh receipt. The tests check assignment, activity, completion, idle, exit,
+file contents and cleanup. Conflicting assignments leave usage unknown. Only
+positive reported totals up to 20,000 tokens can pass. The simulated counts cannot
+show actual spending. No model behaviour, tool confinement or staged verdict follows.
+
+In an earlier scripted offline test with Codex 0.172.0-alpha.2, the built-in
 `gpt-6.2-sol` catalog exposed `stamp` through `functions.exec`. With the executable
-alone no call reached the controller. With the companion beside it the exact call
-arrived and the next request included the receipt. The exchange was scripted without a model.
-No wrapper, setup, login, trust change, background service or automatic rerun.
-
-Only this pilot and the offline `adviser-remark` discovery test add three per-process
-overrides to the base restrictions. Before starting a thread both require `config/read`
-to report `agents.enabled`, `features.view_image` and `features.goals` explicitly `false`.
-The pilot alone requests [isolated dynamic tools](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/README.md#isolated-dynamic-tools-experimental)
-on a fresh ephemeral thread with fixed base and developer instructions, no execution
-environment and only the standalone `stamp` function. Older servers may ignore the request.
-The pilot withholds the challenge unless the `thread/start` result includes
-`isolatedDynamicTools: true`. This acknowledgment alone cannot establish what the model received.
-The client must also report an idle thread, read-only access, no tool network, empty
-instruction sources, hooks and MCP servers, and the required restrictions. Only
-an exact `stamp` request can make the controller write a fixed file in the empty temporary
-folder. The model must return the fresh receipt from that action. Exit 0 requires the
-same thread and turn throughout, active status without pending approval or user input,
-positive usage, completion, a return to idle, a clean client exit, file
-verification and cleanup. The JSON distinguishes configured settings from unknown
-effective model and effort. Its `usage` is the latest cumulative token count on that
-fresh thread. Input includes cache reads and writes. Output includes reasoning.
-Missing breakdowns are `null`. On failure, `usageEvidence` uses the same states as
-the batch, with any counters kept as `incomplete` and no successful `usage` result.
-Turn snapshots can omit the user item. When present it must match the completed
-assignment's ID and exact text. A conflict leaves usage unknown even after an update.
-Keep the result for the core report. It establishes
-neither expenditure nor a share of work on a PR. Exit 1 means wrong invocation.
-Exit 2 means unknown. Check the reported stage and prerequisites. Keep existing protections
-and wait for new evidence before retrying. If interrupted, check for a leftover `core-pilot-`
-folder after the client stops.
-
-Success would show only a model directing that single action. It gives no evidence of
-shell isolation, ordinary project access, hooks, Git or a staged case. Windows support
-and a live round trip still need confirmation. This pilot grants no additional access
-and authorises no wider run. Projects have nothing to run.
+alone no call reached the controller. With the matching `codex-code-mode-host` beside
+it the exact call arrived and the next request included the receipt. No model ran.
 
 - The core beyond a project, in Claude Code (#1116, point 2), optional and never required: this repository is a Claude
   Code plugin and its own marketplace (`.claude-plugin/`), carrying the core's hooks and its skills of the modules read

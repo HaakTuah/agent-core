@@ -11,6 +11,22 @@ import { entryProblem, localReport } from "../scripts/qualify-local.mjs";
 import { core, windowsEvidence, windowsFixture } from "./qualify-local-fixture.mjs";
 
 const { ok, done } = tally();
+// The standalone pilot must stop before any client start, even with an explicit path.
+{
+  const home = scratchDir("pilot-test-");
+  const env = { HOME: home, CODEX_HOME: home, APPDATA: home, PATH: "", SystemRoot: process.env.SystemRoot, NODE_V8_COVERAGE: undefined };
+  const sentinel = `import child from "node:child_process";
+    import { syncBuiltinESMExports } from "node:module";
+    child.spawn = child.spawnSync = () => process.exit(88);
+    syncBuiltinESMExports();`;
+  for (const args of [[], [path.join(home, process.platform === "win32" ? "codex.exe" : "codex")]]) {
+    const result = spawnSync(process.execPath, ["--import", "data:text/javascript," + encodeURIComponent(sentinel),
+      "tests/worker-pilot.mjs", "--live", ...args], { env, cwd: root, encoding: "utf8", timeout: 5000 });
+    ok(result.status === 2 && !result.stdout && result.stderr.trim() === "Live pilot deferred. Cannot bound usage before each request. No credit.",
+      "the standalone pilot refuses before launch and reports no result");
+  }
+}
+
 ok(entryProblem(null, 2)?.includes("tests/qualify-local-fixture.mjs") && entryProblem(core, 2) === null
   && entryProblem(core, 3) && entryProblem(null, 3), "the project command cannot stand in for a core run, and neither accepts arguments");
 const secret = "/made/up/private";

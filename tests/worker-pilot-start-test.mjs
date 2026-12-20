@@ -7,6 +7,13 @@ import os from "node:os";
 import { budget, off } from "./worker-client.mjs";
 import { pilot } from "./worker-pilot.mjs";
 
+let attempted = false;
+const refused = await pilot({ launch() { attempted = true; }, client: "other", revision: "b".repeat(40), temp: os.tmpdir() });
+assert.equal(attempted, false);
+assert.equal(refused.submitted, false);
+assert.equal(refused.status, "unknown");
+assert.deepEqual(refused.usageEvidence, { state: "out-of-scope", latest: null });
+
 const threadId = "fixture", turnId = "turn";
 const idle = { type: "idle" };
 const event = (method, fields) => ({ method, params: { threadId, ...fields } });
@@ -35,7 +42,9 @@ function setup(cwd) {
 async function exchange(order, success = false, snapshot = null) {
   const sent = [];
   let folder, stopped = 0;
-  function launch(_file, _argv, { cwd }) {
+  function launch(file, _argv, { cwd, env }) {
+    assert.equal(file, null);
+    assert.ok(!Object.keys(env).some(key => /HOME|APPDATA|USERPROFILE/u.test(key)));
     folder = cwd;
     const child = new EventEmitter();
     child.kill = () => { stopped++; };
