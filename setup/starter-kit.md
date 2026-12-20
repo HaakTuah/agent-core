@@ -8,6 +8,10 @@ one verdict, `attached: yes` or what stands in the way (`scripts/attached.mjs`; 
 the project against the core stands in its way in no repository: in an empty one the kit records it, since nothing of
 the project's own stands to be read; in one that holds anything it is due, listed apart as the project's agents'
 first task, in the way of nothing (the reading: `tasks/core-reading.md`).
+For existing JavaScript, TypeScript or Python, the kit uses the copy's locked type checkers to stage
+the first config and baseline for each checker. It leaves an existing config or baseline alone.
+If setup cannot finish, read the remaining steps in the verdict.
+
 It needs git 2.31 or later, and stops on an older one before it writes.
 [How a project takes the core](reference-adoption.md) explains the files and later updates.
 

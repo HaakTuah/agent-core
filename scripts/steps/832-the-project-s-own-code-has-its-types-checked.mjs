@@ -70,8 +70,8 @@ export function typesStep(l) {
     if (r.refused || r.error) throw new Unwritten(r.refused ?? `types.mjs could not run (${r.error.message})`);
     if (r.status !== 0 || /did not run/u.test(r.out)) throw new Unwritten(`the type check wrote no baseline: ${said(r)}`);
   };
-  const write = (p, busy) => {
-    const copy = copyAt(p), stood = p.read(l.config);
+  const write = (p, busy, { first = false } = {}) => {
+    const copy = copyAt(p), stood = first ? null : p.read(l.config);
     let config;
     try { config = stood === null ? configFor(p, l) : JSON.parse(stood); } catch { throw new Unwritten(`\`${l.config}\` cannot be read as JSON`); }
     if (typeof config?.baseline !== "string") throw new Unwritten(`\`${l.config}\` names no baseline`);
@@ -85,7 +85,8 @@ export function typesStep(l) {
       for (const f of wrote) fs.rmSync(path.join(p.root, f)); // (the config it wrote for the run taken out again: it wrote nothing)
       throw e;
     }
-    return [...wrote, config.baseline, ...skipWritten(p, [config.baseline], busy)];
+    // The starter includes new baselines when it writes its size marks, leaving existing marks alone.
+    return [...wrote, config.baseline, ...(first ? [] : skipWritten(p, [config.baseline], busy))];
   };
   return { check, write };
 }

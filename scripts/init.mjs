@@ -60,6 +60,7 @@ import { gitExec } from "./git-entry.mjs";
 import { LIST as MUTATION, leftFor, readProject, rowFor, setUp } from "./mutation-tools.mjs";
 import { BUILD, BUILD_FORM, KINDS_HEADER, Failure, TEMPLATES, VERSIONS, VERSIONS_START, fail, files, licences, sizes, startOf, withTool } from "./kit-files.mjs";
 import { own } from "./own-mend.mjs";
+import { firstTypes, TYPE_FILES } from "./kit-types.mjs";
 guardProcess();
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -76,7 +77,7 @@ const git = (args, cwd, env) => raw(args, cwd, env).trim();
 const guarded = () => guardedEnv(plainEnv());
 
 // What the script makes itself, beside the templates' files: none of these may exist either.
-const MADE = ["checks/sizes.json", "checks/licences.json", "checks/copies-baseline.json", "checks/shape-baseline.json", "checks/holders.json", VERSIONS, "core"];
+const MADE = [...TYPE_FILES, "checks/sizes.json", "checks/licences.json", "checks/copies-baseline.json", "checks/shape-baseline.json", "checks/holders.json", VERSIONS, "core"];
 
 // A project's name as it may stand in a rule file's heading: letters, digits and blanks, and the few marks a name
 // uses, beginning with a letter or digit and ending with no blank. Nothing a tool reads as more than a name gets in:
@@ -202,7 +203,7 @@ function refuseTaken(here, out) {
 // the project holds already is never written over: of the kit's files it takes the core's part alone, as every sync
 // takes it (converge.mjs, `converged`), and what is left as the project's is said; a config or baseline that stands is
 // kept.
-function writeKit(o, here, pin, out) {
+function writeKit(o, here, pin, out, held) {
   const there = to => fs.existsSync(path.join(here, to));
   // ("wx": a file that has appeared since, a link too, is refused and never written over)
   const write = (to, text, flag = "wx") => { fs.mkdirSync(path.dirname(path.join(here, to)), { recursive: true }); fs.writeFileSync(path.join(here, to), text, { flag }); };
@@ -227,9 +228,9 @@ function writeKit(o, here, pin, out) {
   // (the folder of the mutation tool the manifest names, its package list and npm config written as mutation-tools.mjs
   // --write writes them, before the licence check's config, which names that npm config)
   const tool = setUp(here, o.mutation), mutation = MUTATION.tools[o.mutation?.tool];
-  const made = [...tool.written];
-  // (the shape check's baseline and the tool's lock file, which a script writes and a split of answers nothing, skipped)
-  const skip = ["checks/shape-baseline.json", ...(mutation?.folder ? [`${mutation.folder}/package-lock.json`] : [])];
+  const made = [...tool.written, ...firstTypes(here, held)];
+  // (the shape and type baselines and the tool's lock file are generated and never split)
+  const skip = ["checks/shape-baseline.json", ...made.filter(f => f.endsWith("-baseline.json")), ...(mutation?.folder ? [`${mutation.folder}/package-lock.json`] : [])];
   if (!there("checks/sizes.json")) { write("checks/sizes.json", `${JSON.stringify(sizes(Object.fromEntries(startOf(Object.fromEntries(out)).filter(there).map(f => [f, sizeOf(path.join(here, f), here)])), skip), null, 2)}\n`); made.push("checks/sizes.json"); }
   // (the versions check's config, with no entry yet: the project names each version Dependabot cannot see; #1095, point 6)
   if (o.versions && !there(VERSIONS)) { write(VERSIONS, `${JSON.stringify(VERSIONS_START, null, 2)}\n`); made.push(VERSIONS); }
@@ -322,7 +323,7 @@ function init(argv) {
   if (kinds) console.log(`${kinds[0]}${o.writers ? "" : " No host writer count given (--writers), so teams is not inferred."}`);
   refuseTaken(here, kit);
   const empty = unheld(here);
-  sayLeft(o, pin, out, writeKit(o, here, pin, out));
+  sayLeft(o, pin, out, writeKit(o, here, pin, out, held));
   reportForms(forms);
   if (!o.noVerdict) verdict(here, empty);
 }
