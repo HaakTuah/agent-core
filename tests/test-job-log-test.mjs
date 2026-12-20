@@ -173,6 +173,13 @@ assert.deepEqual(skipped.runs.map(r => [r.test, r.passed, r.seconds, r.cases]),
 assert.deepEqual(skipped.asked, result.asked);
 assert.deepEqual(skipped.warnings, []);
 assert.deepEqual(audit([only], "\uFEFF" + partial.replaceAll("\r\n", "\n")).runs, skipped.runs);
+// Actions gives a bare run step its command as the display name. Both
+// that name and the command group must match before a non-run counts.
+const bare = stepsOf("jobs:\n  check:\n    steps:\n      - run: node tests/d-test.mjs\n", tests);
+const auto = { ...only, steps: [{ ...direct, name: "Run node tests/d-test.mjs" }] };
+assert.deepEqual(audit([auto], partial, bare), skipped);
+assert.deepEqual(audit([auto], log(header), bare).runs, [result.runs[3]]);
+assert.deepEqual(audit([auto], partial.replace("d-test", "a-test"), bare).runs, []);
 const broken = { ...only, id: 44, steps: [{ ...direct, conclusion: "failure" }] };
 const both = audit([broken, only], partial);
 assert.equal(both.asked.length, 1);

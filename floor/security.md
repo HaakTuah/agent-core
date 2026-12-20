@@ -1,10 +1,10 @@
 # The floor
 
-What protects the owner's accounts, repositories, systems, money, privacy and rights, and what cannot be undone. Every
-project takes it whole; nothing of its own loosens it. This file holds the rules any task can break, read at the start
-of every task; `floor/topics/` holds the rest, a file a topic, read before a task touches it (workflows, input,
-dependencies, alerts, licences, accounts, protected files, the PRs a review is spared). A project's `SECURITY.md` adds
-under the same numbers what only it has. Who might attack: `floor/threat-model.md`.
+What protects the owner's accounts, repositories, systems, money, privacy and rights, and what cannot be undone.
+Every project takes it whole and loosens nothing. At each task's start, read this file for rules any task can break.
+Before touching a topic, read its file in `floor/topics/` (input, dependencies, alerts, licences, accounts,
+protected files, PRs spared review, workflows). Read `workflows.md` first for checks, hooks and settings entries.
+Project additions use the same numbers in `SECURITY.md`. Who might attack: `floor/threat-model.md`.
 
 ## The rules
 

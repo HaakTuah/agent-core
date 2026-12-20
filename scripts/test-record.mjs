@@ -53,11 +53,12 @@ export function stepsOf(workflowText, tests) {
   for (const job of Object.values(wf.jobs ?? {})) {
     if (!Array.isArray(job?.steps)) continue;
     for (const step of job.steps) {
-      if (typeof step?.name !== "string") continue;
+      if (!isObject(step)) continue;
+      const name = step.name ?? (typeof step.run === "string" ? `Run ${step.run.split("\n", 1)[0].trim()}` : null);
+      if (typeof name !== "string") continue;
       const dir = step["working-directory"] ?? job.defaults?.run?.["working-directory"] ?? wf.defaults?.run?.["working-directory"] ?? ".";
       const run = typeof step.run === "string" && !step.uses && [".", "./"].includes(dir) ? step.run.trim() : "";
       const test = run === RUNNER ? RUNNER : singleTest(run, tests);
-      const name = step.name;
       remember(commands, name, run);
       remember(named, name, test);
     }

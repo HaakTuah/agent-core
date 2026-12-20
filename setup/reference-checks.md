@@ -158,8 +158,8 @@ without `noise`, `target`, `mode` or `grown`.
 - New costs and entries without a mode report only. Set `"mode": "binds"` per cost
   only after establishing reliability and that a session can mend a regression.
   Incomplete, invalid and mismatched inputs fail as setup errors. Include every cost
-  and at least the baseline number of samples. The format limits are in rule 5 of
-  the core's SECURITY.md.
+  and at least the baseline number of samples. For limits see
+  the core's `SECURITY.inputs.md`.
 - To lower a baseline commit the new samples after confirming the gain. Keep the same
   definitions and coverage. For an unavoidable increase, record a fresh short reason
   under that entry's `grown`, with the amount and reason in the PR and independent

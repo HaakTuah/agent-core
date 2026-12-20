@@ -9,12 +9,15 @@ Issue numbers refer to agent-core.
 - **Each test is measured.** For each file record time, last failure without a matching pass,
   failures with a pass on the same commit in the same job, and faults only that file caught
   (#253). Check the cause before crediting a failure. `core/scripts/test-record.mjs` reads
-  from the runs of the workflow that runs the tests, or from the JUnit reports the project's runner writes, and from a
-  mutation report whose faults name every test that caught them (for tests run by Node, add
-  `--every` to the `core/scripts/stryker.mjs` command). The trigger is the audit (`tasks/cleaning.md`): the session that takes its task runs the
-  record, and the audit's report shows its table. It does not mean that a number fails anything, nor that a project
-  writes the reports for this alone: one whose job runs its tests in one step and writes no report has its suite's
-  numbers until it does. Reason: nothing asked what each test is worth, while every session waits on all of them.
+  workflow runs or JUnit reports and a mutation report naming every test that caught each fault
+  (for Node tests, add `--every` to the `core/scripts/stryker.mjs` command).
+  It reads each relevant job log once for the core runner's file results and for lines opening
+  `not run:` in successful, numbered single-file steps. It reports gaps where the log cannot
+  establish the result. The trigger is the audit (`tasks/cleaning.md`): the session that takes its
+  task runs the record and shows the table in its report. It does not mean a number fails anything
+  or a project writes reports for this alone. Where no file results are available, the project
+  keeps its suite totals. Reason: nothing asked what each test is worth, while every session
+  waits on all of them.
   Nothing changes it. Held by the audit.
 - **Types are checked where the language has a checker**. By default the job that already runs a project's
   checks of the core on a pull request runs its language's type checker over the project's own code, with no output:
