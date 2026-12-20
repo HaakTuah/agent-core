@@ -13,7 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { RETRIED } from "./removal-retries.mjs";
 import { inProject } from "./guards.mjs";
-import { readAt } from "./rule-files.mjs";
+import { parentFolders, readAt } from "./rule-files.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
@@ -107,18 +107,8 @@ export function run({ program, root, files, tracked, folders, text }) {
   } finally { fs.rmSync(away, { recursive: true, force: true, ...RETRIED }); }
 }
 
-// Both trees use folders with a trailing slash. A folder already seen has all its parents in the set too.
-export function trackedFolders(tracked) {
-  const folders = new Set();
-  for (const f of tracked) {
-    for (let i = f.lastIndexOf("/"); i > 0; i = f.lastIndexOf("/", i - 1)) {
-      const folder = f.slice(0, i + 1);
-      if (folders.has(folder)) break;
-      folders.add(folder);
-    }
-  }
-  return folders;
-}
+// Both trees use folders with a trailing slash.
+export const trackedFolders = tracked => parentFolders(tracked, { trailingSlash: true });
 
 // The base's files (`sha`) that run() reads in a folder of this run's own, written from git's own blobs, so that no
 // attribute of the base's (export-ignore, export-subst) changes them: each Markdown or HTML file, in which a link's
