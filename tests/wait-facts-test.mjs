@@ -3,6 +3,7 @@ import { tally } from "../scripts/scratch-core.mjs";
 import { commentTime, waitFacts } from "../scripts/wait-facts.mjs";
 import { loops } from "../scripts/stalled.mjs";
 import { reportIdle } from "../scripts/look-pulls.mjs";
+import { keepIssues } from "../scripts/look-keep.mjs";
 import { TITLES } from "../scripts/look-kinds.mjs";
 
 const { ok, done } = tally();
@@ -12,6 +13,7 @@ const lane = (number, wait, fields = {}) => ({ number, sha, own: true, ref: "lan
 const fresh = (n, wait) => lane(n, wait, { at: "2026-03-16T11:00:00Z" });
 const issue = { number: 7, repository_url: "https://api.github.com/" + base, state: "closed" };
 const pushed = { ref: "refs/heads/lane/x", after: sha, timestamp: old };
+const recentPush = [{ ...pushed, timestamp: recent }];
 const run = { id: 11, status: "completed", conclusion: "failure", head_sha: sha };
 const checks = (...rows) => ({ total_count: rows.length, check_runs: rows });
 const status = { sha, state: "pending", total_count: 0, statuses: [] };
@@ -23,7 +25,7 @@ function host(overrides = {}) {
     if (path === base + "/activity?ref=refs%2Fheads%2Flane%2Fx&direction=desc&per_page=1") return overrides.push ?? [pushed];
     if (path.startsWith(base + "/commits/" + sha + "/check-runs?")) return overrides.runs ?? checks(run);
     if (path.startsWith(base + "/commits/" + sha + "/status?")) return overrides.status ?? status;
-    if (path === base + "/pulls/1/reviews?per_page=100&page=1") return overrides.reviews ?? [];
+    if (path === base + "/pulls/1/reviews?per_page=100&page=1" || path === base + "/pulls/2/reviews?per_page=100&page=1") return overrides.reviews ?? [];
     if (path.endsWith("/1/comments?since=2026-03-15T11:59:59Z&per_page=100&page=1")) return path.startsWith(base + "/issues/") ? overrides.issueNotes ?? [] : overrides.inline ?? [];
     throw new Error("not available");
   };
@@ -32,7 +34,7 @@ function host(overrides = {}) {
 const inspect = (pulls, options) => waitFacts(repo, pulls, now, options);
 const look = (pulls, options) => {
   const added = [];
-  reportIdle(repo, pulls, now, (title, body, unread) => added.push({ title, body, unread }), options);
+  reportIdle(repo, pulls, now, (title, body, unread, requeue) => added.push({ title, body, unread, requeue }), options);
   ok(added.length === 1 && added[0].title === TITLES.idle, "the daily look reports once to the existing idle issue");
   return added[0];
 };
@@ -45,10 +47,10 @@ const look = (pulls, options) => {
     && api.calls.join() === base + "/issues/7", "a closed issue or merged PR, even on a busy lane; one local lookup and no lookup for an open PR");
   const body = look(local, host()).body;
   ok(body === report && !body.includes("idle"), "even with no idle lane, the look gives the same mend without claiming a stall");
-  const otherWaits = [fresh(5, "checks\nWaits on: the owner: ready?"), fresh(6, "#7-no"), fresh(8, "a review"),
+  const otherWaits = [fresh(5, "checks\nWaits on: the owner: ready?"), fresh(6, "#7-no"),
     lane(9, "#7", { own: false }), lane(10, "checks", { ref: "dependabot/x" })];
   const no = host(), empty = inspect(otherWaits, no);
-  ok(!empty.report && !empty.unread && !no.calls.length, "the existing final-line grammar and the lane exclusions hold; a recent commit needs no quiet read");
+  ok(!empty.report && !empty.unread && !no.calls.length, "the existing final-line grammar and the lane exclusions hold");
   for (const bad of [{ ...issue, number: 8 }, { ...issue, repository_url: "https://api.github.com/repos/else/where" }, {}, { state: ["closed"] }]) {
     const result = inspect(local, host({ issue: bad }));
     ok(!result.report && result.unread?.includes("#2"), "missing, redirected or malformed dependency evidence is unknown even on reuse");
@@ -62,11 +64,11 @@ const look = (pulls, options) => {
   const api = host(), result = inspect(active, api);
   ok(result.report?.includes("#1: all checks") && result.report.includes("#2:") && api.calls.length === 2,
     "completed includes failures; each distinct head is read once");
-  const daily = host(), body = look([lane(1, "checks"), lane(2, "nothing", { at: recent })], daily).body;
+  const daily = host(), body = look([lane(1, "checks"), fresh(2, "checks")], daily).body;
   ok(body.includes("checks red") && body.includes("all checks") && daily.calls.length === 2, "the existing idle list and the finding share both check reads");
   const both = { ...status, state: "failure", total_count: 2, statuses: [{ id: 7, state: "failure" }, { id: 8, state: "pending" }] };
   for (const sample of [{ status: both }, { runs: checks(run, { ...run, id: 12, status: "queued", conclusion: null }) }, { runs: checks() }]) {
-    const got = inspect(active, host(sample));
+    const got = inspect(active, host({ push: recentPush, ...sample }));
     ok(!got.report && !got.unread, "a failure can hide a pending status or run; no checks do not establish completion");
   }
   ok(inspect(active, host({ runs: checks(), status: { ...both, total_count: 1, statuses: both.statuses.slice(0, 1) } })).report,
@@ -74,11 +76,12 @@ const look = (pulls, options) => {
   for (const sample of [{ status: { ...status, sha: other } }, { runs: checks({ ...run, head_sha: other }) },
     { runs: checks(run, run) }, { runs: { ...checks(run), total_count: 2 } }, { status: { ...both, statuses: [] } },
     { runs: checks({ ...run, id: Number.MAX_SAFE_INTEGER + 1 }) }, { runs: checks(...Array(101).fill(run)) }]) {
-    const got = inspect(active, host(sample));
+    const got = inspect(active, host({ push: recentPush, ...sample }));
     ok(!got.report && got.unread, "head, identity and completeness must all be established");
   }
   const first = Array.from({ length: 100 }, (_, index) => ({ ...run, id: index + 1 }));
   const paged = end => path => {
+    if (path.includes("/activity?")) return recentPush;
     if (path.includes("check-runs?filter=latest")) return { total_count: 101, check_runs: path.endsWith("page=1") ? first : [end] };
     return status;
   };
@@ -106,6 +109,20 @@ const look = (pulls, options) => {
     const got = inspect(pulls, host(sample));
     ok(!got.report && got.unread, "unread activity never proves a quiet day");
   }
+  const skew = inspect([lane(1, "nothing", { at: recent })], host());
+  ok(skew.report?.includes("#1: no push") && !skew.unread, "a committer clock one second ahead cannot hide a quiet day");
+  const shared = [lane(1, "a review", { base: "main" }), lane(2, "nothing", { base: "next" })];
+  const both = host(), times = new Map([[1, -Infinity], [2, -Infinity]]);
+  const pair = inspect(shared, { ...both, comments: times });
+  ok(pair.report?.includes("#1:") && pair.report.includes("#2:") && both.calls.length === 3,
+    "one activity read per branch, a separate review history for each base");
+  const moved = host();
+  const mismatch = inspect([{ ...shared[1], sha: other }, shared[0]], { ...moved, comments: times });
+  ok(mismatch.report?.includes("#1:") && !mismatch.report.includes("#2:") && mismatch.unread?.includes("#2") && moved.calls.length === 2,
+    "each head must match the shared activity, even when the first head did not");
+  let attempted = 0;
+  const denied = inspect(shared, { comments: times, read: () => { attempted++; throw new Error("denied"); } });
+  ok(denied.unread?.includes("#1, #2") && !denied.report && attempted === 1, "an unread branch stays unknown for both bases without a retry");
   const partial = host();
   const after = inspect(pulls, { read: route => route.includes("reviews") ? Array(100).fill({ submitted_at: old }) : partial.read(route) });
   ok(!after.report && after.unread, "500 full review pages are incomplete");
@@ -128,5 +145,24 @@ const look = (pulls, options) => {
     lane(6, "checks", { body: "Waits on: checks " + "x".repeat(256 * 1024) }), lane(7, "#8", { body: {} })], api);
   ok(!api.calls.length && !got.report && got.unread?.includes("#1") && !/other|path|<x>/u.test(got.unread),
     "no cross-repository requests, unconstrained routes or body text in a finding");
+}
+{
+  const change = (finding, previous, labels) => {
+    const writes = [], kept = new Map([[TITLES.idle, { number: 8, state: "open", body: previous, labels }]]);
+    keepIssues({ repo, say: () => {}, carrier: "test", at: recent }, kept, { number: 9 }, [{ ...finding, what: finding.body }], {},
+      (method, route, payload) => writes.push({ method, route, payload }));
+    ok(writes.length === 2 && writes[0].method === "PATCH" && writes[0].route === base + "/issues/8"
+      && writes[1].route === base + "/issues/9", "only the existing idle update and the look record");
+    return writes[0].payload;
+  };
+  const owner = ["by:look", "needs-owner", "other"];
+  const ordinary = look([lane(1, "the owner: go on?")], host());
+  const stale = look([fresh(1, "#7")], host());
+  const updated = change(stale, ordinary.body, owner);
+  ok(updated.labels?.join() === "by:look,other,queued" && updated.body.includes("#1: the named item closed"),
+    "a new stale wait returns an open idle issue to the orchestrator with the body update");
+  for (const held of ["later", "on-hold"]) ok(!change(stale, ordinary.body, [...owner, held]).labels, "deliberate deferrals stay");
+  ok(!change(ordinary, "", owner).labels && !change(stale, stale.body, owner).labels,
+    "an owner question and an unchanged wait do not undo a hand-off");
 }
 done("advisory wait evidence");

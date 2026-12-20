@@ -1,5 +1,5 @@
 // Only evidence that contradicts a declared wait (#2390). A wait is never clearance to proceed.
-// Both the waking orchestrator and the daily look read one snapshot of each item and head per run.
+// Both the waking orchestrator and the daily look read one snapshot of each item, branch and head per run.
 import { ghCall, readPages } from "./gh-pages.mjs";
 import { aBranch, aCommit, aRepository, parseBounded } from "./guards.mjs";
 import { sinceIncluding, timeOf } from "./moment.mjs";
@@ -89,25 +89,23 @@ function lastEvent(read, route, field) {
   return last;
 }
 
-// A commit can be pushed long after its committer date. Require the latest branch activity to
-// explain the listed head. updated_at on a PR includes unrelated edits.
-function pushTime(base, { ref, sha }, read) {
+// A committer date can be on either side of the push. Keep one branch observation across
+// different target bases, then compare it with each pull request's own listed head.
+function branchActivity(base, ref, read) {
   const full = `refs/heads/${ref}`;
   const rows = read(`${base}/activity?ref=${encodeURIComponent(full)}&direction=desc&per_page=1`);
-  if (!Array.isArray(rows) || rows.length !== 1 || rows[0]?.ref !== full || rows[0].after !== sha) return null;
-  return timeOf(rows[0].timestamp ?? rows[0].pushed_at);
+  if (!Array.isArray(rows) || rows.length !== 1 || rows[0]?.ref !== full || !aCommit(rows[0].after)) return null;
+  return { sha: rows[0].after, at: timeOf(rows[0].timestamp ?? rows[0].pushed_at) };
 }
 
-function quiet(base, pull, cutoff, read, comments) {
-  const { number, sha } = pull, commit = timeOf(pull.at);
-  if (commit === null || !aCommit(sha)) return null;
-  if (commit > cutoff) return false;
+function quiet(base, { number, ref, sha }, cutoff, read, comments, activity) {
+  if (!aCommit(sha)) return null;
   if (comments && comments.get(number) == null) return null;
   if (comments?.get(number) > cutoff) return false;
+  const pushed = activity(ref);
+  if (pushed?.sha !== sha || pushed.at === null) return null;
   try {
-    const pushed = pushTime(base, pull, read);
-    if (pushed === null) return null;
-    if (pushed > cutoff || lastEvent(read, `${base}/pulls/${number}/reviews`, "submitted_at") > cutoff) return false;
+    if (pushed.at > cutoff || lastEvent(read, `${base}/pulls/${number}/reviews`, "submitted_at") > cutoff) return false;
     if (comments) return true;
     return ["issues", "pulls"].every(kind =>
       lastEvent(read, `${base}/${kind}/${number}/comments?since=${sinceIncluding(cutoff)}`, "created_at") <= cutoff);
@@ -138,7 +136,8 @@ export function waitFacts(repo, pulls, now, { read = ask, comments = undefined }
     if (item?.number !== n || item.repository_url?.toLowerCase() !== `https://api.github.com/${base.toLowerCase()}`) return null;
     return ["open", "closed"].includes(item.state) ? item.state === "closed" : null;
   });
-  const silent = p => quiet(base, p, now - 86400000, read, comments);
+  const activity = once(ref => branchActivity(base, ref, read));
+  const silent = p => quiet(base, p, now - 86400000, read, comments, activity);
   const lines = [], unknown = [];
   for (const p of pulls) {
     const ref = branchOf(p.ref);

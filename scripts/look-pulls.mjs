@@ -117,5 +117,7 @@ export function reportIdle(repo, pulls, now, add, options = {}) {
   }
   const idle = lanes.length ? idleBody(lanes, HOURS) : null;
   if (!idle && !report) return add(TITLES.idle, null, unread);
-  add(TITLES.idle, [idle, report, unread].filter(Boolean).join("\n\n"));
+  // Only new wait advice returns a handed-off idle issue to the queue. Idle rows start "- #n (".
+  const waitKey = line => /^- #\d+: /u.test(line) ? line : null;
+  add(TITLES.idle, [idle, report, unread].filter(Boolean).join("\n\n"), null, report ? waitKey : null);
 }
