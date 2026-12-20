@@ -52,7 +52,7 @@
 // it alone; a folder that stands already is refused. A rebuild is never merged or pushed anywhere but its scratch copy.
 // Git, gh and Node's own modules.
 // Last line: yes
-// Done: refuse invalid queue lines, missing or mismatched issues, issues filed by other accounts, saved briefs with a different heading and replay setup without the requested pull number and a full merge SHA.
+// Done: refuse invalid queue lines, missing or mismatched issues, issues filed by other accounts, saved briefs with a different heading and replay setup without the requested pull number and a full merge SHA. Refuse fresh briefs if the cutoff is unverifiable or any earlier owner note's current version cannot be verified to predate it.
 //
 //   --revised <start> selects the further trial on --setup, --line, --staged or --read. Use a full main SHA.
 //   Fetch both recorded setup commits first. Give --name A, R or A2. Repeat --revised only on --read,
