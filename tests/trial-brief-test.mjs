@@ -14,10 +14,18 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 
-// Run the command itself with child processes denied so it cannot invoke gh (#1462).
-const cli = spawnSync(process.execPath, ["--permission", "--allow-fs-read=*", "scripts/trial-brief.mjs", SHA, "--loose"], {
-  cwd: ROOT, env: { ...process.env, NODE_OPTIONS: "" }, encoding: "utf8", timeout: 10_000,
+// Stop before any child process can run, including gh (#1462).
+const launchAttempt = 88;
+const noLaunch = `import child from "node:child_process";
+  import { syncBuiltinESMExports } from "node:module";
+  const stop = () => process.exit(${launchAttempt});
+  for (const method of ["spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync", "fork"]) child[method] = stop;
+  child.ChildProcess.prototype.spawn = stop;
+  syncBuiltinESMExports();`;
+const cli = spawnSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(noLaunch)}`, "scripts/trial-brief.mjs", SHA, "--loose"], {
+  cwd: ROOT, env: { PATH: "", SystemRoot: process.env.SystemRoot }, encoding: "utf8", timeout: 10_000,
 });
+ok(!cli.error && cli.status !== null && cli.status !== launchAttempt, "the trial brief command refuses before any child launch", String(cli.error ?? cli.status));
 ok(!cli.error && cli.status === 1, "the trial brief command exits 1 on an unsupported option", String(cli.error ?? cli.status));
 ok(/^FAIL: [^\r\n]+\r?\n$/u.test(cli.stderr ?? ""), "the command writes one FAIL line to stderr", cli.stderr);
 ok(cli.stderr?.trimEnd().endsWith("Mend: run `node scripts/trial-brief.mjs <the full SHA>`"),
