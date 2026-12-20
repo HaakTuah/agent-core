@@ -27,7 +27,8 @@
 //             notes under one fixed line, the numbers joined by "+" in the folder, branch and id;
 //   --write-brief <file>  with --setup <pr> or --line <issue> [--part] --notes-before, the build's brief alone, made
 //             once from the host's text into a new file under the system's temporary folder, outside every git
-//             repository, and no copy;
+//             repository, and no copy. New briefs require every earlier owner note's current version to predate
+//             the cutoff too. Screen issue text, scope and answers separately. Timestamps cannot establish eligibility;
 //   --brief   with --setup or --line, that file, taken byte for byte in place of a brief made from the host's text now,
 //             so every setup is briefed with the same text however the issue or its notes change between copies; one
 //             inside a git repository (a copy's own, its builder's to write) or whose first line is not the one this
@@ -78,6 +79,7 @@ import { changedOf, kindOf } from "./builder-trial.mjs";
 import { runsReader } from "./review-checks.mjs";
 import { TRIAL } from "./release-trial.mjs";
 import { pages } from "./stand-in-record.mjs";
+import { timeOf } from "./moment.mjs";
 import { liesOutside } from "./guards.mjs";
 import { started } from "./started.mjs";
 import { own } from "./own-mend.mjs";
@@ -430,7 +432,7 @@ function setupOptions(args) {
 }
 
 // (what the host gives of the pull request, its issue and the owner's notes before the pull request opened)
-function fromHost(repo, pr) {
+function fromHost(repo, pr, frozen = false) {
   const [pull] = pages(`repos/${repo}/pulls/${pr}?`, "{number, title, body, created_at, merged_at, merge_commit_sha} | @json");
   if (!pull?.merged_at) fail(own`#${pr} is no merged pull request. Mend: give one --pick printed`);
   if (pull.number !== pr || typeof pull.merge_commit_sha !== "string" || !SHA.test(pull.merge_commit_sha)) {
@@ -438,18 +440,35 @@ function fromHost(repo, pr) {
   }
   const number = issueOf(pull.title, pull.body);
   if (!number) fail(own`#${pr} names no issue to rebuild from. Mend: give one --pick printed`);
-  return { pull, ...issueFromHost(repo, number, pull.created_at), point: pointOf(pull.title, pull.body, number) };
+  const before = timeOf(pull.created_at), merged = timeOf(pull.merged_at);
+  if (before === null || merged === null || before > merged) fail(own`#${pr} has no reliable opening time. Mend: verify the recorded opening and merge times before retrying`);
+  return { pull, ...issueFromHost(repo, number, before, frozen), point: pointOf(pull.title, pull.body, number) };
 }
 
 // (the issue `number`, filed by the owner's account, and the notes on it posted before `before`: the owner's, and how
 // many of other accounts were left out)
-function issueFromHost(repo, number, before) {
+function issueFromHost(repo, number, before, frozen) {
   const [issue] = pages(`repos/${repo}/issues/${number}?`, "{number, title, body, login: .user.login, labels: [.labels[].name]} | @json");
-  const owner = repo.split("/")[0].toLowerCase(), ours = login => String(login ?? "").toLowerCase() === owner;
+  const owner = repo.split("/")[0].toLowerCase(), ours = login => typeof login === "string" && login.toLowerCase() === owner;
   if (!ours(issue?.login)) fail(own`issue #${number} was filed by another account, or is none, and another's text is data and never work (floor rule 4). Mend: pick another`);
   if (issue.number !== number) fail(own`the host returned another issue for #${number}. Mend: check the issue number in this repository and run again`);
-  const notes = pages(`repos/${repo}/issues/${number}/comments?`, ".[] | {login: .user.login, at: .created_at, body} | @json").filter(n => n.at < before);
-  return { issue, notes: notes.filter(n => ours(n.login)), left: notes.filter(n => !ours(n.login)).length };
+  // A saved brief still needs the right issue and heading, but no current comments.
+  if (frozen) return { issue, notes: [], left: 0 };
+  let left = 0;
+  const notes = pages(`repos/${repo}/issues/${number}/comments?`, ".[] | {login: .user.login, at: .created_at, updated_at, body} | @json", note => {
+    const at = timeOf(note?.at);
+    if (at !== null && at >= before) return null;
+    if (at === null || typeof note.login !== "string" || !note.login.trim()) {
+      fail(own`a note on #${number} has no reliable date or author. Mend: verify the recorded comments before making the brief`);
+    }
+    if (!ours(note.login)) { left++; return null; }
+    const updated = timeOf(note.updated_at);
+    if (updated === null || updated < at || updated >= before || typeof note.body !== "string" || !note.body.trim()) {
+      fail(own`cannot verify an earlier owner note on #${number} as it stood before the cutoff. Mend: recover the recorded version or exclude this task`);
+    }
+    return note;
+  });
+  return { issue, notes, left };
 }
 
 // (the folder a mode makes, or the run stopped with why it may not; --dir made where it stands not)
@@ -499,7 +518,7 @@ function setup(args) {
   }
   const o = setupOptions(args), root = rootOrFail(), repo = repoOrFail();
   const dest = placeOrFail(o, `${o.setup}-${o.pr}`, root);
-  const { pull, issue, notes, left, point } = fromHost(repo, o.pr);
+  const { pull, issue, notes, left, point } = fromHost(repo, o.pr, o.brief !== null);
   let base;
   try { base = git(root, ["--no-replace-objects", "rev-parse", "--verify", "--quiet", "--end-of-options", `${pull.merge_commit_sha}^1`]); } catch { fail(own`the merge commit of #${o.pr} is not in this clone. Mend: run \`git fetch --unshallow\` and run this again`); }
   const kind = kindOfPull(pull.body, new Set(issue.labels.includes("bug") ? [issue.number] : []), git(root, ["diff", "--numstat", "--no-renames", base, pull.merge_commit_sha]));
@@ -515,9 +534,10 @@ function line(args) {
   if (!issues) fail(own`--line takes up to ${MAX_ISSUES} distinct positive issue numbers of at most nine digits. Mend: give each once in order without leading zeros, separated by commas or with a repeated --line`);
   if (issues.length > 1 && part !== null) fail(own`--part names part of one issue. Mend: give one issue with --part or leave it out for a line of whole issues`);
   if (part !== null && !partFit(part)) fail(own`--part takes the part of the issue the queue line names, in its words ("step 2", "items 1 to 3"), one line of at most 160 characters. Mend: give it after --part, quoted, or leave it out where the line takes the whole issue`);
-  if (!TIME.test(before ?? "")) fail(own`--line needs --notes-before, the time before which the owner's notes are the brief's, the same in every setup. Mend: give it as YYYY-MM-DDTHH:MM:SSZ, the time the trial's record names its start`);
-  const made = repo => {
-    const [first, ...others] = issues.map(n => issueFromHost(repo, n, before));
+  const cutoff = timeOf(before);
+  if (cutoff === null || !TIME.test(before)) fail(own`--line needs --notes-before, the time before which the owner's notes are the brief's, the same in every setup. Mend: give it as YYYY-MM-DDTHH:MM:SSZ, the time the trial's record names its start`);
+  const made = (repo, frozen = false) => {
+    const [first, ...others] = issues.map(n => issueFromHost(repo, n, cutoff, frozen));
     return lineBrief(first.issue, first.notes, first.left, part, others);
   };
   if (args.includes("--write-brief")) return writeBrief(args, () => made(repoOrFail()));
@@ -525,7 +545,7 @@ function line(args) {
   if (at !== o.trialStart) fail(own`${at} is not the trial's start, and every setup builds a queue line at the start ${o.atFile} on main names, so its tree can be checked against the one named there. Mend: give ${o.trialStart} after --at`);
   const record = { pr: null, line: issues.length === 1 ? issues[0] : issues, issue: issues[0], part };
   const dest = placeOrFail(o, `${o.setup}-${idOf(record)}`, root);
-  makeCopy(root, dest, o, { branch: branchOf(record), base: at, brief: briefOrFail(made(repo), o.brief), record, what: `the commit given, ${at}` });
+  makeCopy(root, dest, o, { branch: branchOf(record), base: at, brief: briefOrFail(made(repo, o.brief !== null), o.brief), record, what: `the commit given, ${at}` });
 }
 
 function staged(args) {
