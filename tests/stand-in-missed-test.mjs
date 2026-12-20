@@ -77,10 +77,11 @@ function ghOf({ comments, ideas, events = {} }) {
 }
 const filed = (number, at, title = `Idea ${number}`, login = OWNER) => ({ number, title, user: { login }, created_at: at });
 const labelled = (name, at, event = "labeled") => ({ event, label: { name }, created_at: at });
+const reversedCase = OWNER.replace(/[a-z]/gi, letter => letter === letter.toLowerCase() ? letter.toUpperCase() : letter.toLowerCase());
 const read = ghOf({
   comments: [comment("5", "2026-12-02T10:00:00Z", "**The stand-in's verdict: no, sure.**"), comment("13", "2026-12-01T09:00:00Z", "**The stand-in's verdict: later, sure.**"), comment("../../x", "2026-12-03T10:00:00Z", "**The stand-in's verdict: no, sure.**"), null],
   ideas: [
-    filed(10, "2026-12-01T08:00:00Z", "Idea\u0007\u202e\u200b 10", OWNER.toLowerCase()),
+    filed(10, "2026-12-01T08:00:00Z", "Idea\u0007\u202e\u200b 10", reversedCase),
     filed(11, "2026-12-01T20:00:00Z"),
     filed(13, "2026-11-01T08:00:00Z"),
     { ...filed(14, "2026-11-01T08:00:00Z", "A pull request"), pull_request: {} },
