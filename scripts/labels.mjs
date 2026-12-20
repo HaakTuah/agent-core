@@ -100,8 +100,22 @@ export const norm = h => h.toLowerCase().replace(/\s+/g, " ").replace(/:$/, "").
 export const TEMPLATED = ["enhancement", "bug"];
 const READING_HEADING = "What to read";
 const readingHeading = norm(READING_HEADING);
+// Match the visible line before general heading normalization can trim broken Markdown delimiters.
+const readingLine = /^ {0,3}(?:\*\*What to read(?:[ \t]*:)?\*\*|#{1,6}[ \t]+What to read(?:[ \t]*:)?(?:[ \t]+#+)?)[ \t]*$/iu;
+// The raw line must also start the section for reading.mjs, even if visible text omits an inline comment.
+const readingSource = /^ {0,3}(?:#{1,6}[ \t]+What to read\b|\*\*What to read\b[^*]*\*\*[ \t]*$)/iu;
 // GitHub returns null for a readable description with no text.
 const readableBody = i => typeof i.body === "string" || i.body === null;
+const textField = value => typeof value === "string" ? value : undefined;
+const loginOf = account => textField(account?.login)?.trim() ? account.login : undefined;
+const issueNumber = i => Number.isSafeInteger(i?.number) && i.number > 0;
+const issueNames = i => (Array.isArray(i?.labels) ? i.labels : []).map(l => (typeof l === "string" ? l : l?.name)).filter(n => typeof n === "string");
+
+// Keep unread bodies distinct from null. No reader of these records should coerce a REST text field.
+function issueTextFields(row) {
+  return { ...row, user: loginOf(row?.user) ? row.user : undefined, body: readableBody(row ?? {}) ? row.body : undefined,
+    created_at: textField(row?.created_at), updated_at: textField(row?.updated_at), html_url: textField(row?.html_url) };
+}
 
 // The headings of each issue template in `dir` (Markdown files alone; an issue form in YAML is read by GitHub, which
 // asks its fields), by the labels its front matter gives (the key `labels`, read by the core's YAML reader,
@@ -183,7 +197,7 @@ export function toMake(have) {
   return Object.entries({ ...LIST.state, ...LIST.sender, ...LIST.mark }).flatMap(([name, want]) => {
     const l = by.get(name.toLowerCase());
     if (!l) return [{ name, ...want, how: "make" }];
-    return String(l.color).toLowerCase() !== want.color || (l.description ?? "") !== want.description || l.name !== name ? [{ name, ...want, how: "set", was: l.name }] : [];
+    return textField(l.color)?.toLowerCase() !== want.color || (l.description ?? "") !== want.description || l.name !== name ? [{ name, ...want, how: "set", was: l.name }] : [];
   });
 }
 
@@ -193,6 +207,7 @@ export function toMake(have) {
 function unmarked(issues, comments, mine, names) {
   const lacks = i => {
     const texts = [i.body, ...comments.filter(c => c.issue === i.number && mine(c.user)).map(c => c.body)];
+    if (texts.includes(undefined)) return false;
     return !texts.some(t => broughtBy(t) !== null) || (!names(i).includes("bug") && !texts.some(t => kindOf(t)));
   };
   const items = issues.filter(i => mine(i.user) && names(i).includes(LABEL) && lacks(i)).map(i => `#${i.number}`);
@@ -206,8 +221,12 @@ function unmarked(issues, comments, mine, names) {
 // AGENTS.md, "The queue"), so the mark stand-in-yes is not asked. `templates`: the issue templates' headings by label
 // and those not read, as templatesIn gives them.
 export function check({ issues, comments = [], notes = new Map(), owner, have, since = SINCE, core = false, templates = { labels: new Map(), unread: [] } }) {
-  const mine = u => String(u?.login ?? "").toLowerCase() === String(owner).toLowerCase();
-  const names = i => (Array.isArray(i?.labels) ? i.labels : []).map(l => (typeof l === "string" ? l : l?.name)).filter(n => typeof n === "string");
+  issues = issues.filter(issueNumber).map(issueTextFields);
+  comments = comments.map(issueTextFields);
+  notes = new Map([...notes].map(([number, thread]) => [number, thread.map(issueTextFields)]));
+  const ownerLogin = textField(owner)?.toLowerCase();
+  const mine = u => Boolean(ownerLogin) && loginOf(u)?.toLowerCase() === ownerLogin;
+  const names = issueNames;
   const count = (i, list) => names(i).filter(n => list.includes(n)).length;
   const fresh = at => String(at ?? "") >= since;
   const ctx = { issues, comments, notes, have, mine, names, count, fresh, templates };
@@ -233,9 +252,24 @@ function senderLabels({ issues, mine, count }) {
 }
 
 function assignmentProblem(assignees, mine) {
-  if (!Array.isArray(assignees) || assignees.some(u => typeof u?.login !== "string" || !u.login.trim())) return "issue assignees unread";
+  if (!Array.isArray(assignees) || assignees.some(u => !loginOf(u))) return "issue assignees unread";
   if (assignees.some(mine)) return null;
   return assignees.length ? "owner's account is not an assignee" : "no assignee";
+}
+
+function headingProblems(i, want) {
+  if (!want.size) return [];
+  if (!readableBody(i)) return ["issue body unread"];
+  const raw = (i.body ?? "").replaceAll("\r\n", "\n");
+  const visible = seen(raw);
+  const shown = headings(visible).map(norm);
+  const why = [];
+  if (!shown.some(h => want.has(h))) why.push("no heading of its template");
+  if (want.has(readingHeading)) {
+    const sourceLines = raw.split("\n");
+    if (!visible.split("\n").some((line, index) => readingLine.test(line) && readingSource.test(sourceLines[index]))) why.push(`no "${READING_HEADING}" heading`);
+  }
+  return why;
 }
 
 function templateHeadings({ issues, mine, names, templates }) {
@@ -243,17 +277,12 @@ function templateHeadings({ issues, mine, names, templates }) {
   const kinds = i => names(i).map(n => n.toLowerCase()).filter(n => TEMPLATED.includes(n));
   const items = [];
   for (const i of issues) {
-    if (!mine(i.user)) continue;
     const labels = kinds(i);
     if (!labels.length) continue;
+    if (!loginOf(i.user)) { items.push(`#${i.number} (issue author unread)`); continue; }
+    if (!mine(i.user)) continue;
     const want = new Set(labels.flatMap(k => [...(templates.labels.get(k) ?? [])]));
-    const why = [];
-    if (want.size && !readableBody(i)) why.push("issue body unread");
-    else if (want.size) {
-      const shown = headings(seen(i.body)).map(norm);
-      if (!shown.some(h => want.has(h))) why.push("no heading of its template");
-      if (want.has(readingHeading) && !shown.includes(readingHeading)) why.push(`no "${READING_HEADING}" heading`);
-    }
+    const why = headingProblems(i, want);
     const assignment = assignmentProblem(i.assignees, mine);
     if (assignment) why.push(assignment);
     if (why.length) items.push(`#${i.number} (${why.join(", ")})`);
@@ -307,7 +336,7 @@ const decidedBy = (all, kind) => {
 };
 
 // The notes of an issue's thread that the owner's account wrote, oldest first.
-const ownerNotes = (notes, mine, i) => [...(notes.get(i.number) ?? [])].filter(c => mine(c.user)).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+const ownerNotes = (notes, mine, i) => (notes.get(i.number) ?? []).filter(c => mine(c.user) && typeof c.body === "string").sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
 
 function standInMarks({ issues, notes, mine, names }) {
   // (the stand-in's mark: its newest verdict a sure yes and no note in the owner's voice after it)
@@ -337,7 +366,7 @@ function verdictSureness({ comments, mine, fresh }) {
 // read; nor a queued issue, which the owner's yes, relayed by the pull request that queued it, took up after the no;
 // nor another account's issue before the owner's own comment takes it up, since no verdict decides that one.
 function standInNo({ issues, comments, mine, names, fresh }) {
-  const thread = i => comments.filter(c => c.issue === i.number && mine(c.user) && fresh(c.created_at)).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+  const thread = i => comments.filter(c => c.issue === i.number && mine(c.user) && typeof c.body === "string" && fresh(c.created_at)).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
   // (an owner's own comment, as stand-in-record.mjs reads another account's idea taken up: one after the verdict is the
   // owner's word, which decidedBy reads as deciding it, so only one before the verdict lets it be listed)
   const takenUp = (i, all) => mine(i.user) || all.some(c => !byAgent(c.body));
@@ -392,14 +421,14 @@ export function pagesOf(route, gh = ghApi, project) {
 export function gather(repo, since, gh = ghApi) {
   const pages = route => pagesOf(route, gh);
   const have = pages(`repos/${repo}/labels`);
-  const open = pages(`repos/${repo}/issues?state=open`);
+  const open = pages(`repos/${repo}/issues?state=open`).filter(issueNumber).map(issueTextFields);
   const issues = open.filter(i => !i.pull_request);
   const numbers = new Set(open.map(i => i.number));
   // The host selects updates strictly after its cutoff. check uses the original creation-time boundary.
   const start = timeOf(since?.length === 10 ? `${since}T00:00:00Z` : since);
   const commentSince = start === null ? since : sinceIncluding(start);
-  const comments = pages(`repos/${repo}/issues/comments?since=${commentSince}`).map(c => ({ ...c, issue: Number(String(c.issue_url).split("/").at(-1)) })).filter(c => numbers.has(c.issue));
-  const notes = new Map(issues.filter(i => (i.labels ?? []).some(l => l.name === "queued" || l.name === "stand-in-yes")).map(i => [i.number, pages(`repos/${repo}/issues/${i.number}/comments`)]));
+  const comments = pages(`repos/${repo}/issues/comments?since=${commentSince}`).map(c => ({ ...issueTextFields(c), issue: Number(textField(c?.issue_url)?.split("/").at(-1)) })).filter(c => numbers.has(c.issue));
+  const notes = new Map(issues.filter(i => issueNames(i).some(n => n === "queued" || n === "stand-in-yes")).map(i => [i.number, pages(`repos/${repo}/issues/${i.number}/comments`).map(issueTextFields)]));
   return { have, issues, comments, notes, templates: templatesIn() };
 }
 

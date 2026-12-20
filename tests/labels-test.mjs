@@ -14,6 +14,7 @@ import { LIST, SENDERS, SEVERAL, SINCE, STATES, byAgent, cameOn, check, found, o
 import { SENDERS as FILE_SENDERS, STATES as FILE_STATES } from "../scripts/inbox.mjs";
 import { handOverText, LABEL as LEASE, leaseText } from "../scripts/lease.mjs";
 import { shapeFaults } from "../scripts/schemas.mjs";
+import { asked } from "../scripts/reading.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -206,6 +207,12 @@ ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One
     ]);
     ok(headings?.items.join() === '#78 (no "What to read" heading),#79 (no "What to read" heading),#80 (no "What to read" heading),#82 (no heading of its template, no "What to read" heading)',
       "older bugs and enhancements need the visible template heading, which may stand on its own", JSON.stringify(headings));
+    const readingLines = ["** What to read**", "**What to read **", "## What to read#", "    ## What to read", "**What to read**", "### What to read: ###", "## What to read <!-- note -->"];
+    const readingCases = readingLines.map((line, i) => issue(100 + i, `${ideaHeading}\n\n${line}\n\n\`test\``, ["enhancement"]));
+    const malformedHeadings = ownerIssues(readingCases);
+    ok(malformedHeadings?.items.join() === '#100 (no "What to read" heading),#101 (no "What to read" heading),#102 (no "What to read" heading),#103 (no "What to read" heading)'
+      && asked(readingCases[0].body).length === 0 && readingCases.slice(-3).every(i => asked(i.body).join() === "test"),
+      "the required heading must render as bold or ATX Markdown and the normal forms deliver their kind to the reader", JSON.stringify(malformedHeadings));
     ok(/add "What to read" with the kinds/.test(headings?.what) && /assign it to the owner's account/.test(headings?.what),
       "the report gives the mend for both findings", headings?.what);
     const unread = ownerIssues([
@@ -216,6 +223,20 @@ ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One
     ]);
     ok(unread?.items.join() === '#83 (issue body unread, no assignee),#84 (no heading of its template, no "What to read" heading, issue assignees unread),#85 (issue assignees unread),#86 (issue body unread, issue assignees unread)',
       "unread REST fields are identified apart from readable fields; a null body is empty", JSON.stringify(unread));
+    const data = [
+      issue(90, { toString: 0 }, ["enhancement"], { assignees: [], labels: L("later", "by:owner", "enhancement") }),
+      issue(91, ideaHeading, ["enhancement"], { user: { login: [owner] }, labels: L("later", "by:owner", "enhancement") }),
+      issue(92, ideaHeading, ["enhancement"], { user: {}, labels: L("later", "by:owner", "enhancement") }),
+      issue(93, ideaHeading, ["enhancement"], { assignees: [other], labels: L("later", "by:owner", "enhancement") }),
+      issue(94, ownRead, ["enhancement"], { assignees: [me, { login: [owner] }], labels: L("later", "by:owner", "enhancement") }),
+    ];
+    const snapshot = gather("someone/example", SINCE, route => JSON.stringify(route.includes("/issues?") ? data : []));
+    let output;
+    try { output = report(check({ ...snapshot, owner, have: all }), "someone/example"); }
+    catch (e) { output = e.name; }
+    ok(output.includes('#90 (issue body unread, no assignee), #91 (issue author unread), #92 (issue author unread), #93 (no "What to read" heading, owner\'s account is not an assignee), #94 (issue assignees unread)')
+      && output.includes("nothing fails") && !output.includes("toString"),
+      "a malformed REST field is unread without losing another field or an adjacent issue", output);
     // (a bug says how to make it happen, under its template's heading, in words other than the template's own)
     const asks = path.join(tmp, "asks");
     fs.mkdirSync(asks);
