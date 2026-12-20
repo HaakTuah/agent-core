@@ -17,7 +17,7 @@ import { mended } from "../scripts/mend.mjs";
 import { alone as soleCatches, record } from "../scripts/test-record.mjs";
 import { limitOf, run as runTest, testsOf } from "../scripts/mutation-run.mjs";
 import { chosen } from "../scripts/stryker-choice.mjs";
-import { coreIgnorer, coreReporter, named, progress, strykerPlugins } from "../scripts/stryker-plugin.mjs";
+import { catchers, coreIgnorer, coreReporter, named, progress, strykerPlugins } from "../scripts/stryker-plugin.mjs";
 import { argsOf, asItStands, attributed, counted, dispatch, optionsOf, stopTests, strykers, testsFor, vitestAt, word } from "../scripts/stryker.mjs";
 import { handed } from "../scripts/stryker-vm.mjs";
 import { counted as countedFaults, faultsOf } from "../scripts/strength-report.mjs";
@@ -307,35 +307,71 @@ try {
     ok(said?.trim() === "null", "nor one a link leads to that the system reads out of it, though its spelling stays inside", said ?? "stopped past its time");
   }
   const filtered = spawnSync(process.execPath, [SCRIPT, "--tool", ".", "--runner", "vitest", "--every", "--report", "r.json"], { encoding: "utf8" }).stderr;
-  ok(filtered.includes("filter") && mended(filtered), "a vitest filter may run several files, so --every refuses to guess which one failed", filtered);
+  ok(filtered.includes("filter") && filtered.includes("--every supports only Node") && mended(filtered), "Vitest project filters and pools remain outside the Node-only audit", filtered);
   // #2480. The CLI matches substrings, even for absolute paths. Only the exact module should run, both times.
   const viPackage = { name: "vitest", bin: "./v.mjs", exports: { "./node": "./api.mjs" } };
-  const viFiles = ["a.test.mjs", "ba.test.mjs", "-a.test.mjs", "sub/a.test.mjs", "A.test.mjs", "[a] x.test.mjs", "a.test.mjs.more.test.mjs"];
+  const viFiles = ["a.test.mjs", "ba.test.mjs", "-a.test.mjs", "sub/a.test.mjs", "A.test.mjs", "[a] x.test.mjs", "a.test.mjs.more.test.mjs", "a%23b%3F.test.mjs"];
+  const ambiguous = ["a.test.mjs#b.test.mjs", "a.test.mjs?b.test.mjs", "a.test.mjs#dir/b.test.mjs", "a.test.mjs?dir/b.test.mjs"];
+  const moduleResult = `
+    function result({moduleId, taskId}, state, kind) {
+      const cases = kind === "empty" ? [] : kind === "skipped" ? ["skipped"] : ["skipped", state];
+      const children = { *allTests() { for (const state of cases) yield { result: () => ({ state }) }; } };
+      return { moduleId, id: taskId, state: () => state, children };
+    }
+  `;
   const viApi = String.raw`
     import fs from "node:fs";
     import path from "node:path";
-    const specs = ${JSON.stringify(viFiles)}.map(f => ({ moduleId: path.resolve(f).split(path.sep).join("/") }));
+    ${moduleResult}
+    const specs = ${JSON.stringify([...viFiles, ...ambiguous])}.map(f => ({ moduleId: path.resolve(f).split(path.sep).join("/"), taskId: f }));
+    const fault = process.env.__STRYKER_ACTIVE_MUTANT__ ? process.env.FAULT : process.env.BEFORE;
+    if (fault?.startsWith("exit")) process.exit(Number(fault.slice(4)));
     function runTestSpecifications(selected) {
-      for (const { moduleId } of selected) fs.appendFileSync(process.env.ASKED, "run ./" + path.relative(".", moduleId).split(path.sep).join("/") + "\n");
-      return { testModules: selected.map(s => ({ ...s, state: () => "passed" })) };
+      // Vite can load another file and still report the requested module ID.
+      for (const { moduleId } of selected) fs.appendFileSync(process.env.ASKED, "run ./" + path.relative(".", moduleId.split(/[?#]/)[0]).split(path.sep).join("/") + "\n");
+      const testModules = selected.map(s => result(s, fault === "failed" ? "failed" : "passed", fault));
+      if (fault === "duplicate") testModules[1] = testModules[0];
+      return { testModules, unhandledErrors: fault === "errors" ? [new Error()] : [] };
     }
-    export const createVitest = () => ({ standalone() {}, getModuleSpecifications: id => specs.filter(s => s.moduleId === id), runTestSpecifications, close() {} });
+    function close() {
+      if (fault === "close") process.exit(0);
+      if (fault === "extra") fs.writeSync(3, Buffer.from([0]));
+      if (fault === "mismatch") { fs.writeSync(3, Buffer.from([42])); process.exit(0); }
+    }
+    function getModuleSpecifications(id) {
+      const matches = specs.filter(s => s.moduleId === id);
+      if (fault === "duplicate") matches.push({ moduleId: id, taskId: "second project" });
+      return matches;
+    }
+    export const createVitest = () => ({ standalone() {}, getModuleSpecifications, runTestSpecifications, close });
     export const cli = file => runTestSpecifications(specs.filter(s => s.moduleId.toLowerCase().includes(path.relative(".", file).toLowerCase())));
   `;
   fs.writeFileSync(path.join(pkg, "package.json"), JSON.stringify(viPackage));
   fs.writeFileSync(path.join(pkg, "api.mjs"), viApi);
   fs.writeFileSync(path.join(pkg, "v.mjs"), 'import { cli } from "./api.mjs"; cli(process.argv.at(-1));');
   const request = path.join(vt, "tests.json"), askedAt = path.join(vt, "asked");
-  const ask = test => {
-    fs.writeFileSync(request, JSON.stringify({ ...map, runner: [V], files: { "src/a.mjs": [test] } }));
+  const ask = (test, fault = "", before = "") => {
+    const asIs = before ? fs.mkdtempSync(path.join(vt, "baseline-")) : map.asIs;
+    fs.writeFileSync(request, JSON.stringify({ ...map, asIs, runner: [V], files: { "src/a.mjs": [test] } }));
     fs.writeFileSync(askedAt, "");
-    return spawnSync(process.execPath, [SCRIPT, "--tests", request], { cwd: vt, env: { ...process.env, ASKED: askedAt, __STRYKER_ACTIVE_MUTANT__: "7" } }).status;
+    const env = { ...process.env, ASKED: askedAt, FAULT: fault, BEFORE: before, __STRYKER_ACTIVE_MUTANT__: "7" };
+    return spawnSync(process.execPath, [SCRIPT, "--tests", request], { cwd: vt, env }).status;
   };
   for (const test of viFiles) {
     const status = ask(test), asked = fs.readFileSync(askedAt, "utf8");
     ok(status === 0 && asked === `run ./${test}\nrun ./${test}\n`, "vitest runs only " + test + " before and with the fault", asked);
   }
   ok(ask("missing.test.mjs") === 2 && !fs.readFileSync(askedAt, "utf8"), "a file absent from Vitest's discovery is no test evidence");
+  for (const test of ambiguous) ok(ask(test) === 2 && !fs.readFileSync(askedAt, "utf8"), "Vitest never runs an ambiguous module path " + test);
+  for (const fault of ["exit42", "exit0", "exit1", "close", "extra", "mismatch", "empty", "skipped", "duplicate", "errors"]) {
+    const status = ask(viFiles[0], fault), { names, problem } = catchers(map.plan, "7");
+    ok(status === 2 && !names && problem?.includes("vitest/node"), "a passing baseline cannot supply a missing or invalid Vitest result: " + fault);
+  }
+  for (const before of ["exit0", "empty", "skipped"]) {
+    const status = ask(viFiles[0], "failed", before), asked = fs.readFileSync(askedAt, "utf8");
+    ok(status === 2 && asked === (before === "exit0" ? "" : "run ./a.test.mjs\n"), "an unconfirmed Vitest baseline stops before the fault: " + before);
+  }
+  ok(ask(viFiles[0], "failed") === 1 && same(catchers(map.plan, "7").names, [viFiles[0]]), "a completed failed module still catches the fault");
   fs.writeFileSync(path.join(pkg, "package.json"), JSON.stringify({ bin: viPackage.bin }));
   ok(ask(viFiles[0]) === 2 && !fs.readFileSync(askedAt, "utf8"), "loss of vitest/node after a passing baseline never falls back to a filter or counts as a catch");
   const jest = spawnSync(process.execPath, [SCRIPT, "--tool", ".", "--runner", "jest", "--report", "r.json"], { encoding: "utf8" }).stderr;
@@ -602,13 +638,14 @@ if (fs.existsSync("gone.json") || big(limit) ||
     v.write("node_modules/vitest/api.mjs", `
       import { spawnSync } from "node:child_process";
       import path from "node:path";
+      ${moduleResult}
       export const createVitest = () => ({
         init() {}, close() {},
-        getModuleSpecifications: moduleId => [{ moduleId }],
-        runTestSpecifications: ([{ moduleId }]) => {
-          const file = "./" + path.relative(".", moduleId).split(path.sep).join("/");
+        getModuleSpecifications: moduleId => [{ moduleId, taskId: "first" }],
+        runTestSpecifications: ([spec]) => {
+          const file = "./" + path.relative(".", spec.moduleId).split(path.sep).join("/");
           const { status } = spawnSync(process.execPath, ["node_modules/vitest/vitest.mjs", "run", file]);
-          return { testModules: [{ moduleId, state: () => status ? "failed" : "passed" }] };
+          return { testModules: [result(spec, status ? "failed" : "passed")] };
         },
       });
     `);

@@ -1,6 +1,8 @@
 // Run the project's tests in a temporary checkout. Stryker selects tests for each file here.
 // The checks that try a test on the base share the runner and cleanup. Installed packages
 // are linked, so a test that writes there changes the project's own install.
+// Last line: yes
+// Done: Never count a failed launch or an unconfirmed adapter result as a test outcome.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -61,16 +63,16 @@ export const fileWord = file => (path.isAbsolute(file) ? file : `./${file}`);
 // `started` is told the test's process id as it starts (off Windows, its group's too). Given `tail`, a count of
 // bytes, it keeps that much of the end of the run's errors, as `err` (test-first.mjs reads what node could not import),
 // and once the run ends stops what it left running and lets its errors go, so that nothing it started holds the caller.
-// Without a tail, exitProblem can identify a runner's own failure, which is no test failure.
+// Without a tail, an adapter may require a one-byte receipt on its own pipe as well as its exit code.
 /** @param {(pid: number) => void} [started] */
-export function run(test, cwd, limit, env = process.env, started = () => {}, tail = 0, exitProblem = code => "") {
+export function run(test, cwd, limit, env = process.env, started = () => {}, tail = 0, receipt = undefined) {
   return new Promise(done => {
     // (in a group of its own off Windows, so that a test past its time is stopped with what it started)
     const start = Date.now(), group = process.platform !== "win32", args = typeof test === "string" ? [fileWord(test)] : test;
     let child, err = "", over = false;
     const finish = (result, launchError = "") => done({ result, took: result === "timeout" ? limit : (Date.now() - start) / 1000, ...(tail ? { err } : {}), ...(launchError ? { launchError } : {}) });
     // Some OS failures throw before spawn returns a child. Leave argument and other errors to the caller.
-    try { child = spawn(process.execPath, args, { cwd, env, stdio: tail ? ["ignore", "ignore", "pipe"] : "ignore", detached: group }); }
+    try { child = spawn(process.execPath, args, { cwd, env, stdio: receipt ? ["ignore", "ignore", "ignore", "pipe"] : tail ? ["ignore", "ignore", "pipe"] : "ignore", detached: group }); }
     catch (e) {
       if (e?.syscall !== "spawn") throw e;
       return finish("failed", e.code);
@@ -84,9 +86,21 @@ export function run(test, cwd, limit, env = process.env, started = () => {}, tai
     };
     if (child.pid) started(child.pid);
     live.add(stop);
-    const timer = setTimeout(() => { stop(); end("timeout"); }, limit * 1000);
+    const timer = setTimeout(() => { stop(); child.stdio?.[3]?.destroy(); end("timeout", receipt?.(null)); }, limit * 1000);
     child.on("error", e => end("failed", "code" in e ? String(e.code) : "unknown error"));
-    if (!tail) { child.on("exit", code => end(code === 0 ? "passed" : "failed", exitProblem(code))); return; }
+    if (receipt) {
+      let byte;
+      // Wait for the whole pipe. A second byte, even in another chunk, invalidates the result.
+      const pipe = child.stdio?.[3];
+      pipe?.on("data", data => { byte = byte === undefined && data.length === 1 ? data[0] : -1; });
+      pipe?.on("error", () => { byte = -1; });
+      child.on("close", code => {
+        const problem = receipt(code, byte);
+        end(!problem && code === 0 ? "passed" : "failed", problem);
+      });
+      return;
+    }
+    if (!tail) { child.on("exit", code => end(code === 0 ? "passed" : "failed")); return; }
     child.stderr?.on("data", d => { err = (err + d).slice(-tail); });
     // (its errors read to their end, or, where something it started holds them open, a second after it exits)
     child.on("close", code => end(code === 0 ? "passed" : "failed"));

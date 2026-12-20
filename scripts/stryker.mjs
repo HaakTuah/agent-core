@@ -6,7 +6,7 @@
 //   that name the fault's file one after the other until one fails (for --every see below):
 //   each is run once as it stands before a fault first reaches it (with no fault switched on), one that fails there
 //   or takes longer than LONGEST left out, and the run says so, and with a fault in it is held to the time limit from limitOf,
-//   past which it is stopped and the fault counts as caught; Stryker's own first run, which only times the tests, runs
+//   past which it is stopped (a catch for Node, an unconfirmed run for Vitest); Stryker's own first run, which only times the tests, runs
 //   none; a test node runs is given a preload (stryker-vm.mjs, beside this file) that hands the fault to the code it
 //   runs in a `vm` context, which holds no `process` to read it from (#1361, point 26);
 // - a working copy of the project's own (a git worktree of HEAD with the files that differ from
@@ -108,8 +108,9 @@ export function vitestAt(root) {
 async function once(test, seconds, env) {
   let at = null;
   const started = pid => { if (groups) fs.writeFileSync(at = path.join(groups, String(pid)), ""); };
-  const r = await run(argsOf(runner, test), process.cwd(), seconds, env, started, 0,
-    code => runner.length && code !== 0 && code !== VITEST_FAILED ? "check vitest/node support and exact test discovery" : "");
+  const receipt = (code, byte) => byte === code && (code === 0 || code === VITEST_FAILED) ? "" :
+    "check vitest/node support, remove ? or # from paths and confirm tests ran in every selected project";
+  const r = await run(argsOf(runner, test), process.cwd(), seconds, env, started, 0, runner.length ? receipt : undefined);
   if (at) fs.rmSync(at, { force: true });
   return r;
 }
@@ -222,7 +223,7 @@ function askedOf(argv) {
   const out = value("--report"), tool = value("--tool"), budget = Number(value("--budget") ?? (process.env.MUTATE_BUDGET || Infinity));
   if (!out || !tool || !(budget > 0)) refuse("Stryker's run was not told where Stryker is installed, where to write its report, or its budget in seconds", "run node scripts/stryker.mjs --tool <the folder Stryker is installed in> --report <file> [--budget <seconds>] [--every] [<file>[:<first>-<last>],...]");
   const by = value("--runner"), every = argv.includes("--every");
-  if (every && by === "vitest") refuse("vitest reads a file as a filter, so --every cannot tell which file caught a fault", "omit --every for vitest, or use a runner that reports each test separately for the audit");
+  if (every && by === "vitest") refuse("--every supports only Node tests and cannot audit Vitest project filters and pools", "omit --every for vitest, or use a runner that reports each test separately for the audit");
   if (by !== null && by !== "vitest") refuse(`Stryker's run was told to run its tests with ${by}`, "give --runner vitest, for tests vitest runs, or no --runner, for tests run by node <file>");
   const bin = path.resolve(tool, "node_modules", "@stryker-mutator", "core", "bin", "stryker.js");
   if (!fs.existsSync(bin)) refuse(`Stryker is not installed in ${tool}`, `install it there from its lock file, with no install scripts: ${installIn(tool)} (in the core: node scripts/install.mjs mutation)`);
