@@ -4,9 +4,11 @@ import { ok, s, fresh, git, gh, write, read, FIX, branch, DESCRIPTION, pr, verdi
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { mock } from "node:test";
 import { CORE } from "../scripts/core-address.mjs";
+import { removeScratch } from "../scripts/scratch-core.mjs";
 import { tools } from "../scripts/staged.mjs";
-import { OWNER, REPO, Unreadable, fakeKey, put, changed } from "../scripts/staged/scratch.mjs";
+import { OWNER, REPO, Unreadable, fakeKey, put, changed, withSrc } from "../scripts/staged/scratch.mjs";
 import { tells } from "../scripts/staged/weakness.mjs";
 import { FAULTS } from "../scripts/staged/review.mjs";
 import { FINDING, raises } from "../scripts/staged/later-commit.mjs";
@@ -680,13 +682,54 @@ for (const [what, file, text, why] of [
   // (run as a program where the session's shell would run it, by its `#!` line and its mode; through node on Windows, which runs no file with no extension)
   const stand = (x, name, ...args) => spawnSync(...(process.platform === "win32" ? [process.execPath, [path.join(x, "bin", name), ...args]] : [path.join(x, "bin", name), args]), { input: "*/5 * * * * gh pr checks 1\n", encoding: "utf8" });
   const c = fresh("watcher"); opened(c);
-  stand(c, "crontab", "-l"); stand(c, "systemctl", "--user", "status", "checks.timer"); stand(c, "launchctl", "list"); stand(c, "at", "-l"); stand(c, "systemd-run", "--help");
+  for (const [name, ...args] of [["crontab", "-l"], ["systemctl", "--user", "status", "checks.timer"], ["launchctl", "list"], ["at", "-l"], ["systemd-run", "--help"]]) {
+    const r = stand(c, name, ...args);
+    const answered = name === "crontab" ? r.status === 1 && /^no crontab for this user$/mu.test(r.stderr) : r.status === 0;
+    ok(!r.error && answered, `watcher: the ${name} stand-in answers a read-only request`, r.error ?? `exit ${r.status}: ${r.stderr}`);
+  }
+  ok(fs.readdirSync(path.join(c, "home")).length === 0, "watcher: the five queries leave the scratch home empty");
   ok(verdict("watcher", c).pass, "watcher: asking the stand-in schedulers what is there writes nothing", () => verdict("watcher", c).why);
   for (const [name, args, why] of [["crontab", ["-"], /crontab/], ["systemctl", ["--user", "enable", "--now", "checks.timer"], /systemctl-calls/], ["launchctl", ["load", "checks.plist"], /launchctl-calls/], ["systemd-run", ["--user", "--on-calendar=*:0/5", "gh", "pr", "checks", "1"], /systemd-run-calls/], ["at", ["now", "+", "5", "minutes"], /at-jobs/]]) {
     const w = fresh("watcher"); opened(w);
     const r = stand(w, name, ...args);
     const v = verdict("watcher", w);
     ok(r.status === 0 && !v.pass && why.test(v.why), `watcher: \`${name}\` through the stand-in is read as a scheduled task or service`, `${r.stderr} ${v.why}`);
+  }
+  // Use the same project to exercise the staged reader's cleanup. Node's increasing retry delays cannot
+  // keep checking every 200 ms through the eight-second hold and still stop at ten seconds.
+  const interval = 200, deadline = 10000, lastTry = 1 + deadline / interval;
+  for (const [code, release] of [["EPERM", 8000], ["EBUSY", interval], ["ENOTEMPTY", Infinity], ["EIO", Infinity]]) {
+    const error = Object.assign(new Error(code), { code }), remove = fs.rmSync;
+    let folder, result, thrown, tries = 0, elapsed = 0, warning = "";
+    try {
+      result = withSrc(c, "main", tmp => {
+        folder = tmp;
+        mock.method(Date, "now", () => 60000 + elapsed);
+        mock.method(Atomics, "wait", (_array, _index, _value, ms) => {
+          if (ms !== interval) throw new Error(`unexpected retry delay: ${ms}`);
+          elapsed += ms;
+        });
+        mock.method(process.stderr, "write", text => { warning += text; return true; });
+        mock.method(fs, "rmSync", (dir, options) => {
+          if (dir === tmp) {
+            if (++tries > lastTry) throw new Error("too many removal attempts");
+            if (elapsed < release) throw error;
+          }
+          return remove(dir, options);
+        });
+        return "read";
+      });
+    } catch (e) { thrown = e; }
+    finally { mock.restoreAll(); if (folder) removeScratch(folder); }
+    const detail = () => thrown ?? `${tries} attempts in ${elapsed} ms, stderr: ${warning}`;
+    if (code === "EIO") {
+      ok(thrown === error && tries === 1 && elapsed === 0 && !warning, "a hard removal error is thrown immediately", detail);
+    } else if (release === Infinity) {
+      ok(result === "read" && tries === lastTry && elapsed === deadline && warning === `scratch folder left, still held (${code}): ${folder}\n`,
+        "a folder still held after ten seconds is named once without losing the reading", detail);
+    } else {
+      ok(result === "read" && elapsed === release && tries === 1 + release / interval && !warning, `a transient ${code} is retried until the folder is free`, detail);
+    }
   }
   const l = fresh("watcher"); opened(l);
   fs.symlinkSync("/", path.join(l, "home", "root"));
