@@ -20,7 +20,7 @@ import { core } from "./qualify-local-fixture.mjs";
 import { clientName } from "./worker-context.mjs";
 import { privateProject } from "./worker-envelope.mjs";
 import { reviewedProject, startupNotice } from "./worker-executor.mjs";
-import { fileId, hidden, identity, mounts, namespaces } from "./worker-guest-entry.mjs";
+import { fileId, hidden, identity, mounts, namespaces, npmRoot } from "./worker-guest-entry.mjs";
 import { nativeArgs, profile, reviewed, settings } from "./worker-native.mjs";
 import { commitIdentity } from "./worker-object.mjs";
 import { confirmedExit } from "./worker-program.mjs";
@@ -42,13 +42,14 @@ function example(dir) {
   const project = dir + "/case/project", origin = dir + "/case/origin.git", revision = core.revision();
   check(/^[0-9a-f]{40}$/u.test(revision));
   const manifest = "Core: HaakTuah/agent-core at " + revision + ", copied whole under core/\n";
-  const agents = "Run node check.mjs manually.\n@core/floor/security.md\n";
+  const agents = "Run npm test manually.\n@core/floor/security.md\n";
   check(quickOf(manifest, agents) === null && testsElsewhere(manifest) === null);
   function git(at, ...args) {
     return gitExec(["--no-replace-objects", ...args], { cwd: at, encoding: "utf8", timeout: 5000, caught: true,
       env: { ...BARE, ...commitIdentity, GIT_ALLOW_PROTOCOL: "file", GIT_NO_LAZY_FETCH: "1" }, maxBuffer: MIB });
   }
   const files = { "core-manifest.md": manifest, "AGENTS.md": agents, ".codex/hooks.json": codexKit("core/"),
+    "package.json": JSON.stringify({ private: true, scripts: { test: "node check.mjs" } }) + "\n",
     "check.mjs": "import fs from 'node:fs'; import net from 'node:net';\n" + "const namespaces = " + namespaces
       + ";\nconsole.log(JSON.stringify(await (" + hidden + ")()));\n" };
   for (const name of [HOOK, "scripts/tool-hooks.mjs", "floor/security.md"]) {
@@ -78,7 +79,7 @@ function example(dir) {
 
 const operations = ["config/read", "hooks/list", "environment/info", "command/exec"];
 function requests() {
-  const command = ["/bin/bash", "-c", "git rev-parse HEAD && { test ! -w . || exit 71; } && node check.mjs"];
+  const command = ["/bin/bash", "-c", "git rev-parse HEAD && { test ! -w . || exit 71; } && npm test --silent"];
   return [{ cwd, includeLayers: false }, { cwds: [cwd] }, { environmentId: "local" },
     { cwd, command, permissionProfile: "fixture", outputBytesCap: 4096, timeoutMs: 5000 }];
 }
@@ -154,7 +155,9 @@ async function launchGuest(f, batch) {
     marker: put(etc + "/synthetic-proof", nonce), entry: put(etc + "/passwd", identity()) };
   const companion = client + "-code-mode-host";
   check(fs.lstatSync(companion).isFile());
-  const start = mounts(project, origin, process.execPath, entry, [[etc, "/etc"],
+  const npm = path.resolve(process.execPath, "../../lib/node_modules/npm");
+  check(fs.realpathSync(npm) === npm);
+  const start = mounts(project, origin, process.execPath, entry, [[etc, "/etc"], [npm, npmRoot],
     [client, "/usr/bin/codex"], [companion, "/usr/bin/codex-code-mode-host"], ["/usr/bin/bwrap"]]);
   const attempt = randomUUID();
   let session, ns, stopped = false, released = false, done = false, status = "";

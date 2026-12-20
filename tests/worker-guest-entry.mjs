@@ -17,11 +17,37 @@ const marker = "/private/control", journal = "/private/runs", home = "/fixtureho
 // of the shell PATH. Keep it empty so it uses its own executable and --argv0.
 const aliases = "/fixturehome/tmp/arg0-linux";
 const dispatchers = ["/hooks/bash", "/hooks/node"];
+export const npmRoot = "/usr/share/npm";
+const npmCli = npmRoot + "/bin/npm-cli.js";
 export const namespaces = () => ["pid", "mnt", "ipc", "net", "uts", "user"].map(k => fs.readlinkSync("/proc/self/ns/" + k));
 export const identity = () => "fixture:!:" + process.getuid() + ":" + process.getgid() + ":Fixture:/fixturehome:/bin/bash\n";
 export function fileId(st) {
   check(st.isFile() && st.nlink === 1);
   return [st.dev, st.ino];
+}
+
+// The complete npm 11.21.3 distribution bundled with Linux Node 26.14.0.
+// Pin names, directory structure, executability and bytes, including the empty
+// built-in npmrc. Never follow a link or run a package from a different tree.
+export function pinnedNpm(root) {
+  check(fs.realpathSync(root) === root);
+  const records = [];
+  let bytes = 0;
+  function visit(name, depth) {
+    check(depth <= 16 && records.length < 2381);
+    const file = root + "/" + name, st = fs.lstatSync(file);
+    if (st.isDirectory()) {
+      records.push([name]);
+      for (const child of fs.readdirSync(file).sort()) visit(name + "/" + child, depth + 1);
+    } else {
+      fileId(st);
+      bytes += st.size;
+      check(st.size <= 1048576 && bytes <= 12287153 && (!name.endsWith(".npmrc") || !st.size));
+      records.push([name, !!(st.mode & 0o111), hash("sha256", fs.readFileSync(file))]);
+    }
+  }
+  for (const name of fs.readdirSync(root).sort()) visit(name, 1);
+  check(hash("sha256", JSON.stringify(records)) === "a6d0707e581492827ddef34ba08311ea9b17115fabb9519e3f01a6dc8959c274");
 }
 
 export function mounts(project, origin, node, entry, client = []) {
@@ -38,7 +64,8 @@ export function mounts(project, origin, node, entry, client = []) {
     ...client.length ? ["--perms", "0700", "--size", "67108864", "--tmpfs", "/fixturehome",
       "--perms", "0700", "--size", "4096", "--tmpfs", aliases, "--remount-ro", aliases,
       "--perms", "0700", "--size", "1048576", "--tmpfs", "/private"] : ["--disable-userns"],
-    ...binds.flatMap(([src, dest = src]) => ["--ro-bind", src, dest]), "--chdir", "/project", "--remount-ro", "/",
+    ...binds.flatMap(([src, dest = src]) => ["--ro-bind", src, dest]),
+    ...client.length ? ["--symlink", npmCli, "/usr/bin/npm"] : [], "--chdir", "/project", "--remount-ro", "/",
     "/usr/bin/node", "--disable-sigusr1", "/entry.mjs"];
 }
 
@@ -63,7 +90,7 @@ function confined({ outer, origin, args }) {
   const status = read("/proc/self/status");
   check(/^CapEff:\s+0+$/mu.test(status) && /^NoNewPrivs:\s+1$/mu.test(status));
   const table = read("/proc/self/mountinfo").split("\n").map(line => line.split(" "));
-  for (const path of ["/", "/project", origin, "/entry.mjs", "/bin/bash", ...args ? ["/etc", ...dispatchers, aliases] : []])
+  for (const path of ["/", "/project", origin, "/entry.mjs", "/bin/bash", ...args ? ["/etc", ...dispatchers, aliases, npmRoot] : []])
     check(table.some(row => row[4] === path && row[5].split(",").includes("ro")));
   return pinnedCommands(read(".codex/hooks.json"));
 }
@@ -127,6 +154,8 @@ function dispatch() {
 
 function bound(proof) {
   const commands = confined(proof);
+  pinnedNpm(npmRoot);
+  check(fs.realpathSync("/usr/bin/npm") === npmCli);
   const entry = fileId(fs.lstatSync("/entry.mjs"));
   check(dispatchers.every(name => same(fileId(fs.lstatSync(name)), entry)));
   check(same(fs.readdirSync("/hooks").sort(), ["bash", "bwrap", "git", "node"]));

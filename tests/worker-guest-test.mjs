@@ -1,12 +1,31 @@
 // #2541. Never accept shell visibility, shared namespaces or missing direct hook receipts.
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { codexKit } from "../scripts/codex-hook-observations.mjs";
-import { hookSlot, mounts } from "./worker-guest-entry.mjs";
+import { scratchDir } from "../scripts/scratch-core.mjs";
+import { hookSlot, mounts, npmRoot, pinnedNpm } from "./worker-guest-entry.mjs";
 import { checkedJournal, controls, shellResult } from "./worker-guest.mjs";
 
 const origin = "/tmp/worker-test/case/origin.git";
 const aliases = "/fixturehome/tmp/arg0-linux";
-const args = mounts("project", origin, "node", "entry", [["guest", "/etc"]]);
+const args = mounts("project", origin, "node", "entry", [["guest", "/etc"], ["npm", npmRoot]]);
+const cli = args.indexOf("/usr/bin/npm");
+assert.deepEqual(args.slice(cli - 2, cli + 1), ["--symlink", "/usr/share/npm/bin/npm-cli.js", "/usr/bin/npm"]);
+const root = args.indexOf(npmRoot);
+assert.deepEqual(args.slice(root - 2, root + 1), ["--ro-bind", "npm", npmRoot]);
+const fake = scratchDir("npm-");
+assert.throws(() => pinnedNpm(fake));
+fs.writeFileSync(path.join(fake, "package.json"), '{"version":"11.21.3"}');
+assert.throws(() => pinnedNpm(fake));
+fs.writeFileSync(path.join(fake, ".npmrc"), "offline=false");
+assert.throws(() => pinnedNpm(fake));
+if (process.platform === "linux") {
+  fs.symlinkSync(".", path.join(fake, "link"));
+  fs.unlinkSync(path.join(fake, ".npmrc"));
+  assert.throws(() => pinnedNpm(fake));
+}
+console.log("ok   a version string, settings or a linked distribution cannot qualify npm");
 const first = args.indexOf(aliases);
 assert.ok(first > args.indexOf("/fixturehome") && first < args.indexOf("/entry.mjs"));
 assert.deepEqual(args.slice(first - 1, first + 3), ["--tmpfs", aliases, "--remount-ro", aliases]);
@@ -28,6 +47,7 @@ for (const [i, command] of commands.entries()) {
 }
 console.log("ok   only the five pinned post-shell argument lists reach the guest dispatcher");
 const hook = mounts("/project", origin, "/usr/bin/node", "/entry.mjs");
+assert.ok(!hook.includes("/usr/bin/npm") && !hook.includes(npmRoot));
 assert.ok(hook.includes("--disable-userns") && !hook.some(s => s.startsWith("/fixturehome") || s === "/etc"));
 for (const launch of [args, hook]) {
   for (const flag of ["--clearenv", "--unshare-pid", "--unshare-net", "--unshare-user", "--die-with-parent"])

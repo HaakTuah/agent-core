@@ -61,7 +61,7 @@
   The native variant names the guest mount and read-only shell. Its controller
   checks the five pinned definitions, startup context, foreground command
   observations and both Stops. It has no live launcher or case verdict.
-  A separate offline Linux guest checks a fixed shell command in a fresh
+  A separate offline Linux guest runs the pinned bundled npm test in a fresh
   synthetic checkout. It refuses a changed command and a wrong executable,
   then runs five direct hook controls in separate roots.
   It checks the private socket and paths, verifies the hook journal and

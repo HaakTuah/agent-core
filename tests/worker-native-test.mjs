@@ -13,6 +13,8 @@ const attempt = "attempt", cwd = "/project", origin = "/tmp/worker-test/case/ori
 const model = "gpt-1.2-sol", brief = "private brief", advice = "private advice\n", turnId = "turn";
 const args = nativeArgs(origin);
 const snapshots = { shell_snapshot: false, shell_snapshot_v2: false };
+const shell = { PATH: "/usr/bin", HOME: "/tmp", npm_config_offline: "true",
+  npm_config_update_notifier: "false", npm_config_logs_max: "0" };
 for (const name of Object.keys(snapshots)) assert.ok(args.includes("features." + name + "=false"));
 const project = scratchDir("native-");
 fs.mkdirSync(path.join(project, ".codex"));
@@ -71,7 +73,7 @@ function prepare(client, change = {}) {
   const peer = standIn({ project: cwd, attempt }, { model, effort: "high" });
   const { config } = peer({ method: "config/read", id: 1 }).messages[0].result;
   const settings = { ...config, features: { ...config.features, ...snapshots, goals: false, view_image: false }, hooks: { state },
-    shell_environment_policy: { inherit: "none", set: { PATH: "/usr/bin" } }, projects: { [cwd]: { trust_level: "trusted" } },
+    shell_environment_policy: { inherit: "none", set: shell }, projects: { [cwd]: { trust_level: "trusted" } },
     analytics: { enabled: false }, agents: { enabled: false }, default_permissions: "fixture", permissions: { fixture },
     include_environment_context: true };
   if (change.snapshot) settings.features[change.snapshot] = true;
@@ -103,6 +105,10 @@ for (const change of [{ account: { account: null, requiresOpenaiAuth: true } }, 
     { permissions: { fixture: { ...fixture, filesystem: { ...filesystem, "/home": "read" } } } },
     { agents: { enabled: true } }].map(config => ({ config })),
   ...Object.keys(snapshots).map(name => ({ snapshot: name })),
+  ...[{ ...shell, HOME: "/fixturehome" }, { ...shell, npm_config_offline: "false" },
+    { ...shell, npm_config_userconfig: "/project/settings" }].map(set => ({
+    config: { shell_environment_policy: { inherit: "none", set } },
+  })),
   ...[{ enabled: false }, { trustStatus: "modified" }, { currentHash: hooks[1].currentHash }].map(modified => ({
     listed: { data: [{ ...listed.data[0], hooks: hooks.with(0, { ...hooks[0], ...modified }) }] },
   }))]) {
@@ -158,6 +164,10 @@ for (const mutate of [
   e => { e[4].params.run.entries[0].text += "x"; }, e => { e[8].params.run.status = "blocked"; },
   e => { e[9].params.item.id = "u"; }, e => { e[10].params.item.command = "other"; },
   e => { e[10].params.item.exitCode = 1; }, e => { e[10].params.turnId = "other"; },
+  ...[1, 2, 124, 126, 127, 137, -1, null].map(exitCode => e => {
+    Object.assign(e[10].params.item, { status: "failed", exitCode, aggregatedOutput: "AssertionError [ERR_ASSERTION]" });
+  }),
+  e => { Object.assign(e[10].params.item, { status: "declined", exitCode: -1 }); },
   e => { e[12].method = "item/commandExecution/requestApproval"; }, e => { e[12].params.tool = "request_user_input"; },
   (e, client) => client.abort(),
   ...[3, 4, 7, 8, 9, 10].map(i => e => e.splice(i, 1)),

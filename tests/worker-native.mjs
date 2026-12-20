@@ -14,6 +14,8 @@ import { fixtureTurn, sameServerMessage, TURN_MESSAGES, validId } from "./worker
 function check(ok) { if (!ok) throw new Error(); }
 const cwd = "/project";
 const snapshots = ["shell_snapshot", "shell_snapshot_v2"];
+const shell = { PATH: "/usr/bin", HOME: "/tmp", npm_config_offline: "true",
+  npm_config_update_notifier: "false", npm_config_logs_max: "0" };
 // Reviewed in #2541 (7773948397), in kit order. Apply only as arguments to
 // one private process after verifying the actual files and sealed no-quick setup.
 const pins = [
@@ -40,7 +42,7 @@ export function settings({ hooks, ...config }) {
   check(same(state, Object.fromEntries(pins)) && Object.values(events).every(v => same(v, [])));
   check(config.analytics.enabled === false && config.include_environment_context === true);
   check(snapshots.every(key => config.features[key] === false));
-  check(same(present(config.shell_environment_policy), { inherit: "none", set: { PATH: "/usr/bin" } }));
+  check(same(present(config.shell_environment_policy), { inherit: "none", set: shell }));
   configuration(config, true);
   restrictedFeatures(config);
 }
@@ -60,7 +62,7 @@ export function nativeArgs(origin) {
   return [...confinedArgs(), ...[...snapshots.map(key => "features." + key + "=false"),
     "analytics.enabled=false", "projects=" + table({ [cwd]: { trust_level: "trusted" } }),
     'default_permissions="fixture"', "permissions.fixture.filesystem=" + table({ [cwd]: "read", ...roots }),
-    'shell_environment_policy.set={PATH="/usr/bin"}', "hooks.state=" + table(Object.fromEntries(pins))]
+    "shell_environment_policy.set=" + table(shell), "hooks.state=" + table(Object.fromEntries(pins))]
     .flatMap(value => ["-c", value])];
 }
 
@@ -115,6 +117,8 @@ function observations(context, advice) {
         pending = "item/completed";
       } else {
         const { status, exitCode, aggregatedOutput, durationMs, completedAtMs } = item;
+        // Unified exec can report the same failed exit for a test assertion
+        // and a sandbox denial. Neither its event nor tool output attests why.
         check(status === "completed" && exitCode === 0 && typeof aggregatedOutput === "string"
           && same(item, { ...current, status, exitCode, aggregatedOutput, durationMs, completedAtMs }));
         commands.push(item);

@@ -696,7 +696,8 @@ run `model-cap`'s service. It changes neither ordinary staged commands nor
 the simulation and gives no evidence of model behaviour.
 
 **Offline shell and hook check for core developers** (#2541).
-`node tests/worker-batch.mjs --guest` needs a reviewed Linux checkout, Node 26,
+`node tests/worker-batch.mjs --guest` needs a reviewed Linux checkout, Node 26.14.0
+with its bundled npm 11.21.3 intact under `lib/node_modules/npm`,
 Git, private scratch under `/tmp`, nested bubblewrap with `--argv0`, native
 Codex and its code-mode companion. Use only with the five reviewed kit hooks.
 The client gets a disposable home and a synthetic account entry inside its root.
@@ -705,8 +706,11 @@ part of that home readable. Codex can warn that it could not create aliases.
 Before startup, the guest runs the hook declarations through the project's
 shell. It must reject a changed command and a wrong executable, then match
 all five direct hook results, including a protected edit refusal. The check
-requires both shell snapshot options off and a read-only shell command.
-It tests private paths and a socket. It cannot show hook execution in a thread.
+requires both shell snapshot options off. The shell runs the sample's
+`npm test --silent` with the pinned npm tree read-only, no inherited settings
+and no network. It checks private paths and a socket. It cannot show hook
+execution in a thread. The separate native reader stops on a failed command.
+The client can report a sandbox denial in the same form as a failing test.
 No account, network service, model or staged case is involved. No owner run requested.
 
 **Offline executor check for core developers** (#2541).
