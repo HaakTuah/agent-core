@@ -13,6 +13,17 @@ const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   $
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
+
+// Run the command itself with child processes denied so it cannot invoke gh (#1462).
+const cli = spawnSync(process.execPath, ["--permission", "--allow-fs-read=*", "scripts/trial-brief.mjs", SHA, "--loose"], {
+  cwd: ROOT, env: { ...process.env, NODE_OPTIONS: "" }, encoding: "utf8", timeout: 10_000,
+});
+ok(!cli.error && cli.status === 1, "the trial brief command exits 1 on an unsupported option", String(cli.error ?? cli.status));
+ok(/^FAIL: [^\r\n]+\r?\n$/u.test(cli.stderr ?? ""), "the command writes one FAIL line to stderr", cli.stderr);
+ok(cli.stderr?.trimEnd().endsWith("Mend: run `node scripts/trial-brief.mjs <the full SHA>`"),
+  "the command tells the caller to rerun with only the full SHA", cli.stderr);
+ok(cli.stdout === "", "the refused command prints no brief to stdout", cli.stdout);
+
 const text = brief(SHA, { run: 312, attempt: 2 });
 ok(text.includes("agents-stop") && text.includes(`git push origin ${SHA}:refs/heads/release-trial`) && text.includes("Never force")
   && text.includes("run 312, attempt 2") && text.includes(`adoption.mjs --at ${SHA}`) && text.includes(`release.mjs --trial ${SHA} --adoption`)
@@ -151,11 +162,13 @@ const refused = run([SHA], host({ pushed: push("cancelled") }));
 ok(!refused.text && /cannot carry the cut/.test(refused.why ?? "") && mended(`FAIL: ${refused.why}`), "no brief for a commit that cannot carry the cut, and the failure says the mend", refused.why ?? "");
 
 // the command line: each refusal says its mend, and gives no brief
-const never = () => { throw new Error("gh is not asked for a command line it refuses"); };
+let invalidHostReads = 0;
+const never = () => { invalidHostReads++; throw new Error("gh is not asked for a command line it refuses"); };
 for (const [args, what] of [[["abc"], "a commit that is no full SHA"], [[SHA, "--other"], "an --other with no name"], [[SHA, "--other", "no-slash"], "an --other that is no repository"], [[SHA, "--repo", "--other", "a/b"], "a --repo with no name"], [[SHA, "--loose"], "an option it does not take"]]) {
   const r = run(args, never);
   ok(!r.text && mended(`FAIL: ${r.why}`), `${what} is refused, its failure saying the mend, and no brief given`, r.why ?? r.text);
 }
+ok(invalidHostReads === 0, "argument refusals read no host evidence", String(invalidHostReads));
 
 console.log(`${count} assertions on the trial's brief${failed ? `, ${failed} failed` : ""}`);
 if (failed) process.exit(1);
