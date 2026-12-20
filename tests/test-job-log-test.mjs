@@ -293,6 +293,33 @@ for (const uncertain of [audit([two], sameTitle("ok", mark), scripts(more, one))
   assert.deepEqual(uncertain.runs, []);
   assert.equal(uncertain.warnings.length, 1);
 }
+// An ambiguous pair must not erase another pair's evidence under the same heading.
+const secondAt = s => at.replace(":00Z", ":" + String(s).padStart(2, "0") + "Z");
+const prior = { ...broken, steps: [{ ...broken.steps[0], completed_at: secondAt(4) }] };
+function fourScripts({ touch, repeat } = {}) {
+  const files = ["d", "a", "b", "c"];
+  if (repeat) files[repeat] = files[repeat - 1];
+  const steps = files.map((file, i) => ({ name: i ? "step " + i : direct.name, run: `echo first\nnode tests/${file}-test.mjs` }));
+  const workflow = stepsOf(JSON.stringify({ jobs: { suite: { steps } } }), tests);
+  const ends = [7, 9, 14, 18];
+  const timed = steps.map(({ name }, i) => ({ ...direct, name, number: i + 1, completed_at: secondAt(ends[i]),
+    started_at: secondAt(i === touch ? ends[i - 1] : [5, 8, 11, 15][i]) }));
+  const text = steps.map(({ run }, i) => scriptLog(run.split("\n"), i % 2 ? mark : "ok")
+    .replaceAll(stamp, secondAt([6, 8, 12, 16][i]).replace("Z", ".2Z "))).join("\n");
+  return audit([prior, { ...job, steps: timed }], text, workflow);
+}
+const allFour = fourScripts();
+assert.deepEqual(allFour.runs.map(r => r.passed), [false, true, null, true, null]);
+const [failedD, passedD, skippedA, passedB, skippedC] = allFour.runs;
+for (const end of [1, 3]) {
+  for (const part of [fourScripts({ touch: end }), fourScripts({ repeat: end })]) {
+    assert.deepEqual(part.runs, end === 1 ? [failedD, passedB, skippedC] : [failedD, passedD, skippedA]);
+    assert.deepEqual(part.asked, result.asked);
+    assert.match(part.warnings[0], /2 test step/u);
+    const d = record({ tests, runs: part.runs, alone: null, named: new Set(), proof: new Set(), screens: new Set() }).at(-1);
+    assert.deepEqual([d.seconds, d.real, d.flaky], end === 3 ? [3, 0, 1] : [4, 1, 0]);
+  }
+}
 const after = log(["##[group]Cleanup", "##[endgroup]"]).replaceAll(":01.952", ":08.952");
 const cleaned = (output, cleanup = after) => audit([{ ...job, steps: [clean, post] }],
   scriptLog([one], output).replaceAll(":01.952", ":06.952") + "\n" + cleanup);

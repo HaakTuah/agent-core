@@ -102,10 +102,18 @@ function launches(job, steps) {
 // full echo still has to agree. Advance through each title's steps once.
 function byHeading(wanted) {
   const groups = Map.groupBy(wanted.values(), match => heading(match.run));
-  for (const [title, group] of groups) {
-    if (new Set(group.map(m => m.run)).size !== group.length ||
-        group.some((m, i) => i && m.start < group[i - 1].until)) groups.delete(title);
-    else group.reverse();
+  for (const group of groups.values()) {
+    // Keep ambiguous windows in order so their echoes cannot be attributed to a neighbour.
+    const seen = new Map();
+    let previous;
+    for (const match of group) {
+      const repeated = seen.get(match.run);
+      if (repeated) repeated.invalid = match.invalid = true;
+      if (previous && match.start < previous.until) previous.invalid = match.invalid = true;
+      seen.set(match.run, match);
+      previous = match;
+    }
+    group.reverse();
   }
   return (title, at) => {
     const group = groups.get(title);
