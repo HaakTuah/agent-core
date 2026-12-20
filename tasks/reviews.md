@@ -172,7 +172,7 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      or separate resolution above). Use `Security review:` or `Design check:` for that duty, naming
      the whole head SHA. On separate lines give
      `Blocking findings: N.` or `No blocking finding.` and `Other findings: M.` or `No other finding.`
-     and, unless the trial below applies, `Score: S of 10.` with a whole number from 1 to 10.
+     and `Score: S of 10.` with a whole number from 1 to 10, including on routine PRs.
      Keep the actual findings and the lines the review guidelines ask for. A note that no review
      is needed declares nothing. A hosted review uses its own form. Post the text, never a file
      path (see `tasks/github-calls.md`). Edits earn no credit. Resolve disagreement with the reader
@@ -182,19 +182,13 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      `core/scripts/review-marks.mjs` and `core/scripts/code-review-wait.mjs` for declarations.
      Where the code and security statuses enforce review, both use `asPosted` in
      `core/scripts/review-writers.mjs` to check that the comment is unedited.
-   - **A routine pull request's reviews leave the score out, on trial** (#2043, point 2). By default a posted review
-     declares its score as above. The one condition that changes it: a review posted from 5 December 2026 on a
-     routine pull request, one with a posted code review and each saying "Stance: regular." (point 1), which leaves
-     the score out; one with no posted code review is still asked it. The trigger of its end: once twenty
-     routine pull requests have merged since that day, agent-core's next pruning (`core-changes/holders.md`, "Rules are pruned
-     by their numbers") sets them beside as many routine pull requests merged before it, on rounds and blocking
-     findings per pull request (`scripts/review-record.mjs`) and bugs that reached `main` from them (the issues
-     labelled `correction` that name them under "Brought in by:"), ending the trial where they took more rounds or let
-     more bugs reach `main` per pull request, else proposing it as the rule for the owner's yes (floor rule 3). It
-     does not mean a reviewer lists less of what keeps the work from 10, nor that a reader takes a missing score as any number: `scripts/replay-read.mjs` reads it
-     as "-". Reason: no count uses a routine PR's score, yet raising it can cost another round of reviews.
-     Held, in part, by `core/scripts/review-marks.mjs`, which asks no score of such
-     a review; the comparison at the pruning, by nothing yet.
+     The routine score trial ended (#2043, point 2). The check preserves the prior treatment
+     of posts before 20 December 2026 at 18:49:25 UTC in the core. In a project the
+     exception ends at the first merge restoring scores on its default branch. It applies
+     only with proof the installed copy used the trial before that merge. A move, a
+     reinstall or unreadable history can require a fresh scored review even for an
+     older post. A missing score stays unknown
+     (`-` in `scripts/replay-read.mjs`).
 4. **The design check:** the independent reader judges the work against the design and its
    "Readings taken" as the stand-in would. Complete it once before merge, on the draft where
    needed for readiness. In combined mode include it in the primary reading. Keep the statement

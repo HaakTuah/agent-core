@@ -857,7 +857,7 @@ separately even when the statuses pass. A mode change never alters host settings
    ```
 
    Replace the example with actual evidence. Keep each field on its own line. Include the
-   changed files actually read in code spans, the findings and their counts, score where due
+   changed files actually read in code spans, the findings and their counts, a `Score: S of 10.` line
    and attribution as in `tasks/reviews.md`, points 3 and 7. Name the checks, results,
    protections and limits.
    Give the design judgment where due, including changed rules. Where the meaning stays

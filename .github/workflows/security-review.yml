@@ -228,6 +228,13 @@ jobs:
             elif grep -q "HTTP 404" "$d/error"; then echo false # the head holds no such script: from before it came
             else echo true; fi
           }
+          # Score history gets the same deadline as came. Each read uses the
+          # merge's first parent, never the proposed change.
+          trial_read() {
+            local left=$((came_by - SECONDS))
+            [ "$left" -gt 0 ] || return 1
+            timeout "$((left < 5 ? left : 5))" gh api "repos/$REPO/$1" "${@:2}" 2> /dev/null
+          }
           # when a script of the check first came to the default branch, as the host dates it: the merge of the pull
           # request that brought its first commit there, read against that branch's own line before it, never a later
           # one, so no change to the script makes a pull
@@ -240,7 +247,7 @@ jobs:
             p="${p#./}"
             for page in 1 2 3 4 5; do
               left=$((came_by - SECONDS)); [ "$left" -gt 0 ] || return 0
-              n=$(timeout "$((left < 5 ? left : 5))" gh api "repos/$REPO/commits?path=$(jq -rn --arg v "$p" '$v | @uri')&sha=$(jq -rn --arg v "$DEFAULT" '$v | @uri')&per_page=100&page=$page" 2> /dev/null \
+              n=$(timeout "$((left < 5 ? left : 5))" gh api "repos/$REPO/commits?path=$(jq -rn --arg v "$p" '$v | @uri')&sha=$(jq -rn --arg v "${2:-$DEFAULT}" '$v | @uri')&per_page=100&page=$page" 2> /dev/null \
                 | jq -r 'if type == "array" then "\(length) \(.[-1].sha // "")" else empty end' 2> /dev/null) || return 0
               [[ "$n" =~ ^([0-9]+)\ ([0-9a-f]{40})?$ ]] || return 0
               [ "${BASH_REMATCH[1]}" -gt 0 ] && c=${BASH_REMATCH[2]}
@@ -261,6 +268,20 @@ jobs:
             parent=$(timeout "$((left < 5 ? left : 5))" gh api "repos/$REPO/commits/$merged" 2> /dev/null \
               | jq -r '.parents[0].sha // empty' 2> /dev/null) || return 0
             [[ "$parent" =~ ^[0-9a-f]{40}$ ]] || return 0
+            # For scores, absence alone cannot establish a trial. Reject a
+            # reintroduction, check both manifests, then identify the reader
+            # that actually governed the copy before the merge.
+            if [ -n "${2:-}" ]; then
+              local reader
+              trial_read "commits?path=$(jq -rn --arg v "$p" '$v | @uri')&sha=$parent&per_page=1" \
+                | jq -e '. == []' > /dev/null || return 0
+              trial_read "contents/core-manifest.md?ref=$parent" --jq .content \
+                | env -u GH_TOKEN timeout 2 "${answered[@]}" node "$ROOT/scripts/review-every.mjs" --score-manifest \
+                | grep -qx same || return 0
+              reader=$(trial_read "contents/$ROOT/scripts/review-marks.mjs?ref=$parent" --jq .sha) || return 0
+              [[ "$reader" =~ ^[0-9a-f]{40}$ ]] && echo "$at $reader"
+              return 0
+            fi
             left=$((came_by - SECONDS)); [ "$left" -gt 0 ] || return 0
             if timeout "$((left < 5 ? left : 5))" gh api "repos/$REPO/contents/$p?ref=$parent" > /dev/null 2> "$d/error"; then return 0; fi
             grep -q "HTTP 404" "$d/error" || return 0
@@ -421,6 +442,16 @@ jobs:
             else echo "The host's rights of $login could not be read: a review of theirs counts only where the input reviewers names it."; fi
           done
           jq -s '.' "$d/rights.txt" > "$d/rights.json"
+          # GitHub does not enforce score declarations. Date the project's adoption once
+          # for both readers, only for a possible historical omission (#2043).
+          # Use the installed revision. Without proof no trial is assumed.
+          REVIEW_SCORES=
+          if [ "$ROOT" != . ] && [ -f "$ROOT/scripts/review-score.mjs" ] && [[ "$REVIEW_BASE" =~ ^[0-9a-f]{40}$ ]] \
+            && [ "$(env -u GH_TOKEN timeout 5 "${answered[@]}" node "$ROOT/scripts/review-every.mjs" --score-history < "$d/comments.json")" = needed ]; then
+            came_by=$((SECONDS + 7)); [ "$came_by" -le 240 ] || came_by=240
+            REVIEW_SCORES=$(came review-score.mjs "$REVIEW_BASE")
+          fi
+          export REVIEW_SCORES
           # the code-review status's verdict first: whether a code review running on that commit has finished, and
           # whether one the pull request needs has been posted in its form (a default branch whose core is older has no
           # such script, and says nothing of it); the security-review status, which a ruleset requires where this one is
