@@ -141,5 +141,86 @@ ok(missing.problem && mended(`FAIL: ${missing.problem}`) && sessionsIn(fileURLTo
   ok(gone.problem && !gone.problem.includes(dir), "a file that cannot be read is named from the folder the script runs in, never by its whole path out of it", gone.problem);
 }
 
+// #3063. Supply only facts known to the holder, across the interruption and subsequent wakes.
+{
+  const dir = scratchDir("recovery-");
+  const file = path.join(dir, "observations.json");
+  const readBack = text => {
+    fs.writeFileSync(file, text);
+    return run(["--recovery", file], { now: NOW });
+  };
+  const stalled = {
+    work: "due", assigned: [1, 2], running: [], ended: [2, 1], complete: true,
+    local: ["failed", "status", "failed", "status", "failed", "status"],
+    independent: ["unavailable"], checkpoint: "saved", recipient: "verified", cancelled: true,
+  };
+  const advice = change => readBack(JSON.stringify({ ...stalled, ...change })).lines?.join(" ") ?? "";
+  const release = "Use the lease once";
+  ok(advice({}).includes(release) && advice({}).includes("verified successor"),
+    "even with a renewal between every failure, end retries after two changed attempts");
+  ok(advice({ local: ["lost", "lost", "lost"] }).includes(release), "repeated failure to resume counts without token or resource telemetry");
+  const transient = ["failed", "status"];
+  for (const local of [transient, [...transient, "failed"], ["result", ...transient]]) {
+    ok(advice({ local }).includes("safe changed path") && !advice({ local }).includes(release),
+      "a single failure or a failed remedy leaves room to recover, including after earlier progress");
+  }
+  const fresh = [...transient, "result"];
+  for (const path of [{ local: fresh }, { independent: fresh }]) {
+    ok(advice(path).includes("Continue verified") && !advice(path).includes(release), "a current result restores only the productive path");
+  }
+  const dueButUnclear = [{ independent: [] }, { local: ["status"] }, { local: ["failed", "pending", "status"] }];
+  for (const partial of dueButUnclear)
+    ok(advice(partial).includes("Verify unresolved") && !advice(partial).includes(release), "an unknown path, status alone or interrupted command proves neither progress nor exhaustion");
+  // Path loss and unrelated results cannot tell us what an interrupted operation did.
+  const interrupted = ["pending", "status", "unavailable"];
+  for (const later of [["unavailable"], ["lost", "lost", "lost"], ["failed"], ["result"], ["status"]]) {
+    const out = advice({ local: ["pending", ...later] });
+    ok(out.includes("Verify unresolved") && !out.includes(release) && !out.includes("Try"),
+      "preserve interrupted work until the outcome is checked at source");
+  }
+  const waiting = advice({ work: "wait", local: interrupted });
+  ok(waiting.includes("Respect the wait") && waiting.includes("Verify unresolved") && !waiting.includes(release),
+    "waiting keeps the outstanding operation visible without prompting takeover");
+  const productive = advice({ local: fresh, independent: interrupted, running: [3] });
+  ok(productive.includes("Verify unresolved") && productive.includes("Continue verified") &&
+    productive.includes("Keep live") && !productive.includes(release), "protect unrelated productive work while reconciling a missing result");
+  ok(advice({ local: ["failed", ...interrupted.slice(1)] }).includes(release),
+    "a confirmed failed attempt and subsequent loss leave no unresolved operation");
+  const confirmed = advice({ local: ["result", "status"] });
+  ok(!confirmed.includes("Verify unresolved") && confirmed.includes("Continue verified"),
+    "the verified result in place of pending restores execution");
+  const missing = { assigned: [1, 2, 3, 4], ended: [], complete: false };
+  for (const change of [missing, { complete: false }, { ended: [1, 3] }])
+    ok(advice(change).includes("Reconcile") && !advice(change).includes(release), "reconcile even an empty inventory, absent worker or mismatched identity");
+  const resumed = advice({ ...missing, running: [1, 2, 3, 4], complete: true, independent: fresh });
+  ok(resumed.includes("Keep live") && resumed.includes("Continue verified") && !resumed.includes(release),
+    "the original four assignments resumed after the launcher reported none");
+  ok(!advice({ running: [5] }).includes(release), "even an unexpected worker precludes succession");
+  for (const work of ["stop", "wait", "uncertain"])
+    ok(!advice({ work }).includes(release) && !advice({ work }).includes("Try"), "a stop, real wait or uncertain authority never invites a retry or takeover");
+  for (const [gap, instruction] of [[{ checkpoint: undefined }, "Protect"], [{ cancelled: false }, "cancellation"], [{ recipient: undefined }, "recipient"]])
+    ok(advice(gap).includes(instruction) && !advice(gap).includes(release), "resolve the missing prerequisite before proceeding");
+  ok(advice({ recipient: "unnamed", checkpoint: "gaps" }).includes("once for any"), "recorded gaps stay at risk and unverified recipients cannot be named");
+
+  const normal = { local: fresh, room: [[20, 12, 8]], retained: [0, 1, 0] };
+  ok(!advice(normal).includes("Checkpoint"), "a transient exit that was collected and room for the reserve");
+  for (const change of [{ room: [[20, 12, 8], [19, 12, 8]] }, { retained: [1, 2, 3] }]) {
+    const out = advice({ ...normal, ...change });
+    ok(out.includes("Checkpoint") && out.includes("Continue verified") && !out.includes(release),
+      "stop adding affected load early while preserving independent capacity");
+  }
+  const duplicateWork = '{"work":"stop",' + JSON.stringify(stalled).slice(1);
+  ok(JSON.parse(duplicateWork).work === "due", "ordinary JSON parsing silently loses the first work value");
+  const malformed = ["", "{", "null", "[]", " ".repeat(65537), duplicateWork,
+    ...[{ independent: "failed" }, { local: ["<x>"] }, { complete: 1 }, { assigned: [1, 1] },
+      { retained: [-1, 1, 2] }, { room: [[2 ** 53, 0, 0]] }, { ended: ["../secret"] },
+      { extra: true }, { cancelled: "true" }, { recipient: ["verified"] }, { room: [[[1]]] }].map(x => JSON.stringify({ ...stalled, ...x }))];
+  for (const text of malformed) {
+    const r = readBack(text);
+    ok(!r.lines && mended("FAIL: " + r.problem) && !/secret|<x>/u.test(r.problem), "invalid observation refused without echo");
+  }
+  ok(!!run(["--recovery", dir], { now: NOW }).problem, "unreadable observations give no advice");
+}
+
 console.log(`\n${count - failed} of ${count} passed`);
 if (failed) process.exit(1);

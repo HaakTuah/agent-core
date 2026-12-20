@@ -182,8 +182,8 @@ orchestrator holds the queue. Nothing changes it. The newest lease comment on th
   for one fresh successor, `--hand-over any` to release to the next when unnamed. The old holder
   stops. Verify the successor claims the lease and resumes from the hand-off alone. On interruption
   check the named session before replacing it. A finding authorises no takeover.
-- Keep hand-offs ready even for a mid-step usage limit, the orchestrator's at each change and
-  each builder's at each passed gate ("A change of tool loses nothing").
+- Prepare for mid-step loss ("Recovering work", `tasks/hosts.md`). Builders update hand-offs
+  at each passed gate ("A change of tool loses nothing").
 
 It does not mean a builder needs a lease or a wake runs on the owner's computer (floor rule 8).
 Reason: a wake can revive a second orchestrator, reload a cold context at extra cost or never arrive.

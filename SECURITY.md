@@ -733,6 +733,11 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      deep (`DEEPEST`, written again from `scripts/guards.mjs`, a test holding the two in step), a line past either read
      as no JSON; no bound yet on the input's bytes, which it reads whole: it waits for a reader the hooks that run
      alone can share (#2107); hostile tests: `tests/merge-report-test.mjs`.
+   - temporary recovery observations read by `scripts/session-recovery.mjs` through
+     `scripts/session-watch.mjs`. Only fixed choices, flags and nonnegative safe integers,
+     positive for worker aliases. Advice only, no input printed. limits: 65536 bytes,
+     3 levels of JSON, counts bounded by size, linear passes and no external calls.
+     hostile tests: `tests/session-watch-test.mjs`.
    - what the cloud's session tool reports of the running sessions the core started, written to a file by the
      orchestrator or the adviser, with titles and states other sessions' text may shape: read by `scripts/session-watch.mjs`
      (#2322) through the shared reader; only an id, a string of the form `session_` and at most 64 letters or digits, a
