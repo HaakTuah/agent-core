@@ -8,6 +8,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ok, done, script, fake, asked, standIn, env, git, write, repo, description, run, trees } from "../scripts/before-ready-scratch.mjs";
 
+// Load the fixture as a standalone test does, with harmless markers for the caller's settings.
+const fixture = new URL("../scripts/before-ready-scratch.mjs", import.meta.url);
+const direct = spawnSync(process.execPath, ["--input-type=module", "-e", `
+  import { env, git, repo } from ${JSON.stringify(fixture.href)};
+  if (env.GIT_MARK || env.GH_MARK || env.GITHUB_MARK || env.Git_Mixed) process.exit(1);
+  if (env.KEEP_MARK !== "1" || env.GIT_ALLOW_PROTOCOL !== "file") process.exit(1);
+  console.log(git(repo("local"), "config", "--get", "core.fsmonitor").trim());
+`], { encoding: "utf8", env: { ...env, KEEP_MARK: "1", GIT_MARK: "1", GH_MARK: "1", GITHUB_MARK: "1", Git_Mixed: "1" } });
+ok(direct.status === 0 && direct.stdout.trim() === "false",
+  "standalone fixtures keep ordinary settings and run Git with their own guarded environment", direct.error?.message);
+
 let r;
 // a project: its copy's checks.mjs, naming no part, so that the project's calls give the parts and their inputs (#1785)
 const project = repo("project");
