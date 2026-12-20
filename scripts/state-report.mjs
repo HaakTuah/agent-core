@@ -303,7 +303,7 @@ const collaboratorOf = (gh, account, name) => { try { gh(`repos/${name}/collabor
 
 // Whether the account owns `r` all the way back (scripts/own-repo.mjs), its own answer read through gh where a list's
 // says too little; a failure to read throws, never read as own or not.
-function ownedWhole(gh, account, r, name = r.full_name) {
+function ownedWhole(gh, account, r, name = undefined) {
   const own = ownWhole(account, r, repo => parseBounded(gh(`repos/${repo}`)), name);
   if (own === null) throw new Error(`gh gave no answer for ${r.full_name} that says whose it is`);
   return own;

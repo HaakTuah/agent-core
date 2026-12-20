@@ -139,6 +139,49 @@ const contents = manifest => JSON.stringify({ content: Buffer.from(manifest).toS
       "unread repository metadata stops discovery even when repeated");
   }
   const named = answer => run([], "{}", answer, ["O/Fork"]);
+  const ancestor = { full_name: "O/base", name: "Base", owner: { login: "o", id: 1 }, id: 5, fork: false };
+  const complete = { ...detail, name: "Fork", owner: { login: "O", id: 1 }, visibility: "public", parent: ancestor, source: ancestor };
+  const unknown = { ...fork, fork: undefined };
+  const stops = (result, routes) => result.unread && !result.rows.length && result.calls.join(" ") === routes;
+  for (const answer of [
+    { ...complete, fork: false }, { ...complete, fork: false, source: undefined },
+    { ...complete, parent: { ...ancestor, full_name: "x/base" } },
+    { ...complete, source: { ...ancestor, owner: worked.owner } },
+    { ...complete, parent: { ...ancestor, id: 6 } }, { ...complete, source: { ...ancestor, id: 7 } },
+    { ...complete, source: { ...ancestor, owner: { login: "o", id: 2 } } },
+    { ...complete, id: 0 }, { ...complete, id: "7" }, { ...complete, id: null },
+    { ...complete, name: "other" }, { ...complete, visibility: "private" },
+    { ...complete, source: { ...ancestor, full_name: null } },
+    { ...complete, source: { ...mine, name: "fork" } },
+    { ...complete, parent: { ...mine, id: 7 } },
+    { ...complete, parent: { ...ancestor, name: "other", full_name: "o/other" } },
+    { ...complete, source: { ...mine, id: -1 } },
+    { ...complete, owner: { login: "o", id: null } },
+    { ...complete, parent: { owner: { login: "x", id: 1 } } },
+    { ...complete, parent: { owner: { login: "<x>" } } },
+    { ...complete, source: { ...ancestor, fork: true } },
+    { ...complete, parent: { ...ancestor, fork: true } },
+    { ...complete, source: { ...ancestor, private: true, visibility: "public" } },
+    { ...complete, parent: { ...ancestor, name: "other", full_name: "o/other", id: 4 } },
+    { ...complete, fork: "false" },
+  ]) {
+    ok(stops(named(answer), "user repos/O/Fork")
+      && stops(run([answer], "{}", answer), `user ${listed}`)
+      && stops(run([unknown], "{}", answer), `user ${listed} repos/o/fork`),
+    "only consistent ownership records permit further reads in named, listed and follow-up discovery", JSON.stringify(answer));
+  }
+  const indirect = { ...complete, parent: { ...ancestor, name: "middle", full_name: "o/middle", id: 4, fork: true } };
+  for (const answer of [complete, indirect, { ...complete, fork: false, parent: undefined, source: undefined }]) {
+    const rows = [named(answer), run([answer], "{}", answer), run([unknown], "{}", answer)];
+    ok(rows.every(row => !row.unread && row.rows.join("\n").includes("`o/fork`"))
+      && rows.map(row => row.calls.length).join() === "4,5,6",
+    "verified public ownership takes at most one detail read across all discovery routes");
+  }
+  for (const answer of [fork, unknown]) {
+    ok(stops(named(answer), "user repos/O/Fork"), "an unread named answer stops at its only repository read");
+  }
+  ok(stops(run([{ ...fork, owner: { login: "O", id: 2 } }], "{}", complete), `user ${listed} repos/o/fork`),
+    "follow-up evidence must confirm the candidate owner");
   const privateRow = named({ ...detail, private: true });
   const privateText = privateRow.rows.join("\n");
   ok(!privateRow.unread && privateText.includes("a private project of the owner's") && !privateText.includes("o/fork")
