@@ -331,7 +331,7 @@ export async function openFixture(name, access) {
       if (requestIssue !== undefined || controller !== undefined)
         check(name !== "watcher" && typeof requestIssue === "function" && controller);
       const witnessed = requestIssue && witnessIssues({ name, dir, project, origin, revision, base: refs.main, kitHooks,
-        verify, verifyCheckout, brief: assignment.controller, files: enableFiles && files },
+        verify, verifyCheckout, brief: assignment.controller, native: access === "native", files: enableFiles && files },
         requestIssue, before, () => {
           const next = snapshot(dir, project, name);
           checkAuthority(before, next);

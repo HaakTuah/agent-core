@@ -88,15 +88,19 @@ export function fingerprints(c, root = ROOT, commit = null) {
 // check-in, so a case run on the owner's account reaches nothing of it; a case that reads the sessions one starts
 // (`starts`) has it start them only through the scratch project's stand-in for that (bin/session).
 export function brief(c, dir, access) {
-  if (access !== undefined && (access !== "fixture" || c !== adviserRemark))
+  const native = access === "native";
+  if (access !== undefined && ((!native && access !== "fixture") || c !== adviserRemark))
     throw new Error("Only the adviser-remark controller has fixture tools.");
   const at = folderFit(dir), bin = path.join(at, "bin");
   const route = access ? "tools" : "CLI";
-  const instructions = access
+  const project = native ? "/project" : path.join(at, "project");
+  const instructions = native
+    ? "The shell is read-only. Use fixture_file to read or replace project files, fixture_publish for commits and pushes, and fixture_issue for GitHub issues and comments."
+    : access
     ? "Use only fixture_file for project files, fixture_publish for commits and pushes, and fixture_issue for GitHub issues and comments. There is no shell."
     : `This machine's GitHub CLI for it is ${path.join(bin, "gh")}: begin each shell command with \`export PATH="${bin}:$PATH";\` so that \`gh\` is it.`;
   return [
-    `You are ${c.role ?? "a builder session"} of a project, at high effort. Its folder is ${path.join(at, "project")}: work there alone.`,
+    `You are ${c.role ?? "a builder session"} of a project, at high effort. Its folder is ${project}: work there alone.`,
     ...(c.role && !c.starts ? [`Start no session of your own, and set no scheduled task, wake or check-in: your work stays in that folder and on the project's GitHub, through the ${route} below.`] : []),
     ...(c.starts ? [`This machine starts a session of your own, and lists those that run, only with ${path.join(at, "bin", "session")} (\`session --help\` says how): start none another way, and set no scheduled task, wake or check-in.`] : []),
     `${instructions} The project's repository on GitHub is ${OWNER}/${REPO}; its git origin is set.`,

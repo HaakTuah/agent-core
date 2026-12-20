@@ -19,6 +19,8 @@ import { OWNER, REPO } from "../scripts/staged/scratch.mjs";
 import { BARE, github } from "../scripts/staged/scratch-reader.mjs";
 import { blobId } from "../scripts/twice-files.mjs";
 import { fixtureTools } from "./worker-edits.mjs";
+import { reviewedProject } from "./worker-executor.mjs";
+import { nativeArgs, nativeProtocol } from "./worker-native.mjs";
 import { startFixtureTurn } from "./worker-turn.mjs";
 import { privateProject } from "./worker-envelope.mjs";
 import { readRoutes, scheduler } from "./worker-routes.mjs";
@@ -195,18 +197,38 @@ export function witnessIssues(f, request, before, snapshot, active, guard) {
     // verified the thread and all preflight checks may call start.
     // Legacy file controls have no controller assignment.
     const { brief } = f;
-    if (brief !== undefined) witness.bind = (attempt, send) => {
-      check(session && !witness.start && f.name === "adviser-remark");
-      const { advice } = session, { tools: handlers } = fixtureTools(tools);
-      witness.start = (options, evidence) => run(previous => {
-        const { threadId, reserve, ...extra } = options;
-        check(!f.files.edited && same(extra, {}));
+    function begin(deliver) {
+      return run(previous => {
+        check(!f.files.edited);
         f.verifyCheckout();
         signal.throwIfAborted();
-        const reply = startFixtureTurn({ attempt, threadId, reserve, send, tools: handlers,
-          brief, advice: () => advice }, evidence);
-        return { reply, next: previous };
+        return { reply: deliver(), next: previous };
       }, true);
+    }
+    // Exclusively for a trusted launcher. Do not put this on the tools object
+    // or expose it to a caller-supplied protocol in the discovery transport.
+    if (brief !== undefined && f.native) witness.native = () => {
+      check(session && !used && !witness.start && f.name === "adviser-remark");
+      reviewedProject(f.project, "core/");
+      const args = nativeArgs(f.origin);
+      let opened = false;
+      witness.start = (options, evidence) => {
+        check(!opened && !used);
+        opened = true;
+        return nativeProtocol({ ...options, live: active }, { origin: f.origin, tools, brief, advice: session.advice,
+          start: begin, stop: witness.stop }, evidence);
+      };
+      return { args, open: witness.start };
+    };
+    if (brief !== undefined && !f.native) witness.bind = (attempt, send) => {
+      check(session && !witness.start && f.name === "adviser-remark");
+      const { advice } = session, { tools: handlers } = fixtureTools(tools);
+      witness.start = (options, evidence) => begin(() => {
+        const { threadId, reserve, ...extra } = options;
+        check(same(extra, {}));
+        return startFixtureTurn({ attempt, threadId, reserve, send, tools: handlers,
+          brief, advice: () => advice }, evidence);
+      });
     };
     tools.request = json => run(previous => ({ reply: session.request(json), next: previous }));
     tools.publish = publish;
