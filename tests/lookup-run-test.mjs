@@ -139,6 +139,27 @@ try {
       const said = named ? /^REPORT: requirements\.txt: unrequired-moss@1\.0\.0: named by the project \(its "# via" names tidy-moss-format, which PyPI does not list/mu : /^REPORT: requirements\.txt: brought-moss@1\.0\.0: brought by tidy-moss-format;/mu;
       ok(said.test(out) && pypiAsked.includes("https://pypi.org/pypi/tidy-moss-format/1.1.0/json"), `${what}: its parent's requirements are asked of PyPI at the version the file holds, and the report says what brings it (${r.lines})`);
     }
+    const repo = "invented-org/unrequired-moss";
+    pypiAnswers["https://pypi.org/pypi/unrequired-moss/json"].json.info.home_page = `https://github.com/${repo}`;
+    const parent = "https://pypi.org/pypi/brought-moss/1.0.0/json";
+    const requirements = (requires_dist) => ({ status: 200, json: { info: { requires_dist } } });
+    writeFileSync(join(ptmp, "requirements.txt"), `tidy-moss-format==1.1.0 ${H()}\nbrought-moss==1.0.0 ${H()}\nunrequired-moss==1.0.0 ${H()}\n    # via tidy-moss-format, brought-moss\n`);
+    for (const [answer, unread] of [[{ status: 404 }, true], [{ status: 503 }, true], [null, true],
+      [requirements("invalid"), true], [requirements([]), false], [requirements(null), false]]) {
+      const checked = [];
+      const read = async (url) => {
+        checked.push(url);
+        if (url !== parent) return npmGet(url);
+        if (!answer) throw new Error("offline");
+        return answer;
+      };
+      r = await run(config, { root: ptmp, base, get: read, now: NOW });
+      const child = r.lines.find((l) => l.startsWith("REPORT: requirements.txt: unrequired-moss@"));
+      const absent = "which PyPI does not list as requiring it at the version the file holds";
+      const expected = unread ? `tidy-moss-format, ${absent}; brought-moss, which PyPI could not be read for` : `tidy-moss-format, brought-moss, ${absent}`;
+      ok(!r.code && child?.includes(`named by the project (its "# via" names ${expected})`) && checked.includes(`https://api.github.com/repos/${repo}`),
+        `each unsupported parent gets its own reason (${JSON.stringify(answer)}) and GitHub is checked (${child})`);
+    }
     rmSync(join(ptmp, "more.txt"));
     writeFileSync(join(ptmp, "requirements.txt"), `tidy-moss-format==1.1.0 ${H()}\n`);
     settings(["requirements.txt", "data.txt"]);

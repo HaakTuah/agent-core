@@ -224,12 +224,15 @@ export async function pypiHashes(p, get) {
 }
 
 /** The names PyPI lists as what the package `name` requires at `version` (its "requires_dist", an extra's too), as it
- *  answers `get(url)`: a Set, empty where PyPI lists none, does not know the version or does not answer, so that a
- *  "# via" line it does not bear out brings nothing (#1388, point 2). */
+ *  answers `get(url)`: a Set, empty where PyPI lists none and marked unread where no list could be read. Neither
+ *  bears out a "# via" line (#1388, point 2). PyPI uses null for no requirements. */
 export async function pypiRequires(name, version, get) {
-  if (!NAME.test(name) || !VERSION.test(version)) return new Set();
+  const unread = () => Object.assign(new Set(), { unread: true });
+  if (!NAME.test(name) || !VERSION.test(version)) return unread();
   const r = await get(`${PYPI}pypi/${normal(name)}/${encodeURIComponent(version)}/json`).catch(() => ({ status: 0 }));
-  const listed = r.status === 200 && object(r.json?.info) && Array.isArray(r.json.info.requires_dist) ? r.json.info.requires_dist : [];
+  const listed = r?.status === 200 && object(r.json?.info) ? r.json.info.requires_dist : undefined;
+  if (listed === null) return new Set();
+  if (!Array.isArray(listed)) return unread();
   return new Set(listed.map((d) => (typeof d === "string" ? /^\s*([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)/u.exec(d)?.[1] : null)).filter(Boolean).map(normal));
 }
 

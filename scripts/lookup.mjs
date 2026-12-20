@@ -305,6 +305,17 @@ function tooYoung(p, facts, now) {
   return ownMend`first published ${day(facts.first)}, ${age} days ago, under the ${YOUNG} days floor rule 15 asks. Mend: ${mend}`;
 }
 
+// Share the three-name limit across both reasons a parent did not bear out its "# via" line.
+function viaNote(p) {
+  if (!p.unborne?.length) return "";
+  const absent = [], unread = [], reasons = [];
+  for (const name of p.unborne.slice(0, 3)) (p.unread?.has(name) ? unread : absent).push(said(name));
+  if (absent.length) reasons.push(`${absent.join(", ")}, which PyPI does not list as requiring it at the version the file holds`);
+  if (unread.length) reasons.push(`${unread.join(", ")}, which PyPI could not be read for`);
+  if (p.unborne.length > 3) reasons.push("and more");
+  return ` (its "# via" names ${reasons.join("; ")})`;
+}
+
 // What the review is shown of one package, GitHub asked only of one the project names, and of GITHUB_MOST at most.
 async function described(p, facts, now, { get, nuget, github }) {
   const age = Math.floor((now - facts.first) / DAY);
@@ -312,8 +323,8 @@ async function described(p, facts, now, { get, nuget, github }) {
   if (p.direct && facts.repo?.owner) repo += github.asked++ < GITHUB_MOST ? await onGitHub(facts.repo, p.name, get, nuget || p.pypi) : `, GitHub not asked: past the ${GITHUB_MOST} packages a lookup asks of it`;
   const brings = p.brings === null ? "what it brings, its lock file does not say" : p.brings === undefined ? "what it brings, too many paths to count"
     : `brings ${p.brings} package${p.brings === 1 ? "" : "s"} with it`;
-  const unborne = p.unborne?.length ? ` (its "# via" names ${p.unborne.slice(0, 3).map(said).join(", ")}${p.unborne.length > 3 ? " and more" : ""}, which PyPI does not list as requiring it at the version the file holds)` : "";
-  return `${p.direct ? `named by the project${unborne}` : `brought by ${brought(p) || "another"}`}; first published ${day(facts.first)} (${age} days ago); last release ${day(facts.last)}; repository ${repo}; published by ${said(facts.publisher)}; ${brings}; provenance: ${said(facts.provenance)}${facts.note ? `; ${said(facts.note)}` : ""}`;
+  const fallback = p.pypi && p.by === undefined ? "another (too many paths to list)" : "another";
+  return `${p.direct ? `named by the project${viaNote(p)}` : `brought by ${brought(p) || fallback}`}; first published ${day(facts.first)} (${age} days ago); last release ${day(facts.last)}; repository ${repo}; published by ${said(facts.publisher)}; ${brings}; provenance: ${said(facts.provenance)}${facts.note ? `; ${said(facts.note)}` : ""}`;
 }
 
 // What the registry says of the package: its facts, { missing } where it has no such package, or, on NuGet where the
@@ -458,8 +469,15 @@ async function pypiNew(lists, get) {
   }
   await pool([...asked.keys()], 8, async (k) => { const [name, version] = k.split("\u0000"); asked.set(k, await pypiRequires(name, version, get)); });
   const head = lists.head.map(([f, packages]) => {
-    const versions = versionsOf(packages);
-    return [f, pypiGraphed(packages, (parent, child) => !names.has(child) || (versions.get(parent) ?? []).some((v) => asked.get(`${parent}\u0000${v}`)?.has(child)))];
+    const versions = versionsOf(packages), unread = new Set();
+    // Any version can confirm an edge. A negative answer needs every version in this file.
+    const checked = pypiGraphed(packages, (parent, child) => !names.has(child) || (versions.get(parent) ?? []).some((v) => {
+      const requirements = asked.get(`${parent}\u0000${v}`);
+      if (!requirements || requirements.unread) unread.add(parent);
+      return requirements?.has(child);
+    }));
+    for (const p of checked) if (p.unborne.length) Object.assign(p, { unread });
+    return [f, checked];
   });
   return { fresh: newPackages(head, lists.base), changed: changedLines(head, lists.held, names) };
 }
