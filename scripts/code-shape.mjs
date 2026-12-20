@@ -59,6 +59,8 @@ export { CODE, append, cycles, globals, holdsUnder, imports, isModule, lyingUnde
 
 export const OTHER = [".cs", ".fs", ".vb", ".py", ".go", ".rs", ".java", ".kt", ".scala", ".swift", ".dart", ".gd", ".lua", ".c", ".cpp", ".h", ".rb", ".php"];
 const BULK = 30; // a commit that touches more of the measured files than this is a move or a sweep, not a sign
+// Git needs no input for these reads. Forward diagnostics as the default streams do.
+const GIT_READ = { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] };
 
 const folderOf = (file, depth) => { const parts = path.posix.dirname(file).split("/"); return (depth ? parts.slice(0, depth) : parts).join("/") || "."; };
 const quantile = (sorted, q) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] : 0;
@@ -216,7 +218,7 @@ export function changedTogether(commits, measured) {
 
 // The project's root: the repository named, or the one this copy stands in, a project's whose library carries its core
 // in a submodule included (core-path.mjs).
-const rootOf = (repo, here) => (repo ? "" : projectAt(here).root) || gitExec([...SAFE, "rev-parse", "--show-toplevel"], { cwd: repo ?? here, encoding: "utf8" }).trim();
+const rootOf = (repo, here) => (repo ? "" : projectAt(here).root) || gitExec([...SAFE, "rev-parse", "--show-toplevel"], { ...GIT_READ, cwd: repo ?? here }).trim();
 
 // What is read where none is named: the whole repository, but the core's copy where this script stands in one (the path
 // from the root to it as git itself says it, since a path worked out from two folders' names can differ in spelling,
@@ -231,9 +233,9 @@ function main(argv) {
   const opts = parseArguments(argv);
   const here = path.dirname(fileURLToPath(import.meta.url));
   const root = rootOf(opts.repo, here), specs = opts.specs.length ? opts.specs : specsOf(opts.repo, here, root);
-  const listed = gitExec([...SAFE, "ls-files", "-z", "--", ...specs], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
+  const listed = gitExec([...SAFE, "ls-files", "-z", "--", ...specs], { ...GIT_READ, cwd: root, maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
   const { texts, other } = readFiles(root, listed);
-  const log = gitExec([...SAFE, "log", "--no-merges", "-n", String(opts.history), "--format=%x00", "--name-only", "--", ...specs], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
+  const log = gitExec([...SAFE, "log", "--no-merges", "-n", String(opts.history), "--format=%x00", "--name-only", "--", ...specs], { ...GIT_READ, cwd: root, maxBuffer: 1 << 28 });
   const commits = log.split("\0").slice(1).map(c => c.split("\n").map(s => s.trim()).filter(Boolean));
   const suites = opts.suites.map(command => runSuite(root, command));
   const m = measure(texts, { depth: opts.depth, commits, suites, other });
