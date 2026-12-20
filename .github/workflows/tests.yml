@@ -144,10 +144,10 @@ jobs:
 
   # (the suites are split in parts that run side by side, each under a time mark of its own. Each part is a word of the
   # jobs' list "parts", which each step's condition names, read by substring: no name holds another, but that core is
-  # named beside its half; each test of tests/ that no step names takes its part from tests/parts.json, or its default
-  # there, and the step of scripts/tests-run.mjs runs those of its job's parts, word by word (#1133). The parts: the core's checks from plain git on whole scratch projects (projects); the hostile
-  # tests of the core's inputs and what the checks leave out for the copy (hostile); the sync's proof (sync); the one
-  # process and each writer's round trip (converge); the starter kit (kit) and the steps' tests on a fresh start (fresh),
+  # named beside its half. See tests/parts.json for exact fixture placement and the default for unlisted files.
+  # scripts/tests-run.mjs runs the job's parts word by word (#1133). The parts group checks on scratch projects
+  # (projects); hostile inputs and what the checks leave out for the copy (hostile); the sync's proof (sync); the one
+  # process (converge); the starter kit (kit) and the steps' tests on a fresh start (fresh),
   # the rest of the steps' tests in two (steps, writes); the check of the core's copy (core.yml) on scratch projects
   # (core), on Windows in two halves of its test, the faults it names and where the copy stands (faults, places); the
   # personal-terms check's own job (terms); the NuGet check's own steps with the checks of the core's own packages and tools list (licences); the licence, lookup and scan checks,
