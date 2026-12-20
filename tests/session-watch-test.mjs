@@ -191,8 +191,9 @@ ok(missing.problem && mended(`FAIL: ${missing.problem}`) && sessionsIn(fileURLTo
     ok(out.includes("Checkpoint") && out.includes("Continue verified") && !out.includes(release),
       "stop adding affected load early while preserving independent capacity");
   }
-  const sample = JSON.stringify(stalled);
-  const malformed = ["", "{", "null", "[]", " ".repeat(65537), sample.replace("{", '{"work":"stop",'),
+  const duplicateWork = '{"work":"stop",' + JSON.stringify(stalled).slice(1);
+  ok(JSON.parse(duplicateWork).work === "due", "ordinary JSON parsing silently loses the first work value");
+  const malformed = ["", "{", "null", "[]", " ".repeat(65537), duplicateWork,
     ...[{ independent: "failed" }, { local: ["<x>"] }, { complete: 1 }, { assigned: [1, 1] },
       { retained: [-1, 1, 2] }, { room: [[2 ** 53, 0, 0]] }, { ended: ["../secret"] },
       { extra: true }, { cancelled: "true" }, { recipient: ["verified"] }, { room: [[[1]]] }].map(x => JSON.stringify({ ...stalled, ...x }))];
