@@ -14,6 +14,8 @@ import { RETRIED } from "../scripts/removal-retries.mjs";
 import { kitIn, only } from "../scripts/steps-kit.mjs";
 import { STEPS, notDone } from "../scripts/steps.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
+import { MIB, readOwn } from "../scripts/own-read.mjs";
+import { printed } from "../scripts/agent-tools.mjs";
 import { listings, shown } from "../scripts/agent-tools-listing.mjs";
 
 const { ok, done } = tally();
@@ -65,6 +67,29 @@ let r;
   const kitHook = at => `bash -c 'f=$(git -C "\${CLAUDE_PROJECT_DIR:-.}" --no-replace-objects show refs/remotes/origin/main:${at} 2>/dev/null) || exit 0; bash -c "$f"'`;
   const withHooks = (...hooks) => { const s = JSON.parse(read(".claude/settings.json")); s.hooks = { ...(s.hooks ?? {}), PostToolUse: [...(s.hooks?.PostToolUse ?? []), { matcher: "Edit", hooks }] }; put(".claude/settings.json", `${JSON.stringify(s, null, 2)}\n`); };
   const listed = () => JSON.parse(read(file)).agentTools ?? [], hookListed = () => listed().filter(e => e.kind === "hook" && !(before.agentTools ?? []).some(b => same(b, e)));
+  // #2328. Check the written list in the same reader that will use it, for
+  // repeated commands in both folders, and keep the original if it cannot fit.
+  const native = (name, matcher) => {
+    const hooks = Array(4).fill({ command: kitHook("scripts/format.sh") });
+    const text = JSON.stringify({ [name]: { PreToolUse: [{ matcher, hooks }] } });
+    for (const f of [".agents/hooks.json", ".agent/hooks.json"]) put(f, text);
+    put("scripts/format.sh", "#!/bin/sh\necho formatted\n");
+    commit("two native files fetching a committed script");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+  };
+  native("audit", "run_command");
+  r = write();
+  const result = JSON.parse(readOwn(path.join(dir, file), { root: dir }));
+  ok(r.status === 0 && hookListed().length === 8 && !printed(dir, file, { base: null }).status && !missed(tools).length
+    && same({ ...result, agentTools: undefined }, { ...before, agentTools: undefined }),
+    "native hooks round trip with their positions, keeping unrelated settings");
+  git("update-ref", "-d", "refs/remotes/origin/main"); back();
+  native("é".repeat(MIB / 32), "λ".repeat(MIB / 32));
+  const original = read(file);
+  r = write();
+  ok(r.status === 0 && r.stdout.includes("wrote nothing, since") && r.stdout.includes(String(MIB)) && read(file) === original,
+    "the combined serialized list must fit the licence config reader before anything is written");
+  git("update-ref", "-d", "refs/remotes/origin/main"); back();
   put("scripts/format.sh", "#!/bin/sh\necho formatted\n");
   withHooks({ type: "command", command: kitHook("scripts/format.sh") });
   commit("a hook in the kit's form, fetching a script of the project's own");

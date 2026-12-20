@@ -6,7 +6,8 @@
 //
 //   node tests/agent-tools-source-test.mjs
 import { fetchesMain } from "../scripts/hook-source.mjs";
-import { run, pr, project, script, listing, withHook, entry, TREE_HOOK, NOT_KIT, MAIN_HOOK, kitCommand, KIT_HOOK, withSetting, KIT, front, HOOKS, asserting } from "../scripts/agent-tools-scratch.mjs";
+import { MIB } from "../scripts/own-read.mjs";
+import { run, pr, write, project, script, listing, withHook, entry, TREE_HOOK, NOT_KIT, MAIN_HOOK, kitCommand, KIT_HOOK, withSetting, KIT, front, HOOKS, asserting } from "../scripts/agent-tools-scratch.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -110,4 +111,36 @@ ok(["cd x\ngit show refs/remotes/origin/main:a.sh | bash", "{ git show refs/remo
   "if true; then git show refs/remotes/origin/main:a.sh | bash; fi", "exec git show refs/remotes/origin/main:a.sh | bash",
   "GIT_PAGER=cat git show refs/remotes/origin/main:a.sh | bash"].every(fetchesMain),
   "git where a command starts, on a later line, in a group, after then or exec or variables set before it, is read as fetching from main");
+
+// #2328. Hold both former whole-file listings through a sync, including where a
+// part is still held whole. A checkout's line endings are not a setting.
+{
+  const hooks = { log: { Stop: [{ command: TREE_HOOK }] } };
+  const mixed = JSON.stringify({ ...hooks, other: { Future: [] } }, null, 2);
+  const entryFor = name => ({ kind: "hook", name, publisher: "this project", from: "the working tree" });
+  for (const [file, label] of [[".agents/hooks.json", "hooks.json"], [".agent/hooks.json", ".agent/hooks.json"]]) {
+    const whole = entryFor(`Antigravity ${label}: its hooks, read whole`);
+    const native = entryFor(`Antigravity ${label} "log" Stop[0]: ${TREE_HOOK}`);
+    const before = () => project({ [file]: hooks, ...listing(whole) });
+    const checkout = pr(project({ [file]: mixed, ...listing(whole) }), { "notes.txt": "unchanged" });
+    write(checkout, file, mixed.replaceAll("\n", "\r\n"));
+    passes(run(checkout), `${file} held whole with unknown parts survives checkout conversion`);
+    write(checkout, file, mixed.replace("Future", "Other"));
+    fails(run(checkout), "a real change in the unknown part is still refused", whole.name);
+    fails(run(pr(before(), listing())), `${file} stays listed and marked`, "is not listed", NOT_KIT);
+    fails(run(pr(before(), listing({ ...whole, from: undefined }))), "the mark must stand even if the listing stays", NOT_KIT);
+    fails(run(pr(before(), { [file]: null })), "removing the file also requires taking out its old listing", "nothing configures");
+    passes(run(pr(before(), listing(native))), "a marked native entry replaces the listed and marked file");
+    fails(run(pr(project({ ...listing() }), { [file]: " ".repeat(MIB) + mixed })), `${file} outside the reader's bound is refused`, file, "could not be read");
+    const tooLong = " ".repeat(MIB) + mixed;
+    fails(run(pr(project({ [file]: tooLong, ...listing() }), { [file]: tooLong + " " })),
+      "two unread files are not the same on the strength of their diagnostic", file, "could not be read");
+    const repeated = '{"log":{},"log":{"Stop":[{"command":"echo end"}]}}';
+    fails(run(pr(project({ [file]: repeated, ...listing(whole) }), listing())),
+      "an ambiguous file still needs the whole-file listing it had before", whole.name, "is not listed");
+    const ignored = project({ ".gitignore": file, ...listing() });
+    write(ignored, file, " ".repeat(MIB) + mixed);
+    passes(run(ignored), "an ignored file remains outside the check");
+  }
+}
 done("where each hook's command comes from");

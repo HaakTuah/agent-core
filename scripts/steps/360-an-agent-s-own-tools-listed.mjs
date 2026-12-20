@@ -1,3 +1,5 @@
+// Last line: yes
+// Done: Write only the eligible missing entries, keeping the licence config within its reader's bound.
 // The step of setup/sync-notes/360-an-agent-s-own-tools-listed.md, which steps.mjs, beside this folder, loads with the rest in the order
 // of their names.
 import { afresh, coreOf, kitHooks, kitSkills, check as toolsCheck } from "../agent-tools.mjs";
@@ -11,6 +13,7 @@ import { calls, copyAt } from "../workflow-calls.mjs";
 import { licenceConfig } from "../check-configs.mjs";
 import { runFiles } from "../own-runs.mjs";
 import { COST } from "../step-checks.mjs";
+import { MIB } from "../own-read.mjs";
 import { Unwritten, inEnds, put, writable } from "../step-writers.mjs";
 
 // The agent-tools check's own reading, with a missing list read as an empty one: what it would fail once written. The
@@ -87,6 +90,8 @@ export default { lead: "16 November 2026, an agent's own tools listed", cost: CO
     if (!add.length) return [];
     writable(p, file, busy);
     const entries = add.map(k => ({ kind: k.slice(0, k.indexOf(" ")), name: k.slice(k.indexOf(" ") + 1), publisher: "this project" }));
-    put(p, file, inEnds(p, file, `${JSON.stringify({ ...config, agentTools: [...(config.agentTools ?? []), ...entries] }, null, 2)}\n`));
+    const text = inEnds(p, file, `${JSON.stringify({ ...config, agentTools: [...(config.agentTools ?? []), ...entries] }, null, 2)}\n`);
+    if (Buffer.byteLength(text) > MIB) throw new Unwritten(`the list would put \`${file}\` past ${MIB} bytes, the most the check reads. Shorten the settings or list the entries by hand in a more compact JSON object within that bound`);
+    put(p, file, text);
     return [file];
   } };

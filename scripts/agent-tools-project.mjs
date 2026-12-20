@@ -1,3 +1,5 @@
+// Last line: yes
+// Done: Report unread native hook files and project paths a tool could read outside this inventory.
 // A project's agent tools as one commit holds them: what is configured there, the tool files it reads, and each problem
 // a link, a letter case, a submodule or an attribute makes of them (agent-tools-links.mjs, agent-tools-unseen.mjs).
 import fs from "node:fs";
@@ -10,7 +12,7 @@ import { linksOut, attributesChanging } from "./agent-tools-unseen.mjs";
 import { fold } from "./agent-tools-entries.mjs";
 import { ignoredAt, ignoredDone } from "./git-objects.mjs";
 import { gitSync } from "./git-entry.mjs";
-import { ownText } from "./own-read.mjs";
+import { readOwn, ownText } from "./own-read.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
@@ -32,12 +34,17 @@ export function readProject(root, rev = null, linkedOnMain = () => false, alias 
   const kept = (at, text) => { if (text !== null) readFrom.add(at); return text; };
   // (what git ignores of the Markdown files of agents and commands, asked together; any other path, one at a time)
   const ignored = ignoredReader(root, rev);
-  const read = rev ? f => kept(alias(f), commit.read(f))
-    : f => {
-      if (viaLink(f)) return null;
-      const text = ownText(path.join(root, f), { root });
-      return kept(f, text === null || ignored(f) ? null : text);
-    };
+  // A reader can ask to hear of a file that stands but cannot be read. Keep
+  // absent files, links and ignored personal settings outside that answer.
+  const read = rev ? (f, unread) => {
+    const text = commit.read(f);
+    if (unread && text === null && commit.resolve(f)?.type === "blob") unread();
+    return kept(alias(f), text);
+  } : (f, unread) => {
+    if (viaLink(f)) return null;
+    const text = workingText(root, f, ignored, unread);
+    return kept(f, text === null || ignored(f) ? null : text);
+  };
   // (the names in a folder of the project, at the commit or in the working tree, where what git ignores is left out, as
   // read() leaves it, so a folder walked whole reads as the commit's does)
   const names = dir => {
@@ -68,6 +75,18 @@ export function readProject(root, rev = null, linkedOnMain = () => false, alias 
   libraryUnread(root, commitRev, base).forEach(note => project.notRead.add(note));
   if (!rev && listing(root, "HEAD").failed) project.problems.push(ownMend`the commit HEAD cannot be listed by git (an error, or names past ${LISTING_MAX} bytes), so this check cannot read the tools' files there. Mend: run the check again; where it fails the same way, take out of this pull request what makes its tree too large to list`);
   return project;
+}
+// Most readers ask only for the text. For one that distinguishes an absent
+// file from an unread one, use the same bounded reader with its error code.
+function workingText(root, f, ignored, unread) {
+  const file = path.join(root, f);
+  if (!unread) return ownText(file, { root });
+  try { return readOwn(file, { root, linked: false }); } catch (e) {
+    if (e.code === "ENOENT") return null;
+    if (e.code !== "ENOTOWN") throw e;
+    if (!ignored(f)) unread();
+    return null;
+  }
 }
 // The reader of a commit's files, its Markdown files of agents and commands, which are most of what is read there, asked
 // of git together first.

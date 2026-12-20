@@ -130,7 +130,10 @@ const own = name => ({ kind: "hook", name, publisher: "this project" });
   const whole = own("Antigravity hooks.json: its hooks, read whole");
   const before = () => project({ [file]: hooks, ...listing({ ...whole, from: "the working tree" }) });
   passes(run(pr(before(), { "notes.txt": "unchanged settings" })), "a project's previous listing stands across a sync");
-  passes(run(pr(before(), listing(...listed))), "the list can migrate while the hooks stand");
+  passes(run(pr(before(), listing(...listed.map(e => ({ ...e, from: "the working tree" }))))), "the list and marks can migrate while the hooks stand");
+  fails(run(before()), "without a comparison base the previous listing needs migration", "is not listed", "nothing configures");
+  fails(run(pr(before(), listing(...listed))), "native entries alone cannot drop a previous source mark", NOT_KIT);
+  fails(run(pr(before(), listing())), "taking the whole listing out leaves each native entry due", "is not listed", NOT_KIT);
   for (const [why, change] of [
     ["definition order", h => { const { check } = h; delete h.check; h.check = check; }],
     ["enable", h => { h.check.enabled = true; }],
@@ -168,12 +171,15 @@ const own = name => ({ kind: "hook", name, publisher: "this project" });
   const expanded = inspect(JSON.stringify({ check: { PreToolUse: [{ matcher: long, hooks: Array(128).fill(start) }] } }));
   ok(expanded.tools.size === 1 && expanded.sources.has(`hook ${whole.name}`),
     "a short file expanding past the limit in repeated matchers stays held whole");
+  const tight = long.slice('hooks.json "check" PreToolUse[0]'.length + 4);
+  const near = inspect(JSON.stringify({ check: { PreToolUse: [{ matcher: tight, hooks: Array(128).fill(start) }] } }));
+  ok(near.tools.size === 1 && near.sources.has(`hook ${whole.name}`), "handler positions count towards the expansion limit");
   const invalid = ["", "[]", '{"x":{},"x":{}}', '{"x":{"Stop":[{"command":"a","command":"b"}]}}',
     '{"x":' + "[".repeat(200) + "]".repeat(200) + "}"];
   ok(invalid.every(text => {
     const seen = inspect(text);
-    return !seen.tools.size && seen.problems.length === 1 && seen.problems[0].includes("Mend:");
-  }), "non-objects, repeated keys and excessive nesting cannot configure any handler");
+    return seen.tools.size === 1 && seen.sources.has(`hook ${whole.name}`) && seen.problems.length === 1 && seen.problems[0].includes("Mend:");
+  }), "non-objects, repeated keys and excessive nesting are refused, with only the whole-file guard retained");
 }
 
 done("what Copilot and Antigravity configure");
