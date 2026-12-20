@@ -1,6 +1,6 @@
 {
   "baseline": ".github/shape-baseline.json",
-  "code": ["scripts", "core-changes"],
+  "code": ["scripts", "core-changes", "tests/round-trip-writers.mjs"],
   "tests": ["tests/*-test.mjs"],
   "processes": ["scripts/check-runs.mjs"],
   "select": {

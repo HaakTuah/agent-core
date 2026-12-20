@@ -5,7 +5,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { kits, plan } from "../scripts/converge.mjs";
-import { tokens } from "../scripts/code-shape-lexer.mjs";
 import { blockOf } from "../scripts/core-owned.mjs";
 import { readCore } from "../scripts/core-path.mjs";
 import { fixtureReport } from "../scripts/stages/770-a-project-read-against-the-core.mjs";
@@ -24,87 +23,15 @@ import { ownerOf } from "../scripts/releases.mjs";
 import { RETRIED } from "../scripts/removal-retries.mjs";
 import { npmOnce } from "../scripts/npm-once.mjs";
 import { PAGE, PARTS, pageFaults, pageOf } from "../scripts/outline.mjs";
-import { npmWithCache, root, scratch, scratchDir, scratchEnv, tally } from "../scripts/scratch-core.mjs";
+import { npmWithCache, scratch, scratchDir, scratchEnv, tally } from "../scripts/scratch-core.mjs";
 import { parseBaseline, parseConfig } from "../scripts/shape.mjs";
 import { KIT_CONFIGS, call, configs, project } from "../scripts/steps.mjs";
 import { CORE } from "../scripts/core-address.mjs";
+import { checkLocalRoundTrips, checkWriterList } from "./round-trip-writers.mjs";
 
 const { ok, done } = tally();
 
-// ---- the list: each script that writes a file, and where its round trip stands ----
-// `here`: this test; else the test with the assertion labeled "round trip for <writer>: ".
-const WRITERS = {
-  "init.mjs": ["here", "the starter kit's files, read by the YAML, Markdown and JSON readers, the manifest's, the configs', outline.mjs's of the purpose page, the one process and the fresh comparison"],
-  "converge.mjs": ["here", "the one process's files, the kit's as it renders them, which its own plan reads back as nothing to write"],
-  "sync.mjs": ["here", "the manifest's Core: line and the calls' pins, read by the manifest's reader and the calls' reader"],
-  "copies.mjs": ["here", "the copies baseline, read by the copies check"],
-  "shape.mjs": ["here", "the shape baseline, read by the shape check and the dose"],
-  "dose.mjs": ["here", "the last audit in the shape baseline, read by the dose and the shape check"],
-  "holders-own.mjs": ["here", "checks/holders.json, read by holders.mjs --own"],
-  "mutation-tools.mjs": ["tests/mutation-tools-test.mjs", "its row, list, size marks"],
-  "core-reading.mjs": ["here", "checks/core-reading.json, read by its own `due`"],
-  "look-keep.mjs": ["here", "an inbox file, read by the inbox's reader"],
-  "pointers.mjs": ["tests/names-test.mjs", "checks/names.json, read back as its list"],
-  "queue.mjs": ["tests/queue-test.mjs", "the progress file --clear rewrites, read by its reader"],
-  "screens.mjs": ["tests/screens-test.mjs", "the screens' baseline --write rewrites, read by readBaseline"],
-  "strength.mjs": ["tests/strength-test.mjs", "the strength baseline --whole and --lower write, read by the check"],
-  "step-writers.mjs": ["tests/steps-write-test.mjs", "read by each step's check"],
-  "sync-pins.mjs": ["tests/steps-write-test.mjs", "the pins put back"],
-  "reading-size.mjs": ["tests/reading-size-reports-test.mjs", "the reports' baseline --write-reports writes, read by the check itself"],
-  "twice.mjs": ["tests/twice-test.mjs", "the workflows and pointers --fix corrects, read again by its YAML reader: nothing exact left"],
-};
-// The scripts that write a file no reader of the core reads in a project, each with why.
-const ELSEWHERE = {
-  "agent-tools-scratch.mjs": "a scratch project for a test", "releases-scratch.mjs": "a test's scratch core", "checks-scratch.mjs": "a test's scratch projects", "stage-helpers.mjs": "a test's stage", "steps-kit.mjs": "a test's kit project",
-  "licence-scan-stage.mjs": "a test's stage", "nuget-gate-scratch.mjs": "a test's scratch project", "scratch-core.mjs": "a test's scratch folders",  "before-ready-scratch.mjs": "a test's scratch repositories", "reading-scratch.mjs": "a test's scratch project", "holders-scratch.mjs": "a test's scratch project", "scratch-shallow.mjs": "a test's scratch history", "twice-scratch.mjs": "a test's scratch project", "core-path-scratch.mjs": "a test's scratch checkouts",
-  "check.mjs": "the verdicts, to a file outside every repository, read by release-trial.mjs in the core",
-  "own-skills.mjs": "the core's own skills, in the core's repository alone; a project's, the one process writes",
-  "model-check.mjs": "a check's measure beside it, in the core's repository alone, read back by the runner itself",
-  "checks.mjs": "a job's output (GITHUB_OUTPUT)", "install.mjs": "a job's environment (GITHUB_ENV)", "select.mjs": "a job's output",
-  "tests-parts.mjs": "a job's output", "printer.mjs": "a check's own mends, to the file CORE_MENDS names for a run by hand", "lookup.mjs": "a job's summary", "look.mjs": "a job's output and summary",
-  "workflow-run.mjs": "a workflow's run for a test, into its scratch folder", "workflow-install.mjs": "an install set aside for a test's runner",
-  "code-scan.mjs": "a scan's files in a temporary folder", "hostile.mjs": "files in a temporary folder", "links.mjs": "a temporary folder",
-  "workflows.mjs": "a temporary folder", "pure-sync.mjs": "the base it renders, in a temporary folder",
-  "types.mjs": "Pyright's config of the check's own, in a temporary folder removed after the run",
-  "size.mjs": "a base's own count of a project's start, in a temporary folder removed after the run",
-  "core-path.mjs": "nothing itself: the text it gives the kit's edit and commit forms holds a program that writes main's hook, as the hook runs, in a temporary folder removed after (#2616)",
-  "core-moved.mjs": "an issue's text, handed to gh", "helper-call.mjs": "a helper's mark, read by nothing of a project's", "tool-hooks.mjs": "a session's marks, in a private folder outside every repository, read by itself alone",
-  "lint.mjs": "its own baseline, which the core's check alone reads: a project holds no linter",
-  "unused.mjs": "its own baseline, which the core's check alone reads, and a copy of the folders knip reads, in a temporary folder: a project holds no knip",
-  "strength-cases.mjs": "mutations written and restored only in the core's temporary worktree",
-  "mutation-run.mjs": "a working copy and its links to installed packages", "bug-fails-first.mjs": "a job's output, and a pull request's tests in a copy of its base, in a temporary folder", "test-first.mjs": "a job's summary, and a pull request's tests in a copy of its base, in a temporary folder", "stryker.mjs": "a mutation run's config and report", "stryker-plugin.mjs": "a mutation run's report",
-  "npm-once.mjs": "a program fetched to a cache", "nuget-fetch.mjs": "a program fetched to a cache", "before-ready.mjs": "a step and a description in a temporary folder, for the checks it runs",
-  "code-shape.mjs": "the JSON asked for with --json", "pruning.mjs": "the core's own record of a pruning", "pruning-record.mjs": "the core's own record of a pruning",
-  "staged.mjs": "the core's own record of the staged cases", "security-review-record.mjs": "the core's own record of reviews",
-  "release-trial.mjs": "the core's own record of a release's trial",
-  "evidence.mjs": "the core's own evidence page, which its own check alone reads",
-  "replay.mjs": "a replay's or a queue line's copy, brief, record and setup's commit, and the staged cases' clone of a setup, each in a new folder under the temporary folder outside every repository, read by replay-read.mjs and the trial's own runs alone",
-  "replay-read.mjs": "the blind packets and their key, in the replays' folder outside every repository, read by itself alone",
-  "replay-start.mjs": "a setup's change committed in a replay's copy, and the start made again in a folder of its own under the temporary folder, removed after, read by replay-read.mjs alone",
-  "replay-run.mjs": "two empty settings files in a run's own home in the temporary folder, given to npm and removed after the run",
-};
-// (and every staged case, which writes its scratch project: scripts/staged/)
-const STAGED = "staged/";
-const WRITES = /\b(?:writeFileSync|appendFileSync|writeFile|createWriteStream|copyFileSync|cpSync|symlinkSync|linkSync)\s*\(/u;
-const scripts = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true })
-  .flatMap(e => e.isDirectory() ? scripts(path.posix.join(dir, e.name)) : e.name.endsWith(".mjs") ? [path.posix.join(dir, e.name)] : []);
-const writing = scripts("scripts").filter(f => WRITES.test(fs.readFileSync(path.join(root, f), "utf8"))).map(f => f.slice("scripts/".length));
-const unlisted = writing.filter(f => !(f in WRITERS) && !(f in ELSEWHERE) && !f.startsWith(STAGED));
-ok(unlisted.length === 0, "each script that writes a file is a writer with its round trip, or named with why it writes nothing a reader of the core reads in a project",
-  unlisted.map(f => `scripts/${f} writes a file and stands in neither list of tests/round-trip-test.mjs. Mend: add its round trip there, a project of the upgrade test's kinds written and read back by each reader of the core's that reads it, and list it in WRITERS; or name it in ELSEWHERE with why no reader of a project reads it`).join("\n"));
-const gone = [...Object.keys(WRITERS), ...Object.keys(ELSEWHERE)].filter(f => !writing.includes(f));
-ok(gone.length === 0, "each script the lists name still writes a file", gone.map(f => `tests/round-trip-test.mjs names scripts/${f}, which writes no file now. Mend: take it out of the list`).join("\n"));
-const hasRoundTrip = (text, writer) => tokens(text).some(token =>
-  token.t === "str" && token.v.startsWith(`round trip for ${writer}: `));
-const example = 'ok(actual === expected,\r\n  "round trip for example.mjs: the reader returns what was written");';
-ok(hasRoundTrip(example, "example.mjs"), "a named round-trip assertion is found across line endings");
-ok(!hasRoundTrip('import "../scripts/example.mjs";', "example.mjs"), "a writer import alone is no round-trip assertion (#1177)");
-ok(!hasRoundTrip(`/* ${example} */`, "example.mjs") && !hasRoundTrip(JSON.stringify(example), "example.mjs"), "a commented or quoted call is no round-trip assertion");
-ok(!hasRoundTrip(example, "exam.mjs"), "a round-trip assertion for a different writer is no match");
-for (const [f, [at]] of Object.entries(WRITERS).filter(([, [at]]) => at !== "here")) {
-  const text = fs.existsSync(path.join(root, at)) ? fs.readFileSync(path.join(root, at), "utf8") : "";
-  ok(hasRoundTrip(text, f), `  ${f}: its round trip stands in ${at}`, `${at} has no round-trip assertion for ${f}. Mend: give the write-and-read assertion there a label starting with "round trip for ${f}: " or put it here and mark it "here"`);
-}
+checkWriterList(ok);
 const ran = new Set();
 
 // ---- each kind of project, as the kit writes it ----
@@ -292,6 +219,5 @@ for (const c of CASES) {
   ran.add("sync.mjs");
 }
 
-const notRun = Object.entries(WRITERS).filter(([f, [at]]) => at === "here" && !ran.has(f)).map(([f]) => f);
-ok(notRun.length === 0, "each writer marked here had its round trip run", notRun.map(f => `${f} is marked "here" in tests/round-trip-test.mjs but no round trip of it ran. Mend: write its round trip there`).join("\n"));
+checkLocalRoundTrips(ok, ran);
 done("the round trips of the core's writers and readers");
