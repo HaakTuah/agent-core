@@ -261,7 +261,7 @@ function foundLines({ issues, mine, fresh }) {
     items: issues.filter(i => mine(i.user) && byAgent(i.body) && fresh(i.created_at) && !found(i.body)).map(i => `#${i.number}`) };
 }
 
-const LEASE_OPENER = "From the orchestrator, on its lease:";
+export const LEASE_OPENER = "From the orchestrator, on its lease:";
 function commentOpeners({ comments, mine, fresh }) {
   return { what: `An opening line from the list on each agent's comment (${LIST.openers.map(o => `"${o}:"`).join(", ")}, with ", on #<n>" for the task where there is one; the stand-in's verdict line; or a call such as "@codex review"): edit the comment to open with the one that says who wrote it`,
     items: comments.filter(c => mine(c.user) && byAgent(c.body) && fresh(c.created_at)

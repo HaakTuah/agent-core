@@ -49,7 +49,7 @@ import { spawnSync } from "node:child_process";
 import { CORE } from "./core-address.mjs";
 import { aLogin, aRepository, oneLine, parseBounded } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
-import { LIST } from "./labels.mjs";
+import { LEASE_OPENER, LIST } from "./labels.mjs";
 import { overdue, stopped, wakeIsLate, wakeTime } from "./lease-wake.mjs";
 import { timeOf } from "./moment.mjs";
 import { ownerOf, plainEnv } from "./releases.mjs";
@@ -70,7 +70,7 @@ const MAX_LOOK_FINDINGS = 100; // Leave room for long session IDs and the issue'
 export const SENDER = "by:orchestrator";
 const HOUR = 3600000, MINUTE = 60000;
 const SESSION = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}$/u, TOOL = /^[a-z][a-z0-9-]{0,39}$/u;
-export const OPENER = "From the orchestrator, on its lease:";
+export const OPENER = LEASE_OPENER;
 
 // The attribution line each text it writes ends with (floor rule 4: an agent's text under the owner's account says so,
 // and is never read as the owner's own word), naming the tool of the session that ran it where it is given.

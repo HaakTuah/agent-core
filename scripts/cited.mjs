@@ -23,7 +23,7 @@ import { sinceIncluding } from "./moment.mjs";
 import { own } from "./own-mend.mjs";
 
 export const HEADING = "The rules each role cites";
-// Each opener of labels.json that names a role, with that role's file's name (roles/).
+// Opener prefixes from labels.json for the roles counted here (ROLES). Adviser comments are outside that count.
 export const OPENERS = {
   "From a builder session": "builder",
   "From the orchestrator": "orchestrator",
