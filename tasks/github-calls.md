@@ -8,6 +8,14 @@ and `ready` fail there; they use these REST calls (the `ccr/` routes are Claude'
 
 The cited issue is in agent-core.
 
+**One plain command per Git or host change.** Builders write each changing step as a
+separate command, never chained with a read or another step. This includes commits,
+pushes, merges, posts and auto-merge calls. Keep required supervision and approvals.
+Nothing changes it. A separate command grants no permission to retry a refusal.
+Reason: tools can refuse or misread a chain. Held by nothing yet.
+
+## Cloud calls
+
 ```bash
 gh api repos/<owner>/<repo>/pulls -f title=... -f head=<branch> -f base=main -f body=... # add -F draft=true: a draft
 gh api -X POST repos/<owner>/<repo>/pulls/<n>/ccr/ready_for_review # mark ready (may start a security review)

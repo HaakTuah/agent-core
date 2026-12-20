@@ -36,7 +36,7 @@
     "scripts/staged/steps.mjs": { "mark": 25857, "why": "the question of a split is asked in #1186" },
     "scripts/sync.mjs": { "mark": 22147, "why": "the question of a split is asked in #1250" },
     "scripts/pure-sync.mjs": { "mark": 22905, "why": "#1385: floor rule 8's proof is one run on one state: the opening reads the main it is checked against, the pins and the diff, and sets aside each file outside the copy (later, gone) for the proof of the core's own files and parts (provedOwned, provedGone), which reads that state and is what lets those files pass, and done gives the one verdict; a reader of the proof needs the opening every time, a reviewer of the gate reads it whole each time, and the file is 12% past the mark." },
-    "SECURITY.md": { "mark": 61518, "why": "#2587 splits rule 5's list in two changes. It stays here until the floor permits the move and each reader follows the pointer. The list then moves unchanged in a pull request of its own." },
+    "SECURITY.inputs.md": { "mark": 93902, "why": "#2587 lets unrelated reviews skip this list. Floor topic 5 requires the whole list in one file. Input reviewers can search by reader or test, and the sync step checks every item." },
     "scripts/licences.mjs": { "mark": 52937, "why": "the question of a split is asked in #1151" },
     "scripts/packages.mjs": { "mark": 25772, "why": "the question of a split is asked in #1151" },
     "tests/exact-versions-test.mjs": { "mark": 20990, "why": "the question of a split is asked in #1151" },
