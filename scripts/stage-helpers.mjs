@@ -26,6 +26,7 @@ export const write = (dir, f, text) => { fs.mkdirSync(path.dirname(at(dir, f)), 
 export const mutationReasonTold = dir => write(dir, "core-manifest.md", read(dir, "core-manifest.md").replace(/^(\| \*mutation tool\* \| `none`): no tests yet[^|\n]*\|/m, "$1: no mutation tool is named for this project's language yet |"));
 // The isolated network cannot recover between npm's fetch retries. Keep the real locked install so a warm cache works.
 export function installTypes(dir) {
+  /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, TYPES_BASE: "" };
   if (env.CORE_OFFLINE === "1") {
     for (const name of Object.keys(env)) if (/^npm_config_fetch[-_]retries$/iu.test(name)) delete env[name];
