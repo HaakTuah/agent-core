@@ -43,7 +43,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { RETRIED } from "./removal-retries.mjs";
-import { CORE } from "./core-address.mjs";
+import { CORE, CORE_SOURCE } from "./core-address.mjs";
 import { copyTree, coreIsFolder, entries, recordModes } from "./copy-tree.mjs";
 import { BLOCKS } from "./core-owned.mjs";
 import { CORE_ROOT, coreText, ownText } from "./own-read.mjs";
@@ -152,8 +152,10 @@ function releaseToTake({ text, old, at }, tmp) {
   return { pin: newest.sha, release: ` (${newest.name})` };
 }
 
-// A call to a core workflow at a full SHA, its workflow's file name and its pin captured (a fresh one for each use: it is global).
-const callsOf = () => new RegExp(`${CORE}/\\.github/workflows/([A-Za-z0-9._-]+\\.ya?ml)@([0-9a-f]{40})`, "g");
+// Only the ASCII owner and repository ignore case. Keep the exact path and
+// full pin, and never match inside another owner's name or a longer ref.
+const address = CORE_SOURCE.replace(/[a-z]/gi, c => `[${c.toLowerCase()}${c.toUpperCase()}]`);
+const callsOf = (source = address) => new RegExp(`(?<![^\\s"'])${source}/\\.github/workflows/([A-Za-z0-9._-]+\\.ya?ml)@([0-9a-f]{40})(?=$|[\\s"',}\\]])`, "g");
 
 const workflowFile = f => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f);
 
@@ -165,7 +167,8 @@ function checkedCalls(src) {
   try { yaml = parseYaml(src, { strict: true }); } catch { return null; }
   const prefix = `${CORE}/.github/workflows/`.toLowerCase();
   const text = src.replace(/#.*$/gmu, "");
-  if (text.replace(callsOf(), "").toLowerCase().includes(prefix)) return null;
+  const exact = callsOf(CORE_SOURCE); // --entries still requires the spelling core.yml checks.
+  if (text.replace(exact, "").toLowerCase().includes(prefix)) return null;
   const decoded = [];
   for (const job of Object.values(yaml.jobs ?? {})) {
     const uses = job?.uses;
@@ -173,7 +176,7 @@ function checkedCalls(src) {
     if (typeof uses !== "string") return null;
     if (uses.trim().toLowerCase().startsWith(prefix)) decoded.push(uses);
   }
-  const literal = text.match(callsOf()) ?? [];
+  const literal = text.match(exact) ?? [];
   return JSON.stringify(decoded.sort()) === JSON.stringify(literal.sort()) ? text : null;
 }
 
@@ -210,7 +213,7 @@ export function moveCalls(pin, tmp, own, onMain = mainCalls(), write = true) {
         const to = same ? from : pin;
         if (to === sha) return call;
         moved.push(`${file}: ${name} ${sha.slice(0, 7)} -> ${to.slice(0, 7)}${to === pin ? "" : ", as main holds it, its workflow the same there and at the new pin"}`);
-        return `${CORE}/.github/workflows/${name}@${to}`;
+        return call.slice(0, -sha.length) + to;
       });
     if (write && out !== src) fs.writeFileSync(p, out);
   }

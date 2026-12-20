@@ -82,6 +82,30 @@ try {
   run();
   ok(read(first) === workflow(old), "with neither ref the branch supplies the pins");
 
+  // #1443: the repository address varies in case, the path and pin syntax do not.
+  const lower = CORE.toLowerCase(), upper = CORE.toUpperCase();
+  const varied = pin => workflow(pin).replace(CORE, lower) + call(pin, "b").replace(CORE, `"${upper}`).replace(pin, `${pin}"`);
+  fs.writeFileSync(path.join(project, first), varied(current));
+  const altered = commit(project);
+  const changed = run();
+  ok(changed.moved.length === 2 && !changed.unread.length && read(first) === varied(target),
+    "ordinary sync reports both calls and edits only their pins, preserving address case", JSON.stringify(changed));
+  fs.writeFileSync(path.join(project, first), varied(target));
+  const preview = run(ownFiles(project), false);
+  ok(preview.unread.includes(first) && !preview.moved.length && read(first) === varied(target),
+    "the scoped upgrade still requires exact addresses even when the pins need no move", JSON.stringify(preview));
+  git(project, "update-ref", origin, altered);
+  write(first, old);
+  run();
+  ok(read(first) === workflow(target), "a differently cased address on main supplies its pin for a repeat sync");
+  git(project, "update-ref", "-d", origin);
+  const other = workflow(current).replace(CORE, `other-${lower}`)
+    + call(current, "b").replace(CORE, upper).replace(".github", ".GITHUB")
+    + call(current, "c").replace(CORE, lower).replace(current, current + "a")
+    + call(current, "d").replace(CORE, lower).replace(current, "F".repeat(40));
+  fs.writeFileSync(path.join(project, first), other);
+  ok(!run().moved.length && read(first) === other, "another owner, a different path and malformed pins stay untouched");
+
   // Populate the tree directly so this works without OS permission to make symlinks.
   write(first, target);
   for (const file of [link, sub, large]) write(file, current);
