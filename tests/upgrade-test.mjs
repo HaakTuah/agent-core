@@ -854,7 +854,6 @@ function upgrade(p, from, ownChanges, expect) {
   git(p.dir, "checkout", "-q", "main");
 
   // every step a release asks reads done; each step the commit under test adds, taken out, is reported and mended
-  git(p.dir, "checkout", "-q", "main");
   // (its own suite goes first: it lists the files that hold only calls to the core's workflows as they stood, and a
   // stage below writes another such file)
   git(p.dir, "rm", "-q", ".github/workflows/suites.yml");
