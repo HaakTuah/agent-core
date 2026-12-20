@@ -134,7 +134,7 @@ Nothing changes it. It does not mean a message carries no paths, sums, short quo
 below, nor that a session that cannot push may send its work as messages instead: it says it cannot push, and its
 starter sees to the repository. Reason: on 8 December 2026 a release trial's runner sent its patches as messages, up
 to three a patch, to a session there only to commit them; every byte stayed in both sessions' contexts, read again at
-each request, and a pushed branch would have spared up to $15 of that day. Held by Claude's hook
+each request, and a pushed branch would have spared up to $15 of that day. Held in part by Claude's hook
 (`scripts/tool-hooks.mjs`, `message`), which refuses a message to another session over 8 KB, saying to push the text
 and send its branch instead.
 
