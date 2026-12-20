@@ -56,7 +56,11 @@ export function projectOnRead(thread, current) {
 // No caller supplies commands, hook trust, an account or a turn.
 export function localDiscovery() { return isolatedClient(discover); }
 
-export function discover({ send, release, cwd, attempt }) {
+export function discover(options) { return localSession(options); }
+
+// The trusted controller can register the fixture tools and verify all five
+// hook hashes. The discovery launcher never enables this path.
+export function localSession({ send, release, cwd, attempt }, native) {
   const environments = [{ environmentId: "local", cwd, runtimeWorkspaceRoots: [cwd] }];
   const notices = new Set(), early = [];
   let waiting, binding, projectId, thread, settings, model;
@@ -68,10 +72,12 @@ export function discover({ send, release, cwd, attempt }) {
     binding = null;
     projectId = id;
     ask(2, "thread/start", { model, modelProvider: "openai", config: { model_reasoning_effort: "high" },
+      ...native && { dynamicTools: native.dynamicTools },
       cwd, projectId, ephemeral: true, runtimeWorkspaceRoots: [cwd], historyMode: "legacy",
       selectedCapabilityRoots: [], allowProviderModelFallback: false, permissions: "fixture", approvalPolicy: "on-request" });
   }
-  ask(0, "model/list", { modelProvider: "openai", includeHidden: false, limit: 100 });
+  if (native) ask(-1, "account/read", { refreshToken: false });
+  else ask(0, "model/list", { modelProvider: "openai", includeHidden: false, limit: 100 });
   function receive(message) {
     const { id, method, result: r } = message;
     if (method === "remoteControl/status/changed") return startupNotice(message, notices);
@@ -89,16 +95,20 @@ export function discover({ send, release, cwd, attempt }) {
     check(id === waiting && r && same(message, { id, result: r }));
     if (waiting >= 3 && r.threadId !== undefined) check(r.threadId === thread.id);
     switch (id) {
+      case -1:
+        check(native && r.account?.type === "chatgpt" && r.requiresOpenaiAuth === true);
+        return ask(0, "model/list", { modelProvider: "openai", includeHidden: false, limit: 100 });
       case 0:
         model = routineModel(r);
         return ask(1, "config/read", { cwd, includeLayers: false });
       case 1:
-        restrictedConfiguration(r.config);
+        if (native) native.configuration(r.config);
+        else restrictedConfiguration(r.config);
         check(r.config.model == null || r.config.model === model);
         // thread/start reports the profile name and sandbox, but not its read roots.
         check(r.config.default_permissions === "fixture" && same(r.config.permissions, { fixture: {
           description: null, extends: null, workspace_roots: null, network: null, credentials: null,
-          filesystem: { glob_scan_max_depth: null, [cwd]: "read" },
+          filesystem: { glob_scan_max_depth: null, [cwd]: "read", ...native?.roots },
         } }));
         check(same(r.config.projects, { [cwd]: { trust_level: "trusted" } }));
         binding = projectBinding(cwd, attempt, send, start);
@@ -114,13 +124,15 @@ export function discover({ send, release, cwd, attempt }) {
         waiting = null;
         return;
       case 3:
-        check(hookDefinitions(r, cwd, "core/")?.every(h => h.enabled && h.trustStatus === "untrusted"));
+        if (native) native.hooks(r);
+        else check(hookDefinitions(r, cwd, "core/")?.every(h => h.enabled && h.trustStatus === "untrusted"));
         return ask(4, "mcpServerStatus/list");
       case 4:
         check(same(r.data, []) && r.nextCursor === null);
         return ask(5, "thread/read", { threadId: thread.id, includeTurns: false });
       case 5:
         settings.projectOnRead = projectOnRead(thread, r.thread);
+        if (native) return native.ready(thread, settings);
         return release();
       default: throw new Error();
     }

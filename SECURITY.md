@@ -384,13 +384,43 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      `tests/worker-context.mjs`) accepts one matching stamp call and checks the returned receipt.
      Before sending the challenge the pilot requires the server to acknowledge
      `isolatedDynamicTools: true` for the standalone stamp function. It runs no worker command.
-     Only the pilot and offline adviser-remark discovery
+     The pilot, offline adviser-remark discovery and native controller
      require the base restrictions plus explicit false values for delegation, image
      viewing and goals before thread creation. Git HEAD uses the local fixture reader above.
      Keep credentials, messages, paths and session identifiers private, including requests,
      replies and final text. limits: 1 MiB across 512 messages, 200 JSON levels, 256 characters
      per ID and 20,000 tokens in one turn. The pilot configures that token budget and allows
      90 s and one 49-byte file. hostile tests: `tests/worker-fixture-turn-test.mjs`, `tests/worker-pilot-test.mjs`.
+   - native controller messages (`tests/worker-native.mjs`). Only for one sealed
+     adviser-remark checkout without a configured quick check. Verify the private
+     project, read-only profile, five reviewed hook hashes and native startup.
+     Check each foreground command after a completed Bash hook and require both
+     Stops. App-server reports no structured hook-to-command link. These events
+     cannot establish confinement or authorize effects. A nonzero exit can also
+     represent a sandbox denial, so the reader refuses it. The launcher must keep
+     credentials, provider access, controls and evaluation outside worker reach,
+     verify the live scope for each callback and confirm termination separately.
+     No launcher selects this protocol. limits: 1 MiB and 512 messages through
+     the same bounded reader, 20,000 reported tokens. No hard spending guarantee.
+     hostile tests: `tests/worker-native-test.mjs`.
+   - offline Linux guest evidence (`tests/worker-guest.mjs`, `tests/worker-guest-entry.mjs`).
+     A synthetic checkout, local origin and temporary client home only. Require a
+     verified guest root before checking its synthetic account file. Match the shell,
+     read-only profile, hook definitions, direct feedback and separate namespaces.
+     Match the inner executable, flag and literal body against the pinned declarations.
+     Require both a changed command and a wrong route to fail before client startup.
+     Mount the bundled npm directory read-only for the shell. Verify its complete
+     tree against the pin inside the guest before and after client execution.
+     Refuse links, special files, nonempty npmrc and changed bytes. No inherited
+     environment. Use a temporary home, offline npm and disabled update notices.
+     Reject private visibility and retain scratch on uncertain exit. No thread or account request.
+     limits: 30 seconds per launch, 1 MiB per pipe for 32 client and 2 supervisor
+     messages respectively, 1,024 bytes of launcher status, 4,096 bytes of shell
+     output in 5 seconds, 2,381 npm entries through depth 16, 12,287,153 bytes
+     total at most 1 MiB per file, 2 rejected probes and 5 direct calls with
+     up to 1 MiB input each, 65,536 bytes of
+     feedback per stream and 20 seconds each, journal below 65,536 bytes.
+     hostile tests: `tests/worker-guest-test.mjs`, `tests/worker-native-test.mjs`, `tests/worker-program-test.mjs`.
    - simulated setup and turn events in the offline batch
      (`tests/worker-batch.mjs`, `tests/worker-stream.mjs`). A fixed Node peer
      (`tests/worker-peer.mjs`) receives one private setup message from the controller

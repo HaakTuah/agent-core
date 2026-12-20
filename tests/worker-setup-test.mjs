@@ -28,11 +28,24 @@ assert.deepEqual(cli.args, ["scripts/pruning.mjs", "--set", c.name, dir]);
 assert.deepEqual(controller.args, ["tests/worker-setup.mjs", dir]);
 const setup = { status: 0, signal: null, stderr: "", stdout: tools + "\n" };
 const guardedSetup = controller.assignment(setup), legacySetup = cli.assignment({ ...setup, stdout: ordinary + "\n" });
+const nativePlan = fixtureSetup(c, dir, "native");
+assert.deepEqual(nativePlan.args, controller.args);
+assert.throws(() => nativePlan.assignment({ ...setup, stdout: ordinary + "\n" }));
+const nativeSetup = nativePlan.assignment(setup);
+assert.equal(nativeSetup.brief, undefined);
+const guest = nativeSetup.controller.split("\n");
+assert.equal(guest[0], guarded[0].replace(path.join(dir, "project"), "/project"));
+assert.equal(guest[1], guarded[1]);
+assert.match(guest[2], /^The shell is read-only\./u);
+assert.deepEqual(guest[2].match(/fixture_\w+/gu), [...handlers.tools.keys()]);
+assert.deepEqual(guest.slice(3), guarded.slice(3));
+for (const other of [...CASES.filter(item => item !== c), { ...c }]) assert.throws(() => fixtureSetup(other, dir, "native"));
 assert.ok(guardedSetup.controller === tools && guardedSetup.brief === undefined);
 assert.ok(legacySetup.brief === ordinary && legacySetup.controller === undefined);
 for (const assignment of [legacySetup, guardedSetup]) {
   const witness = witnessIssues({ name: c.name, brief: assignment.controller, files: {} }, assert.fail);
   assert.equal(typeof witness.bind, assignment === guardedSetup ? "function" : "undefined");
+  assert.equal(witness.native, undefined);
   assert.equal(witness.start, undefined);
 }
 assert.throws(() => cli.assignment(setup));

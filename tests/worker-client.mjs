@@ -19,21 +19,30 @@ const clientInfo = { name: clientName, title: "Fixture qualification", version: 
 const empty = a => same(a, []);
 function check(ok) { if (!ok) throw new Error(); }
 
-export function baseArgs() {
+export function baseArgs() { return serverArgs(false); }
+
+function serverArgs(shell) {
   const limit = Object.entries(budget).map(([key, value]) => key + "=" + (key.endsWith("_weight") ? "1.0" : JSON.stringify(value))).join(",");
   return ["app-server", "--listen", "stdio://", "-c", "features.rollout_budget={" + limit + "}",
     "-c", 'web_search="disabled"', "-c", 'shell_environment_policy.inherit="none"',
-    ...["shell_tool", ...off].flatMap(name => ["-c", "features." + name + "=false"])];
+    "-c", "features.shell_tool=" + shell, ...off.flatMap(name => ["-c", "features." + name + "=false"])];
 }
 
 // The multi_agent flags alone can leave delegation available.
 const restricted = [["features", "view_image"], ["features", "goals"], ["agents", "enabled"]];
 export function restrictedArgs(...settings) {
-  return [...baseArgs(), ...settings, ...restricted.flatMap(([section, key]) => ["-c", section + "." + key + "=false"])];
+  return [...baseArgs(), ...settings, ...restrictedFlags()];
 }
+
+const restrictedFlags = () => restricted.flatMap(([section, key]) => ["-c", section + "." + key + "=false"]);
+export function confinedArgs() { return [...serverArgs(true), ...restrictedFlags()]; }
 
 export function restrictedConfiguration(c) {
   configuration(c, false);
+  restrictedFeatures(c);
+}
+
+export function restrictedFeatures(c) {
   check(restricted.every(([section, key]) => c[section]?.[key] === false));
 }
 

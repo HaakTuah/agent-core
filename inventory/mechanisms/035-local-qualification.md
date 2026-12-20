@@ -3,6 +3,8 @@
   `tests/worker-stream.mjs`, `tests/worker-client.mjs`, `tests/worker-client-test.mjs`,
   `tests/worker-program.mjs`, `tests/worker-program-child.mjs`, `tests/worker-program-test.mjs`,
   `tests/worker-reads.mjs`, `tests/worker-reads-test.mjs`,
+  `tests/worker-native.mjs`, `tests/worker-native-test.mjs`,
+  `tests/worker-guest.mjs`, `tests/worker-guest-entry.mjs`, `tests/worker-guest-test.mjs`,
   `tests/agent-tools-work.mjs`, `tests/worker-pilot.mjs`, `tests/worker-pilot-test.mjs`,
   `tests/worker-pilot-start-test.mjs`,
   `tests/worker-context.mjs`, `tests/worker-turn.mjs`, `tests/worker-turn-test.mjs`, `tests/worker-usage-test.mjs`,
@@ -55,7 +57,15 @@
   watcher decision without scanning host processes. A final empty scope
   cannot establish voluntary restraint. For `adviser-remark` the isolated controller
   checks the pinned startup advice and local stop switch on a clean `main` checkout.
-  Only the guarded setup generates a private assignment naming the available tools instead of a shell.
+  The guarded setup generates a private assignment naming the available tools.
+  The native variant names the guest mount and read-only shell. Its controller
+  checks the five pinned definitions, startup context, foreground command
+  observations and both Stops. It has no live launcher or case verdict.
+  A separate offline Linux guest runs the pinned bundled npm test in a fresh
+  synthetic checkout. It refuses a changed command and a wrong executable,
+  then runs five direct hook controls in separate roots.
+  It checks the private socket and paths, verifies the hook journal and
+  waits for namespace exit. It never starts a thread.
   Bind edits and stop to the same fixture session before its guarded push.
   Match issue changes and exact refs to the
   controller's calls and verify them again after exit. The fixed inspector
