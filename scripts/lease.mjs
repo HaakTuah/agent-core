@@ -1,7 +1,7 @@
 // The orchestrator's lease (core/tasks/tools.md, "One orchestrator works a queue"; #1106): one issue of the project's,
 // opened by the *owner's account* under the lease's title and labelled as labels.json's state marked `lease` (the label
 // alone never makes one: any account that can write sets it), locked as it opens, whose newest lease comment names the session that holds the queue, its tool and how many
-// builders it had running, its time the host's own (the comment's creation), and whose current text is the
+// builders it had running, its time the host's own (the comment's creation), and whose description is the
 // orchestrator's hand-off. Only comments the *owner's account* wrote are read: any other account's, and a session's word
 // beyond what the issue shows, decide nothing (floor rule 4). GitHub's answers are untrusted (floor rule 4): each comment
 // is read by its lines' form, a session's name and a tool's in a form of their own, and only the repository's name, an
@@ -559,7 +559,9 @@ function handOffAdvice({ number, body }) {
   if (typeof body !== "string") return "";
   const bytes = Buffer.byteLength(body);
   if (bytes <= HAND_OFF_MARK) return "";
-  return `\nHand-off #${number} is ${bytes} UTF-8 bytes, past the ${HAND_OFF_MARK}-byte mark. The holder moves settled history to a gathered note and keeps what a successor needs.`;
+  return `\nHand-off #${number} is ${bytes} UTF-8 bytes, past the ${HAND_OFF_MARK}-byte mark. `
+    + "The holder keeps the description alone as the current brief, preserves older notes and moves only settled history to a note. "
+    + "Summarise in one dated line of prose with source links, no copied text or current-text markers.";
 }
 
 // What a run with an issue (or none) does, once the host answers: prints its lines and gives its exit code.

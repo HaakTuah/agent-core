@@ -171,11 +171,11 @@ and builder count at the host's time.
   keep none. When arranging one, renew with the current count and `--expect YYYY-MM-DDTHH:MM:SSZ`.
   Verify the record and the actual wake separately. The next lease acknowledges it. Repeat or
   change the time if still expected, omit it on cancellation or hold. A hand-over supersedes it.
-- Update the issue text at each change (builder start or stop, merge, order). Keep live
-  lanes, PRs, waits, orders (even holds by message alone), next steps, evidence, remedies
-  tried and reasons for waits or wakes. Follow "Owner decisions". Past 20 KB, move only
-  settled history to a gathered note. Keep older notes. Successors check records and continue under
-  "One yes covers a whole job" (`roles/orchestrator.md`).
+- Update the description, the sole current brief, at each change (builder start or stop,
+  merge, order). Keep live lanes, PRs, waits, orders (even holds by message alone), next
+  steps, evidence, remedies tried and reasons for waits or wakes. Follow "Owner decisions".
+  Past 20 KB, move only settled history to a note. Use one dated line of prose with source links.
+  No copied text or current-text markers. Keep older notes.
 - Whoever starts one (owner, adviser or predecessor, `tasks/ways.md`) first runs the script
   without arguments. Start only where it permits, after checking the stop switch, holds, work
   due and actual sessions. Never replace a holder with builders running. For a cold holder
