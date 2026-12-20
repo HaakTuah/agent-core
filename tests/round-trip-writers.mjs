@@ -2,7 +2,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { tokens } from "../scripts/code-shape-lexer.mjs";
-import { root } from "../scripts/scratch-core.mjs";
+import { root, tally } from "../scripts/scratch-core.mjs";
+import { started } from "../scripts/started.mjs";
 
 // ---- the list: each script that writes a file, and where its round trip stands ----
 // `here`: tests/round-trip-test.mjs; else the test with the assertion labeled "round trip for <writer>: ".
@@ -62,7 +63,7 @@ const WRITES = /\b(?:writeFileSync|appendFileSync|writeFile|createWriteStream|co
 const scripts = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true })
   .flatMap(e => e.isDirectory() ? scripts(path.posix.join(dir, e.name)) : e.name.endsWith(".mjs") ? [path.posix.join(dir, e.name)] : []);
 
-export function checkWriterList(ok) {
+export function assertWriterList(ok) {
   const writing = scripts("scripts").filter(f => WRITES.test(fs.readFileSync(path.join(root, f), "utf8"))).map(f => f.slice("scripts/".length));
   const unlisted = writing.filter(f => !(f in WRITERS) && !(f in ELSEWHERE) && !f.startsWith(STAGED));
   ok(unlisted.length === 0, "each script that writes a file is a writer with its round trip, or named with why it writes nothing a reader of the core reads in a project",
@@ -82,7 +83,14 @@ export function checkWriterList(ok) {
   }
 }
 
-export function checkLocalRoundTrips(ok, ran) {
+export function assertLocalRoundTrips(ok, ran) {
   const notRun = Object.entries(WRITERS).filter(([f, [at]]) => at === "here" && !ran.has(f)).map(([f]) => f);
   ok(notRun.length === 0, "each writer marked here had its round trip run", notRun.map(f => `${f} is marked "here" in tests/round-trip-writers.mjs but no round trip of it ran. Mend: write its round trip in tests/round-trip-test.mjs`).join("\n"));
+}
+
+// A direct run checks the list alone. The round-trip test also checks its actual runs.
+if (started(import.meta.url)) {
+  const { ok, done } = tally();
+  assertWriterList(ok);
+  done("the list of the core's writers");
 }

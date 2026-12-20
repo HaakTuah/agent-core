@@ -27,11 +27,11 @@ import { npmWithCache, scratch, scratchDir, scratchEnv, tally } from "../scripts
 import { parseBaseline, parseConfig } from "../scripts/shape.mjs";
 import { KIT_CONFIGS, call, configs, project } from "../scripts/steps.mjs";
 import { CORE } from "../scripts/core-address.mjs";
-import { checkLocalRoundTrips, checkWriterList } from "./round-trip-writers.mjs";
+import { assertLocalRoundTrips, assertWriterList } from "./round-trip-writers.mjs";
 
 const { ok, done } = tally();
 
-checkWriterList(ok);
+assertWriterList(ok);
 const ran = new Set();
 
 // ---- each kind of project, as the kit writes it ----
@@ -219,5 +219,5 @@ for (const c of CASES) {
   ran.add("sync.mjs");
 }
 
-checkLocalRoundTrips(ok, ran);
+assertLocalRoundTrips(ok, ran);
 done("the round trips of the core's writers and readers");
