@@ -1,6 +1,6 @@
 ---
 name: core-floor-topics-workflows
-description: "Read for checks, hooks, workflows, settings or security review."
+description: "Read before a task touches a workflow, and by a security review."
 ---
 # The core's `floor/topics/workflows.md`
 

@@ -1,10 +1,10 @@
 # The floor, by topic: the workflows
 
-Read for checks, hooks, workflows, settings or security review (before work on the kinds
+Read before a task touches a workflow, and by a security review. Read for the kinds
 `check`, `hook`, `workflow`, `settings`, `host` and `security-review` or the paths `.github/workflows/`,
 `scripts/check*`, `checks/**.py`, `checks/**.sh`, `checks/**.js`, `checks/**.mjs`, `checks/**.ts`,
 `hooks/**`, `.githooks/**`, `.github/hooks/**`, `.kiro/hooks/`, `scripts/tool-hooks.mjs`,
-`hooks.json`, `settings.json` and `.github/settings.y*ml`).
+`hooks.json`, `settings.json` and `.github/settings.y*ml`.
 
 **Nothing duplicates the host.** A project, including the core, builds no check, hook, workflow or
 settings entry for a job its host already does for it (protecting a branch, deleting a merged pull
