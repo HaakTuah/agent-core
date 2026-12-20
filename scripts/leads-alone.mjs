@@ -1,6 +1,6 @@
 // Whether the old path at `at` in `text`, the text of the file `file`, is a pointer to the file alone, so that the
 // paths writer (step-writers.mjs, `movedIn`) writes it as the folder the file moved to: in a Markdown file, outside a
-// fenced block, a code span `core/<old>` whose sentence names no quoted title, no numbered rule, point, section, step
+// code block, a code span `core/<old>` whose sentence names no quoted title, no numbered rule, topic, point, section, step
 // or part and no `'s`. A section or rule cited through it would lead into no file, and anything else (a pull-in, `@` or
 // `#[[file:`, an exclusion, a permission's path, a path a script reads) would lead into a folder no tool reads or widen
 // to its every file, so each is left for the step's mend (#1361, point 8). The test is the writer's own and wider than
@@ -16,14 +16,40 @@ import { leadsFrom, splitMove } from "./moved.mjs";
 import { ENTRY, live } from "./entry-files.mjs";
 
 const MARKDOWN = /\.(?:md|mdc|markdown)$/iu;
-const CITES = /["“”]|\b(?:rules?|points?|sections?|steps?|parts?)\s+\d|^['’]s\b/iu;
-const FENCE = /^ {0,3}(?:```|~~~)/gmu, BREAK = /\n\s*\n|\n\s*(?:[-*+]|\d+[.)])\s|[.!?;](?=\s)/gu;
-export function leadsAlone(file, text, at, length) {
-  if (!MARKDOWN.test(file) || text[at - 1] !== "`"
-    || text[at + length] !== "`" || (text.slice(0, at).match(FENCE)?.length ?? 0) % 2) return false;
-  const before = text.slice(Math.max(0, at - 201), at - 1), after = text.slice(at + length + 1, at + length + 201);
-  const from = [...before.matchAll(BREAK)].at(-1), to = after.search(BREAK);
-  return !CITES.test(from ? before.slice(from.index + from[0].length) : before) && !CITES.test(to < 0 ? after : after.slice(0, to));
+const CITES = /["“”]|(?:\b(?:rules?|topics?|points?|sections?|steps?|parts?)\s+#?|§\s*)\d/iu;
+const BREAK = /\n[ \t\r]*(?:\n|(?:[-*+]|\d+[.)])\s)|(?:[!?;]|(?<!\b(?:i\.e|e\.g))\.)(?=\s)|$/giu;
+
+const tooLarge = text => text.length > MIB || Buffer.byteLength(text) > MIB;
+
+// Keep the original offsets, including CRLF. Mask examples before testing whole sentences so
+// neither a long citation nor many pointers in a single sentence require repeated prefix scans.
+function proseOf(text, source) {
+  // Line endings may shrink the input and expanded imports may grow it.
+  if (tooLarge(source) || tooLarge(text)) return "";
+  const visible = live(text, { writing: true })?.split("\n"), lines = text.split("\n");
+  if (visible?.length !== lines.length) return "";
+  // Removing comments shifts columns. Keep visible words for neighbouring citations,
+  // but trust no pointer position on that line. Pad with whitespace that joins words
+  // for CITES without turning a hidden line into a paragraph break for BREAK.
+  const prose = lines.map((line, i) => line.replace(/\r$/u, "") === visible[i]
+    ? line : visible[i].replaceAll("`", " ").padEnd(line.length, "\v")).join("\n");
+  let from = 0;
+  const parts = [];
+  for (const end of prose.matchAll(BREAK)) {
+    const sentence = prose.slice(from, end.index + end[0].length);
+    parts.push(CITES.test(sentence) ? " ".repeat(sentence.length) : sentence);
+    from += sentence.length;
+  }
+  return parts.join("");
+}
+
+export function leadsAlone(file, text, source = text) {
+  let prose;
+  return (at, length) => {
+    if (!MARKDOWN.test(file) || text[at - 1] !== "`" || text[at + length] !== "`") return false;
+    prose ??= proseOf(text, source);
+    return prose[at - 1] === "`" && !/^['’]s\b/u.test(text.slice(at + length + 1, at + length + 4));
+  };
 }
 
 // A split file has no single replacement. Match titles as the pointer check does, consulting only the
