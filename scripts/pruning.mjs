@@ -8,7 +8,7 @@
 // --set and --read; a step of a workflow that runs its check and failed on a pull request, read from GitHub's record of
 // each failed run's jobs and their steps, and from the workflows' steps as the core's own reader of YAML gives them,
 // parse-yaml.mjs; a correction whose line "Rule:" names it), whether it reaches the session when its case comes up (read
-// at a start, its file picked by reading.mjs, its check run by a hook of .claude/settings.json or failing on a pull
+// at a start, its file picked by reading.mjs, its check named in .claude/settings.json or failing on a pull
 // request), and what it costs where it lives (its bytes read in the span, its checks' run time, the bugs against its
 // check, the review rounds its findings caused). It lists each rule that moves or goes, with the question that decided
 // it and its numbers: one that changes nothing, read at a role's start (an AGENTS.md rule is, here; one of core-changes/
@@ -186,7 +186,7 @@ async function main(argv) {
   const { counts: heldCounts } = await import("./holders.mjs");
   const steps = await stepsRead();
   if (!steps) return;
-  // (what picks each rule file for a task, and the scripts Claude Code's hooks run at the action)
+  // (what picks each rule file for a task, and the script paths in Claude Code's settings)
   const { whenOf } = await import("./reading.mjs"), read = f => { try { return readOwn(path.join(ROOT, f), { root: ROOT }); } catch { return ""; } };
   const called = Object.fromEntries([...new Set(all.map(r => r.file))].map(f => [f, calledOf(whenOf(read(f)))]));
   const held = await holdersAt(ROOT), counter = joinedCounter();

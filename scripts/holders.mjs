@@ -177,7 +177,7 @@ export function holders(root = ROOT, cases = CASES) {
 export function report(root = ROOT) {
   const h = holders(root), c = counts(h);
   return [
-    `- Of ${c.all} rules of the floor and the modules: ${c.check} held whole by a check, ${c.case} by a staged case, ${c.audit} by the audit, ${c.part} in part; ${c.describes} describe and bind no one; ${c.none.length} have no holder${c.hooked.length ? `, ${c.hooked.length} of them held by a hook alone, which a session of another tool never runs` : ""} (\`scripts/holders.mjs\`).`,
+    `- Of ${c.all} rules of the floor and the modules: ${c.check} held whole by a check, ${c.case} by a staged case, ${c.audit} by the audit, ${c.part} in part; ${c.describes} describe and bind no one; ${c.none.length} have no holder${c.hooked.length ? `, including ${c.hooked.length} that rely on hooks alone` : ""} (\`scripts/holders.mjs\`).`,
     coreShare(c, counts(h.own)),
     ...(c.none.length ? [`- No holder, each until it gains one or a pruning takes it out: ${c.none.join("; ")}.`] : []),
   ];

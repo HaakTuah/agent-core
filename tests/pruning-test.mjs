@@ -117,7 +117,7 @@ ok(/^- AGENTS\.md: A process rule: step 1, read at a start, it moves to a file r
 ok(line(unreached).includes("Decided by: does it reach the session when its case comes up.") && line(unreached).includes("Changes what happens: yes, its staged case e-case failed without it. Reaches the session: no,"),
   "one that would change what happens but reaches no session goes too, decided by the second question", line(unreached));
 ok(line(loud).startsWith("- tasks/b.md: Loud: it stays, read on need, and its check may be made cheaper") && line(loud).includes("its checks' run, 9 s; bugs against its check, script or test, 2; review rounds its findings caused, at least 3")
-  && !line(own) && out.includes("- Stays: 1 rule read on need, with no check that costs, that change what happens and reach the session, however rarely they fire.") && out.indexOf(line(loud)) < out.indexOf(line(still)),
+  && !line(own) && out.includes("- Stays: 1 rule read on need with a yes for both change and reach and no recorded check cost, however rare the case.") && out.indexOf(line(loud)) < out.indexOf(line(still)),
   "a check that fired, or a rule a correction names, keeps its rule: one whose check costs is listed to be made cheaper, costliest first, the rest counted among those that stay", line(loud));
 ok(line(still).startsWith("- tasks/a.md: Still: it stays, and may be made cheaper") && line(still).includes("Decided by: what does it cost where it lives.") && line(still).includes("its checks' run, not counted")
   && out.indexOf(line(still)) > out.indexOf(line(unreached)), "one read at a start that earns its place is listed after the moves, to be made cheaper", line(still));
@@ -129,7 +129,7 @@ ok(out.includes(`- In use: 2 of 13 rules cited in the span; the most cited: ${st
   && /^- The session that takes the pruning decides from these answers and opens one pull request .*the owner gets that full list once it merges, and a rule the owner questions comes back at once, its issue marked `correction`\. Only a change the pruning makes to a rule of the floor or of the review guidelines \(a move, a removal, its text made a check or a hook\) waits for the owner's yes \(floor rule 3; `floor\/topics\/protected-files\.md`\)\. No session moves or removes a rule by taste\.$/u.test(out.at(-1)),
   "the citations stand under \"in use\" and decide nothing; the rules with no number are counted; the session decides, the owner sent the list", out.at(-1));
 ok(list({ all: [still], named, numbers, record: rec(), cases, steps, starts: new Set(), joined: () => 40 })[0].startsWith("- No pruning is recorded yet")
-  && list({ all: [loud], named, numbers, record: rec(p[2]), cases, steps, starts: new Set(), joined: () => 40 })[1] === "- Nothing moves or goes: every rule judged changes what happens and reaches the session.",
+  && list({ all: [loud], named, numbers, record: rec(p[2]), cases, steps, starts: new Set(), joined: () => 40 })[1] === "- Nothing moves or goes.",
   "with no pruning recorded there is nothing to answer, and where every rule earns its place nothing moves");
 const unread = list({ all: [moved, quiet], named, numbers, record: rec({ at: "2026-11-01", without: {} }), cases: [], steps, starts: new Set(), called, joined: () => 40 });
 ok(unread.some(l => l.startsWith("- Not judged, its record cannot answer") && l.includes(`${quiet.key} (the span's failed steps were not counted; the span's corrections that name a rule were not counted)`)) && !unread.some(l => l.startsWith(`- ${moved.key}:`)),
