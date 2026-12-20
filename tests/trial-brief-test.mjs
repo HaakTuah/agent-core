@@ -33,10 +33,21 @@ ok(cli.stderr?.trimEnd().endsWith("Mend: run `node scripts/trial-brief.mjs <the 
 ok(cli.stdout === "", "the refused command prints no brief to stdout", cli.stdout);
 
 const text = brief(SHA, { run: 312, attempt: 2 });
-ok(text.includes("agents-stop") && text.includes(`git push origin ${SHA}:refs/heads/release-trial`) && text.includes("Never force")
-  && text.includes("run 312, attempt 2") && text.includes(`adoption.mjs --at ${SHA}`) && text.includes(`release.mjs --trial ${SHA} --adoption`)
+const mark = `git push origin ${SHA}:refs/heads/release-trial`;
+const record = `release.mjs --trial ${SHA} --adoption`;
+ok(text.includes("agents-stop") && text.includes(mark) && text.includes("Never force")
+  && text.includes("run 312, attempt 2") && text.includes(`adoption.mjs --at ${SHA}`) && text.includes(record)
   && !/--draft|--sync|--repo|--other|--run|workflow run|trial-commit|core-trial|--force/u.test(text),
   "the core mark, the fixture attempt and the adoption and record commands use one candidate without a downstream operation", text);
+
+const stopRead = text.indexOf(`\`git ls-remote https://github.com/${CORE} refs/heads/agents-stop\``);
+ok(stopRead >= 0 && text.indexOf(`\`${mark}\``) > stopRead,
+  "the core's stop switch is read before the fixture trial is marked", text);
+const steps = text.split("\n");
+ok(steps.some(step => step.includes(mark) && step.includes("fresh full clone of the core")),
+  "the trial is marked from a fresh full clone of the core", text);
+ok(steps.some(step => step.includes(record) && step.includes("up-to-date main in the core") && step.includes("on a branch of its own")),
+  "the trial record is written on its own branch from up-to-date core main", text);
 
 // A previously kept scratch clone still has the commit protections of #2368.
 {
