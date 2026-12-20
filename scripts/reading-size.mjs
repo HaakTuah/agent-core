@@ -28,6 +28,10 @@
 // It checks the project it lies in (core/scripts/ there), whatever the directory it is started from; the config's own
 // path is read from that directory.
 //
+// Last line: yes
+// Done: reject a malformed config, invalid "read" entries, breaches of reading marks or the reports
+// baseline, and stale "past" entries. Known moves of untracked core paths and split questions are notices.
+//
 //   node core/scripts/reading-size.mjs <config> [--write-reports]
 import fs from "node:fs";
 import path from "node:path";

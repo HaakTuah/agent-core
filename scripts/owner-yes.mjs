@@ -12,6 +12,9 @@
 // host names among its editors has the higher right too, since one who may only write can edit another's text.
 // It reads only the core's own repository: in a project the floor and the core's review guidelines stand in the
 // copy, which a sync alone changes (floor rule 8), so a sync is never asked. gh, git and Node's own modules.
+// Last line: yes
+// Done: when the description check asks for the owner's quote, report a failure unless at least one
+// quoted line matches eligible text from a named issue. Reviewers judge whether it covers the change.
 import { spawnSync } from "node:child_process";
 import { under } from "./milestones.mjs";
 import { FLOOR, pathIn } from "./reading.mjs";

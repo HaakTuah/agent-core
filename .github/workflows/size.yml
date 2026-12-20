@@ -21,6 +21,9 @@
 # as one, all that goes into a request's route (an answer counts only from the owner or a person the host lets write);
 # no text of a comment reaches a command. The steps that read the host with the token, and the raise as the base's own
 # script judges it, the head's script read as text, all come before any step that runs the pull request's own code.
+# Last line: yes
+# Done: fail the job on errors from the size, words, rule pattern or shape checks. On pull requests also
+# require the base and head checks of cap and mark raises and the reading-size check to pass.
 name: size
 
 on:

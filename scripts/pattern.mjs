@@ -11,6 +11,10 @@
 // Without --base it only counts the rules that lack each mark, and says so. This repository only, run by size.yml with
 // the base. Reads only; git, through rules.mjs, and Node's own modules.
 //
+// Last line: yes
+// Done: with --base, reject a new binding rule missing a reason, holder or condition mark,
+// or repeating "The one condition that changes it". Only report these faults on reworded rules.
+//
 //   node scripts/pattern.mjs [--base <commit>]
 import { named } from "./holders.mjs";
 import { HELD_BY, ROOT, ownTextAt, rules, rulesAt } from "./rules.mjs";
