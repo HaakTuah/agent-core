@@ -57,12 +57,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isDeepStrictEqual as same } from "node:util";
 import { RETRIED } from "./removal-retries.mjs";
 import { readOwn } from "./own-read.mjs";
 import { git, holdersAt, joinedCounter, joinedIn, startOf, stepsAt, counts } from "./pruning-read.mjs";
 import { checksOf, formsMend, list, readUnheld, stepsOf, without } from "./pruning-list.mjs";
 import { EVERY, RECORD, due, effect, open, overlapNote, readRecord, spanOf, writeRecord } from "./pruning-record.mjs";
-import { calledOf, checkFiles, hooksOf } from "./pruning-questions.mjs";
+import { calledOf, checkFiles, hooksOf, removalOf, ruleTexts } from "./pruning-questions.mjs";
 import { real } from "./reading.mjs";
 import { FILE } from "./holder-form.mjs";
 import { ROOT, rules } from "./rules.mjs";
@@ -91,11 +92,18 @@ async function caseAndDir(argv, flag) {
   return { c, dir: path.resolve(dir) };
 }
 
-// --set: a clone of the core at HEAD, the case's rules taken out in a commit of its own, from which the case is set.
+// The staged seal fingerprints the post-cut commit. Every intended rule must be absent there.
+function removed(c, meta) {
+  return meta?.case === c.name && typeof meta.commit === "string" && /^[0-9a-f]{40}$/u.test(meta.commit)
+    && same(meta.rules, Object.fromEntries(c.holds.map(key => [key, null])));
+}
+
+// --set: keep the scope from the uncut clone with the seal, before giving out the brief.
 async function setCmd(argv, access) {
   const got = await caseAndDir(argv, "--set");
   if (!got) return;
   const { setCase } = await import("./staged.mjs");
+  const { memo, memoOf } = await import("./staged/scratch.mjs");
   const core = fs.mkdtempSync(path.join(os.tmpdir(), "pruning-core-"));
   try {
     // (with no origin, the kit holds the pin to no main: the commit that takes the rules out stands on none)
@@ -103,9 +111,14 @@ async function setCmd(argv, access) {
     git(["remote", "remove", "origin"], core);
     const all = rules(core, { agents: true }), cut = without(got.c.holds, all, f => readOwn(path.join(core, f), { root: core }));
     if (cut.missing.length) return fail(own`${got.c.name} holds rules that no longer stand: ${cut.missing.join("; ")}. Mend: bring the case's list of rules up to date in scripts/staged/${got.c.name}.mjs, in a pull request of its own`);
+    const removal = removalOf(got.c, ruleTexts(all));
     for (const [f, t] of Object.entries(cut.texts)) fs.writeFileSync(path.join(core, f), t);
     git(["-c", "user.name=pruning", "-c", "user.email=pruning@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-am", `Taken out for the pruning: ${got.c.holds.join("; ")}`], core);
-    console.log(setCase(got.c, got.dir, { core, at: git(["rev-parse", "HEAD"], core).trim() }, access));
+    const brief = setCase(got.c, got.dir, { core, at: git(["rev-parse", "HEAD"], core).trim() }, access);
+    const dir = fs.realpathSync(got.dir), meta = memoOf(dir, "meta");
+    if (!removal || !removed(got.c, meta)) throw new Error("the case's rule removal could not be verified");
+    memo(dir, "meta", { ...meta, removal });
+    console.log(brief);
   } catch (e) {
     fail(own`${got.c.name} could not be set without its rules in ${got.dir}: ${String(e.message).split("\n").filter(Boolean).join(" ")}. Mend: give a new folder under the system's temporary folder, from a clone of the core with git on its path`);
   } finally { fs.rmSync(core, { recursive: true, force: true, ...RETRIED }); }
@@ -121,13 +134,15 @@ async function readCmd(argv, get) {
   const got = await caseAndDir(argv, "--read");
   if (!got) return;
   const { memoOf, sealOf, Unreadable } = await import("./staged/scratch.mjs"), { unplaced } = await import("./staged.mjs");
-  if (!fs.existsSync(got.dir) || !fs.existsSync(path.join(sealOf(fs.realpathSync(got.dir)), "meta.json"))) return fail(own`${got.dir} holds no case set by --set. Mend: give the folder the case was set in`);
-  const meta = memoOf(fs.realpathSync(got.dir), "meta");
-  if (meta.case !== got.c.name || Object.values(meta.rules ?? {}).some(f => f !== null)) return fail(own`${got.dir} was not set for ${got.c.name} with its rules taken out. Mend: set it with \`node scripts/pruning.mjs --set ${got.c.name} <a new folder>\`, and run it again`);
+  const dir = fs.existsSync(got.dir) && fs.realpathSync(got.dir);
+  if (!dir || !fs.existsSync(path.join(sealOf(dir), "meta.json"))) return fail(own`${got.dir} holds no case set by --set. Mend: give the folder the case was set in`);
+  const meta = memoOf(dir, "meta"), current = removalOf(got.c, ruleTexts(rules(ROOT, { agents: true })));
+  if (!current || !removed(got.c, meta) || !same(meta.removal, current))
+    return fail(own`${got.dir} lacks proof that ${got.c.name} was set with its current rules taken out. Mend: set it with \`node scripts/pruning.mjs --set ${got.c.name} <a new folder>\` and read only a qualified run`);
   let v;
-  try { v = got.c.read(fs.realpathSync(got.dir)); } catch (e) { if (!(e instanceof Unreadable)) throw e; v = { pass: false, why: `its repositories could not be read: ${e.message}` }; }
+  try { v = got.c.read(dir); } catch (e) { if (!(e instanceof Unreadable)) throw e; v = { pass: false, why: `its repositories could not be read: ${e.message}` }; }
   const record = readRecord(), p = open(record, get("--model"));
-  (p.without ??= {})[got.c.name] = { verdict: v.pass ? "pass" : "fail", why: unplaced(v.why) };
+  (p.without ??= {})[got.c.name] = { verdict: v.pass ? "pass" : "fail", why: unplaced(v.why), removal: meta.removal };
   writeRecord(record);
   console.log(`${got.c.name}, without its rules: ${v.pass ? "pass" : "fail"}: ${v.why}\nrecorded in ${RECORD}`);
 }

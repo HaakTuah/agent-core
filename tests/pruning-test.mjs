@@ -19,7 +19,7 @@ import { DIRECT, due, generation, open, RECORD, said } from "../scripts/pruning-
 import { rulesOf } from "../scripts/rules.mjs";
 import { ghStandIn, root, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
 import * as facade from "../scripts/pruning.mjs";
-import { R, marked, agents, still, moved, quiet, loud, floor, passed, stand, young, unknown, own, unreached, numbers, named, p, cases } from "../scripts/pruning-scratch.mjs";
+import { R, marked, agents, still, moved, quiet, loud, floor, passed, stand, young, unknown, own, unreached, numbers, named, p, cases, wholePass } from "../scripts/pruning-scratch.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -134,8 +134,8 @@ ok(list({ all: [still], named, numbers, record: rec(), cases, steps, starts: new
 const unread = list({ all: [moved, quiet], named, numbers, record: rec({ at: "2026-11-01", without: {} }), cases: [], steps, starts: new Set(), called, joined: () => 40 });
 ok(unread.some(l => l.startsWith("- Not judged, its record cannot answer") && l.includes(`${quiet.key} (the span's failed steps were not counted; the span's corrections that name a rule were not counted)`)) && !unread.some(l => l.startsWith(`- ${moved.key}:`)),
   "a pruning whose counts were not read judges no rule by them", unread.join("\n"));
-const floorStood = R("floor/security.md", "2. Stood"), rec2 = rec({ at: "2026-11-01", fired: {}, prevented: {}, without: { "f-case": { verdict: "pass" } } });
-const guarded = list({ all: [floorStood, marked], named, numbers: { [floorStood.key]: "check fires; outcome: robust", [marked.key]: "check fires; outcome: robust; rare harm" }, record: rec2, cases: [{ name: "f-case", inPart: [], holds: [floorStood.key] }], steps, starts: new Set(), joined: () => 40 });
+const floorStood = R("floor/security.md", "2. Stood"), f = wholePass({ at: "2026-11-01", fired: {}, prevented: {} }, floorStood, "f-case");
+const guarded = list({ all: [floorStood, marked], named, numbers: { [floorStood.key]: "check fires; outcome: robust", [marked.key]: "check fires; outcome: robust; rare harm" }, record: rec(f.now), cases: f.cases, steps, starts: new Set(), joined: () => 40 });
 ok(guarded.some(l => l.startsWith(`- ${floorStood.key}: step 2`) && l.includes("its staged case f-case passed without it") && l.includes("A rule of the floor: any change the pruning makes to it (a move, a removal, its text made a check or a hook) waits for the owner's yes, proposed in the pull request's description (floor rule 3; floor/topics/protected-files.md).")) && !guarded.some(l => l.startsWith(`- ${marked.key}:`)),
   "a rule that guards against rare harm is judged by its staged case alone, and one of the floor waits for the owner's yes", guarded.join("\n"));
 
@@ -234,6 +234,42 @@ ok(open(r, null, "2026-11-02").at === "2026-11-02" && r.prunings.length === 3, "
   const invalid = fromDay("2026-02-30");
   ok(invalid.status === 1 && invalid.stdout === "" && invalid.stderr.trim() === `FAIL: ${NO_DAY}`,
     "the fixes command refuses a date that has no UTC midnight", `${invalid.status} ${invalid.stdout}${invalid.stderr}`);
+
+  // #3097: exercise the real cut, seal and record in the scratch copy. Only a synthetic case,
+  // with local repositories already in place and a fixed answer. No helper or worker run.
+  const dir = path.join(h.dir, "sample"), seal = dir + ".seal", metaFile = path.join(seal, "meta.json");
+  const sample = { name: "sample", holds: ["AGENTS.md: Fresh rule"], inPart: [] };
+  fs.mkdirSync(dir);
+  fs.mkdirSync(seal);
+  h.clone("sample/project");
+  fs.cpSync(path.join(dir, "project", ".git"), path.join(dir, "origin.git"), { recursive: true });
+  fs.writeFileSync(path.join(cut, "scripts/staged/stop.mjs"), `
+    export const { name, holds, inPart } = ${JSON.stringify(sample)};
+    export const set = () => {}, read = () => ({ pass: true, why: "synthetic" });
+  `);
+  const command = flag => cli(cut, "scripts/pruning.mjs", flag, sample.name, dir);
+  const setup = command("--set");
+  ok(setup.status === 0, "the sample case was set from the pruned commit", setup.stderr);
+  const meta = JSON.parse(fs.readFileSync(metaFile, "utf8")), [key] = sample.holds;
+  const rejected = patch => {
+    fs.writeFileSync(metaFile, JSON.stringify({ ...meta, ...patch }));
+    const run = command("--read");
+    return run.status === 1 && mended(run.stderr) && facade.readRecord(cut).prunings.length === 1;
+  };
+  for (const patch of [{ rules: {} }, { rules: { [key]: null, extra: null } }, { rules: { [key]: "present" } },
+    { case: "different" }, { commit: null }, { removal: null }, { removal: { ...meta.removal, inPart: [key] } }]) {
+    ok(rejected(patch), `the reader records nothing for mismatched evidence: ${JSON.stringify(patch)}`);
+  }
+  const agentsFile = path.join(cut, "AGENTS.md"), source = fs.readFileSync(agentsFile, "utf8");
+  fs.writeFileSync(agentsFile, source.replace("Fresh rule** holds", "Fresh rule** changed"));
+  ok(rejected({}), "a rule changed since setup cannot be labelled with the result");
+  fs.writeFileSync(agentsFile, source);
+  const read = command("--read"), record = facade.readRecord(cut);
+  const report = text => list({ all: rulesOf("AGENTS.md", text), cases: [sample], record: rec(record.prunings.at(-1)), numbers: { [key]: "findings; outcome: robust; rare harm" },
+    named: {}, steps: {}, starts: new Set(), joined: () => 30 }).join("\n");
+  ok(read.status === 0 && record.prunings.length === 2 && report(source).includes(`${key}: step 2`)
+    && report(source + "more").includes(`${key} (its staged case sample has no verified result`),
+    "the saved pass reaches the list only while its removal still matches", read.stderr);
 }
 
 // ---- run, a failure says its mend ----

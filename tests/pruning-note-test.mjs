@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { EVERY } from "../scripts/pruning.mjs";
 import { list } from "../scripts/pruning-list.mjs";
 import { spanOf } from "../scripts/pruning-record.mjs";
-import { R, agents, cases, floor, loud, named, numbers, p, quiet, still, unknown, unreached, young } from "../scripts/pruning-scratch.mjs";
+import { R, agents, cases, floor, loud, named, numbers, p, passed, quiet, still, unknown, unreached, young } from "../scripts/pruning-scratch.mjs";
+import { removalOf, ruleTexts } from "../scripts/pruning-questions.mjs";
 
 const rules = Array.from({ length: 200 }, (_, i) => R("tasks/test.md", `A rule read when the task calls for it ${i}`));
 const first = rules.at(-1), tool = R("tools/test.md", "A tool's rule");
@@ -15,7 +16,7 @@ proposals[floor.key] = { mark: "goes", why: "never fired" };
 proposals["tasks/old.md: Gone"] = { mark: "move" };
 delete proposals[tool.key];
 const steps = { ".github/workflows/tests.yml": [{ name: "A and B", run: "node scripts/a.mjs" }], ".github/workflows/own.yml": [{ name: "C", run: "node scripts/c.mjs" }] };
-const input = { all: [...rules, tool, floor, quiet, loud, agents, still, young, unknown, unreached], none, proposals, steps, named, numbers, cases,
+const input = { all: [...rules, tool, floor, quiet, loud, agents, still, young, unknown, unreached, passed], none, proposals, steps, named, numbers, cases,
   starts: new Set([first.key, agents.key, still.key]), toolStarts: new Set([tool.key]), record: { prunings: p }, since: "2026-09-01",
   joined: r => r === young ? 3 : r === unknown ? null : 40 };
 const note = list(input), text = note.join("\n"), full = list({ ...input, full: true }).join("\n");
@@ -123,8 +124,11 @@ assert.match(text, /U3 .*case \(no issue\), noForm/u);
 // Many judgement rows alongside the long proposals and unjudged rules. Even the final row must remain addressable.
 const mixed = Array.from({ length: 350 }, (_, i) => R("tasks/test.md", `A different rule that names its own question ${i}`));
 const additional = Object.fromEntries(mixed.slice(0, 140).map((r, i) => [r.key, i % 2 ? named[loud.key] : named[quiet.key]]));
-const batch = list({ ...input, all: [...input.all, ...mixed], named: { ...named, ...additional },
-  cases: [{ ...cases[0], holds: [...cases[0].holds, ...Object.keys(additional)] }, ...cases.slice(1)] }).join("\n");
+const all = [...input.all, ...mixed], extended = { ...cases[0], holds: [...cases[0].holds, ...Object.keys(additional)] };
+const expanded = structuredClone(input.record);
+expanded.prunings.at(-1).without[extended.name].removal = removalOf(extended, ruleTexts(all));
+const batch = list({ ...input, all, named: { ...named, ...additional }, record: expanded,
+  cases: [extended, ...cases.slice(1)] }).join("\n");
 assert.ok(batch.length < 65536 && mixed.every(r => batch.includes(r.key)), `mixed note ${batch.length}`);
 assert.match(batch, /question 139 — cheaper/u);
 assert.match(batch, /question 138 — goes/u);
