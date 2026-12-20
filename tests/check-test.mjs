@@ -16,7 +16,7 @@ import { HOST_OWN, STAND_IN, context, eventFile } from "../scripts/check.mjs";
 import { ownCode } from "../scripts/checks.mjs";
 import { onPath } from "../scripts/workflow-run.mjs";
 import { CORE } from "../scripts/core-address.mjs";
-import { mended } from "../scripts/mend.mjs";
+import { mended, saysMend } from "../scripts/mend.mjs";
 import { npmWithCache, root, scratch, scratchEnv, tally } from "../scripts/scratch-core.mjs";
 import { RETRIED } from "../scripts/removal-retries.mjs";
 import { npmOnce } from "../scripts/npm-once.mjs";
@@ -188,9 +188,13 @@ fs.writeFileSync(path.join(dir, "src", "one.js"), `${block}\n`);
 fs.writeFileSync(path.join(dir, "src", "two.js"), `${block}\n`);
 commit(dir, "a copy of code");
 r = check(dir, "--base", reportsBase);
-ok(r.status === 1 && /FAIL copies\.yml\/copies\/copies: its step "The copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records', core's files' and type checks/.test(r.out) && /^ +== No new copies$/m.test(r.out) && /^ +FAIL: a new copy: src\/one\.js:\S+ and src\/two\.js:\S+/m.test(r.out) && mended(r.out), "a new copy of code fails on a pull request, with the copies check's own failure and its mend", r.out);
-ok(r.out.split("\n").some(line => line.includes(`FAIL: ${reportsBaseline} is not there`)
-  && line.includes(`git checkout ${reportsBase} -- ${reportsBaseline}`)),
+const failedChecks = /^ +\d+ of \d+ checks failed, each saying its mend above: (.+)$/m.exec(r.out)?.[1].split("; ") ?? [];
+const duplicateFailure = /^ +FAIL: a new copy: src\/one\.js:\S+ and src\/two\.js:\S+.*$/m.exec(r.out)?.[0];
+ok(r.status === 1 && /FAIL copies\.yml\/copies\/copies: its step "The copies, pointer, reading-size, workflow, entry-file, manifest, shape, choice records', core's files' and type checks/.test(r.out)
+  && /^ +== No new copies$/m.test(r.out) && failedChecks.includes("No new copies") && saysMend(duplicateFailure) && mended(r.out),
+  "a new copy of code fails on a pull request, with the copies check's own failure and its mend", r.out);
+ok(failedChecks.includes("The files every session reads keep to their marks") && r.out.split("\n").some(line =>
+  line.includes(`FAIL: ${reportsBaseline} is not there`) && line.includes(`git checkout ${reportsBase} -- ${reportsBaseline}`) && saysMend(line)),
   "the reading-size check reads a head ahead against the requested base, naming that commit when its reports baseline is deleted", r.out);
 
 // a private project, as the kit writes it: its checks without a secret as steps of core.yml's one job (#376), which a
