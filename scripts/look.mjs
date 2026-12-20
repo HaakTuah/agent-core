@@ -248,9 +248,9 @@ const reopenedSince = (repo, i) => { try { return pagesOf(`repos/${repo}/issues/
 function monthlyOf({ repo, owner, manifest, at, scripts, pulls }, reach, kept, stepsLeft) {
   const month = monthOf(at), reportTitle = `${REPORT}, ${month}`;
   let monthly = null;
-  // (in the inbox, a month's report is written once: while no commit has held its file)
+  // The checked-out history still records a month's inbox report after its file is removed.
   const reportFile = path.join(FOLDER, slug(reportTitle));
-  const written = !reach.yes && gitSync(["log", "--all", "--format=%H", "-1", "--", reportFile], { encoding: "utf8" }).stdout.trim() !== "";
+  const written = !reach.yes && gitSync(["log", "HEAD", "--format=%H", "-1", "--", reportFile], { encoding: "utf8" }).stdout.trim() !== "";
   if (reach.yes ? !kept.has(reportTitle) : !written && !fs.existsSync(reportFile)) {
     const previous = [...kept.entries()].filter(([t]) => t.startsWith(`${REPORT}, `) && t < reportTitle).sort(([a], [b]) => a.localeCompare(b)).at(-1)?.[1] ?? null;
     const overdue = [...kept.entries()].filter(([t, i]) => i.state === "open" && t !== RECORD && !t.startsWith(`${REPORT}, `) && hoursBetween(i.created_at, at) > 7 * 24)
