@@ -533,7 +533,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      checks and the reader of where the tests run (`scripts/licences.mjs`, `scripts/exact-versions.mjs`,
      `scripts/nuget.mjs`, `scripts/workflows.mjs`, `scripts/agent-tools.mjs`, `scripts/runners.mjs`), the reader of a
      project's own workflows (`scripts/parse-yaml.mjs`, for `check.mjs`, `own-runs.mjs` and `steps.mjs`) and the
-     sync's move of the pins (`scripts/sync.mjs`) and the owner's settings' reader of the project's
+     sync's workflow pin reader (`scripts/workflow-pins.mjs` for sync, the steps and its proof) and the owner's settings' reader of the project's
      `security-review.yml` (`scripts/review-caller.mjs`, for `scripts/owner-settings.mjs`, only whether its call of the core's security review runs
      on every pull request and on its comments, as the kit's (no filter of branches or paths; a pull request's types named, holding the
      kit's four, and a comment's holding created and edited; its job run whatever the job it needs did; in the kit's form
@@ -551,7 +551,7 @@ This repository takes the floor whole, `floor/security.md` and `floor/topics/`, 
      said unread with its mend, never given to the parser, and `parseYaml` throws it with its mend; such a file
      unchanged from the base is only noted, its calls left without ready_for_review unread, and
      one a pull request changes fails, and is read as new once cut under it), 60 s for git's filters, 64 MB of a
-     workflow for the move of the pins, past which it is reported unread, and 256 KB of a workflow for the reader of
+     workflow for the move of the pins before the 256 K character YAML limit applies, past either reported unread, and 256 KB of a workflow for the reader of
      where the tests run, past which, through a link that leads out of the checkout, or where it is no file of bytes, it
      is said unread and never read as no jobs, its folder not read through a link, and whose walk of a job's labels
      stops at 500 and 8 deep, lists and mappings nested 128 deep at most for the workflow check's two readers of a

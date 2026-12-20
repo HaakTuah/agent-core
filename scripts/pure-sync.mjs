@@ -23,7 +23,7 @@
 // check can merge.
 // With `--trial <full SHA>`, a release's trial asks it against that commit before it is a release (#1261): the pin must
 // be that commit, read as the release it is to be. A reading, no proof: it never exits 0 nor names a head to merge, and
-// ends with `trial answer: ` and JSON, for release-trial.mjs. The merge's gate gives no argument. Git and Node's own modules only, and gh for the head's pull requests and where no workflow's event says whose
+// ends with `trial answer: ` and JSON, for release-trial.mjs. The merge's gate gives no argument. Git and Node's own modules, the locked YAML reader and gh for the head's pull requests and where no workflow's event says whose
 // account holds the repository (releases.mjs, hostAccount); it changes nothing.
 // Last line: yes: a head it proves pure merges with no review of its own (floor/topics/reviews.md), and nothing behind
 // it reads that diff again. Done: a sync's head proved pure only where each change in it is the new pin, a call moved
@@ -43,6 +43,8 @@ import { readCore } from "./core-path.mjs";
 import { followsOf, hostSaid, inBare, pinsBefore, releasesIn, untar } from "./releases.mjs";
 import { PARTS_BY_USE, asEarlier, everyTool, plan, unformed } from "./converge.mjs";
 import { BLOCKS, CORE_YML, whole } from "./core-owned.mjs";
+import { installed, notInstalled } from "./packages.mjs";
+import { onlyWorkflowPins, workflowPins } from "./workflow-pins.mjs";
 import { WORKFLOW } from "./power.mjs";
 import { fresh, kind } from "./fresh.mjs";
 import { MOVED, leadsFrom, movedOf } from "./moved.mjs";
@@ -135,8 +137,14 @@ if (bareModules(choices)) {
   }
 }
 
+// Read the whole blob, preserving whitespace. An absent or unread blob cannot prove a change.
+const workflow = (rev, file) => { try { return raw(["show", rev + ":" + file]); } catch { return null; } };
+
 // Each hunk's removed lines, then its added ones: the nth added line must be the nth removed with only its pins moved.
 function pinsOnly(f) {
+  if (WORKFLOW.test(f) && !onlyWorkflowPins(workflow(base, f), workflow(head, f), pin)) {
+    fail.push(f + ": cannot reproduce the workflow by moving only its job calls to the new pin");
+  }
   const hunks = [];
   for (const l of diff("-U0", f).split("\n")) {
     if (l.startsWith("@@")) hunks.push({ "-": [], "+": [] });
@@ -283,8 +291,12 @@ function provedGone(dir, write, remove, everyWrites) {
 
 // every pin the branch ends with: the manifest's and each call's
 const pins = new Set(pin ? [pin] : []);
-for (const f of git(["ls-tree", "--name-only", head, "--", ".github/workflows/"]).split("\n").filter((n) => WORKFLOW.test(n))) {
-  for (const m of show(head, f).matchAll(CALL)) pins.add(m[2]);
+for (const entry of raw(["ls-tree", "-z", head, "--", ".github/workflows/"]).split("\0").filter(Boolean)) {
+  const f = entry.slice(entry.indexOf("\t") + 1);
+  if (!WORKFLOW.test(f)) continue;
+  const calls = /^100(?:644|755) blob /u.test(entry) && !f.includes("\ufffd") && workflowPins(workflow(head, f));
+  if (!calls) fail.push(installed("yaml") ? "workflow calls unread. Check regular files and direct calls at full pins" : "workflow calls unread. " + notInstalled("yaml"));
+  else for (const { sha } of calls) pins.add(sha);
 }
 // (the core's main, fetched into a bare repository of its own, which every call names outright: releases.mjs)
 const dir = mkdtempSync(join(tmpdir(), "core-main-"));
