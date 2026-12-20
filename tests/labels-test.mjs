@@ -184,6 +184,38 @@ ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One
       "an issue labelled bug (its label in any case) with none of its template's headings is listed, one in a comment or of another template's counting for none; one with no assignee too; another kind and another account's issue are not read", JSON.stringify(listed));
     ok(/\.github\/ISSUE_TEMPLATE\//.test(listed?.what) && /assign it to the owner's account/.test(listed?.what), "its mend names the templates' folder and the assignee to set");
     ok(check({ owner, have: all, issues: [issue(51, "No headings.", ["bug"])] }).every(f => !f.what.startsWith("The headings of its template")), "where no template gives the label, no heading is asked");
+    // #2008: use the checked-out templates and all of the issue's assignees, even for older open issues.
+    const reading = templatesIn();
+    const ownerIssues = issues => check({ owner, have: all, templates: reading, issues, since: "2027-01-01T00:00:00Z" })
+      .find(f => f.what.startsWith("The headings of its template"));
+    const ideaHeading = "**What it is**\nAn idea.", bugHeading = "**What happened**\nIt broke.";
+    const ownRead = `${ideaHeading}\n\n### WHAT TO READ: ###`;
+    const assignment = ownerIssues([
+      issue(75, ownRead, ["enhancement"], { assignees: [other, me], assignee: other }),
+      issue(76, ownRead, ["enhancement"], { assignees: [other], assignee: me }),
+      issue(77, ownRead, ["enhancement"], { assignees: [], assignee: me }),
+    ]);
+    ok(assignment?.items.join() === "#76 (owner's account is not an assignee),#77 (no assignee)",
+      "all assignees are checked, ignoring case and the singular assignee field", JSON.stringify(assignment));
+    const headings = ownerIssues([
+      issue(78, bugHeading, ["BUG"], { created_at: early }),
+      issue(79, `${ideaHeading}\n\n<!--\n**What to read**\n-->\n\n~~~\n## What to read\n~~~\n\n> **What to read**`, ["enhancement"]),
+      issue(80, `${ideaHeading}\n\n**What to read next**`, ["enhancement"]),
+      issue(81, "**What to read**", ["bug"]),
+      issue(82, "What to read is a phrase here.", ["enhancement"]),
+    ]);
+    ok(headings?.items.join() === '#78 (no "What to read" heading),#79 (no "What to read" heading),#80 (no "What to read" heading),#82 (no heading of its template, no "What to read" heading)',
+      "older bugs and enhancements need the visible template heading, which may stand on its own", JSON.stringify(headings));
+    ok(/add "What to read" with the kinds/.test(headings?.what) && /assign it to the owner's account/.test(headings?.what),
+      "the report gives the mend for both findings", headings?.what);
+    const unread = ownerIssues([
+      issue(83, undefined, ["enhancement"], { assignees: [] }),
+      issue(84, null, ["enhancement"], { assignees: [null, other] }),
+      issue(85, ownRead, ["enhancement"], { assignees: undefined, assignee: me }),
+      issue(86, 1234, ["enhancement"], { assignees: "someone" }),
+    ]);
+    ok(unread?.items.join() === '#83 (issue body unread, no assignee),#84 (no heading of its template, no "What to read" heading, issue assignees unread),#85 (issue assignees unread),#86 (issue body unread, issue assignees unread)',
+      "unread REST fields are identified apart from readable fields; a null body is empty", JSON.stringify(unread));
     // (a bug says how to make it happen, under its template's heading, in words other than the template's own)
     const asks = path.join(tmp, "asks");
     fs.mkdirSync(asks);
@@ -207,10 +239,13 @@ ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One
       steps(72, `**What happened**\nIt broke.\n\n**${LIST.headings.replay}**\n\n**Found while:** a task`),
       steps(73, `**What happened**\nIt broke.\n\n**${LIST.headings.replay}**\n\`\`\`\n\n\`\`\`\n\n**Where**\nmain`),
       steps(74, `**What happened**\nIt broke.\n\n**${LIST.headings.replay}**\n~~~\n# node scripts/look.mjs\n~~~`),
+      steps(75, undefined),
     ] }).find(f => f.what.startsWith("The steps, or the record to replay"));
     ok(told?.items.join() === `#62 (no heading "${LIST.headings.replay}"),#63 (nothing under it but its template's words),#64 (nothing under it but its template's words),#65 (nothing under it but its template's words),#69 (no heading "${LIST.headings.replay}"),#71 (no heading "${LIST.headings.replay}"),#72 (nothing under it but its template's words),#73 (nothing under it but its template's words)`,
       "a bug filed since the day with no heading that asks how to make it happen (one in a fenced block counting for none), nothing under it, an empty fenced block, only the template's words, or only a comment before its \"Found while:\" line, in bold or not, is listed; steps, in a fenced block too, even one line of it like a heading, or a word that none were found, pass; one filed before, another account's and another kind are not read", JSON.stringify(told));
     ok(/core\/tasks\/bugs\.md/.test(told?.what) && /say so there/.test(told?.what), "its mend names the rule and lets a writer who found no steps say so");
+    const unreadBug = check({ owner, have: all, templates: replay, issues: [steps(75, undefined)] }).find(f => f.what.startsWith("The headings of its template"));
+    ok(unreadBug?.items.join() === "#75 (issue body unread)", "an unread body is reported once without claiming a replay heading is missing", JSON.stringify(unreadBug));
     ok(check({ owner, have: all, templates, issues: [steps(62, "**What happened**\nIt broke.")] }).every(f => !f.what.startsWith("The steps, or the record")), "where the bug template holds no such heading, none is asked");
     for (const at of [".github/ISSUE_TEMPLATE/bug_report.md", "setup/template/issue-bug.md.tmpl"])
       ok(fs.readFileSync(at, "utf8").includes(`**${LIST.headings.replay}**`), `the bug template ${at} holds the heading that asks how to make it happen, which the check reads`);
