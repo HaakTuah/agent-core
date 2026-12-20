@@ -2,7 +2,7 @@
 // a key given twice in one mapping is found however the mapping is written (yaml-keys.mjs) and fails only where the
 // base did not hold it, and the core's own workflows pass. Run by the core's tests workflow (.github/workflows/tests.yml).
 // Last line: yes
-// Done: reject workflow regressions covered below, including an offline part named by a suite step but absent from Linux.
+// Done: reject workflow regressions covered below, including an offline suite part without an eligible Linux job.
 //
 //   node tests/workflows-test.mjs
 import { PARTS } from "../scripts/trial-fixtures.mjs";
@@ -563,24 +563,75 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   // it stood within a slow runner's time of it, #1941; and each job's suite has its time mark on its system)
   const linuxParts = suites ? [".node-version", ".node-least"].map(n => suites[0].filter(x => x.node === n).flatMap(x => x.parts.split(" ")).sort().join()) : [];
   const jobOf = part => suites[0].filter(x => x.node === ".node-version" && x.parts.split(" ").includes(part)).map(x => x.suite);
-  // tests-named checks the runner's map. A separate step such as core can lose its part on both Nodes
-  // and still leave their lists equal. Only step conditions name the parts here. Windows halves are in env.
-  const missingParts = (steps, rows) => {
-    const words = new Set(rows.flatMap(row => row.parts.split(" ")));
-    const required = new Set();
-    for (const step of steps) {
-      for (const [, part] of String(step.if).matchAll(/\bmatrix\.parts\s*(?:,|==)\s*'([^']+)'/giu)) required.add(part);
+  // tests-named checks the runner's map. Separate steps can lose a part even while both Nodes' lists agree.
+  const partRef = String.raw`matrix\s*(?:\.\s*parts\b|\[\s*'parts'\s*\])`;
+  const partValue = String.raw`(?:${partRef}|\(\s*${partRef}\s*\))`;
+  const partWord = String.raw`'([\w-]+)'`;
+  const partPredicates = new RegExp(String.raw`\bcontains\s*\(\s*${partValue}\s*,\s*${partWord}\s*\)|${partValue}\s*==\s*${partWord}|'(?:[^']|'')*'`, "giu");
+  const partCoverage = (steps, runs) => {
+    const successful = Object.fromEntries(steps.filter(step => step.id).map(step => [step.id, { outcome: "success" }]));
+    const problems = new Set();
+    for (const [index, step] of steps.entries()) {
+      const predicates = [];
+      const condition = String(step.if ?? "success()").replace(partPredicates, (match, contains, equals) => {
+        const word = contains ?? equals;
+        if (!word) return match;
+        const part = word.toLowerCase();
+        const test = contains ? `contains(matrix.parts, '${part}')` : `matrix.parts == '${part}'`;
+        return `partMatches[${predicates.push({ part, test }) - 1}]`;
+      });
+      const parts = new Set(predicates.map(({ part }) => part).filter(part => part !== "network"));
+      const name = step.name ?? step.id ?? `step ${index + 1}`;
+      try {
+        for (const { ctx, rows, node } of runs) {
+          const where = `${ctx.github.event_name} ${node}`.trim();
+          const checks = rows.map(row => {
+            // A reference left behind by the supported predicates must fail, including a computed key.
+            const matrix = new Proxy(row, { get(target, key) {
+              if (String(key).toLowerCase() === "parts") throw new Error("unsupported matrix.parts predicate");
+              return target[key];
+            } });
+            const check = partMatches => holds(condition, {
+              ...ctx, matrix, partMatches, steps: successful, runner: { os: "Linux", arch: "X64" }, env: { RUN: "all" },
+            }, states[0]);
+            const matches = predicates.map(({ test }) => holds(test, { matrix: row }, states[0]));
+            return { check, matches, eligible: check(matches), words: row.parts.toLowerCase().split(" ") };
+          });
+          for (const part of parts) {
+            if (!checks.some(({ words }) => words.includes(part))) {
+              problems.add(`${where}: missing ${part}`);
+              continue;
+            }
+            const covered = checks.some(({ words, eligible, matches }) => words.includes(part) && eligible
+              && predicates.some((predicate, index) => predicate.part === part && matches[index]));
+            // Force this part's predicates to see whether the other guards allow the step in this run.
+            if (!covered && checks.some(({ check, matches }) => check(predicates.map((predicate, index) =>
+              predicate.part === part || matches[index])))) {
+              problems.add(`${where}: no eligible ${part} job for ${name}`);
+            }
+          }
+        }
+      } catch (error) {
+        problems.add(`${name}: cannot read part condition: ${error.message}`);
+      }
     }
-    return [...required].filter(part => part !== "network" && !words.has(part));
+    return [...problems];
   };
-  const missing = missingParts(tests.jobs.suites.steps, suites?.[0] ?? []);
-  ok(!missing.length, "each offline part named by a suite step has a Linux job (#1448)", `missing: ${missing.join(", ")}`);
-  const sample = [{ if: "contains(matrix.parts, 'core') || contains(matrix.parts, 'next')" },
-    { if: "matrix.parts == 'third'" }, { if: "contains(matrix.parts, 'network')" }];
-  ok(!missingParts(sample, [{ parts: "next core" }, { parts: "third" }]).length
-    && missingParts(sample, [{ parts: "next score" }, { parts: "third" }]).join() === "core"
-    && missingParts(sample, [{ parts: "core" }]).join() === "next,third",
-    "parts must be whole words, including both alternatives and a part tested by equality, with network separate (#1448)");
+  const linuxRuns = [[pull("synchronize", false), suites?.pull], [context("push"), suites?.[0]], [context("workflow_dispatch"), suites?.[2]]]
+    .flatMap(([ctx, rows]) => [...Map.groupBy((rows ?? []).filter(row => row.os === "ubuntu-latest"), row => row.node)]
+      .map(([node, rows]) => ({ ctx, node, rows })));
+  const missing = partCoverage(tests.jobs.suites.steps, linuxRuns);
+  ok(suites && !missing.length, "each offline part named by a suite step has an eligible Linux job (#1448)", missing.join("\n     "));
+  const sample = [{ if: "contains(matrix['parts'], 'ALPHA') || contains((matrix.parts), 'beta')" },
+    { if: "matrix.parts == 'gamma'" }, { if: "contains(matrix.parts, 'network')" }];
+  const sampleCoverage = (parts, steps = sample) => partCoverage(steps, [{ ctx: context("push"), node: "", rows: parts.map(parts => ({ parts })) }]);
+  ok(!sampleCoverage(["beta alpha", "gamma"]).length
+    && sampleCoverage(["beta alphabet", "gamma"]).join() === "push: missing alpha"
+    && sampleCoverage(["alpha", "gamma"]).join() === "push: missing beta"
+    && sampleCoverage(["alpha beta gamma"]).join() === "push: no eligible gamma job for step 2",
+    "whole words, both alternatives, equivalent part references and case pass when eligible, with equality matched against the whole row (#1448)");
+  ok(sampleCoverage(["alpha"], [{ if: "startsWith(matrix['parts'], 'alpha')" }]).join().includes("unsupported matrix.parts predicate"),
+    "an unsupported reference to matrix parts fails explicitly (#1448)");
   const shapeMarks = JSON.parse(fs.readFileSync(path.join(wfDir, "..", "shape.json"), "utf8")).suites;
   ok(suites && linuxParts.length === 2 && linuxParts[0] === linuxParts[1] && new Set(linuxParts[0].split(",")).size === linuxParts[0].split(",").length
     && jobOf("steps").length === 1 && jobOf("writes").length === 1 && jobOf("steps")[0] !== jobOf("writes")[0]
