@@ -302,8 +302,18 @@ ok(r.status === 1 && /FAIL licences\.yml\/licences\/licences: its step "Every to
 // a head that is its base, or behind it, merges nothing: the change reads as none against that base, never against the
 // base's parent (#1231), as the release trial's run before the update has it, its project's main checked out against
 // itself; the base here adds a file past the split mark, which the reading-size check, read against the base's parent,
-// would find changed
+// would find changed. Keep the real core and copies calls for these comparisons, as the earlier cases run the whole kit.
+function keepCopiesCalls(projectDir) {
+  const calls = path.join(projectDir, ".github", "workflows");
+  for (const file of fs.readdirSync(calls)) {
+    if (file === "core.yml" || file === "copies.yml") continue;
+    fs.rmSync(path.join(calls, file));
+  }
+}
 git(dir, "reset", "-q", "--hard", "base");
+keepCopiesCalls(dir);
+commit(dir, "the calls for the copies check");
+const copiesBase = git(dir, "rev-parse", "HEAD");
 fs.mkdirSync(path.join(dir, "data"), { recursive: true });
 fs.writeFileSync(path.join(dir, "data", "big.txt"), Array.from({ length: 5000 }, (_, i) => `${i} ${(i * 2654435761) % 4294967296}\n`).join(""));
 commit(dir, "a file past the split mark, on the base");
@@ -314,7 +324,7 @@ const before = JSON.parse(fs.readFileSync(baseline, "utf8"));
 ok(r.status === 0 && /ok {3}copies\.yml\/copies\/copies/.test(r.out) && before["copies.yml/copies/copies"] === "passed" && r.out.includes("note the head is its base, so the change is read as none against the base"), "a head that is its base passes the copies checks, read against the base itself, and says so", r.out);
 const read = trialRecord("0".repeat(40), "2026-11-24", [[before, before]]);
 ok(Object.keys(before).length > 0 && read.passedBoth === Object.keys(before).length && read.failedAfter === 0 && read.failedBoth === 0 && read.ranBeforeAlone === 0, "and the trial's record reads that run as its baseline, every job that ran passed and none the update's", JSON.stringify(read));
-git(dir, "reset", "-q", "--hard", "base");
+git(dir, "reset", "-q", "--hard", copiesBase);
 r = check(dir, "--base", "large");
 ok(r.status === 0 && /ok {3}copies\.yml\/copies\/copies/.test(r.out) && r.out.includes("note the head is behind its base"), "a head behind its base passes the copies checks, read against the base, not the head, and says so", r.out);
 git(dir, "reset", "-q", "--hard", "large");
@@ -322,7 +332,7 @@ fs.appendFileSync(path.join(dir, "data", "big.txt"), "one more line\n");
 commit(dir, "the file past the split mark changed");
 r = check(dir, "--base", "large");
 ok(r.status === 0 && /ok {3}copies\.yml\/copies\/copies/.test(r.out) && !/note the head (is its base|is behind its base)/.test(r.out), "and a head ahead of that base that changes the file is read as a change against it, and passes: the question it asks fails nothing (#1413, point 6)", r.out);
-git(dir, "reset", "-q", "--hard", "base");
+git(dir, "reset", "-q", "--hard", copiesBase);
 fs.mkdirSync(path.join(dir, "data"), { recursive: true });
 fs.writeFileSync(path.join(dir, "data", "big.txt"), "another file in its place\n");
 commit(dir, "the same file, written otherwise");
@@ -331,6 +341,7 @@ ok(r.status === 1 && r.out.includes("does not merge into its base without a conf
 {
   const one = project("a-one-commit-project", "--owner", "someone");
   ok(one.status === 0, "the starter kit writes a project for a repository of one commit", one.out);
+  keepCopiesCalls(one.dir);
   // (a workflow of the project's own that reads the commit as a pull request's merge, its second parent a change of nothing)
   fs.writeFileSync(path.join(one.dir, ".github", "workflows", "parents.yml"), "on: [pull_request]\njobs:\n  parents:\n    runs-on: ubuntu-latest\n    steps:\n      - run: git rev-parse -q --verify 'HEAD^2' && git diff --quiet 'HEAD^1' 'HEAD^2' && git diff --quiet 'HEAD^1' HEAD\n");
   commit(one.dir, "the starter kit");
