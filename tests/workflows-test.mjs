@@ -22,6 +22,7 @@ import { CORE } from "../scripts/core-address.mjs";
 import { keysOnce } from "../scripts/step-checks-workflow-text.mjs";
 import { LONGEST, twice, uncommented } from "../scripts/yaml-keys.mjs";
 import { loadedBy, removeScratch, root as coreRoot, scratchDir, scratchRepositories } from "../scripts/scratch-core.mjs";
+import { foregroundMaintenance, scratchGitConfig } from "../scripts/scratch-git.mjs";
 import { STAGES } from "../scripts/steps-stage.mjs";
 
 let failed = 0;
@@ -227,6 +228,7 @@ ok(unparsed([]).fails.length === 0 && own.every(f => unparsed([{ file: f, text: 
 
 // the workflow check's own files, which a scratch project's copy of the core holds
 const CHECK_FILES = ["workflows.mjs", "workflow-tools.mjs", "zizmor.yml", "actionlint.yml", "workflow-run.mjs", "parse-yaml.mjs", "guards.mjs", "own-mend.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "core-path.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "core-address.mjs", "own-read.mjs", "removal-retries.mjs"];
+const scratchGit = (cwd, ...args) => execFileSync("git", [...foregroundMaintenance, ...args], { cwd, stdio: "ignore" });
 // run on a scratch project: each failure says its mend
 const tmp = scratchDir("workflows-test-");
 try {
@@ -238,29 +240,33 @@ try {
   fs.mkdirSync(path.join(tmp, ".github/workflows"), { recursive: true });
   fs.writeFileSync(path.join(tmp, ".github/workflows/a.yml"), `on:\n${"  pull_request_target:\n".repeat(7)}`);
   fs.writeFileSync(path.join(tmp, ".github/workflows/b.yml"), Buffer.from("on: push\n", "utf16le"));
-  for (const args of [["init", "-q"], ["add", "-A"]]) execFileSync("git", args, { cwd: tmp, stdio: "ignore" });
+  scratchGit(tmp, "init", "-q");
+  scratchGit(tmp, "add", "-A");
   const r = spawnSync(process.execPath, [path.join(tmp, "core/scripts/workflows.mjs")], { cwd: tmp, encoding: "utf8" });
   const out = r.stdout + r.stderr;
   const good = r.status === 1 && /a\.yml:2: pull_request_target .*\. Mend: take the word out/.test(out) && /and on 2 more lines\. Mend:/.test(out) && /b\.yml: not UTF-8 text.*Mend: save it as UTF-8/.test(out) && mended(out);
   ok(good, `run, it fails each, by file and line, and each failure says its mend${good ? "" : `:\n${out}`}`);
   // (a submodule tracked at a workflow's path, a folder in the work tree, is no file: failed, with its mend)
   fs.mkdirSync(path.join(tmp, ".github/workflows/sub.yml"));
-  execFileSync("git", ["update-index", "--add", "--cacheinfo", `160000,${"1".repeat(40)},.github/workflows/sub.yml`], { cwd: tmp, stdio: "ignore" });
+  scratchGit(tmp, "update-index", "--add", "--cacheinfo", `160000,${"1".repeat(40)},.github/workflows/sub.yml`);
   const sub = spawnSync(process.execPath, [path.join(tmp, "core/scripts/workflows.mjs")], { cwd: tmp, encoding: "utf8" }), subOut = sub.stdout + sub.stderr;
   ok(sub.status === 1 && /^FAIL \.github\/workflows\/sub\.yml: a folder or submodule, not a file/mu.test(subOut) && !/EISDIR/u.test(subOut) && mended(subOut), "a tracked submodule at a workflow's path is no file: failed, with its mend", subOut);
-  execFileSync("git", ["rm", "-q", "--cached", ".github/workflows/sub.yml"], { cwd: tmp, stdio: "ignore" }); fs.rmdirSync(path.join(tmp, ".github/workflows/sub.yml"));
+  scratchGit(tmp, "rm", "-q", "--cached", ".github/workflows/sub.yml");
+  fs.rmdirSync(path.join(tmp, ".github/workflows/sub.yml"));
   // (the two tools, where the job's set-up fetched them, as on the runners, never in a session (#580): a key given twice
   // the base held is noted and a new one fails, an action zizmor cannot read fails, and in the core's own repository
   // each fails; with no tool fetched, the check says it did not run them and decides nothing by them)
   fs.writeFileSync(path.join(tmp, ".github/workflows/a.yml"), "on:\n  push:\n  push:\n  push:\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n");
-  for (const args of [["rm", "-q", "--cached", ".github/workflows/b.yml"], ["add", ".github/workflows/a.yml"], ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "base"]]) execFileSync("git", args, { cwd: tmp, stdio: "ignore" });
+  scratchGit(tmp, "rm", "-q", "--cached", ".github/workflows/b.yml");
+  scratchGit(tmp, "add", ".github/workflows/a.yml");
+  scratchGit(tmp, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "base");
   fs.writeFileSync(path.join(tmp, ".github/workflows/a.yml"), "on:\n  push:\n  push:\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n");
   fs.writeFileSync(path.join(tmp, ".github/workflows/c.yml"), "on: pull_request\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo \"${{ github.event.pull_request.title }}\"\n        if: a\n        if: b\n");
   // (zizmor loads no file that holds a key given twice, so its finding on untrusted text stands in a file of its own)
   fs.writeFileSync(path.join(tmp, ".github/workflows/g.yml"), "on: pull_request\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo \"${{ github.event.pull_request.title }}\"\n");
   fs.mkdirSync(path.join(tmp, "tools/act"), { recursive: true });
   fs.writeFileSync(path.join(tmp, "tools/act/action.yml"), "name: a\ndescription: b\nruns:\n  using: composite\n  steps:\n    - run: echo\n      shell: bash\n      shell: sh\n");
-  execFileSync("git", ["add", "-A", ".github/workflows/a.yml", ".github/workflows/c.yml", ".github/workflows/g.yml", "tools/act/action.yml"], { cwd: tmp, stdio: "ignore" });
+  scratchGit(tmp, "add", "-A", ".github/workflows/a.yml", ".github/workflows/c.yml", ".github/workflows/g.yml", "tools/act/action.yml");
   const keyRun = (args, env) => spawnSync(process.execPath, [path.join(tmp, "core/scripts/workflows.mjs"), ...args], { cwd: tmp, encoding: "utf8", env: { ...process.env, WORKFLOWS_BASE: "", ...env } });
   const bare = keyRun([], { WORKFLOWS_BASE: "HEAD", ZIZMOR: "", ACTIONLINT: "" }), bareOut = bare.stdout + bare.stderr;
   ok(bare.status === 0 && /^::warning::The workflow check did not run zizmor: it was not fetched here/m.test(bareOut) && /^::warning::The workflow check did not run actionlint/m.test(bareOut) && !/[cg]\.yml|action\.yml/u.test(bareOut),
@@ -285,20 +291,20 @@ try {
     ok(kNone.status === 0 && / 0 failing, \d+ noted$/m.test(kNone.stdout) && kCore.status === 1 && /^FAIL \.github\/workflows\/a\.yml:3: actionlint's/m.test(kCore.stdout), "run with no base, each is noted and it passes; in the core's own repository each fails, whatever the base", `${kNone.stdout}\n${kCore.stdout}`);
   } else console.log("ok   (not run here: zizmor and actionlint are fetched by the job's set-up on the runners alone, where these cases run)");
   fs.rmSync(path.join(tmp, "tools"), { recursive: true, force: true });
-  execFileSync("git", ["rm", "-q", "-r", "--cached", "tools", ".github/workflows/c.yml", ".github/workflows/g.yml"], { cwd: tmp, stdio: "ignore" });
+  scratchGit(tmp, "rm", "-q", "-r", "--cached", "tools", ".github/workflows/c.yml", ".github/workflows/g.yml");
   for (const f of ["c.yml", "g.yml"]) fs.rmSync(path.join(tmp, ".github/workflows", f));
   fs.writeFileSync(path.join(tmp, ".github/workflows/f.yml"), broken);
-  execFileSync("git", ["add", ".github/workflows/f.yml"], { cwd: tmp, stdio: "ignore" });
+  scratchGit(tmp, "add", ".github/workflows/f.yml");
   const bCore = keyRun(["--core"]), bOut = bCore.stdout + bCore.stderr, bProject = keyRun([]);
   ok(bCore.status === 1 && /^FAIL \.github\/workflows\/f\.yml:4:\d+: the core's reader cannot read it as YAML.*Mend: put the whole value in quotes/mu.test(bOut) && mended(bOut) && !/f\.yml.*the core's reader cannot read it as YAML/u.test(bProject.stdout), `run in the core's own repository, a workflow that is no YAML fails with its mend; a project's, which the core's reader may read otherwise than GitHub does, is not failed${bCore.status === 1 ? "" : `:\n${bOut}`}`);
   fs.rmSync(path.join(tmp, ".github/workflows/f.yml"));
-  execFileSync("git", ["rm", "-q", "--cached", ".github/workflows/f.yml"], { cwd: tmp, stdio: "ignore" });
+  scratchGit(tmp, "rm", "-q", "--cached", ".github/workflows/f.yml");
   // (where the job's install could not reach the registry, the keys given twice and the calls a draft skips did not run,
   // said so, and the package's absence fails nothing; every other failure still fails, so no pull request turns the check
   // green by making the install fail: #654, point 4)
   fs.writeFileSync(path.join(tmp, ".github/workflows/d.yml"), "on:\n  pull_request_target:\n");
   fs.writeFileSync(path.join(tmp, ".github/workflows/e.yml"), call(TYPES, "copies.yml", NOT_DRAFT));
-  execFileSync("git", ["add", ".github/workflows/d.yml", ".github/workflows/e.yml"], { cwd: tmp, stdio: "ignore" });
+  scratchGit(tmp, "add", ".github/workflows/d.yml", ".github/workflows/e.yml");
   fs.rmSync(path.join(tmp, "core/.packages/node_modules"), { recursive: true, force: true });
   const u = keyRun([], { CORE_PACKAGES_UNREACHED: "1", ZIZMOR: "", ACTIONLINT: "" }), uOut = u.stdout + u.stderr;
   ok(u.status === 1 && /^::warning::The check for a file that is no YAML did not run, nor the one for a call a draft skips/m.test(uOut) && /d\.yml:2: pull_request_target/.test(uOut) && !/e\.yml|is not installed/.test(uOut) && mended(uOut), `where the install could not reach the registry, the calls a draft skips did not run, said as a warning, and a forbidden trigger still fails${u.status === 1 ? "" : `:\n${uOut}`}`);
@@ -313,7 +319,8 @@ try {
   put("core-manifest.md", `# Core manifest\n\nCore: ${CORE} at ${"a".repeat(40)}, copied whole under ${at} (never edited here).\n`);
   put(`${at}tools/action.yml`, "on:\n  pull_request_target:\n"); // (the copy's own, which the core's run holds)
   put(".github/workflows/own.yml", "on: push\n");
-  for (const args of [["init", "-q"], ["add", "-A", "-f"]]) execFileSync("git", args, { cwd: vend, stdio: "ignore" });
+  scratchGit(vend, "init", "-q");
+  scratchGit(vend, "add", "-A", "-f");
   const vRun = () => spawnSync(process.execPath, [path.join(vend, at, "scripts/workflows.mjs")], { cwd: vend, encoding: "utf8", env: { ...process.env, WORKFLOWS_BASE: "" } });
   const inCopy = vRun();
   // (the sync's step for a key given twice reads the same files: the copy's left out, the project's own core/ read)
@@ -324,7 +331,7 @@ try {
   ok(typeof stepSees === "string" && stepSees.includes("`core/tools/action.yml` line 7") && !stepSees.includes("vendor/core"), "the sync's step for a key given twice leaves the copy at the manifest's path out and reads the project's own core/ folder", String(stepSees));
   put(`${at}tools/action.yml`, "on:\n  pull_request_target:\n");
   put("core/tools/action.yml", "on:\n  pull_request_target:\n"); // (the project's own folder of that name)
-  execFileSync("git", ["add", "-A", "-f"], { cwd: vend, stdio: "ignore" });
+  scratchGit(vend, "add", "-A", "-f");
   const own = vRun();
   ok(inCopy.status === 0 && !/vendor\/core/u.test(inCopy.stdout + inCopy.stderr) && own.status === 1 && /^FAIL core\/tools\/action\.yml:2: pull_request_target/m.test(own.stdout) && !/vendor\/core\/tools/u.test(own.stdout),
     "run in a project whose manifest names the copy at another path, an action.yml in the copy is left out and the project's own core/ is read", `${inCopy.stdout}${inCopy.stderr}\n${own.stdout}${own.stderr}`);
@@ -340,7 +347,8 @@ try {
   put("core-manifest.md", `# Core manifest\n\nCore: ${CORE} at ${"a".repeat(40)}, copied whole under tools/ (never edited here).\n`);
   put("tools/action.yml", "on:\n  pull_request_target:\n");
   put(".github/workflows/own.yml", "on: push\n");
-  for (const args of [["init", "-q"], ["add", "-A", "-f"]]) execFileSync("git", args, { cwd: ownCore, stdio: "ignore" });
+  scratchGit(ownCore, "init", "-q");
+  scratchGit(ownCore, "add", "-A", "-f");
   const r = spawnSync(process.execPath, [path.join(ownCore, "scripts/workflows.mjs")], { cwd: ownCore, encoding: "utf8", env: { ...process.env, WORKFLOWS_BASE: "" } });
   ok(r.status === 1 && /^FAIL tools\/action\.yml:2: pull_request_target/m.test(r.stdout), "run in the core's own repository with a core-manifest.md at its root, the path that manifest names is read as its own", r.stdout + r.stderr);
 } finally { removeScratch(ownCore); }
@@ -1098,7 +1106,8 @@ if (process.platform !== "win32") {
     fs.mkdirSync(path.join(caller, "core/scripts"), { recursive: true });
     for (const f of CHECK_FILES) fs.copyFileSync(path.join(core, "scripts", f), path.join(caller, "core/scripts", f));
     fs.cpSync(path.join(core, ".packages"), path.join(caller, "core/.packages"), { recursive: true });
-    for (const args of [["init", "-q"], ["add", "-A"]]) execFileSync("git", args, { cwd: caller, stdio: "ignore" });
+    scratchGit(caller, "init", "-q");
+    scratchGit(caller, "add", "-A");
     const checked = spawnSync(process.execPath, [path.join(caller, "core/scripts/workflows.mjs")], { cwd: caller, encoding: "utf8", env: { ...process.env, WORKFLOWS_BASE: "" } });
     // (no base, so a finding of either tool is a note, never a failure: none is to stand, nor a tool that did not run;
     // ShellCheck, which a system with no pin goes without, is said not run there, and is none of these two: #1805)
@@ -1144,7 +1153,11 @@ if (process.platform !== "win32") {
 // (the step run as GitHub runs it, on a checkout the steps before changed: what HEAD holds put back, every file git does
 // not know taken out, the submodule that carries the core's too, and the check started only where nothing else stands)
 function nugetStepCases(run) {
-  const dir = scratchDir("nuget-step-"), env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/u.test(k)));
+  const dir = scratchDir("nuget-step-");
+  const env = {
+    ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/u.test(k))),
+    ...scratchGitConfig([])
+  };
   const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "protocol.file.allow=always", ...args], { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const put = (root, f, text, mode) => { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), text, mode ? { mode } : undefined); };
   // (a stand-in for the check: it says it ran, and what the checkout then holds beside what git knows)
