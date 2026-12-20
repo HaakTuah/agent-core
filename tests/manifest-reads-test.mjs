@@ -14,6 +14,7 @@ import { legacyManifest } from "../scripts/stage-helpers.mjs";
 import step880, { proposal } from "../scripts/steps/880-the-kinds-of-a-project.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
+import { parserLeftOut } from "../scripts/packages.mjs";
 import { places, rewritten, writersGiven } from "../scripts/step-checks-modules.mjs";
 import modules from "../scripts/steps/160-the-modules-a-project-takes.mjs";
 import { writable } from "../scripts/step-writers.mjs";
@@ -240,11 +241,15 @@ const deep = spawnSync(process.execPath, ["--max-old-space-size=64", "--input-ty
 ok(deep.status === 0,
   "the kit recognises tool files on deep index paths within a 64 MiB heap", deep.stdout + deep.stderr);
 
+function copyFixture(to, folders) {
+  for (const d of folders) fs.cpSync(path.join(core, d), path.join(to, d), { recursive: true, filter: d === ".packages" ? parserLeftOut : undefined });
+}
+
 // a project staged with the core's own files as its copy
 const root = scratchDir("manifest-reads-");
 try {
   fs.mkdirSync(path.join(root, "core"));
-  for (const d of ["scripts", ".packages", "roles", "tasks", "tools", "kinds", "floor"]) fs.cpSync(path.join(core, d), path.join(root, "core", d), { recursive: true });
+  copyFixture(path.join(root, "core"), ["scripts", ".packages", "roles", "tasks", "tools", "kinds", "floor"]);
   fs.copyFileSync(path.join(core, "README.md"), path.join(root, "core/README.md"));
   const git = (...a) => execFileSync("git", a, { cwd: root, stdio: "ignore" });
   git("init", "-q");
@@ -274,7 +279,7 @@ ok(self.status === 0, "each slot of the core's own README carries its mark", sel
 { // the core's own, with a slot's mark taken out: fails, saying its mend
   const dir = scratchDir("manifest-reads-core-");
   try {
-    for (const d of ["scripts", ".packages"]) fs.cpSync(path.join(core, d), path.join(dir, d), { recursive: true });
+    copyFixture(dir, ["scripts", ".packages"]);
     fs.writeFileSync(path.join(dir, "README.md"), fs.readFileSync(path.join(core, "README.md"), "utf8").replace(/^(\| \*large file\* \|[^|\n]*\|)[^|\n]*\|$/m, "$1 |"));
     execFileSync("git", ["init", "-q"], { cwd: dir, stdio: "ignore" });
     const r = spawnSync(process.execPath, [path.join(dir, "scripts/manifest-reads.mjs"), "--core"], { encoding: "utf8" });
@@ -304,7 +309,7 @@ ok(self.status === 0, "each slot of the core's own README carries its mark", sel
 { // the core's own, its README no regular file of its own: fails, saying its mend, and reads nothing through it
   const dir = scratchDir("manifest-reads-core-");
   try {
-    for (const d of ["scripts", ".packages"]) fs.cpSync(path.join(core, d), path.join(dir, d), { recursive: true });
+    copyFixture(dir, ["scripts", ".packages"]);
     fs.copyFileSync(path.join(core, "README.md"), path.join(dir, "elsewhere.md"));
     let linked = true;
     try { fs.symlinkSync("elsewhere.md", path.join(dir, "README.md")); } catch { linked = false; } // (a platform that makes no link)
