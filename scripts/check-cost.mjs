@@ -128,12 +128,14 @@ export function weakOf(inline, { from, to, steps, known, posted = [], unreadInli
     on.get(key).add(String(pr));
   };
   for (const { key, pr } of posted) add(key, pr);
-  const positions = [];
+  // A step can run a script beside its workflow. Only those exact script paths can rule out a retired workflow.
+  const byStep = new Map(Array.from(known, step => [step, filesOf(step, steps)]));
+  const scripts = new Set([...byStep.values()].flat()), positions = [];
   for (const c of inline) {
     const pr = hostedPull(c, repo, a, b);
     if (!pr) continue;
     if (typeof c.path !== "string") { unreadInline.add(pr); continue; }
-    if (!Object.hasOwn(steps, c.path) && !c.path.startsWith(".github/workflows/")) {
+    if (!Object.hasOwn(steps, c.path) && (scripts.has(c.path) || !c.path.startsWith(".github/workflows/"))) {
       if (!known.has(c.path)) add(c.path, pr);
       continue;
     }
@@ -143,9 +145,9 @@ export function weakOf(inline, { from, to, steps, known, posted = [], unreadInli
   }
   addReviewed(positions, { steps, known, unreadInline, fireRevisions }, add);
   const out = {};
-  for (const step of known) {
+  for (const [step, files] of byStep) {
     if (currentFiles(step, steps).length > 1) continue;
-    const prs = new Set([step, ...filesOf(step, steps)].flatMap(f => [...(on.get(f) ?? [])]));
+    const prs = new Set([step, ...files].flatMap(f => [...(on.get(f) ?? [])]));
     if (prs.size) out[step] = prs.size;
   }
   return out;

@@ -131,7 +131,10 @@ const flow = (...names) => ["jobs:", "  test:", "    steps:", ...names.flatMap(n
   ["      - name: " + name, "        run: node scripts/" + name + ".mjs"])].join("\n");
 const stale = ".github/workflows/stale.yml", duplicate = ".github/workflows/duplicate.yml";
 const decoy = ".github/workflows/decoy.yml", alias = ".github/workflows/alias.yml", compact = ".github/workflows/flow.yml";
+const helpers = ".github/workflows/helpers.yaml", helper = ".github/workflows/helper.sh", nested = ".github/workflows/scripts/ci.sh";
 const extras = {
+  [helper]: "echo helper", [nested]: "echo ci",
+  [helpers]: yaml({ name: "First", run: "bash " + helper }, { name: "Second", run: "bash " + nested }),
   [decoy]: ["jobs:", "  test:", "    steps:", "      - run: |", "          - name: A", "            run: fake",
     "      - name: A", "        run: node scripts/A.mjs"].join("\n"),
   [alias]: ["jobs:", "  test:", "    steps:", "      - &copy", "        name: A", "        run: test", "      - *copy"].join("\n"),
@@ -143,7 +146,9 @@ const { src: root } = scratchHistory("inline-cost-", [
 ]);
 const [tip, reviewed] = gitExec(["log", "--format=%H"], { cwd: root, encoding: "utf8" }).trim().split("\n");
 const workflows = await stepsAt(root), A = file + "#A", B = file + "#B";
-const scope = { from, to, steps: workflows, known: new Set([A, B, stale + "#S", duplicate + "#D", decoy + "#A", alias + "#A", compact + "#A", compact + "#B"]) };
+const first = helpers + "#First", second = helpers + "#Second";
+const scope = { from, to, steps: workflows, known: new Set([A, B, first, second,
+  stale + "#S", duplicate + "#D", decoy + "#A", alias + "#A", compact + "#A", compact + "#B"]) };
 const comment = (pr, extra = {}) => ({
   user: { login: "chatgpt-codex-connector[bot]", type: "Bot" }, path: file,
   body: "<!-- codex-security-review-finding:v1 -->\n![P1 Badge]", created_at: "2026-01-02T00:00:00Z",
@@ -152,6 +157,12 @@ const comment = (pr, extra = {}) => ({
 const bare = [comment(1), comment(2)];
 const report = (inline, steps = workflows) => counts({ ...scope, steps, root, repo: "a/b", owner: "a", all: [], numbers: {},
   gh: route => JSON.stringify(route.includes("/actions/runs?") ? { workflow_runs: [] } : route.includes("/pulls/comments?") ? inline : []) });
+const scripts = await report([comment(1, { path: helper }), comment(1, { path: helper }), comment(2, { path: helper }),
+  comment(2, { path: nested }), comment(3, { path: nested }), comment(4, { path: first }),
+  comment(5, { path: ".github/workflows/gone.yaml", original_commit_id: reviewed })]);
+ok(scripts.checks[first]?.weak === 2 && scripts.checks[second]?.weak === 2 && scripts.unreadInline?.join() === "4,5",
+  "scripts beside workflows count once per PR for their own steps, while a step key and an absent workflow remain unassigned",
+  JSON.stringify([scripts.checks, scripts.unreadInline]));
 const missing = await report(bare);
 ok(!Object.keys(weakOf(bare, scope)).length && !detail(costLines([missing])).length,
   "two original line numbers alone cannot recommend weighing the new occupant of line 5");
