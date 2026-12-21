@@ -3,12 +3,13 @@
 // (.github/workflows/tests.yml).
 //
 //   node tests/security-review-test.mjs
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
+import { fields } from "../scripts/own-mend.mjs";
 import { CODE_SINCE, UNREAD, beganOf, codexState } from "../scripts/review-codex.mjs";
 import { reviewersOf } from "../scripts/review-writers.mjs";
 import { named } from "../scripts/review-stands.mjs";
@@ -507,6 +508,30 @@ ok(is(queued([summary(running)], [lineOf]), false, "no security review") && is(q
 const dir = scratchDir("security-review-");
 try {
   const script = fileURLToPath(new URL("../scripts/security-review.mjs", import.meta.url));
+  // #3172: input errors give the printer a mend for the file and source, with no rule firing or verdict.
+  writeFileSync(join(dir, "pull.json"), "{}");
+  writeFileSync(join(dir, "list.json"), "[]");
+  writeFileSync(join(dir, "broken.json"), "not JSON");
+  const mark = "f".repeat(32);
+  const cli = (files, env = {}) => spawnSync(process.execPath, [script, ...files], {
+    cwd: dir, encoding: "utf8", env: { ...process.env, ...env, CORE_PRINTER_MARK: mark },
+  });
+  const failsWith = (files, mend, env) => {
+    const { status, stdout, stderr } = cli(files, env);
+    const [rules, failure, ...rest] = (stderr ?? "").trimEnd().split("\n");
+    const { text, mends } = fields(failure ?? "", mark);
+    return status === 1 && stdout === "" && rules === `${mark}::rules::[]` && rest.length === 0
+      && mended(text) && mends.length === 1 && mend.test(mends[0]);
+  };
+  const apiFiles = ["pull.json", "list.json", "list.json", "list.json", "list.json"];
+  ok(failsWith([".", "list.json"], /^pass a readable regular JSON file/u), "a directory needs a readable regular JSON file");
+  ok(failsWith([...apiFiles, "broken.json"], /^regenerate the merge proof with clean-merges\.mjs/u), "malformed merge proof needs fresh clean-merges.mjs output");
+  ok(failsWith(["pull.json", "broken.json"], /GitHub API/u), "malformed API input still needs the GitHub API response");
+  ok(failsWith(apiFiles, /^rebuild the rights list/u, { RIGHTS: "broken.json" }), "malformed rights list needs to be rebuilt");
+  ok(failsWith(apiFiles, /^regenerate the power report with power\.mjs/u, { POWER: "broken.json" }), "malformed power report needs fresh power.mjs output");
+  const validInput = cli([...apiFiles, "list.json"], { RIGHTS: "list.json", POWER: "pull.json" });
+  ok(validInput.status === 0 && validInput.stdout.trim() === "{}" && validInput.stderr === "", "regular JSON API inputs and locally produced files reach the usual verdict");
+
   const run = (p, c, env = {}, r = undefined, k = undefined, f = undefined, cwd = undefined) => {
     writeFileSync(join(dir, "pull.json"), JSON.stringify(p));
     writeFileSync(join(dir, "comments.json"), JSON.stringify(c));

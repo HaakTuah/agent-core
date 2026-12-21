@@ -299,14 +299,26 @@ if (guard(import.meta.url)) {
     console.error("usage: node scripts/security-review.mjs <the pull request, as JSON> <its comments, as JSON> [<its review comments, as JSON> [<its commits, as JSON> [<its files, as JSON> [<the merges clean-merges.mjs proved, as JSON>]]]]");
     process.exit(2);
   }
-  // (a file that is not JSON, or is gone, fails with its mend, never with a stack: the workflow writes each from gh api,
-  // each read in its own folder, at most the 256 MB of an answer)
+  // The workflow saves API responses and generates local evidence. Read each file within its own folder and bound.
   // (256 MB: every page of comments, which other accounts can add to, fits well within it)
   const ANSWER = 256 * MIB;
-  const read = (file) => {
+  const read = (file, source) => {
     try { return JSON.parse(readOwn(file, { root: path.dirname(file), bound: ANSWER })); }
-    catch (e) { reportRules([]); console.error(e.code === "ENOTOWN" ? own`FAIL: scripts/security-review.mjs did not read ${file}: it is no plain file of its folder's own of 256 MB or less. Mend: where comments fill it past that, the owner deletes those of other accounts and locks the conversation, steps only the owner can take (a deletion cannot be undone), which the session asks in an issue; then run the check again` : own`FAIL: scripts/security-review.mjs could not read ${file} as JSON (${e.code ?? e.name}). Mend: write it again from the GitHub API, as the security-review workflow does, and run the check again`); process.exit(1); }
+    catch (e) {
+      reportRules([]);
+      if (e.code === "ENOTOWN") {
+        console.error(own`FAIL: scripts/security-review.mjs did not read ${file}: it needs a readable regular file inside its folder, at most 256 MiB. Mend: pass a readable regular JSON file within that limit and run the check again`);
+      } else {
+        const failure = `FAIL: scripts/security-review.mjs could not read ${file} as JSON (${e.code ?? e.name}).`;
+        if (source === "merges") console.error(own`${failure} Mend: regenerate the merge proof with clean-merges.mjs as in security-review.yml and run the check again`);
+        else if (source === "rights") console.error(own`${failure} Mend: rebuild the rights list from collaborator permissions as in security-review.yml and run the check again`);
+        else if (source === "power") console.error(own`${failure} Mend: regenerate the power report with power.mjs as in security-review.yml and run the check again`);
+        else console.error(own`${failure} Mend: save the complete GitHub API response as a regular JSON file, as in security-review.yml, and run the check again`);
+      }
+      process.exit(1);
+    }
   };
+  const readPower = file => read(file, "power");
   // (PURE: the head's whole SHA, where pure-sync.mjs or pure-revert.mjs, run by the workflow from the default branch's
   // copy, proved it; REVERTED: the merge it undoes, by its whole SHA, where it was pure-revert.mjs, which the reason given
 // names)
@@ -314,10 +326,10 @@ if (guard(import.meta.url)) {
   const policy = { mode: policyOf(), checkout: process.env.REVIEW_BASE };
   const pure = typeof pull?.head?.sha === "string" && SHA.test(pull.head.sha) && process.env.PURE === pull.head.sha;
   const verdict = judge(pull, read(commentsFile), reviewCommentsFile ? read(reviewCommentsFile) : [], commitsFile ? read(commitsFile) : undefined, filesFile ? read(filesFile) : undefined, boundOf(process.env.BOUND, pull, process.env.SINCE),
-    { ...policy, reviewers: reviewersOf(process.env.REVIEWERS), rights: process.env.RIGHTS ? read(process.env.RIGHTS) : undefined, pure,
+    { ...policy, reviewers: reviewersOf(process.env.REVIEWERS), rights: process.env.RIGHTS ? read(process.env.RIGHTS, "rights") : undefined, pure,
       queue: typeof pull?.head?.sha === "string" && SHA.test(pull.head.sha) && process.env.QUEUE === pull.head.sha, reverted: SHA.test(process.env.REVERTED ?? "") ? process.env.REVERTED : false,
-      merges: mergesFile ? read(mergesFile) : undefined,
-      light: lightOf(process.env.POWER, read), power: powerFilesOf(process.env.POWER, read),
+      merges: mergesFile ? read(mergesFile, "merges") : undefined,
+      light: lightOf(process.env.POWER, readPower), power: powerFilesOf(process.env.POWER, readPower),
       ready: readyOf(pull, eventsOf(process.env.EVENTS, ANSWER)),
       copy: copyHeld(".") }); // (the copy at the path the default branch's manifest names, checked out here, none in the core's own repository, as code-review-wait.mjs reads it)
   // (CODE: the file code-review-wait.mjs printed into, where the workflow ran it; missing, empty or not JSON, it is
