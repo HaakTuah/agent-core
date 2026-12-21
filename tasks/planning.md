@@ -155,6 +155,18 @@ Issue and PR citations refer to agent-core. Queue examples and `#n` use the proj
     apply "Weigh upkeep and access" (`tasks/choices.md`). Where recognising a staged task,
     familiar fixture or scoring key could change behaviour, use realistic past work, unseen
     equivalents or independent outcome assessment as warranted within the approved design.
+  - For agents under test, honour owner and project constraints. Require a specific model,
+    effort, provider or method only where the result depends on it. Prefer a mix of models
+    and efforts including low and medium where useful. No need to run every combination.
+    Keep rule author, builder and independent reviewer qualifications.
+  - One provider can suffice. An authorised ordinary agent session needs no separate
+    subscription, paid API or programmable cap. Cap project code's model calls (floor rule 14).
+    Bound retries. Isolate tests from credentials.
+  - Distinguish guard checks, model behaviour and integrations. Accept equivalent proof
+    of what matters. Preserve genuine choices, accurate feedback and independent
+    assessment. Protect private tests. Report each case separately.
+    Distinguish requested from verified settings. Never count simulations, forced
+    refusals or unrun cases as live behaviour.
   - For a controlled comparison, run each alternative and its control independently from
     matched starts. Vary only what is being tested. History can supply problems and supporting
     evidence but cannot stand in for a current control.

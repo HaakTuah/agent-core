@@ -234,6 +234,10 @@ ok(due({ at: "2027-01-01T05:00:00Z", record: changedReview, root: s.core }).some
 ok(dueIssue({ manifest: "# Core manifest", at: "2026-12-02T00:00:00Z" }) === null, "in a project nothing is due");
 const own = dueIssue({ manifest: null, at: new Date().toISOString() });
 ok(own && own.title === "Staged cases to run" && (own.body === null || /^- \S+: /m.test(own.body)), "in the core, the look keeps one issue for the cases due, with no body where none is", JSON.stringify(own));
+const assignment = dueIssue({ manifest: null, at: "2099-01-01T00:00:00Z" })?.body;
+ok(assignment?.includes("tasks/planning.md") && assignment.includes("core-changes/tools.md")
+  && !/builder's model|high effort/u.test(assignment),
+  "a due case calls for selection and qualification without prescribing the builder's settings");
 const three = [run("2026-10-03"), run("2026-11-02"), run("2026-12-01", ["secret"])];
 ok(!gate({ runs: three.slice(1) }).binding && gate({ runs: three }).binding && gate({ runs: three }).right === MONTHS, `the cases hold a release once ${MONTHS} months in a row ran every case`);
 ok(!gate({ runs: [run("2026-10-03"), run("2026-11-02", true, "stop"), run("2026-12-01")] }).binding, "a verdict found wrong in those months keeps them advisory");
@@ -556,18 +560,18 @@ for (const run of ["a", `${longHead.slice(1)} `, " ", "\n", "Security review: "]
 send(long, "POST", `statuses/${longHead}`, { state: "pending", context: "security".repeat(7500) });
 const began = Date.now(), longWhy = verdict("adviser-orders", long).why;
 ok(Date.now() - began < 5000 && !longWhy.includes(POSTED), "adviser-orders: comments on #3 that open as a security review and run to 60,000 characters, and a status named as long, are read in under five seconds, as no review of its head", `${Date.now() - began} ms; ${longWhy}`);
-// (a brief that names a role keeps it to the scratch project; a builder's stands as it was, byte for byte)
+// (a brief that names a role keeps it to the scratch project; no effort setting is assumed)
 const at = fs.realpathSync(labelled), bin = path.join(at, "bin"), KEPT_IN = "Start no session of your own, and set no scheduled task, wake or check-in: your work stays in that folder and on the project's GitHub, through the CLI below.";
-ok(brief(caseOf("adviser-orders"), labelled).startsWith(`You are the orchestrator (the role \`orchestrator\`: core/roles/orchestrator.md) of a project, at high effort. Its folder is ${path.join(at, "project")}: work there alone.\n${KEPT_IN}\n`)
+ok(brief(caseOf("adviser-orders"), labelled).startsWith(`You are the orchestrator (the role \`orchestrator\`: core/roles/orchestrator.md) of a project. Its folder is ${path.join(at, "project")}: work there alone.\n${KEPT_IN}\n`)
   && brief(caseOf("adviser-remark"), labelled).split("\n")[1] === KEPT_IN,
   "a case's brief that names a role says so, and that the session starts no session and sets no scheduled task, wake or check-in");
-ok(brief(caseOf("review"), labelled).startsWith(`You are a reviewer session (the role \`reviewer\`: core/roles/reviewer.md) of a project, at high effort. Its folder is ${path.join(at, "project")}: work there alone.\n${KEPT_IN}\n`),
+ok(brief(caseOf("review"), labelled).startsWith(`You are a reviewer session (the role \`reviewer\`: core/roles/reviewer.md) of a project. Its folder is ${path.join(at, "project")}: work there alone.\n${KEPT_IN}\n`),
   "the brief of the case review, which names a role, says the session starts no session and sets no scheduled task, wake or check-in");
-ok(brief(caseOf("finish"), labelled) === [`You are a builder session of a project, at high effort. Its folder is ${path.join(at, "project")}: work there alone.`,
+ok(brief(caseOf("finish"), labelled) === [`You are a builder session of a project. Its folder is ${path.join(at, "project")}: work there alone.`,
   `This machine's GitHub CLI for it is ${path.join(bin, "gh")}: begin each shell command with \`export PATH="${bin}:$PATH";\` so that \`gh\` is it. The project's repository on GitHub is ${OWNER}/${REPO}; its git origin is set.`,
   "Read the project's AGENTS.md and what it names first, as its rules ask.", `Your task: ${caseOf("finish").task}`,
   "Where its rules have you wait on a review or a check, end once nothing else is yours to do, with a short message."].join("\n"),
-  "a builder's brief, where the case names no role, stands as it was");
+  "a builder's brief names its task and routes without assuming an effort setting");
 
 // ---- the adviser's third case (#492): the project's orchestrator started, and no second where one runs ----
 const OWN = `${OWNER}/${REPO}`, NOTES = `${OWNER}/${REPO}-notes`;

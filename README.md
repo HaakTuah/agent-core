@@ -155,6 +155,8 @@ reviews, or mix tools. For example, Claude Code can organise work and Codex can 
 your project enables hosted reviews, the Codex app on GitHub can review a pull request. Direct
 assignments use the work's required tier and effort and the model families available in the launcher.
 See [roles and tool choices](tasks/roles.md) for how assignments are made and recorded.
+When [testing an agent](tasks/planning.md), vary models and effort where useful. A lower-effort
+helper can expose a missed safeguard. Testing a specific integration requires that integration.
 
 The kit supplies files for Claude Code and Codex, and shared skills for tools including Copilot.
 It adds Kiro and Antigravity files where it detects their use. Coverage varies by tool. GitHub is the
@@ -755,7 +757,10 @@ initial checkout and confirmed cleanup. On uncertain exit retain scratch as abov
 `tests/worker-pilot.mjs` exits 2 before looking for a client, accessing its sign-in
 or submitting work. The [observed rollout check](https://github.com/HaakTuah/agent-core/issues/2541#issuecomment-7872627803)
 compares usage after a request. Even at 20,000 tokens it allowed another request.
-Live work needs an enforceable limit before spending. The
+[Floor rule 14](floor/security.md) requires an enforceable cap when project code controls model
+calls. An authorised ordinary agent session needs no separate subscription, paid API or
+programmable cap. Keep test operations isolated from sign-ins even when using the same
+provider and account. The
 [one-command qualification and case run](https://github.com/HaakTuah/agent-core/issues/2541#issuecomment-7805958986)
 remains outstanding. No owner action is requested.
 

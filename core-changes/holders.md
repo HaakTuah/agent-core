@@ -122,7 +122,7 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   Cases are due at each month's first scheduled look and on changes to rules they hold
   (`node scripts/staged.mjs`), except `review`, monthly only (`core-changes/staged.md`).
   The look keeps the issue "Staged cases to run". Its taker runs each due case. For every
-  case, including pruning, use a fresh helper at the builder's model and high effort.
+  case, including pruning, select a fresh helper for what the case tests (`tasks/planning.md`).
   Before briefing, qualify it under "Proven by the staged cases, tool by tool" (`core-changes/tools.md`).
   Without proof of execution and completion, skip the read and record no verdict.
   Put ordinary verdicts in `reports/staged-cases.json` in a separate PR, attributing each failure
