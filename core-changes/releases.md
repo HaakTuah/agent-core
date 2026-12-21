@@ -37,8 +37,9 @@ the paths `own-look.yml`, `release*`, `trial-*`,
 - **A release is cut on the owner's word** (#2355). By default the `release` workflow
   (`.github/workflows/release.yml`) cuts each due batch after its trial passes, subject to
   "Release decisions" and all existing holds. The owner tags nothing by hand.
-  For Release 12, #3193 supersedes automatic authority under #2355 and #1413. Hold publication
-  and the trial record's merge. Only after the owner's explicit personal final acceptance of
+  For Release 12, #3193 supersedes automatic authority under #2355, #1413 and #2413. Hold every
+  new cut and the trial record's merge even if a mistaken tag takes the next number.
+  Only after the owner's explicit personal final acceptance of
   the architectural outcome, lift the block by a separate authorised, independently reviewed PR
   citing that exact decision. Keep every ordinary gate. Neither a manual start nor a retry lifts
   the block. Old runs retain their event's code and trial input.

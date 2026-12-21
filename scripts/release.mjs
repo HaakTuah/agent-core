@@ -174,10 +174,10 @@ export function tagged({ name, sha, tip }, head, headRuns, dir) {
     : { sha: head, said: `${differ}; nothing that ships to a project changed since, so the tag stands on ${head}, which ships the same and whose checks have passed.` };
 }
 
-// #3193. No workflow input or trial can lift this hold. Both tag targets require the same decision.
-const ownerHold = name => name === "release-12"
-  ? own`${name} is not cut: the owner reserves explicit final acceptance of the architectural outcome. Mend: Only after that decision, lift the hold by independently reviewed PR under core-changes/releases.md (#3193).`
-  : null;
+// #3193. Every new cut follows release-11. A mistaken tag can take the next number on either path.
+const ownerHold = name => Number(RELEASE.exec(name)?.[1]) < 12
+  ? null
+  : own`${name} is not cut: the owner reserves explicit final acceptance of the Release 12 architectural outcome. Mend: Only after that decision, lift the hold by independently reviewed PR under core-changes/releases.md (#3193).`;
 const preview = (name, sha) => ownerHold(name) ?? `${older(name, sha)}\nNot cut: the workflow tries the cut when the trial record merges on main.`;
 
 // The stop switch still succeeds without cutting. Otherwise keep each check's failure and mend.
