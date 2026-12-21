@@ -160,8 +160,8 @@ Issue and PR citations refer to agent-core. Queue examples and `#n` use the proj
     and efforts including low and medium where useful. No need to run every combination.
     Keep rule author, builder and independent reviewer qualifications.
   - One provider can suffice. An authorised ordinary agent session needs no separate
-    subscription, paid API or programmable cap. Cap project code's model calls (floor rule 14).
-    Bound retries. Isolate tests from credentials.
+    subscription, paid API or programmable cap. Limit trial retries.
+    Apply floor rule 14 to project code's model calls. Isolate tests from credentials.
   - Distinguish guard checks, model behaviour and integrations. Accept equivalent proof
     of what matters. Preserve genuine choices, accurate feedback and independent
     assessment. Protect private tests. Report each case separately.

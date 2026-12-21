@@ -79,14 +79,14 @@ for (const [dir, prefix] of [[root, ""], [project, "core/"]]) {
     ["experiment", planning, "low and medium where useful"],
     ["experiment", planning, "agent session needs no separate"],
     ["experiment", planning, "subscription, paid API or programmable cap"],
-    ["experiment", planning, "Cap project code's model calls"],
+    ["experiment", planning, "Apply floor rule 14 to project code's model calls"],
     ["experiment", planning, "requested from verified settings"],
     ["experiment", planning, "scoring key"], ["planning", planning, "ordinary work"],
     ["review", "tasks/reviews.md", "counterexample"]]) {
     ok(readers.every(role =>
       reading(available, { role, kinds: [kind] }).task.some(t => t.file === file)) &&
       fs.readFileSync(path.join(dir, prefix, file), "utf8").includes(guard),
-      `${prefix || "core itself"}: each role gets ${file} with “${guard}” for ${kind} tasks`);
+      `${prefix || "core itself"}: each role gets ${file} for ${kind} (“${guard}”)`);
   }
   ok(handoff.includes('"The work never waits"') && text.includes("**The work never waits"),
     `${prefix || "core itself"}: even a delegate without startup readings gets the limits of authority`);

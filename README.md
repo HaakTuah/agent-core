@@ -757,8 +757,8 @@ initial checkout and confirmed cleanup. On uncertain exit retain scratch as abov
 `tests/worker-pilot.mjs` exits 2 before looking for a client, accessing its sign-in
 or submitting work. The [observed rollout check](https://github.com/HaakTuah/agent-core/issues/2541#issuecomment-7872627803)
 compares usage after a request. Even at 20,000 tokens it allowed another request.
-[Floor rule 14](floor/security.md) requires an enforceable cap when project code controls model
-calls. For authorised ordinary agent sessions, see the [experiment rules](tasks/planning.md).
+For model calls controlled by project code, apply [floor rule 14](floor/security.md).
+For authorised ordinary agent sessions, see the [experiment rules](tasks/planning.md).
 Keep test operations isolated from sign-ins even when using the same
 provider and account. The
 [one-command qualification and case run](https://github.com/HaakTuah/agent-core/issues/2541#issuecomment-7805958986)
