@@ -8,6 +8,13 @@ Each issue in a row gets its own PR.
 
 ## In order
 
+### Release 12
+
+|Issue|Who|Waits on|
+|---|---|---|
+|#3193|rule builder, pair for publication safeguards||
+|#2965|rule builder, owner's review then only agreed changes||
+
 ### Release 10's remaining work (#2474)
 
 | Issue | Who | Waits on |
@@ -15,7 +22,6 @@ Each issue in a row gets its own PR.
 | #692, points 2 to 5 | rule builder; rebuilt on `main` from the reading branch | |
 | #1968 | rule builder, #2642 | |
 | #1968 | rule builder, #2643 | #2642 |
-| #1528 | strongest builder | rows above |
 
 ### Release 11's chain: #2537
 
@@ -25,7 +31,6 @@ Each issue in a row gets its own PR.
 | #1113, #1116, #1119, #1121, #2256's 7, #2458's 1 | rule builder | |
 | #692, points 8 to 12 | rule builder; a PR a point, in order; point 8's moves past 8 December's wait for 13's trial | |
 | #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #2537's 1, built |
-| #1778, part: start files | builder; a split, meaning kept | |
 | #2265, point 1 | strongest builder at high | the splits and a trial verdict to include point 7 |
 
 ### What sessions read, models and tools
@@ -33,7 +38,6 @@ Each issue in a row gets its own PR.
 | Issue | Who | Waits on |
 | --- | --- | --- |
 | #2649, #2697 | rule builder | |
-| #3063 | rule builder | |
 | #534 | rule builder; examples and reuse | |
 | #534 | builder; ccusage and costs | |
 | #534 | builder; CI costs | |
@@ -84,7 +88,6 @@ Each issue in a row gets its own PR.
 
 | Issue | Who | Waits on |
 | --- | --- | --- |
-| #2535, #2352, #1992 | builder | |
 | #812 | middle builder for a test rework | |
 | #593, points 6, 7 widened, 10 and 11 | rule builder | #593's points 1 to 3 |
 | #308, #457 | rule builder | |
