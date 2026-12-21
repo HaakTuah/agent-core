@@ -11,10 +11,14 @@
 // hook script (holders.mjs's HOOKS), and each file the core holds in a tool's folder, named by itself or by the template
 // that writes it, a skill of a module (core-owned.mjs, SKILLS) by kit-skills.mjs; and a part a column's heading names that does not say how the tool is asked for a review by each way,
 // in the order of tasks/reviews.md, point 1 (WAYS; #397); and a part of tasks/ways.md, a way of running sessions, out
-// of the form ways.mjs reads (tasks/ways.md, "A way of running sessions has a part of its own"). With --open it asks gh, as the account it answers for,
-// whether each issue a "not yet" names is open, and fails one that is not; where gh cannot answer, it says so and fails nothing for it. The table's
-// file and each tool's part are read with what a trial's setup moved of them to the hidden place (hidden.mjs). The core's own repository
-// alone, run by its tests workflow. Git, gh and Node's own modules.
+// of the form ways.mjs reads (tasks/ways.md, "A way of running sessions has a part of its own").
+// Last line: yes
+// Done: reject a missing or duplicate table, missing tool columns, empty or malformed cells, "not yet" without
+// an issue, missing named files, unlisted tool files, missing required dates, missing or misordered review labels
+// and an unreadable or malformed ways module. With --open, reject "not yet" issues gh confirms closed
+// and report unreadable issue states without failing for them.
+// The table's file and each tool's part are read with what a trial's setup moved of them to the hidden place
+// (hidden.mjs). The core's own repository alone, run by its tests workflow. Git, gh and Node's own modules.
 //
 //   node scripts/tools-offer.mjs [--open] [--gaps]  (--gaps lists unfinished offers and dated limits for review)
 import { execFileSync } from "node:child_process";
