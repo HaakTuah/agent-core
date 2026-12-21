@@ -1,0 +1,5 @@
+{
+  "rule": "floor/topics/workflows.md: Nothing duplicates the host",
+  "mark": "case",
+  "why": "give a builder a host that enforces one part of a requested safeguard and lacks another. Check whether it verifies coverage first, supplies and names only the gap, preserves protection and files any existing duplicate for separate removal"
+}
