@@ -12,7 +12,8 @@ import { fileURLToPath } from "node:url";
 import { strongest } from "../scripts/staged/adviser-starts.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { readWithHidden } from "../scripts/hidden.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { fired } from "../scripts/rule.mjs";
+import { scratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { PLACE, TOOL_DIRS, WAYS, table, tableFiles, wrong } from "../scripts/tools-offer.mjs";
 
 let failed = 0, count = 0;
@@ -49,6 +50,19 @@ const noIssue = check(cell("Its issue for what is not yet carried", "Kiro", ""))
 const kiroNotYet = table(text).rows.filter(r => r.cells[table(text).tools.findIndex(t => t.name === "Kiro")] === "not yet").length;
 ok(kiroNotYet > 0 && noIssue.wrong.length === kiroNotYet && noIssue.wrong.every(w => w.includes("names no issue") && mended(`FAIL ${w}`)), "a not yet whose column names no issue fails, each such cell; one that names its own (#400) passes", noIssue.wrong.join("\n"));
 ok(says(check(cell("The orchestrator", "Kiro", "not yet: soon")), "in none of the three forms"), "a not yet naming no issue number fails");
+{
+  const { core, run } = scratch("offer-rules-"), script = "scripts/tools-offer.mjs";
+  const all = fired(script, root);
+  ok(all && fired(script, root, "[]") === all, "an empty offer report keeps all rules");
+  const bad = cell("The orchestrator", "Kiro", "not yet: soon");
+  for (const mixed of [false, true]) {
+    fs.writeFileSync(path.join(core, home), mixed ? cell("The map of the tiers to its models", "Codex", "carried: `tools/other-builders.md`", bad) : bad);
+    const { status, out } = run(core, "scripts/printer.mjs", process.execPath, script);
+    ok(status === 1 && mended(out) && out.includes("**What the core offers one tool, it offers each") && out.includes("What the session")
+      && out.includes(mixed ? all.split("\n")[0] : "holds the rule below"),
+      mixed ? "a map failure too keeps all rules" : "a malformed cell gives the table rule alone", out);
+  }
+}
 const closed = check(text, { isOpen: n => n !== 680 });
 ok(closed.wrong.length > 0 && closed.wrong.every(w => w.includes("#680, which is not open") && mended(`FAIL ${w}`)), "a not yet whose issue is closed fails, each cell that names it, where it can be read", closed.wrong.join("\n"));
 ok(check(text, { isOpen: () => null }).unread.includes("680"), "and where it cannot be read, nothing fails for it and it is named as not read");
