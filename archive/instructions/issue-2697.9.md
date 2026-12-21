@@ -10,3 +10,4 @@ The index, and how an item is written: `archive/instructions.md`.
      reporting preferences. Behind the shared work and inbox rules, the orchestrator and adviser,
      `tasks/tools.md`, `tasks/helpers.md`, `tasks/ways.md` and reporting in `AGENTS.md`.
      Changes: #2278.1, #2278.2, #2322, #2355, #2697.2, #2697.5.
+     Changed by: #2965.12.

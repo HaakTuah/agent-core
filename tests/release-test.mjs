@@ -25,7 +25,8 @@ import { scratchCore, victimRepo } from "../scripts/releases-scratch.mjs";
 import { scratchGitConfig } from "../scripts/scratch-git.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { NULL_DEVICE, gitEnv } from "../scripts/revision.mjs";
-import { CORE } from "../scripts/core-address.mjs";
+import { CORE, CORE_ID } from "../scripts/core-address.mjs";
+import { PARTS, STEP } from "../scripts/trial-fixtures.mjs";
 
 
 let failed = 0, count = 0;
@@ -75,11 +76,12 @@ record(tip);
 dir = fetched();
 ok(tried(dir) === tip && next(dir).sha === tip && next(dir).tip !== tip, "the preview stands on the commit the trial's record on main names", JSON.stringify(next(dir)));
 // Run the cut against the scratch core only. An earlier run can reach the cut after the tag or a newer record (#1465).
-const repeat = (at, preview = false) => {
+const repeat = (at, preview = false, { runs = "-", full = "-", event = "", bin = "" } = {}) => {
   const env = { ...process.env, GIT_ALLOW_PROTOCOL: "file", ...scratchGitConfig([
     ["safe.bareRepository", "explicit"], [`url.${core.replaceAll("\\", "/")}.insteadOf`, `https://github.com/${CORE}`]
   ]) };
-  const args = preview ? ["--at", at] : ["--cut", "--at", at, "--head", git(core, "rev-parse", "main"), "--runs", "-", "--full", "-", "--head-runs", "-"];
+  if (bin) Object.assign(env, { PATH: `${bin}${path.delimiter}${env.PATH}`, GITHUB_EVENT_NAME: event });
+  const args = preview ? ["--at", at] : ["--cut", "--at", at, "--head", git(core, "rev-parse", "main"), "--runs", runs, "--full", full, "--head-runs", runs];
   return spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/release.mjs", import.meta.url)), ...args], { encoding: "utf8", env });
 };
 const superseded = repeat(c4);
@@ -351,6 +353,51 @@ ok(JSON.stringify(release.on.push) === JSON.stringify({ branches: ["main"], path
     "a later tag that ships the same leaves a retry with no trial to mend", again.stderr || again.stdout);
   git(core, "tag", "-d", "release-50");
   ok(covered === null, "a release standing on a later commit that ships the same as the commit tried leaves nothing to release", JSON.stringify(covered));
+}
+
+// #3193. No input to a cut can stand for the owner's architectural judgment.
+const stopped = decide("release-12", "the switch stands", null);
+const reserved = decide("release-12", null, null);
+ok(!stopped.cut && stopped.said?.includes("switch stands") && !stopped.failed
+  && !reserved.cut && ownMendOf(reserved.failed)?.includes("independently reviewed PR")
+  && decide("release-13", null, null).cut,
+  "the owner switch still takes precedence and the extra publication hold applies to release 12 alone");
+if (process.platform !== "win32") {
+  // Run the real CLI against file-only git and a synthetic gh, once for each trigger.
+  const bin = path.join(tmp, "fixtures"), runs = path.join(tmp, "push"), tests = path.join(tmp, "full");
+  fs.mkdirSync(bin);
+  const sha = put(RECORD, JSON.stringify({ runs: [] }));
+  put(TRIAL, JSON.stringify({ commit: sha, day: "2026-12-21", run: 11, attempt: 1, fixtures: 5,
+    adoption: { verdict: "attached: yes", seconds: 1, bytes: 15, beside: null, grew: null } }));
+  const repo = { id: CORE_ID, full_name: CORE }, pass = { status: "completed", conclusion: "success" };
+  const push = list({ ...run("tests", "completed", "success"), event: "push", head_branch: "main", head_sha: sha,
+    id: 11, run_attempt: 1, repository: repo, head_repository: repo });
+  const jobs = PARTS.map((part, i) => ({ ...pass, id: i + 1, run_id: 11, run_attempt: 1, head_sha: sha,
+    name: `upgrade (ubuntu-latest, ${part})`, steps: [{ ...pass, name: STEP }] }));
+  fs.writeFileSync(runs, JSON.stringify(push));
+  fs.writeFileSync(tests, JSON.stringify(list(full("schedule", "success", 1))));
+  fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh
+case "$*" in
+  *tests.yml/runs*) echo '${JSON.stringify(push)}' ;;
+  *attempts/1/jobs*) echo '${JSON.stringify({ total_count: jobs.length, jobs })}' ;;
+  *) exit 1 ;;
+esac
+`, { mode: 0o755 });
+  const ordinary = repeat(sha, true);
+  ok(ordinary.status === 0 && ordinary.stdout.includes(older("release-7", sha)), "an ordinary preview still explains how older copies take the release");
+  git(core, "tag", "release-11", c4);
+  const before = git(core, "tag"), planned = repeat(sha, true);
+  ok(planned.status === 0 && /explicit final acceptance/.test(planned.stdout) && !/cuts it by itself/.test(planned.stdout),
+    "the preview explains why a qualifying record cannot publish release 12", planned.stderr || planned.stdout);
+  for (const event of ["push", "workflow_dispatch", "schedule"]) {
+    if (event === "schedule") {
+      const tip = put(".github/workflows/tests.yml", "on: schedule\n");
+      ok(tagged({ name: "release-12", sha, tip }, tip, runs, fetched()).sha === tip, "the retry would qualify for the alternate tag target");
+    }
+    const result = repeat(sha, false, { runs, full: tests, bin, event });
+    ok(result.status === 1 && /release-12 is not cut:.*explicit final acceptance/.test(result.stderr)
+      && git(core, "tag") === before, `${event} cannot publish release 12 after a passing trial`, result.stderr || result.stdout);
+  }
 }
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on cutting a release`);

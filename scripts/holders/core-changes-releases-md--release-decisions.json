@@ -1,0 +1,7 @@
+{
+  "rule": "core-changes/releases.md: Release decisions",
+  "behind": ["#2965.12"],
+  "moment": "task",
+  "number": "findings; outcome: asked; rare harm",
+  "noCheck": "A script cannot judge whether a proposed change weakens the intended outcome or whether the owner personally accepted its consequences."
+}

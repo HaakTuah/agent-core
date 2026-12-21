@@ -1,6 +1,7 @@
 {
   "rule": "AGENTS.md: One batch, then one release",
   "holder": ["check: tests/release-due-test.mjs, in part"],
-  "behind": [210, 211, "#1413.4", "#2355", "#2413", "#2697.5", "#2697.9"],
+  "behind": [210, 211, "#1413.4", "#2355", "#2413", "#2697.5", "#2697.9", "#2965.12"],
+  "moment": "start",
   "number": "correction: does not work; outcome: fast"
 }
