@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../core-address.mjs";
 import { parseBounded } from "../guards.mjs";
-import { scratch, tally } from "../scratch-core.mjs";
+import { scratch, scratchEnv, tally } from "../scratch-core.mjs";
 import { caseOf, setCase } from "../staged.mjs";
 import { LABELS, OWNER, REPO, keepKits, kitIntact, put } from "./scratch.mjs";
 import { readOwn } from "../own-read.mjs";
@@ -18,8 +18,12 @@ import { own } from "../own-mend.mjs";
 const { ok, done } = tally({ cut: 1200 });
 export { ok };
 export const s = scratch("staged-test-");
-// (the starter kit runs once for each commit and options, its output copied into each later case: #715)
-keepKits(path.join(s.tmp, "kits"));
+// Run once per commit and options (#715). The kit's verdict fetches the scratch core,
+// whose main is the pin. Skipping the verdict would also skip the empty project's reading.
+const kitEnv = { ...scratchEnv(s.core, s.tmp), GIT_NO_LAZY_FETCH: "1" };
+// Keep the install's cache and offline mode without inheriting npm credentials or other settings.
+for (const [key, value] of Object.entries(process.env)) if (/^npm_config_(cache|offline)$/iu.test(key)) kitEnv[key] = value;
+keepKits(path.join(s.tmp, "kits"), kitEnv);
 export const env = { ...s.env };
 let n = 0;
 // (the number the last case folder took, for a name that stands beside them)

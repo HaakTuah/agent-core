@@ -129,8 +129,8 @@ export function build(dir, { core = CORE_ROOT, at = null, files = {}, loose = {}
 // options, and its install of the core's packages is most of what setting a case costs, on Windows above all (#715); a
 // run of one case runs the kit as it always did.
 const KITS = new Map();
-let kitsAt = null;
-export function keepKits(folder) { fs.mkdirSync(folder, { recursive: true }); kitsAt = folder; }
+let kitsAt = null, kitEnv = null;
+export function keepKits(folder, env) { fs.mkdirSync(folder, { recursive: true }); kitsAt = folder; kitEnv = env; }
 const copyBut = (from, to, but) => fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true, filter: src => path.resolve(src) !== path.resolve(from, but) });
 // A case after the first gets the kept kit's files as hard links, not copies: about a tenth of the time of creating
 // each file anew (119 ms against 1,040 ms for the 1,173 files of a kit, on 21 November 2026; the core's installed packages, never tracked, are linked in as folders, not file by file), and what a case writes
@@ -166,7 +166,7 @@ function starterKit(project, core, at, kit) {
     for (const f of fs.readdirSync(`${kept}.pack`)) fs.copyFileSync(path.join(`${kept}.pack`, f), path.join(project, ".git", "objects", "pack", f));
     return;
   }
-  const kitRun = spawnSync(process.execPath, [path.join(core, "scripts", "init.mjs"), "--owner", OWNER, "--name", REPO, ...(at ? ["--at", at] : []), ...kit], { cwd: project, encoding: "utf8", env: plainEnv() });
+  const kitRun = spawnSync(process.execPath, [path.join(core, "scripts", "init.mjs"), "--owner", OWNER, "--name", REPO, ...(at ? ["--at", at] : []), ...kit], { cwd: project, encoding: "utf8", env: kitEnv ?? plainEnv() });
   if (kitRun.status !== 0) throw new Error(`the starter kit failed: ${kitRun.stdout}${kitRun.stderr}`);
   if (!key) return;
   const to = path.join(kitsAt, `kit-${KITS.size + 1}`);
