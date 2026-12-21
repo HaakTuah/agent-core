@@ -144,7 +144,8 @@ jobs:
 
   # (the suites are split in parts that run side by side, each under a time mark of its own. Each part is a word of the
   # jobs' list "parts", which each step's condition names, read by substring: no name holds another, but that core is
-  # named beside its half. See tests/parts.json for exact fixture placement and the default for unlisted files.
+  # named beside its half. See tests/parts.json for fixture placement and the default for unlisted files.
+  # On Windows the starter type fixture shares core faults. Picking writes includes that job (#3186).
   # scripts/tests-run.mjs runs the job's parts word by word (#1133). The parts group checks on scratch projects
   # (projects); hostile inputs and what the checks leave out for the copy (hostile); the sync's proof (sync); the one
   # process (converge); the starter kit (kit) and the steps' tests on a fresh start (fresh),
@@ -253,8 +254,8 @@ jobs:
         id: install
         shell: bash
         run: node scripts/printer.mjs node scripts/install.mjs all
-      - name: The type checkers, for the type check that the sync's step 832 runs when the steps-write test writes it (#1110)
-        if: ${{ steps.node_setup.outcome == 'success' && contains(matrix.parts, 'writes') }}
+      - name: The type checkers for step 832 and the starter's first type baselines (#1110, #3186)
+        if: ${{ steps.node_setup.outcome == 'success' && (contains(matrix.parts, 'writes') || matrix.suite == 'suites-core') }}
         shell: bash
         run: node scripts/printer.mjs node scripts/install.mjs types # (refused before npm runs where it could reach past npm's registry, as each install's is)
       - name: zizmor, actionlint and ShellCheck, which the workflow check and its test run, fetched at their pins outside the repository (scripts/workflow-tools.sh; #580, #590)

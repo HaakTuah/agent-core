@@ -1,6 +1,7 @@
 // The core's tests of one job of its tests workflow, each file a run of its own (#1133): each file tests/*-test.mjs
 // runs here in the part tests/parts.json gives it under "parts", and each it names not there runs in the part it gives
-// under "default", but one a line of .github/workflows/tests.yml runs itself, so that a test added or renamed changes
+// under "default", except for the Windows split in tests-parts.mjs and those a line of .github/workflows/tests.yml
+// runs itself, so that a test added or renamed changes
 // no file under .github/. A file it lists under "linux" runs on Linux alone. The workflow keeps the steps that are no
 // plain test (an install, the network part, a platform's own set-up) and the runs of a test that take more than its
 // path (an argument, a part of their own), each a line of its own; a file the map names runs in its part beside such a
@@ -29,7 +30,7 @@ import { fileURLToPath } from "node:url";
 import { asText, opener, parseBounded, withoutMark } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { readOwn } from "./own-read.mjs";
-import { WORKFLOW, pullLists } from "./tests-parts.mjs";
+import { WINDOWS_SPLIT, WORKFLOW, pullLists } from "./tests-parts.mjs";
 import { NOT_RUN } from "./not-run.mjs";
 import { guardProcess } from "./revision.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -95,7 +96,11 @@ export function plan({ map, files, own, parts, platform = process.platform, run 
   const order = [...Object.keys(map.parts).filter(f => there.includes(f)), ...there.filter(f => !(f in map.parts) && !own.has(f)).sort()];
   const words = new Set(String(parts).split(/\s+/u).filter(Boolean));
   const chosen = f => run === undefined || run === "" || run === "all" || (run !== "none" && run.includes(` ${f} `));
-  return order.map(file => ({ file, part: map.parts[file] ?? map.default }))
+  return order.map(file => {
+    const part = map.parts[file] ?? map.default;
+    const move = platform === "win32" && file === WINDOWS_SPLIT.file && part === WINDOWS_SPLIT.from;
+    return { file, part: move ? WINDOWS_SPLIT.to : part };
+  })
     .filter(t => words.has(t.part) && (platform === "linux" || !map.linux.has(t.file)) && chosen(t.file));
 }
 

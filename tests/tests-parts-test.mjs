@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { TESTS, fullRun } from "../scripts/full-tests.mjs";
 import { FULL, NARROWED, WORKFLOW, fullLists, pick, run } from "../scripts/tests-parts.mjs";
+import { MAP, plan, readMap, runIn } from "../scripts/tests-run.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -33,6 +34,28 @@ ok(fullLists("jobs:\n  suites:\n    x: 1\n") === null && fullLists(text.replace(
   "a workflow whose matrices cannot be read gives no lists, never a list that does not end the expression");
 
 // ---- what words pick ----
+// #3186: the starter and the step writers exhausted one Windows job. Check actual placement,
+// including both halves of core, and that picking writes still runs the whole group once.
+const map = readMap(fs.readFileSync(path.join(root, MAP), "utf8"));
+const files = fs.readdirSync(path.join(root, "tests")), own = runIn(text);
+const starter = "tests/kit-types-test.mjs", writer = "tests/steps-write-test.mjs";
+const writes = Object.keys(map.parts).filter(f => map.parts[f] === "writes");
+for (const node of [".node-version", ".node-least"]) {
+  for (const platform of ["win32", "linux"]) {
+    const windows = platform === "win32", system = windows ? "windows-latest" : "ubuntu-latest";
+    const selected = pick(lists, windows ? "windows writes" : "linux writes").suites;
+    const jobs = rows => rows.filter(x => x.os === system && x.node === node);
+    const planned = (rows, run) => jobs(rows).flatMap(({ parts }) =>
+      plan({ map, files, own, parts, platform, run }).filter(t => writes.includes(t.file)).map(t => [t.file, parts, t.part]));
+    const expected = writes.map(f => windows && f === starter ? [f, "core faults", "faults"] : [f, "writes", "writes"]);
+    ok(writes.includes(starter) && writes.includes(writer) && same(planned(lists.suites, "all"), expected)
+      && same(planned(selected), expected) && jobs(selected).length === (windows ? 2 : 1) && selected.every(x => x.os === system),
+      `${platform} ${node} runs every writes file once, with the two slow fixtures apart on Windows, in full and by hand`, key(planned(selected)));
+    ok(same(planned(selected, ` ${starter} `), expected.filter(([f]) => f === starter))
+      && same(planned(selected, ` ${writer} `), [[writer, "writes", "writes"]]) && !planned(selected, "none").length,
+      `${platform} ${node} respects the selection of either slow fixture or neither`);
+  }
+}
 // The two parts together ran past the Linux job's limit on the least Node (#2678). A start by hand takes
 // each alone on both Nodes, as on a push, with the pin's job alone on a pull request.
 const [pull, push] = all("suites");
