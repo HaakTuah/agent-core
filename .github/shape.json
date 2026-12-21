@@ -26,6 +26,7 @@
     "suites-kit": { "win32": 600 },
     "suites-steps": { "win32": 450 },
     "suites-writes": { "win32": 450 },
+    "suites-starter": { "win32": 810 },
     "suites-core": { "win32": 450 },
     "suites-core-places": { "win32": 450 },
     "suites-licences": { "win32": 450 },

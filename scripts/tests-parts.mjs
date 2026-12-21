@@ -24,6 +24,10 @@ export const NARROWED = "tests, only ";
 export const FULL = "tests";
 const SYSTEMS = { "ubuntu-latest": "linux", "windows-latest": "windows" };
 
+// #3186: the starter alone used 1,618 s of a 1,800 s Windows job.
+// Share the split with the runner so a request for writes still covers its whole list.
+export const WINDOWS_SPLIT = { from: "writes", to: "starter" };
+
 // The matrix line of each of the jobs suites and upgrade in the workflow's text: { suites, upgrade }, each a line or
 // undefined.
 function matrices(text) {
@@ -72,8 +76,12 @@ export function pick(lists, only) {
   const unknown = words.filter(w => !parts.includes(w) && !Object.values(SYSTEMS).includes(w));
   if (unknown.length) return { refused: own`the input "only" names what no job carries: ${unknown.join(", ")}. Mend: start the run again naming ${known}` };
   const systems = words.filter(w => Object.values(SYSTEMS).includes(w)), named = words.filter(w => parts.includes(w));
-  const picked = job => lists[job].filter(x => (!systems.length || systems.includes(SYSTEMS[x?.os]))
-    && (!named.length || wordsOf(job, x).some(w => named.includes(w))));
+  const picked = job => lists[job].filter(x => {
+    const system = SYSTEMS[x?.os], parts = wordsOf(job, x);
+    if (systems.length && !systems.includes(system)) return false;
+    return !named.length || parts.some(w => named.includes(w))
+      || (system === "windows" && named.includes(WINDOWS_SPLIT.from) && parts.includes(WINDOWS_SPLIT.to));
+  });
   const out = { suites: picked("suites"), upgrade: picked("upgrade") };
   if (!out.suites.length && !out.upgrade.length) return { refused: own`the input "only", ${words.join(" ")}, picks no job: no job of that system carries those parts. Mend: start the run again naming a part a job of that system carries, or no system` };
   // (a run so named is never read as full, so words that pick every job would spend a full run's minutes for nothing)
