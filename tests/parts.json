@@ -164,7 +164,7 @@
     "tests/review-every-test.mjs": "rest",
     "tests/review-assessment-test.mjs": "rest",
     "tests/power-test.mjs": "second",
-    "tests/security-review-workflow-test.mjs": "second",
+    "tests/security-review-workflow-test.mjs": "licences",
     "tests/own-description-test.mjs": "second",
     "tests/queue-only-test.mjs": "second",
     "tests/workflows-test.mjs": "second",
