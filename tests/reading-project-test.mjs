@@ -50,14 +50,10 @@ for (const [dir, prefix] of [[root, ""], [project, "core/"]]) {
     text.includes(`"${decisions}" (\`${tools}\`)`) && guidance.includes(`**${decisions}`) &&
     !text.includes("Start every status report"),
     `${prefix || "core itself"}: the shared rule points to the same decision procedure available at hand-off`);
-  const helpers = "tasks/helpers.md", procedure = fs.readFileSync(path.join(dir, prefix, helpers), "utf8");
-  ok(reading(lib, { role: "orchestrator", kinds: ["planning"] }).task.some(t => t.file === "tasks/planning.md") &&
+  const planning = "tasks/planning.md", helpers = "tasks/helpers.md", procedure = fs.readFileSync(path.join(dir, prefix, helpers), "utf8");
+  ok(reading(lib, { role: "orchestrator", kinds: ["planning"] }).task.some(t => t.file === planning) &&
     procedure.includes("worker capacity (`tasks/planning.md`)"),
     `${prefix || "core itself"}: a nested assignment points to the worker capacity procedure available to the planner`);
-  const planning = "tasks/planning.md";
-  ok(reading(available, { role: "builder", kinds: ["experiment"] }).task.some(t => t.file === planning) &&
-    fs.readFileSync(path.join(dir, prefix, planning), "utf8").includes("**Finding out is a task of its own"),
-    `${prefix || "core itself"}: a builder planning an experiment gets the trial guidance before the run`);
   ok(text.includes("Prefer deterministic execution") &&
     reading(lib, { role: "builder", kinds: ["automation"] }).task.some(t => t.file === helpers),
     `${prefix || "core itself"}: the shared guidance leads to the automation procedure for recurring work`);
@@ -79,12 +75,18 @@ for (const [dir, prefix] of [[root, ""], [project, "core/"]]) {
     `${prefix || "core itself"}: the guard against optimising a proxy reaches reviewers, builders and onward briefs`);
   for (const [kind, file, guard] of [["test", "tasks/test-writing.md", "runner variation"],
     ["speed", "tasks/keeps-working.md", "costs shifted"],
+    ["experiment", planning, "**Finding out is a task of its own"],
+    ["experiment", planning, "low and medium where useful"],
+    ["experiment", planning, "agent session needs no separate"],
+    ["experiment", planning, "subscription, paid API or programmable cap"],
+    ["experiment", planning, "Apply floor rule 14 to project code's model calls"],
+    ["experiment", planning, "requested from verified settings"],
     ["experiment", planning, "scoring key"], ["planning", planning, "ordinary work"],
     ["review", "tasks/reviews.md", "counterexample"]]) {
     ok(readers.every(role =>
       reading(available, { role, kinds: [kind] }).task.some(t => t.file === file)) &&
       fs.readFileSync(path.join(dir, prefix, file), "utf8").includes(guard),
-      `${prefix || "core itself"}: each role gets ${file} with “${guard}” for ${kind} tasks`);
+      `${prefix || "core itself"}: each role gets ${file} for ${kind} (“${guard}”)`);
   }
   ok(handoff.includes('"The work never waits"') && text.includes("**The work never waits"),
     `${prefix || "core itself"}: even a delegate without startup readings gets the limits of authority`);

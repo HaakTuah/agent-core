@@ -1,7 +1,7 @@
 {
   "rule": "core-changes/holders.md: Staged cases hold what no check reads",
   "holder": ["check: tests/staged-first-test.mjs, in part", "check: tests/staged-second-test.mjs, in part", "check: tests/staged-third-test.mjs, in part", "check: tests/staged-steps-test.mjs, in part", "check: scripts/look.mjs, in part"],
-  "behind": [228, "#2541"],
+  "behind": [228, "#2541", "#1968"],
   "number": "findings; outcome: robust",
   "moment": "task"
 }
