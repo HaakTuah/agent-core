@@ -1,7 +1,7 @@
 - `.github/workflows/security-review.yml`, `.github/workflows/own-security-review.yml`, `.github/workflows/own-security-review-start.yml`,
   `.github/workflows/queue-only.yml`, `scripts/security-review.mjs` with its parts `scripts/review-codex.mjs`, `scripts/review-writers.mjs`,
   `scripts/review-stands.mjs`, `scripts/review-two.mjs`, `scripts/review-every.mjs`, `scripts/review-status.mjs`,
-  `scripts/review-assessment.mjs`, `tests/review-assessment-test.mjs`,
+  `scripts/review-assessment.mjs`, `scripts/review-score.mjs`, `tests/review-assessment-test.mjs`,
   `scripts/code-review-wait.mjs` with its part `scripts/codex-asks.mjs`, `scripts/nit-fix.mjs`,
   `scripts/review-marks.mjs`, `scripts/clean-merges.mjs`, `scripts/power.mjs`, `scripts/pure-sync.mjs`, `tests/pure-sync-later-test.mjs`, `tests/pure-sync-fixture.mjs`, `scripts/pure-revert.mjs`, `scripts/own-head.mjs`, `scripts/comment-only.mjs`, `scripts/comment-only-yaml.mjs`, `scripts/runs-by-itself.mjs`, `tests/comment-only-stage.mjs`,
   `scripts/queue-only.mjs`, `scripts/security-review-host.mjs`, `scripts/security-review-record.mjs`,
@@ -16,7 +16,8 @@
   places (#2048), and compare the status with the host's own record of reviews and rights (#626).
   *Runs:* the runners, with the host's statuses, and the recorder by hand or at the core's monthly state report.
   *Else:* GitHub counts approving accounts. It cannot distinguish sessions sharing a login or apply the
-  different duties one reader may cover. *Bugs:* 5, 2, 0 and 3, and 3 naming the workflow.
+  different duties one reader may cover or enforce the project's score declarations.
+  *Bugs:* 5, 2, 0 and 3, and 3 naming the workflow.
   **Keep** the policy checks. Reusing the comments the jobs already read avoids another service. A change of
   host requires a reader for its records. Missing evidence holds the affected merge.
   *Tried:* 20 November 2026 (#627), the host's ruleset setting `required_review_thread_resolution` beside the status,

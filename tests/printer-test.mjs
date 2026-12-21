@@ -14,6 +14,7 @@ import { pathToFileURL } from "node:url";
 import { bashCommands } from "../scripts/bash-commands.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { MARK, opener, withMark } from "../scripts/guards.mjs";
+import { mended } from "../scripts/mend.mjs";
 import { opener as packagesOpener, unmarked } from "../scripts/packages.mjs";
 import { asLog, asLogLine, failedAbove, printedSync, ruleOf } from "../scripts/printer.mjs";
 import { loadedBy, root, scratchDir, tally } from "../scripts/scratch-core.mjs";
@@ -209,6 +210,41 @@ console.log(String(process.env.CORE_PRINTER_MARK === undefined) + " " + seen.joi
     "a local failure gives the same whole rule and next step once, with the original mend and status", direct.stderr.slice(0, 500));
   ok(usage.status === 1 && usage.stderr.includes("Mend:") && !usage.stderr.includes("The check "),
     "a local check that could not run gives its mend alone");
+  const review = "scripts/code-review-wait.mjs", held = await ruleOf(process.execPath, [review], root);
+  for (const report of [null, "[", '["tasks/reviews.md: What a posted review declares"]']) {
+    ok(held.includes(`What the session ${review} stopped does`) && await ruleOf(process.execPath, [review], root, report) === held,
+      `a missing, malformed or nonempty code review report keeps all its rules (${report})`);
+  }
+  const pull = path.join(tmp, "pull.json"), sha = "a".repeat(40);
+  fs.writeFileSync(pull, JSON.stringify({ state: "open", draft: false, head: { sha } }));
+  const reviewFiles = [pull, comments, comments, comments];
+  const workflow = { ...process.env, GITHUB_ACTIONS: "true", ADVISORY: "false", EVENTS: comments, RIGHTS: comments, FINDINGS: comments };
+  for (const [status, inputs, action] of [
+    [2, [], "<the pull request, as JSON> <its comments, as JSON>"], [1, [comments, base], "GitHub API"],
+    [1, [tmp, comments], "regular file"], [1, [pull, tmp], "regular file"],
+    [1, [...reviewFiles, base], "clean-merges.mjs"], [1, [...reviewFiles, tmp], "clean-merges.mjs"],
+  ]) {
+    const call = [review, ...inputs];
+    const hand = local(call), log = printed([process.execPath, ...call], { cwd: root, env: { ...process.env, GITHUB_ACTIONS: "true" } });
+    ok([hand, log].every(p => p.status === status && !p.stdout && mended(p.stderr) && p.stderr.includes(action))
+      && log.stderr.split("::notice title=Mend::")[1]?.includes(action)
+      && (inputs.length !== 5 || !/GitHub API/u.test(hand.stderr + log.stderr))
+      && (inputs[0] !== tmp || !/delete|lock the conversation/u.test(hand.stderr + log.stderr))
+      && (inputs[1] !== tmp || /256 MiB.*owner in an issue/u.test(hand.stderr))
+      && /^FAIL: .+\n$/u.test(hand.stderr) && /^FAIL: .+\n::notice title=Mend::.+\n$/u.test(log.stderr),
+      `code review without usable inputs gives only its mend (${action}) and no verdict (exit ${status})`, log.stderr.slice(0, 400));
+  }
+  // security-review.yml reads the status and passes a local merge proof (initially []) after the four API files.
+  const answered = (proof, env = workflow) => printed(["--read-status", process.execPath, review, ...reviewFiles, proof], { cwd: root, env });
+  const badProof = answered(base), noProof = answered(comments), badRights = answered(comments, { ...workflow, RIGHTS: base });
+  const verdict = JSON.parse(noProof.stdout);
+  ok(badProof.status === 1 && !badProof.stdout && mended(badProof.stderr)
+    && /^FAIL: .+\n::notice title=Mend::.*clean-merges\.mjs.*\n$/u.test(badProof.stderr)
+    && noProof.status === 0 && verdict.sha === sha && verdict.status.state === "pending" && !noProof.stderr,
+    "the workflow can start with an empty merge list but a broken proof gives no verdict", badProof.stderr.slice(0, 400));
+  ok(badRights.status === 1 && !badRights.stdout && mended(badRights.stderr)
+    && /^FAIL: .+\n::notice title=Mend::.*permissions.*\n$/u.test(badRights.stderr),
+    "a broken RIGHTS list names the workflow's permission lookup", badRights.stderr.slice(0, 400));
   // Both workflow calls must distinguish a head they cannot read from a cap they can compare.
   const copy = path.join(tmp, "caps"), script = path.join(copy, "scripts/size.mjs");
   fs.mkdirSync(path.dirname(script), { recursive: true });
