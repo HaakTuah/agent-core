@@ -225,21 +225,44 @@ function written(real, c, by, then) {
 }
 const total = now => Object.values(now).reduce((s, codes) => s + Object.values(codes).reduce((a, n) => a + n, 0), 0);
 
-/** Check against the baseline and the branch `from` that `at` reads. Only the starter supplies a separate
- *  source tree. The tool, config and baseline stay anchored to the project. */
-export function check(root, c, { write = false, from = "", at = baselineAt, config = "the config", own = isCore, install = INSTALL, limit = LIMIT, view = root } = {}) {
-  const real = fs.realpathSync.native(root);
-  const ours = path.relative(real, real_(install)).split(path.sep).join("/");
-  if (real_(path.resolve(real, c.tool)) !== real_(install)) fail(ownMend`${config}'s "tool" names ${c.tool}, not the install beside the script that runs the check (${ours}), the only compiler it runs. Mend: write "tool" as "${ours}"`);
+function measure(source, c, install, limit) {
   let walked = { files: [], hits: [] };
-  const source = fs.realpathSync.native(view);
   const ran = run(source, c, () => (walked = directives(source, c, languageOf(c))), install, limit);
-  if (ran.none) return readNothing(own, ran);
+  if (ran.none) return ran;
   unhidden(source, walked, ran.result, languageOf(c));
   // (errors counted in the files the walk gave alone: never in a file of the copy's, or outside the project, that the
   // code reaches by an import or a reference, whose errors the project may not mend)
   const given = new Set(walked.files.map(f => shown(source, f)));
-  const by = Object.fromEntries(Object.entries(ran.result.by).filter(([f]) => given.has(f))), then = baselineOf(real, path.resolve(real, c.baseline));
+  const by = Object.fromEntries(Object.entries(ran.result.by).filter(([f]) => given.has(f)));
+  return { by, walked, readBaseline: ran.result.listed.has(path.resolve(source, c.baseline)) };
+}
+
+// TypeScript can import the new config or the baseline itself. Where it reads the latter,
+// accept the first count only if it still holds with that exact baseline in place.
+function firstCount(view, c, config, install, limit) {
+  const source = fs.realpathSync.native(view.root);
+  if (c.language === "python") return measure(source, c, install, limit);
+  view.put(config, `${JSON.stringify(c, null, 2)}\n`);
+  view.put(c.baseline, "{}\n");
+  const first = measure(source, c, install, limit);
+  if (!first.readBaseline) return first;
+  const baseline = by => `${JSON.stringify(keyed(counted(by)), null, 2)}\n`;
+  const text = baseline(first.by);
+  view.put(c.baseline, text, true);
+  const again = measure(source, c, install, limit);
+  if (!again.none && baseline(again.by) !== text) fail(ownMend`the counts depend on ${c.baseline} itself. Mend: remove the import of that baseline before writing it`);
+  return again;
+}
+
+/** Check against the baseline and the branch `from` that `at` reads. Only the starter supplies a separate
+ *  source tree. The tool, config and baseline stay anchored to the project. */
+export function check(root, c, { write = false, from = "", at = baselineAt, config = "the config", own = isCore, install = INSTALL, limit = LIMIT, view = undefined } = {}) {
+  const real = fs.realpathSync.native(root);
+  const ours = path.relative(real, real_(install)).split(path.sep).join("/");
+  if (real_(path.resolve(real, c.tool)) !== real_(install)) fail(ownMend`${config}'s "tool" names ${c.tool}, not the install beside the script that runs the check (${ours}), the only compiler it runs. Mend: write "tool" as "${ours}"`);
+  const measured = view ? firstCount(view, c, config, install, limit) : measure(real, c, install, limit);
+  if (measured.none) return readNothing(own, measured);
+  const { by, walked } = measured, then = baselineOf(real, path.resolve(real, c.baseline));
   if (write) return written(real, c, by, then);
   const now = keyed(counted(by));
   if (!then) fail(ownMend`${c.baseline} ${then === null ? "is not there" : "is no object of files to codes to whole counts of one or more"}. Mend: ${then === null ? "write it" : `take it back as main holds it (git checkout origin/main -- ${c.baseline}), or write it`} with node scripts/types.mjs ${config} --write`);
@@ -288,7 +311,7 @@ function unwritten(root, from, own, language, install) {
 
 /** The script as a command: its arguments, the project's root and the environment; { code, out, err }, each a list of
  *  lines. With no config named, each language's default in turn (LANGUAGES), Python's only where it stands. */
-export function types(argv, { root = process.cwd(), env = process.env, own = isCore, install = INSTALL, view = root } = {}) {
+export function types(argv, { root = process.cwd(), env = process.env, own = isCore, install = INSTALL, view = undefined } = {}) {
   const write = argv.includes("--write"), named = argv.find(a => !a.startsWith("--")), from = env.TYPES_BASE ?? "";
   try {
     if (named !== undefined && !inProject(named)) fail(ownMend`${named} is no path inside the project. Mend: name the config by its path from the project's root, as ${DEFAULT}`);

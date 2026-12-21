@@ -228,11 +228,14 @@ function writeKit(o, here, pin, out, held) {
   // (the folder of the mutation tool the manifest names, its package list and npm config written as mutation-tools.mjs
   // --write writes them, before the licence check's config, which names that npm config)
   const tool = setUp(here, o.mutation), mutation = MUTATION.tools[o.mutation?.tool];
-  const types = firstTypes(here, held), made = [...tool.written, ...types.staged];
-  // (the shape and type baselines and the tool's lock file are generated and never split)
-  const skip = ["checks/shape-baseline.json", ...[...made, ...types.unstaged].filter(f => f.endsWith("-baseline.json")), ...(mutation?.folder ? [`${mutation.folder}/package-lock.json`] : [])];
-  if (!there("checks/sizes.json")) { write("checks/sizes.json", `${JSON.stringify(sizes(Object.fromEntries(startOf(Object.fromEntries(out)).filter(there).map(f => [f, sizeOf(path.join(here, f), here)])), skip), null, 2)}\n`); made.push("checks/sizes.json"); }
-  // (the versions check's config, with no entry yet: the project names each version Dependabot cannot see; #1095, point 6)
+  const made = [...tool.written];
+  // TypeScript can import even the size marks naming its own baseline.
+  const marks = there("checks/sizes.json") ? null : typeFiles => {
+    const skip = ["checks/shape-baseline.json", ...typeFiles.filter(f => f.endsWith("-baseline.json")), ...(mutation?.folder ? [`${mutation.folder}/package-lock.json`] : [])];
+    const bytes = Object.fromEntries(startOf(Object.fromEntries(out)).filter(there).map(f => [f, sizeOf(path.join(here, f), here)]));
+    return `${JSON.stringify(sizes(bytes, skip), null, 2)}\n`;
+  };
+  // (the project names each version Dependabot cannot see; #1095, point 6)
   if (o.versions && !there(VERSIONS)) { write(VERSIONS, `${JSON.stringify(VERSIONS_START, null, 2)}\n`); made.push(VERSIONS); }
   let config = null;
   if (!there("checks/licences.json")) {
@@ -240,8 +243,12 @@ function writeKit(o, here, pin, out, held) {
     write("checks/licences.json", `${JSON.stringify(config, null, 2)}\n`); made.push("checks/licences.json");
   }
   git(["add", "--", ...written, ...made, "core"], here, guarded());
+  made.push(...firstBaselines(here));
+  const types = firstTypes(here, held, marks), last = [...types.staged];
+  if (marks) { write("checks/sizes.json", marks([...types.staged, ...types.unstaged])); last.push("checks/sizes.json"); }
+  if (last.length) git(["add", "--", ...last], here, guarded());
   // (what is left for the tool: where the licence check's config stood, the project's own, each entry it would name is asked)
-  return { pending: types.pending, written, left, made: [...made, ...firstBaselines(here)], tool: [tool.blocked, ...leftFor(mutation, there, config)].filter(Boolean) };
+  return { pending: types.pending, written, left, made: [...made, ...last], tool: [tool.blocked, ...leftFor(mutation, there, config)].filter(Boolean) };
 }
 
 // What the kit wrote, and what it leaves for the project and for the owner.

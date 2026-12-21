@@ -1,5 +1,6 @@
 // #3174: one command must end attached with real type baselines for existing code, its reading still due.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { removeScratch, scratch, scratchEnv } from "../scripts/scratch-core.mjs";
@@ -199,4 +200,74 @@ for (const name of ["worse", "better", "deleted", "mixed", "hidden", "module", "
   assert.ok(!fs.existsSync(path.join(dir, "checks/types-baseline.json")));
   removeScratch(dir);
   console.log("ok   deleted source cannot hide incomplete type setup");
+}
+
+// The type checker may import what the starter itself adds, including its own config and baseline.
+{
+  const dir = fresh("starter-imports");
+  const put = (file, text) => fs.writeFileSync(path.join(dir, file), text);
+  put("b.py", "n: int = 1");
+  const inputs = ["checks/shape.json", "checks/sizes.json", "checks/shape-baseline.json", ".github/types.json",
+    "checks/types-baseline.json", ".github/types-python.json", "checks/types-python-baseline.json"];
+  for (const [i, file] of inputs.entries()) put(`f${i}.ts`, `import data from "./${file}"; export const n: number = data${i === 0 ? ".baseline" : ""}`);
+  git(dir, "add", ".");
+  git(dir, "commit", "-qm", "imports of starter files");
+  assert.match(start(dir), /^attached: yes$/mu);
+  const saved = JSON.parse(git(dir, "show", ":checks/types-baseline.json"));
+  assert.deepEqual(Object.values(saved), inputs.map(() => ({ TS2322: 1 })));
+  git(dir, "commit", "-qm", "as staged");
+  assert.equal(git(dir, "status", "--porcelain"), "");
+  const before = run(dir, "core/scripts/types.mjs");
+  assert.equal(before.status, 0, before.out);
+  assert.match(before.out, /read 7 files: 7 errors/u);
+  put("f0.ts", 'import data from "./missing.json"; export const n = data');
+  const after = run(dir, "core/scripts/types.mjs", ".github/types.json");
+  assert.equal(after.status, 1, after.out);
+  assert.match(after.out, /f0\.ts TS2307 1 \(baseline 0\)/u);
+  removeScratch(dir);
+  console.log("ok   starter outputs count as imports without buying a future missing module");
+}
+
+// Importing the baseline can make a count disappear the moment the file is written.
+{
+  const dir = fresh("unstable"), key = createHash("sha256").update("index.ts").digest("hex");
+  fs.writeFileSync(path.join(dir, "index.ts"), `import data from "./checks/types-baseline.json"; export const key: keyof typeof data = "sha256:${key}"`);
+  git(dir, "add", ".");
+  const out = start(dir);
+  assert.match(out, /counts depend on checks\/types-baseline\.json itself/u);
+  assert.match(out, /^attached: no/mu);
+  for (const f of [".github/types.json", "checks/types-baseline.json"]) assert.ok(!fs.existsSync(path.join(dir, f)));
+  removeScratch(dir);
+  console.log("ok   no staged allowance from a self-changing baseline");
+}
+
+// Test the limits without copying hundreds of MiB, or asking the OS for a 4096-byte symlink.
+{
+  const { inputFits } = await import("../scripts/kit-types.mjs");
+  const file = 64 << 20, total = 256 << 20;
+  assert.ok(inputFits(file, total - file));
+  for (const bad of [file + 1, -1, null, "1", "<script>", "../x"]) assert.ok(!inputFits(bad, 0));
+  assert.ok(!inputFits(file, total - file + 1));
+  for (const length of [4096, 4097]) {
+    const dir = fresh(`link-${length}`);
+    fs.writeFileSync(path.join(dir, "index.ts"), "export const n = 42");
+    git(dir, "add", "index.ts");
+    const target = "./".repeat(2044) + (length === 4096 ? "" : "/") + "index.ts";
+    assert.equal(target.length, length);
+    fs.writeFileSync(path.join(dir, "target"), target);
+    const id = git(dir, "hash-object", "-w", "--", "target");
+    git(dir, "update-index", "--add", "--cacheinfo", `120000,${id},pointer`);
+    const out = start(dir), pair = git(dir, "ls-files", "--", ".github/types.json", "checks/types-baseline.json");
+    assert.ok(git(dir, "ls-files", "--stage", "--", "pointer").includes(id));
+    if (length === 4096) {
+      assert.match(out, /^attached: yes$/mu);
+      assert.equal(pair, ".github/types.json\nchecks/types-baseline.json");
+    } else {
+      assert.match(out, /link target.*4096 bytes/u);
+      assert.match(out, /^attached: no/mu);
+      assert.equal(pair, "");
+    }
+    removeScratch(dir);
+  }
+  console.log("ok   file, total and indexed link bounds");
 }

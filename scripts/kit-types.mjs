@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { RETRIED } from "./removal-retries.mjs";
 import { ownFiles, READ_MOST } from "./own-files.mjs";
-import { ownText } from "./own-read.mjs";
+import { ownText, readOwn } from "./own-read.mjs";
 import { firstLink, inProject, parseBounded } from "./guards.mjs";
 import { blobId } from "./twice-files.mjs";
 import { held } from "./step-writers.mjs";
@@ -16,7 +16,8 @@ import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
-const languages = [{ step: types, ...TYPESCRIPT }, { step: python, ...PYTHON_STEP }];
+// TypeScript may import the Python check's config and baseline too.
+const languages = [{ step: python, ...PYTHON_STEP }, { step: types, ...TYPESCRIPT }];
 export const TYPE_FILES = languages.flatMap(l => [l.config, l.baseline]);
 
 // Read the index itself. A diff can miss skipped files, or apply a filter the compiler never sees.
@@ -47,16 +48,17 @@ function required(root, index, sources, code) {
   return inputs;
 }
 
-const blob = (root, id, maxBuffer) => gitExec(["--no-replace-objects", "cat-file", "blob", id], { cwd: root, maxBuffer, stdio: ["ignore", "pipe", "ignore"] });
+function blob(root, id, maxBuffer) {
+  try { return gitExec(["--no-replace-objects", "cat-file", "blob", id], { cwd: root, maxBuffer, stdio: ["ignore", "pipe", "ignore"] }); }
+  catch { throw new Error(`check the indexed ${maxBuffer === READ_MOST ? "file" : "link target"} is readable and no larger than ${maxBuffer} bytes, then finish the type step.`); }
+}
 
-// Sources and enclosing manifests must also match the disk. The kit's fresh copy is about
-// to be staged too. Read other inputs by blob id if the disk has changed.
+// Sources and enclosing manifests must also match the disk. Read other inputs by blob id if the disk has changed.
 function bytesOf(p, f, id, match) {
   if (!inProject(f) || /[\\:\ufffd]/u.test(f) || path.posix.normalize(f) !== f) return null;
-  const copy = f.startsWith(p.copyPath);
-  if (!copy && !id) return null;
+  if (!id) return null;
   const data = ownText(path.join(p.root, f), { root: p.root, bytes: true, linked: false, bound: READ_MOST });
-  if (copy || (data !== null && blobId(data) === id)) return data;
+  if (data !== null && blobId(data) === id) return data;
   return match ? null : blob(p.root, id, READ_MOST);
 }
 
@@ -70,6 +72,25 @@ function fileLinks(p, index) {
   return true;
 }
 
+// Charge the generated inputs against the same limits as the indexed ones.
+export function inputFits(size, used) {
+  return Number.isSafeInteger(size) && size >= 0 && size <= READ_MOST && Number.isSafeInteger(used) && used >= 0 && used + size <= (1 << 28);
+}
+
+function compilerView(root) {
+  let used = 0;
+  const put = (f, data, replace = false) => {
+    if (!inProject(f)) throw new Error("keep compiler inputs inside the project.");
+    const size = Buffer.byteLength(data);
+    if (!inputFits(size, used)) throw new Error("keep each compiler input within 64 MiB and their total within 256 MiB, then finish the type step.");
+    used += size;
+    const dest = path.join(root, f);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, data, { flag: replace ? "w" : "wx" });
+  };
+  return { root, put };
+}
+
 // Imports can resolve outside the paths given to the compiler. Include its other inputs too,
 // never an ignored declaration, generated module or link from the working tree.
 function projectInputs(p, index, sources, code, view) {
@@ -77,19 +98,15 @@ function projectInputs(p, index, sources, code, view) {
   const mustMatch = required(p.root, index, sources, code);
   const inputs = new Set(mustMatch);
   const extra = code === TYPESCRIPT.code ? /\.json$/iu : /(?:^|\/)py\.typed$|\.(?:pyd|so)$/iu;
-  for (const f of index.keys()) if (extra.test(f)) inputs.add(f);
-  for (const f of p.files) if (f.startsWith(p.copyPath) && (code.test(f) || extra.test(f))) inputs.add(f);
-  let total = 0;
+  for (const f of index.keys()) if (code.test(f) || extra.test(f)) inputs.add(f);
   for (const f of inputs) {
     if (f.split("/").includes("node_modules")) {
       if (mustMatch.has(f)) return false;
       continue;
     }
     const data = bytesOf(p, f, index.get(f), mustMatch.has(f));
-    if (data === null || (total += data.length) > (1 << 28)) return false;
-    const dest = path.join(view, f);
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.writeFileSync(dest, data, { flag: "wx" });
+    if (data === null) return false;
+    view.put(f, data);
   }
   return true;
 }
@@ -121,16 +138,20 @@ function claimed(root, index) {
   return TYPE_FILES.filter(f => reserved.has(path.resolve(root, f).toLowerCase()));
 }
 
-function writeFirst(p, busy, step, index, sources, code) {
+function writeFirst(p, busy, step, index, sources, code, result, marks) {
   if (!index) return step.write(p, busy, { first: true });
-  const view = fs.mkdtempSync(path.join(os.tmpdir(), "kit-types-"));
+  const view = compilerView(fs.mkdtempSync(path.join(os.tmpdir(), "kit-types-")));
   try {
     if (!projectInputs(p, index, sources, code, view)) throw new Error("the type inputs could not be verified against the index. Check the selected sources, links and package settings on a clean checkout before finishing the type step.");
+    if (code === TYPESCRIPT.code) {
+      for (const f of result.staged) view.put(f, readOwn(path.join(p.root, f), { root: p.root, bound: READ_MOST, bytes: true, linked: false }));
+      if (marks) view.put("checks/sizes.json", marks([...result.staged, TYPESCRIPT.baseline, ...result.unstaged]));
+    }
     return step.write(p, busy, { first: true, view });
-  } finally { fs.rmSync(view, { recursive: true, force: true, ...RETRIED }); }
+  } finally { fs.rmSync(view.root, { recursive: true, force: true, ...RETRIED }); }
 }
 
-export function firstTypes(root, files) {
+export function firstTypes(root, files, marks) {
   const result = { staged: [], unstaged: [], pending: false };
   // An earlier pin has no kit writer. Its own verdict says what it needs.
   if (!fs.existsSync(path.join(root, "core/scripts/kit-types.mjs")) || !languages.some(l => files.some(f => l.code.test(f)))) return result;
@@ -152,7 +173,7 @@ export function firstTypes(root, files) {
     }
     try {
       const output = staged ? result.staged : result.unstaged;
-      output.push(...writeFirst(p, busy, step, staged ? index : null, sources, code));
+      output.push(...writeFirst(p, busy, step, staged ? index : null, sources, code, result, marks));
     } catch (e) { console.log(`note ${config} left to set up: ${plain(e.message, root)}`); }
   }
   if (result.unstaged.length) console.log(`Type setup on disk only, unstaged: ${result.unstaged.join(", ")}. Include these files with their sources in the first pull request. Check the counts again if the sources change.`);

@@ -355,7 +355,8 @@
      `no_type_check`, in the files the paths hold, failing; that report counted and printed
      only for the files the config's paths give it, never a file of the copy's.
      For a staged first baseline (`scripts/kit-types.mjs`), the compiler reads a temporary tree of indexed inputs
-     and the kit's own modules. The starter copies regular files only, with source bytes verified against the index,
+     and the kit's new files. If TypeScript reads its own baseline, the counts must hold with that baseline in place.
+     The starter copies regular files only, with source bytes verified against the index,
      and never copies installed packages. Unverifiable inputs leave setup pending.
      Limits: 256 MiB each for a Git listing and the temporary inputs per checker, 64 MiB per input,
      4,096 bytes per indexed link target, 1 MiB of the config, 256 MB of the compiler's report,
