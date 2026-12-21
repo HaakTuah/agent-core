@@ -272,12 +272,13 @@ jobs:
             # reintroduction, check both manifests, then identify the reader
             # that actually governed the copy before the merge.
             if [ -n "${2:-}" ]; then
-              local reader
+              local reader manifest
               trial_read "commits?path=$(jq -rn --arg v "$p" '$v | @uri')&sha=$parent&per_page=1" \
                 | jq -e '. == []' > /dev/null || return 0
-              trial_read "contents/core-manifest.md?ref=$parent" --jq .content \
-                | env -u GH_TOKEN timeout 2 "${answered[@]}" node "$ROOT/scripts/review-every.mjs" --score-manifest \
-                | grep -qx same || return 0
+              # Read to EOF before comparing. An early match can break the printer's final write.
+              manifest=$(trial_read "contents/core-manifest.md?ref=$parent" --jq .content \
+                | env -u GH_TOKEN timeout 2 "${answered[@]}" node "$ROOT/scripts/review-every.mjs" --score-manifest) || return 0
+              [ "$manifest" = same ] || return 0
               reader=$(trial_read "contents/$ROOT/scripts/review-marks.mjs?ref=$parent" --jq .sha) || return 0
               [[ "$reader" =~ ^[0-9a-f]{40}$ ]] && echo "$at $reader"
               return 0
