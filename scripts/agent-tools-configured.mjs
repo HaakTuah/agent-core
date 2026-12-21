@@ -11,7 +11,7 @@
 // `.github/copilot/settings.local.json` ("Copilot sessionStart: <command>"), the plug-ins and marketplaces those settings
 // name ("Copilot name@marketplace"; #2250), and its tool servers in each `.mcp.json` and `.github/mcp.json` of any
 // folder ("Copilot <folder>/<name>"; those of the root's `.mcp.json` under "mcpServers" being Claude's, named
-// once); and Antigravity's, its `.agents/hooks.json` and, in its older folder, `.agent/hooks.json`, each held whole.
+// once); and Antigravity's, its `.agents/hooks.json` and, in its older folder, `.agent/hooks.json`, each native handler by hook name, event, position, matcher and command.
 // What a person or a machine configures outside the repository is no file of the project's (floor rule 18); another
 // tool's settings (Kiro's agents under `.kiro/agents`, say, or the plug-ins and marketplaces a Codex config names), and
 // where a plug-in's marketplace or a tool server's command points, are the review's. Claude

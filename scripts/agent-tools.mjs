@@ -1,3 +1,6 @@
+// Last line: yes
+// Done: Reject unlisted agent tools, inconsistent inventory entries, invalid settings, unsafe paths
+// and violations of pin and hook source requirements, subject to the baselines and exceptions below.
 // The agent-tools check (floor topic 15, "An agent's own tools are code with its sign-ins"; core archive 225): every
 // plug-in, tool server, skill and hook a project configures for its agents is listed under "agentTools" in its licence
 // check's config, each entry { "kind", "name", "publisher", "version" }: kind one of plugin, server, skill, hook; a
@@ -45,6 +48,7 @@ import { baseOf } from "./licences.mjs";
 import { forget, textAt } from "./git-objects.mjs";
 import { logged, loggedCause, opener, parseBounded } from "./guards.mjs";
 import { notInstalled, unreached } from "./packages.mjs";
+import { retainAntigravity } from "./agent-tools-antigravity.mjs";
 import { configured } from "./agent-tools-configured.mjs";
 import { describe, show, MAIN, listed, SKILL_FOLDERS, skillKey } from "./agent-tools-entries.mjs";
 import { listings, shown, modules, forgetTexts, notFile, listing, shownNotBlob } from "./agent-tools-listing.mjs";
@@ -185,6 +189,7 @@ function run(root, file, { core = false, base = baseOf(root), ways = installedBy
   const checked = check(head, list, kit, file, ways.installs), { problems, unlisted, pins } = checked;
   const baseProject = base ? readProject(root, base) : null, baseList = base ? listed(baseConfig, file) : null;
   const mended = mendedBase(root, base), held = heldBy(head, baseProject, mended);
+  retainAntigravity(head, baseProject, baseList, list);
   const stood = heldBefore(checked, { head, baseProject, baseList, held, core, mended });
   const unread = unreadOf(head, baseProject, core);
   const fail = [...head.problems, ...problems].filter(p => !stood.has(p) && !unread.has(p)).concat(ways.fail);
