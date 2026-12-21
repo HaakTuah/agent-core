@@ -126,24 +126,26 @@ The main lane follows file order.
 - **An orchestrator may work the file** when the owner starts it or directs the adviser to
   (`roles/adviser.md`). Even with no free line, stop only under "One yes covers a whole job" in `roles/orchestrator.md`.
   Skip the sync and `setup/sync-notes.md` steps here. Nothing changes it. Reason: the core has no copy. Held by nothing yet.
-- **One batch, then one release** (#1413, point 4). Batch queue lines merged since the latest
-  release commit. Trial due after ten lines or seven days with one or more, from that commit.
-  `node scripts/release-due.mjs` counts closes by merged PR or writer, naming unreadable closes
-  without counting them. The one condition that changes it makes trial due at any count with no
+- **One batch, then one release** (#1413, point 4). Since the last release commit, ten merged queue
+  lines or seven days with one or more make a trial due. `node scripts/release-due.mjs` counts
+  closes by merged PR or writer, listing but excluding unreadable ones.
+  The one condition that changes it: trial due at any count with no
   available line, open session PR or open issue to queue and all checks green on latest `main`.
-  No repeat while an uncut trial record past the newest release stands, save renewal (#2413).
-  On the look's "A release's trial is due" or finding the queue worked through, the orchestrator
-  assigns a trial lane. Its record's merge triggers the cut (`.github/workflows/release.yml`, standing
-  authority under `core-changes/releases.md`, #2355). Merges after the tried commit join the next batch.
-  - Ship 10 (#2474) before 11 (#2537). Advance both now. Favour blockers, critical paths, valuable
-    work underway, features then upkeep, adjusting for urgency, risk or measured gains. Keep draft,
-    isolation, trial and publication holds. No line waits for release. Backlog clearance is no gate.
-  - Apply "Owner decisions" (`tasks/tools.md`). Use existing records in substantive reports for
-    each release's requirements met and left, #692 point 7 and further trial, dependencies cleared
+  No repeat for a pending trial record past that release, save renewal (#2413).
+  On the look's "A release's trial is due" or queue exhaustion the orchestrator assigns a trial
+  lane. Record merge starts the workflow. Merges after the tried commit join the next batch.
+  - To plan, delegate or resume releases read "Release decisions" in `core-changes/releases.md`.
+    From 12, concessions need the owner. Hold 12 and its trial record for the owner's final
+    architectural acceptance (#3193).
+  - Favour blockers, critical paths, valuable work underway, features then upkeep, adjusting for
+    urgency, risk or measured gains. Keep draft, isolation, trial and publication holds.
+    No line waits for release. Backlog clearance is no gate.
+  - Apply "Owner decisions" (`tasks/tools.md`). Substantive reports use existing records for
+    requirements met and left per release, #692 point 7 and further trial, dependencies cleared
     and left, features vs support, integration rate, inventory, material idle capacity and why,
     routing, failure, rework and cost evidence.
-  - Reason: large batches delayed fixes. Held in part by `tests/release-due-test.mjs` (counts,
-    marks and look's issue). Nothing checks dispatch or reporting.
+  - Reason: large batches delayed fixes. Held in part by `tests/release-due-test.mjs`
+    (counts, marks, look's issue). Dispatch and reporting unchecked.
 - **A batch is sized by what the projects can take:** after a sync, give the owner available measures
   from "The core is measured as a feature is" (`core-changes/releases.md`). Only the owner's word
   changes the marks in `scripts/release-due.mjs`. No work waits for figures. Reason: upkeep competes

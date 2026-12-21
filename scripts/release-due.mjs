@@ -28,7 +28,7 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
 import { aCommit, aLogin, aRepository, oneLine, parseBounded } from "./guards.mjs";
 import { LARGEST, linesOf } from "./queue.mjs";
-import { TRIAL, TRIAL_BRANCH, trialAt } from "./release-trial.mjs";
+import { RECORD_HOLD, TRIAL, TRIAL_BRANCH, trialAt } from "./release-trial.mjs";
 import { fixturePush } from "./trial-fixtures.mjs";
 import { TESTS, fullRun, inFull } from "./full-tests.mjs";
 import { MAIN_LEG, RUN_FIELDS, TRIED_LEG, runsAt } from "./main-checks.mjs";
@@ -367,8 +367,8 @@ export function dueness(read, closed, now, left = { unread: [], other: [] }) {
     const { run, attempt } = read.superseded;
     return { due: true, merged, days, said: `Due for a fresh reading and record on ${trialed}. Run ${run}, attempt ${attempt} superseded attempt ${read.record.attempt}. Require all five Linux upgrade jobs together. Rerun the whole workflow if needed. ${count}.` };
   }
-  if (trialed && fault) return { due: true, merged, days, said: `Due (a renewed trial, on main's newest commit): the trial's record names ${trialed.slice(0, 7)}, which has a fault of its own that main's newest commit is clear of (${fault.join("; ").slice(0, 400)}), so its cut can never stand; where a retry passes, the cut can proceed once any superseded fixture record has been replaced (core-changes/releases.md, "A release is cut from the commit its trial tried"; #2376, point 2). ${count}.` };
-  if (trialed) return { due: false, merged, days, said: `Not due: the trial's record names ${trialed.slice(0, 7)}, past ${release.name}, so its trial has run; the release workflow cuts its release by itself once every check on that commit holds, its daily run trying again where one did not (core-changes/releases.md, "A release is cut on the owner's word"). ${count}.` };
+  if (trialed && fault) return { due: true, merged, days, said: `Due (a renewed trial, on main's newest commit): the trial's record names ${trialed.slice(0, 7)}, which has a fault of its own that main's newest commit is clear of (${fault.join("; ").slice(0, 400)}). Even if a retry passes, replace any superseded fixture record and respect all release holds (core-changes/releases.md, "A release is cut from the commit its trial tried"; #2376, point 2). ${count}.` };
+  if (trialed) return { due: false, merged, days, said: `Not due: the trial's record names ${trialed.slice(0, 7)}, past ${release.name}, so its trial has run. The daily workflow retries the cut subject to all holds (core-changes/releases.md, "A release is cut on the owner's word"). ${count}.` };
   if (renew) return { due: true, merged, days, said: `Due (a renewed trial, on main's newest commit): the trial's record names ${renew.tried.slice(0, 7)}, whose workflows are not main's, so GitHub lets the cut tag none on it, and what ships changed since (${renew.files.slice(0, 10).join(", ")}${renew.files.length > 10 ? ` and ${renew.files.length - 10} more` : ""}); the renewed trial's record starts the cut again (core-changes/releases.md, "A release is cut from the commit its trial tried"; #2413). ${count}.` };
   const due = merged.length >= LINES || (days >= DAYS && merged.length >= 1);
   const why = merged.length >= LINES ? `${LINES} or more lines merged` : due ? `${DAYS} days or more with at least one merged` : `under ${LINES} lines, and ${days >= DAYS ? "none merged" : `under ${DAYS} days`}`;
@@ -398,7 +398,8 @@ export function dueIssue({ manifest, at, repo }, read = () => readGit(gitIn(ROOT
     body: [
       `A release's trial is due (\`node scripts/release-due.mjs\`; AGENTS.md, "One batch, then one release"). ${d.said}`,
       "",
-      "A task the orchestrator gives a lane: a builder at the strongest tier tries the release on " + target + ", from the brief `node scripts/trial-brief.mjs <that commit>` prints, and records it with `node scripts/release.mjs --trial` in a pull request of its own (core-changes/releases.md, \"Each release is tried on core fixtures first\"); once that record merges holding no cut, this issue closes and the release workflow cuts the release by itself (#2355). The lines that merge after the commit tried go to the next batch.",
+      RECORD_HOLD,
+      "A task the orchestrator gives a lane: a builder at the strongest tier tries the release on " + target + ", from the brief `node scripts/trial-brief.mjs <that commit>` prints, and records it with `node scripts/release.mjs --trial` in a pull request of its own (core-changes/releases.md, \"Each release is tried on core fixtures first\"). Merging the qualifying record closes this issue and starts the release workflow (#2355). The lines that merge after the commit tried go to the next batch.",
     ].join("\n"),
   };
 }

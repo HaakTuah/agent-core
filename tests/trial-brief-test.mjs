@@ -33,6 +33,7 @@ ok(cli.stderr?.trimEnd().endsWith("Mend: run `node scripts/trial-brief.mjs <the 
 ok(cli.stdout === "", "the refused command prints no brief to stdout", cli.stdout);
 
 const text = brief(SHA, { run: 312, attempt: 2 });
+ok(/Release 12.*explicit final acceptance/.test(text), "the trial brief keeps the record on hold for the owner's decision");
 const mark = `git push origin ${SHA}:refs/heads/release-trial`;
 const record = `release.mjs --trial ${SHA} --adoption`;
 ok(text.includes("agents-stop") && text.includes(mark) && text.includes("Never force")

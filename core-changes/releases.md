@@ -1,14 +1,49 @@
 # Releases and their trials
 
-Read in the core by whoever builds a release, its trial or a check of either, or takes the core's review or state
-report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `trial-*`,
+Read in the core by whoever plans, delegates, resumes or builds a release, its trial or a check
+of either, or takes the core's review or state report: the kinds `trial` and `audit`,
+the paths `own-look.yml`, `release*`, `trial-*`,
 `state-report.mjs`, `core-cost.mjs`, `evidence.mjs`, `staged-rates.mjs` and `EVIDENCE.md`.
 
-- **A release is cut on the owner's word** (#2355). By default a release of the core is cut by the `release` workflow
-  (`.github/workflows/release.yml`) by itself, on criteria the owner set, since another owner's project takes the core
-  only from a release (`README.md`, "How a project takes the core", point 1): the owner's standing word is that the core
-  may be handed on for each batch whose trial is due ("One batch, then one release") and has passed. The owner tags
-  nothing by hand. It cuts only where every check on the commit it stands on has passed and, once the staged cases hold
+- **Release decisions.** From Release 12 onwards, work autonomously within approved objectives
+  and safeguards. Follow [the owner's decision of 21 December 2026](https://github.com/HaakTuah/agent-core/issues/2965#issuecomment-7922018054).
+  Only a new, direct, explicit decision by the owner personally naming the change and consequences
+  can postpone a central objective or move it to another release, remove or materially weaken
+  a release objective, redefine success to lower the ambition, substitute a materially
+  narrower experiment or implementation, accept an unresolved or inconclusive result for a
+  requirement, waive a material criterion or allow release without its central purpose.
+  Nothing changes it. No agent, stand-in, successor or automation can decide this. Delegation
+  (#699), permission to continue or publish, silence, difficulty, time or resource pressure,
+  the exceptions for 10 and 11 (#2474, #2537) and #692's inconclusive route grant no such authority.
+  - Give each proposed concession its own prominent request, separate from routine approvals
+    ("Owner decisions", `tasks/tools.md`). State the original objective, remaining gap, why,
+    attempts, credible alternatives, exact concession, effects on the release and long-term vision,
+    and recommendation. Continue productive authorised work. If none remains, preserve the hand-off,
+    report the precise blocker and stop unnecessary spending. Invent no work.
+  - Release 12 must deliver [The idea](../README.md#the-idea), still outstanding after 11 (#3193).
+    Test every obligation against one framework across models, providers and generations.
+    As capability grows, require less instruction, assistance and correction with the same
+    protections. Have the owner review the complete inventory, dispositions and options.
+    Show what can be automatic, what needs timely
+    guidance or judgment, and what actually works. Check early, preserve independent scrutiny
+    and compare representative outcomes, total cost, quality and uncertainty against alternatives.
+    Counts, reading size and ordinary qualification cannot prove net value.
+  - At planning and after any change of session, tool or context, recover the dated decisions at
+    source. Carry them and remaining holds into briefs and hand-offs. Distinguish proposals from
+    approved criteria and observed results. Explicit owner approval of measurable acceptance
+    criteria for 12, design selection after owner review and final acceptance of the outcome
+    are separate decisions. Never infer one from another.
+  Reason: a passing trial cannot settle an architectural judgment. Held by nothing yet.
+- **A release is cut on the owner's word** (#2355). By default the `release` workflow
+  (`.github/workflows/release.yml`) cuts each due batch after its trial passes, subject to
+  "Release decisions" and all existing holds. The owner tags nothing by hand.
+  For Release 12, #3193 supersedes automatic authority under #2355, #1413 and #2413. Hold every
+  new cut and the trial record's merge even if a mistaken tag takes the next number.
+  Only after the owner's explicit personal final acceptance of
+  the architectural outcome, lift the block by a separate authorised, independently reviewed PR
+  citing that exact decision. Keep every ordinary gate. Neither a manual start nor a retry lifts
+  the block. Old runs retain their event's code and trial input.
+  It cuts only where every check on the commit it stands on has passed and, once the staged cases hold
   a release ("Staged cases hold what no check reads"), no case failed in its last run: the tag `release-N` on that
   commit, never moved or deleted afterwards; where one does not hold, it cuts nothing and says the mend in its run. The
   one condition that changes it: while the owner's stop switch, the branch `agents-stop`, stands on the core's
@@ -39,7 +74,7 @@ report: the kinds `trial` and `audit`, the paths `own-look.yml`, `release*`, `tr
   passes and the cut goes on (#2376, point 2). The trigger is the
   trial's record merging on `main`, the daily run where a cut was held, or the owner's start by hand. A fix the trial finds moves the trial to a newer commit, whose
   record then names it. It does not mean that a tag is ever moved, that a check passed on a later commit stands for the
-  commit tried, that anything that ships goes out untried, that a step goes to the owner, or that a release is cut on a
+  commit tried, that anything that ships goes out untried, or that a release is cut on a
   merge alone or from a commit whose push's checks failed (floor rule 12); nor that a login or secret is made for the
   cut, which waits for the owner's yes (`floor/topics/accounts.md`).
   Reason: while the cut had to be on `main`'s newest commit, merging stopped for the length of a trial, or the trial ran

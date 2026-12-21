@@ -12,3 +12,4 @@ The index, and how an item is written: `archive/instructions.md`.
      being an issue a line of the queue named that closed as completed since; the scheduled look keeps an issue while a
      trial is due. The reason: a big batch holds every fix in it back for weeks. It stands behind "One batch, then one
      release" in `AGENTS.md`.
+     Changed by: #2965.12.

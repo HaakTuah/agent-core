@@ -9,7 +9,7 @@ import { started } from "./started.mjs";
 import { ghApi } from "./labels.mjs";
 import { held } from "./release.mjs";
 import { fullRun, inFull } from "./full-tests.mjs";
-import { TRIAL_BRANCH } from "./release-trial.mjs";
+import { RECORD_HOLD, TRIAL_BRANCH } from "./release-trial.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
 export function brief(sha, source) {
@@ -21,7 +21,7 @@ export function brief(sha, source) {
     `2. Review the core's tests.yml push run ${source.run}, attempt ${source.attempt}, for ${sha}. Check every upgrade part and the install. Use no incorporating repositories, sync drafts or project jobs. Keep all additional release requirements and independent evaluation. Report any gap and hold the record.`,
     `3. In that clone run \`node scripts/adoption.mjs --at ${sha} > <scratch>/adoption.txt\` outside all project work, with the output in a fresh folder outside every repository. Require success. Report growth with the release.`,
     `4. From up-to-date main in the core on a branch of its own, run \`node scripts/release.mjs --trial ${sha} --adoption <scratch>/adoption.txt\`. Verify the attempt still matches the evidence reviewed. Repeat the review on change. A fix needs a fresh trial at its own commit.`,
-    "5. Only once all steps pass, submit reports/release-trial.json alone in its own core pull request. Give aggregate synthetic results and limitations. Hosted checks in incorporating projects remain unverified. Only the release workflow may cut, once all its checks pass after merge. Clean up the scratch folder.",
+    `5. ${RECORD_HOLD} Only once all steps pass, submit reports/release-trial.json alone in its own core pull request. Give aggregate synthetic results and limitations. Hosted checks in incorporating projects remain unverified. Only the release workflow may cut after merge and all checks. Clean up the scratch folder.`,
   ].join("\n");
 }
 

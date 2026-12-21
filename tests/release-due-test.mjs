@@ -416,6 +416,8 @@ const ctx = { manifest: null, at: "2026-11-20T00:00:00Z", repo: "example-owner/e
 const read = () => ({ release, lines, trialed: null });
 const all = () => ({ counted: new Set(lines), unread: [], other: [] });
 const issue = dueIssue(ctx, read, all);
+ok(/Release 12.*explicit final acceptance/.test(issue.body) && !/cuts its release by itself/.test(at(30, 12, "b".repeat(40)).said),
+  "a due trial and a completed record grant no publication authority for release 12");
 ok(DUE.includes(dueIssue), "the scheduled look reads it");
 ok(issue.title === TITLE && issue.owner === false && /trial-brief\.mjs/.test(issue.body) && /release\.mjs --trial/.test(issue.body) && /next batch/.test(issue.body), "while one is due, the look keeps a queued issue that says how the trial is run and recorded", issue.body);
 ok(dueIssue(ctx, read, () => ({ counted: new Set(), unread: [], other: [] })).body === null, "once none is due, the look closes it");

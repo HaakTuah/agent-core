@@ -31,6 +31,7 @@ export { TRIAL };
 // The branch of the core's repository a trial pushes at its start to the commit it tries, read by release-due.mjs's
 // trialRuns (#2445): moved only forward, by a later trial.
 export const TRIAL_BRANCH = "release-trial";
+export const RECORD_HOLD = "Do not merge the Release 12 trial record before the owner's explicit final acceptance of the architectural outcome and the reviewed change lifting the hold (#3193).";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 

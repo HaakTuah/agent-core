@@ -174,12 +174,17 @@ export function tagged({ name, sha, tip }, head, headRuns, dir) {
     : { sha: head, said: `${differ}; nothing that ships to a project changed since, so the tag stands on ${head}, which ships the same and whose checks have passed.` };
 }
 
-// What the cut does once `name` is read, from the stop switch's `hold` and the checks' `stop` (whyNot), each null where
-// it does not stand: the switch first, a hold the run passes on, saying so; then a check that holds it, a failure with
-// its mend; else the cut (#2355, points 1 and 2).
+// #3193. Every new cut follows release-11. A mistaken tag can take the next number on either path.
+const ownerHold = name => Number(RELEASE.exec(name)?.[1]) < 12
+  ? null
+  : own`${name} is not cut: the owner reserves explicit final acceptance of the Release 12 architectural outcome. Mend: Only after that decision, lift the hold by independently reviewed PR under core-changes/releases.md (#3193).`;
+const preview = (name, sha) => ownerHold(name) ?? `${older(name, sha)}\nNot cut: the workflow tries the cut when the trial record merges on main.`;
+
+// The stop switch still succeeds without cutting. Otherwise keep each check's failure and mend.
 export function decide(name, hold, stop) {
   if (hold) return { cut: false, said: `${name} is not cut: ${hold}.` };
-  return stop ? { cut: false, failed: stop } : { cut: true };
+  const failed = stop || ownerHold(name);
+  return failed ? { cut: false, failed } : { cut: true };
 }
 
 // Prints what the release is, what it asks of a project, and what the staged cases and the fixture trial say
@@ -226,7 +231,7 @@ function main(argv) {
     if (!release) return console.log(nothingToRelease(dir, at, cut));
     const { name, sha } = release;
     const { staged, trialed } = told(release, dir);
-    if (!cut) { console.log(older(name, sha)); console.log("Not cut: the release workflow cuts it by itself once the trial's record for it merges on main."); return; }
+    if (!cut) return console.log(preview(name, sha));
     const hold = stopSwitch(dir);
     const what = decide(name, hold, hold ? null : whyNot(name, sha, release.tip, staged, trialed, runs, full));
     if (what.said) console.log(what.said);
