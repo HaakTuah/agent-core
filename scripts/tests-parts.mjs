@@ -24,9 +24,9 @@ export const NARROWED = "tests, only ";
 export const FULL = "tests";
 const SYSTEMS = { "ubuntu-latest": "linux", "windows-latest": "windows" };
 
-// #3186: the starter alone used 1,156 s beside the step writers in a 1,800 s Windows job.
+// #3186: the starter alone used 1,618 s of a 1,800 s Windows job.
 // Share the split with the runner so a request for writes still covers its whole list.
-export const WINDOWS_SPLIT = { from: "writes", to: "faults" };
+export const WINDOWS_SPLIT = { from: "writes", to: "starter" };
 
 // The matrix line of each of the jobs suites and upgrade in the workflow's text: { suites, upgrade }, each a line or
 // undefined.
