@@ -250,9 +250,9 @@ ok(direct.passed && [direct.security, direct.code].every(s => s?.state === "succ
     [manifest]: priorManifest("core"), [reader]: { sha: "90fe167c9e2dd55f59fa0621639476f255fcd446" }, // release 10
     [`commits/${FIRST}/pulls`]: [{ merged_at: sync, base: { ref: "main" }, merge_commit_sha: MERGE }],
     [`commits/${MERGE}$`]: { parents: [{ sha: BEFORE }] } };
-  const check = (comments, routes = history, paired = false) => installed({
+  const check = (comments, routes = history, paired = false, stand = {}) => installed({
     opened: "2026-12-18T00:00:00Z", copyAt: "core/", missing: paired ? [] : [".github/review-policy.json"],
-    data: { "issues/7/comments": comments, ...routes },
+    data: { "issues/7/comments": comments, ...routes }, stand,
   });
   const both = (r, state) => r.passed && r.posts === 2 && [r.security, r.code].every(s => s?.state === state);
   const old = check([prior]), mixed = check([duty, scored]), now = check([current]), clean = check([scored]);
@@ -266,6 +266,19 @@ ok(direct.passed && [direct.security, direct.code].every(s => s?.state === "succ
   const previous = check(pair, release9, true), newer = check([...pair, { ...current, id: 225 }], history, true);
   ok(both(previous, "success") && both(newer, "pending"),
     "paired reviews also follow posting time, including the code result folded into security", show(previous) + show(newer));
+  // #3185. Force a write beyond the pipe buffer after the real reader's match.
+  // A match also cannot stand in for a successful exit.
+  const script = "core/scripts/review-every.mjs", source = fs.readFileSync(path.join(fx.repo, script), "utf8");
+  const afterMatch = tail => check(pair, history, true, {
+    [script]: source + `\nif (process.argv[2] === "--score-manifest") ${tail}\n`,
+  });
+  const flushed = afterMatch('process.stdout.write("\\n".repeat(256 * 1024));');
+  const failed = afterMatch("process.exitCode = 1;");
+  const conflicting = afterMatch('console.log("different");');
+  ok(both(flushed, "success"), "the manifest proof drains the printer after a match", show(flushed));
+  ok([failed, conflicting].every(r => both(r, "pending") && r.gets.some(g => g.includes("core-manifest.md?ref="))
+    && !r.gets.some(g => g.includes("review-marks.mjs"))),
+    "a failed or conflicting manifest answer proves nothing even with a matching line", show(failed) + show(conflicting));
   const challenge = check([{ ...prior, body: prior.body.replace("regular", "adversarial") }]);
   const later = check([prior], { ...history, [logAt(BEFORE)]: [{ sha: OWN }] });
   ok(both(challenge, "pending") && both(check([prior], {}), "pending") && both(later, "pending"),
