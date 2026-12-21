@@ -77,6 +77,28 @@ export function inputFits(size, used) {
   return Number.isSafeInteger(size) && size >= 0 && size <= READ_MOST && Number.isSafeInteger(used) && used >= 0 && used + size <= (1 << 28);
 }
 
+// Untracked sources need the actual working tree, including local imports. The step already wrote
+// its config there. Preview only the two missing outputs, never overwriting an existing file.
+function diskView(root) {
+  const previews = new Map();
+  const remove = file => {
+    if (firstLink(file) || ownText(file, { root, linked: false, single: true, bound: READ_MOST }) !== previews.get(file))
+      throw new Error("a new type or size file changed during setup. Check the files and finish the type step.");
+    fs.unlinkSync(file);
+    previews.delete(file);
+  };
+  const put = (f, data, replace = false) => {
+    if (f === TYPESCRIPT.config) return;
+    const file = path.join(root, f);
+    if (![TYPESCRIPT.baseline, "checks/sizes.json"].includes(f) || firstLink(file) || !inputFits(Buffer.byteLength(data), 0))
+      throw new Error("check the new type and size files are regular files inside the project, each within 64 MiB.");
+    if (replace) remove(file);
+    fs.writeFileSync(file, data, { flag: "wx" });
+    previews.set(file, data);
+  };
+  return { root, put, disk: true, discard: () => { for (const file of previews.keys()) remove(file); } };
+}
+
 function compilerView(root) {
   let used = 0;
   const put = (f, data, replace = false) => {
@@ -139,16 +161,24 @@ function claimed(root, index) {
 }
 
 function writeFirst(p, busy, step, index, sources, code, result, marks) {
-  if (!index) return step.write(p, busy, { first: true });
-  const view = compilerView(fs.mkdtempSync(path.join(os.tmpdir(), "kit-types-")));
+  if (!index && code !== TYPESCRIPT.code) return step.write(p, busy, { first: true });
+  const view = index ? compilerView(fs.mkdtempSync(path.join(os.tmpdir(), "kit-types-"))) : diskView(p.root);
   try {
-    if (!projectInputs(p, index, sources, code, view)) throw new Error("the type inputs could not be verified against the index. Check the selected sources, links and package settings on a clean checkout before finishing the type step.");
+    if (index && !projectInputs(p, index, sources, code, view)) throw new Error("the type inputs could not be verified against the index. Check the selected sources, links and package settings on a clean checkout before finishing the type step.");
     if (code === TYPESCRIPT.code) {
-      for (const f of result.staged) view.put(f, readOwn(path.join(p.root, f), { root: p.root, bound: READ_MOST, bytes: true, linked: false }));
-      if (marks) view.put("checks/sizes.json", marks([...result.staged, TYPESCRIPT.baseline, ...result.unstaged]));
+      if (index) for (const f of result.staged) view.put(f, readOwn(path.join(p.root, f), { root: p.root, bound: READ_MOST, bytes: true, linked: false }));
+      if (marks) {
+        // Match init's final order, with staged pairs before disk-only pairs.
+        const files = [...result.staged, ...result.unstaged];
+        files.splice(index ? result.staged.length : files.length, 0, TYPESCRIPT.baseline);
+        view.put("checks/sizes.json", marks(files));
+      }
     }
     return step.write(p, busy, { first: true, view });
-  } finally { fs.rmSync(view.root, { recursive: true, force: true, ...RETRIED }); }
+  } finally {
+    if (index) fs.rmSync(view.root, { recursive: true, force: true, ...RETRIED });
+    else view.discard();
+  }
 }
 
 export function firstTypes(root, files, marks) {

@@ -228,17 +228,52 @@ for (const name of ["worse", "better", "deleted", "mixed", "hidden", "module", "
   console.log("ok   starter outputs count as imports without buying a future missing module");
 }
 
-// Importing the baseline can make a count disappear the moment the file is written.
+// A disk-only setup must agree with the very next check, including imports of ignored and generated files.
 {
-  const dir = fresh("unstable"), key = createHash("sha256").update("index.ts").digest("hex");
-  fs.writeFileSync(path.join(dir, "index.ts"), `import data from "./checks/types-baseline.json"; export const key: keyof typeof data = "sha256:${key}"`);
-  git(dir, "add", ".");
+  const dir = fresh("disk-imports"), file = path.join(dir, "source.ts"), baseline = "checks/types-baseline.json";
+  const source = `import data from "./checks/types-baseline.json";
+import sizes from "./checks/sizes.json";
+import python from "./.github/types-python.json";
+import { n } from "./local";
+export const a: number = data, b: string = sizes.total, c: string = python.language, d: number = n;`;
+  fs.writeFileSync(file, source);
+  fs.writeFileSync(path.join(dir, "b.py"), "n: int = 1");
+  fs.writeFileSync(path.join(dir, ".gitignore"), "local.d.ts\n");
+  fs.writeFileSync(path.join(dir, "local.d.ts"), "export const n: number");
+  const out = start(dir);
+  assert.match(out, /^attached: yes$/mu);
+  assert.match(out, /unstaged.*sources/u);
+  assert.equal(git(dir, "ls-files", "--", "source.ts", "b.py", ".github/types*.json", "checks/types*-baseline.json"), "");
+  assert.equal(fs.readFileSync(file, "utf8"), source);
+  const check = () => run(dir, "core/scripts/types.mjs", ".github/types.json");
+  const before = check();
+  assert.equal(before.status, 0, before.out);
+  assert.match(before.out, /read 1 files: 2 errors/u);
+  assert.deepEqual(Object.values(JSON.parse(fs.readFileSync(path.join(dir, baseline), "utf8"))), [{ TS2322: 2 }]);
+  fs.writeFileSync(file, source + '\nimport missing from "./missing.json"; export { missing }');
+  const after = check();
+  assert.equal(after.status, 1, after.out);
+  assert.match(after.out, /source\.ts TS2307 1 \(baseline 0\)/u);
+  removeScratch(dir);
+  console.log("ok   disk-only counts see generated files and reject later missing imports");
+}
+
+// Importing the baseline can make a count disappear the moment the file is written.
+for (const staged of [true, false]) {
+  const dir = fresh(staged ? "unstable" : "disk-unstable"), key = createHash("sha256").update("index.ts").digest("hex");
+  if (!staged) {
+    fs.mkdirSync(path.join(dir, "checks"));
+    fs.symlinkSync(path.join(dir, "checks"), path.join(dir, "alias"), "junction");
+  }
+  fs.writeFileSync(path.join(dir, "index.ts"), `import data from "./${staged ? "checks" : "alias"}/types-baseline.json"; export const key: keyof typeof data = "sha256:${key}"`);
+  if (staged) git(dir, "add", ".");
   const out = start(dir);
   assert.match(out, /counts depend on checks\/types-baseline\.json itself/u);
   assert.match(out, /^attached: no/mu);
   for (const f of [".github/types.json", "checks/types-baseline.json"]) assert.ok(!fs.existsSync(path.join(dir, f)));
+  assert.ok(!JSON.parse(git(dir, "show", ":checks/sizes.json")).skip.includes("checks/types-baseline.json"));
   removeScratch(dir);
-  console.log("ok   no staged allowance from a self-changing baseline");
+  console.log(`ok   no ${staged ? "staged" : "disk-only"} allowance from a self-changing baseline`);
 }
 
 // Test the limits without copying hundreds of MiB, or asking the OS for a 4096-byte symlink.

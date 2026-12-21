@@ -13,11 +13,13 @@ It leaves an existing config or baseline alone, including a missing baseline ano
 It stages each new config and baseline only when that checker's sources on disk match the index.
 For JavaScript and TypeScript, that includes the nearest `package.json` that determines a file's module kind.
 For staged counts the compiler reads a temporary copy of the indexed inputs and the kit's new files.
+Other JSON imports use the indexed version even when the working copy differs.
 If importing the new baseline changes those counts, remove that import before finishing the check.
 Ignored files stay in place. An ignored declaration or generated import can change what a local check
 reports, so verify the counts on a clean checkout of the proposed commit.
 
 If all its sources are untracked, the pair stays unstaged too. The verdict describes setup on disk.
+TypeScript sees local imports and the new size marks and baseline as they will stand after setup.
 Include the pair with those sources in the first pull request. The new size marks already exclude the generated baseline.
 If some sources differ from the index or are missing, settle which versions belong in that pull request
 before finishing that checker. Follow the remaining steps in the verdict, include the baseline in the

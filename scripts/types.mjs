@@ -243,11 +243,14 @@ function firstCount(view, c, config, install, limit) {
   const source = fs.realpathSync.native(view.root);
   if (c.language === "python") return measure(source, c, install, limit);
   view.put(config, `${JSON.stringify(c, null, 2)}\n`);
-  view.put(c.baseline, "{}\n");
+  const empty = "{}\n";
+  view.put(c.baseline, empty);
   const first = measure(source, c, install, limit);
-  if (!first.readBaseline) return first;
+  // On disk an import through a link can list the baseline under another name.
+  if (first.none || (!view.disk && !first.readBaseline)) return first;
   const baseline = by => `${JSON.stringify(keyed(counted(by)), null, 2)}\n`;
   const text = baseline(first.by);
+  if (text === empty) return first;
   view.put(c.baseline, text, true);
   const again = measure(source, c, install, limit);
   if (!again.none && baseline(again.by) !== text) fail(ownMend`the counts depend on ${c.baseline} itself. Mend: remove the import of that baseline before writing it`);
@@ -261,6 +264,7 @@ export function check(root, c, { write = false, from = "", at = baselineAt, conf
   const ours = path.relative(real, real_(install)).split(path.sep).join("/");
   if (real_(path.resolve(real, c.tool)) !== real_(install)) fail(ownMend`${config}'s "tool" names ${c.tool}, not the install beside the script that runs the check (${ours}), the only compiler it runs. Mend: write "tool" as "${ours}"`);
   const measured = view ? firstCount(view, c, config, install, limit) : measure(real, c, install, limit);
+  view?.discard?.(); // A disk-only preview must be gone before we read the project's baseline.
   if (measured.none) return readNothing(own, measured);
   const { by, walked } = measured, then = baselineOf(real, path.resolve(real, c.baseline));
   if (write) return written(real, c, by, then);
