@@ -285,12 +285,13 @@ function sayMoved({ at, old, pin, release, manifest, moved }, tmp) {
 }
 
 // What a sync from `old` to `pin` asks of the project beyond the copy, and whether it jumps past two releases. An entry
-// whose step the new copy reads done here (`done`, doneHere) is given by its lead alone, the rest in full (#1264, point 2).
-function sayAsks({ at, old, pin }, tmp, done = null) {
+// whose step the new copy reads done here is given by its lead alone, the rest in full (#1264, point 2).
+function sayAsks({ at, dir, old, pin }, tmp) {
   // What this sync asks of the project beyond the copy: the entries the core's sync notes gained between the two pins.
   // (A pin from before the notes gives every entry. Where the entries cannot be read, it says so: never an all-clear.)
   // (an entry whose step says it asks nothing of what stands stays in the notes and is left out here, counted: #1094)
   const read = asksLeft(old, pin, tmp), asks = read?.asks ?? null, left = read?.quiet ?? 0;
+  const done = asks?.length ? doneHere(dir) : null;
   const lead = l => /^- \*\*([^*]+?)\.\*\*/u.exec(l)?.[1], given = (asks ?? []).map(l => done?.has(lead(l)) ? `- ${lead(l)}: done here, as its step reads.` : l);
   const brief = given.filter((l, i) => l !== asks[i]).length, briefly = brief ? ` Each of the ${brief} whose step reads done here (\`${at}scripts/steps.mjs\`) is given by its lead alone.` : "";
   const besides = left ? ` (${left} ${left === 1 ? "entry that asks" : "entries that ask"} nothing of what stands ${left === 1 ? "is" : "are"} left out here; ${left === 1 ? "it stands" : "they stand"} in ${at}${FOLDER}/.)` : "";
@@ -408,7 +409,7 @@ function sync(tmp) {
   sayMoved({ at, old, pin, release, manifest, moved }, tmp);
   const kits = kitsOf([old, ...pinsBefore(manifest, pin, tmp)], tmp);
   converge(dir, kits);
-  sayAsks({ at, old, pin }, tmp, doneHere(dir));
+  sayAsks({ at, dir, old, pin }, tmp);
   report(at, dir, kits, old);
 }
 
@@ -423,7 +424,7 @@ function samePin({ at, dir, pin, manifest }, tmp) {
   const pins = pinsBefore(manifest, pin, tmp), before = pins[0] ?? null;
   const kits = kitsOf([pin, ...pins], tmp);
   converge(dir, kits);
-  if (before) sayAsks({ at, old: before, pin }, tmp, doneHere(dir));
+  if (before) sayAsks({ at, dir, old: before, pin }, tmp);
   else console.log(`The pin before ${pin.slice(0, 7)} could not be read from the history of ${manifest} (no commit of it names another pin of the core's main), so what the last sync asks beyond the copy is not listed: read the entries of ${at}${FOLDER}/ dated on or after the day of the project's sync before it, and every setting only the owner gives is listed below.`);
   report(at, dir, kits, before);
 }
