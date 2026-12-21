@@ -1,5 +1,6 @@
 {
   "default": "third",
+  "windowsFaults": ["tests/kit-types-test.mjs"],
   "linux": [
     "tests/readers-test.mjs",
     "tests/checks-test.mjs",

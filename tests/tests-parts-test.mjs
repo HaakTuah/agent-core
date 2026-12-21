@@ -40,6 +40,11 @@ const map = readMap(fs.readFileSync(path.join(root, MAP), "utf8"));
 const files = fs.readdirSync(path.join(root, "tests")), own = runIn(text);
 const starter = "tests/kit-types-test.mjs", writer = "tests/steps-write-test.mjs";
 const writes = Object.keys(map.parts).filter(f => map.parts[f] === "writes");
+const sample = { default: "third", linux: [], parts: { [starter]: "writes", [writer]: "steps" } };
+for (const extra of [{ windowsFaults: starter }, { windowsFaults: [writer] }, { windowsFaults: [starter], linux: [starter] }]) {
+  const { refused } = readMap(JSON.stringify({ ...sample, ...extra }));
+  ok(refused && mended(`FAIL: ${refused}`), "the Windows split refuses a non-list, another part or a Linux-only file", key(extra));
+}
 for (const node of [".node-version", ".node-least"]) {
   for (const platform of ["win32", "linux"]) {
     const windows = platform === "win32", system = windows ? "windows-latest" : "ubuntu-latest";

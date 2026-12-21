@@ -1,7 +1,7 @@
 // The core's tests of one job of its tests workflow, each file a run of its own (#1133): each file tests/*-test.mjs
 // runs here in the part tests/parts.json gives it under "parts", and each it names not there runs in the part it gives
-// under "default", except for the Windows split in tests-parts.mjs and those a line of .github/workflows/tests.yml
-// runs itself, so that a test added or renamed changes
+// under "default", except for the writes files listed under "windowsFaults" (in faults on Windows)
+// and those a line of .github/workflows/tests.yml runs itself, so that a test added or renamed changes
 // no file under .github/. A file it lists under "linux" runs on Linux alone. The workflow keeps the steps that are no
 // plain test (an install, the network part, a platform's own set-up) and the runs of a test that take more than its
 // path (an argument, a part of their own), each a line of its own; a file the map names runs in its part beside such a
@@ -62,16 +62,19 @@ export function partsCarried(text) {
   return lists ? new Set(lists.suites.flatMap(x => String(x.parts ?? "").split(" ").filter(Boolean))) : null;
 }
 
-// The map's text read: { default, linux, parts }, or { refused } with what is wrong and its mend.
+// The map's text read: { default, linux, parts, windowsFaults }, or { refused } with what is wrong and its mend.
 export function readMap(text) {
   let map;
   try { map = parseBounded(text); } catch (e) { return { refused: ownMend`${MAP} is no JSON (${e.message}). Mend: write it as an object of "default", "linux" and "parts", as it stands on main` }; }
   const word = /^[a-z]+$/u;
-  if (!map || typeof map !== "object" || Array.isArray(map) || Object.keys(map).sort().join() !== "default,linux,parts"
+  if (!map || typeof map !== "object" || Array.isArray(map) || Object.keys(map).filter(k => k !== "windowsFaults").sort().join() !== "default,linux,parts"
     || typeof map.default !== "string" || !word.test(map.default) || !Array.isArray(map.linux) || !map.linux.every(f => typeof f === "string")
     || !map.parts || typeof map.parts !== "object" || Array.isArray(map.parts) || !Object.values(map.parts).every(p => typeof p === "string" && word.test(p)))
     return { refused: ownMend`${MAP} is not an object of "default", a part's name, "linux", a list of files, and "parts", each file to a part's name. Mend: write it so, as it stands on main` };
-  return { default: map.default, linux: new Set(map.linux), parts: map.parts };
+  const { windowsFaults = [] } = map, linux = new Set(map.linux);
+  if (!Array.isArray(windowsFaults) || !windowsFaults.every(f => typeof f === "string" && map.parts[f] === WINDOWS_SPLIT.from && !linux.has(f)))
+    return { refused: ownMend`${MAP}: "windowsFaults" must list writes files that run on Windows. Mend: keep only files assigned to writes under "parts" and absent from "linux"` };
+  return { default: map.default, linux, parts: map.parts, windowsFaults: new Set(windowsFaults) };
 }
 
 // What is wrong with the map against the files of tests/ (`files`, their names) and the parts a pull request's jobs
@@ -98,7 +101,7 @@ export function plan({ map, files, own, parts, platform = process.platform, run 
   const chosen = f => run === undefined || run === "" || run === "all" || (run !== "none" && run.includes(` ${f} `));
   return order.map(file => {
     const part = map.parts[file] ?? map.default;
-    const move = platform === "win32" && file === WINDOWS_SPLIT.file && part === WINDOWS_SPLIT.from;
+    const move = platform === "win32" && map.windowsFaults?.has(file);
     return { file, part: move ? WINDOWS_SPLIT.to : part };
   })
     .filter(t => words.has(t.part) && (platform === "linux" || !map.linux.has(t.file)) && chosen(t.file));
