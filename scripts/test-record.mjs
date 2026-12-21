@@ -1,8 +1,8 @@
 // File evidence for the audit (tasks/tests.md, #275 and #534). No gate.
 // --every reports with exclusions prove catches only within the eligible set.
 // Non-runs count separately. Shape supplies screens, clocks and processes.
-// Read single-file steps from the workflow's jobs and the core's tests-run results from
-// their logs (one download per completed runner step). Each JUnit report gives one run
+// Read separate steps' non-runs and the core's tests-run results from the same
+// job log (one download per job). Each JUnit report gives one run
 // per file, counting each <testcase> under its "file", else its "classname".
 //
 //   node core/scripts/test-record.mjs [<config>] [--repo <owner>/<name> --workflow <file> [--count <n>]]
@@ -13,7 +13,7 @@ import path from "node:path";
 import { timeOf } from "./moment.mjs";
 import { singleTest } from "./test-step.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
-import { RUNNER, runnerResults } from "./test-job-log.mjs";
+import { RUNNER, jobResults } from "./test-job-log.mjs";
 import { ghApi } from "./labels.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { coreItself, rulesFile } from "./core-path.mjs";
@@ -41,48 +41,55 @@ export const COUNT = 30;
 
 // ---- the runs ----
 
+function remember(map, name, value) {
+  map.set(name, map.has(name) && map.get(name) !== value ? null : value);
+}
+
 // Only a step naming exactly one test gives that file its time. The core's runner has its own
 // results instead. GitHub gives a step's name, so leave out a name that could mean another step.
 export function stepsOf(workflowText, tests) {
-  const named = new Map();
+  const named = new Map(), commands = new Map();
   const wf = parseYaml(workflowText);
   for (const job of Object.values(wf.jobs ?? {})) {
     if (!Array.isArray(job?.steps)) continue;
     for (const step of job.steps) {
-      if (typeof step?.name !== "string") continue;
+      if (!isObject(step)) continue;
+      const name = step.name ?? (typeof step.run === "string" ? `Run ${step.run.split("\n", 1)[0].trim()}` : null);
+      if (typeof name !== "string") continue;
       const dir = step["working-directory"] ?? job.defaults?.run?.["working-directory"] ?? wf.defaults?.run?.["working-directory"] ?? ".";
       const run = typeof step.run === "string" && !step.uses && [".", "./"].includes(dir) ? step.run.trim() : "";
       const test = run === RUNNER ? RUNNER : singleTest(run, tests);
-      const name = step.name;
-      named.set(name, named.has(name) && named.get(name) !== test ? null : test);
+      remember(commands, name, run);
+      remember(named, name, test);
     }
   }
-  return new Map([...named].filter(([, test]) => test));
+  return Object.assign(new Map([...named].filter(([, test]) => test)), { commands });
 }
 
 // A skipped step counts as one non-run, except after a failure stopped the job. A skipped
 // runner has no file list. Its completed runs supply their own seconds and conclusions.
 const CASES = { success: { passed: 1, failed: 0, notRun: 0 }, failure: { passed: 0, failed: 1, notRun: 0 }, skipped: { passed: 0, failed: 0, notRun: 1 } };
-function stepRuns(test, job, step, stopped, read) {
+function stepRuns(test, step, stopped, results) {
   const { conclusion, started_at, completed_at } = step;
   if (!test) return [];
   if (conclusion === "skipped" && !stopped && test !== RUNNER) return [{ test, conclusion, seconds: 0 }];
   if (!["success", "failure"].includes(conclusion)) return [];
-  if (test === RUNNER) return read(job, step);
+  if (results.has(step)) return results.get(step);
+  if (test === RUNNER) return [];
   const start = timeOf(started_at), end = timeOf(completed_at);
   if (start === null || end === null) return [];
   const seconds = (end - start) / 1000;
   return seconds >= 0 ? [{ test, conclusion, seconds }] : [];
 }
 
-export function fromJobs(jobs, steps, read = () => []) {
+export function fromJobs(jobs, steps, results = new Map()) {
   const out = [];
   for (const job of jobs) {
     const key = `${job.head_sha} ${job.name}`;
     let stopped = false;
     for (const step of job.steps ?? []) {
       const at = [step.started_at, job.started_at].find(t => timeOf(t) !== null) ?? null;
-      for (const { test, seconds, conclusion } of stepRuns(steps.get(step.name), job, step, stopped, read)) {
+      for (const { test, seconds, conclusion } of stepRuns(steps.get(step.name), step, stopped, results)) {
         out.push({ test, key, at, seconds, passed: conclusion === "skipped" ? null : conclusion === "success", cases: CASES[conclusion] });
       }
       if (step.conclusion === "failure") stopped = true;
@@ -307,22 +314,27 @@ function references(tests) {
 export function workflowRuns(repo, wf, count, steps, tests, gh = ghApi, warn = console.error) {
   const base = `repos/${repo}/actions`, seen = new Set(), runs = [];
   let missing = 0;
-  const read = (job, step) => {
-    const results = runnerResults(job, step, steps, tests, gh, repo);
-    if (!results) missing++;
-    return results ?? [];
-  };
   const ids = parseBounded(gh(`${base}/workflows/${wf}/runs?status=completed&per_page=${Math.min(100, count)}`)).workflow_runs.slice(0, Math.min(100, count));
   for (const run of ids) {
     if (!Number.isSafeInteger(run.id) || run.id <= 0) continue;
     const jobs = parseBounded(gh(`${base}/runs/${run.id}/jobs?filter=all&per_page=100`)).jobs;
     for (const job of jobs.slice(0, 100)) {
+      if (!Array.isArray(job?.steps)) { missing++; continue; }
       if (seen.has(job.id)) continue;
       if (job.id !== undefined) seen.add(job.id);
-      for (const result of fromJobs([job], steps, read)) runs.push(result);
+      if (!job.steps.every(isObject)) {
+        // Broken ordering prevents log attribution, not a known file's own failure.
+        missing++;
+        const failures = job.steps.filter(s => isObject(s) && s.conclusion === "failure");
+        for (const result of fromJobs([{ ...job, steps: failures }], steps)) runs.push(result);
+        continue;
+      }
+      const { results, gaps } = jobResults(job, steps, tests, gh, repo);
+      missing += gaps;
+      for (const result of fromJobs([job], steps, results)) runs.push(result);
     }
   }
-  if (missing) warn(`Incomplete test record: ${missing} runner step(s) had no readable, consistent job log. Check Actions log access and retention.`);
+  if (missing) warn(`Incomplete test record: ${missing} test step(s) had no readable, consistent job log. Check Actions log access and retention.`);
   return runs;
 }
 

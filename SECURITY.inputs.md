@@ -636,8 +636,12 @@
      Limits: 1 MiB per file, CTRF 0.3.0 with one case, version and side labels of up to 80 characters,
      run ID up to 178 characters, snapshot of 64 hex digits, reported line and column are positive safe
      integers, no network. Hostile tests: `tests/contract-runs-test.mjs`.
-   - the core test runner's job logs (`scripts/test-job-log.mjs`, #1615). Only paired results in the runner's command
-     group that agree with its totals and step conclusion count, for known files alone. No log text is printed.
+   - test job logs (`scripts/test-job-log.mjs`, #1615, #2020). Only paired results in the core runner's command
+     group that agree with its totals and step conclusion count, for known files alone. For a numbered, successful
+     single-file step, count a non-run only from a line opening `not run:` after the matching command header
+     within that step's time, excluding ambiguous groups and unresolved boundaries. No log text is printed.
+     Without a consistent log, omit that step and report the gap. Jobs with no step numbers retain
+     their step conclusions. Both readers share one download per job.
      limits: one page each of 100 runs and 100 jobs per run, 256 MiB per gh answer, 16 MiB per log parsed,
      4,096 characters per summary, 10,000 files per group and 99,999.9 seconds per file. The audit runs on
      demand with no deadline on the host. hostile tests:
