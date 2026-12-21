@@ -272,6 +272,7 @@
     "tests/steps-checks-run-test.mjs": "steps",
     "tests/steps-write-test.mjs": "writes",
     "tests/types-test.mjs": "writes",
+    "tests/kit-types-test.mjs": "writes",
     "tests/step-writers-crlf-test.mjs": "writes",
     "tests/moved-once-test.mjs": "writes",
     "tests/steps-other-languages-test.mjs": "writes",

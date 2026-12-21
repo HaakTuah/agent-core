@@ -8,10 +8,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { COST, shown } from "../step-checks.mjs";
 import { leftOut } from "../reading.mjs";
-import { runCopy } from "../copy-runs.mjs";
+import { copyRefused, runCopy } from "../copy-runs.mjs";
 import { Unwritten, put, skipWritten, writable } from "../step-writers.mjs";
 import { copyAt } from "../workflow-calls.mjs";
-import { CODE, DEFAULT } from "../types.mjs";
+import { CODE, DEFAULT, types } from "../types.mjs";
 import { gitExec } from "../git-entry.mjs";
 import { SAFE } from "../revision.mjs";
 import { guardedStep } from "../packages.mjs";
@@ -60,18 +60,30 @@ export function typesStep(l) {
     if (typeof baseline !== "string") return `\`${l.config}\` names no baseline: take it back as the project's \`main\` holds it, and where \`main\` holds none, ${mend(p, l)}.`;
     return p.read(baseline) === null ? `The type check's baseline \`${shown(baseline)}\` is not there: run ${INSTALL} and then \`node core/scripts/types.mjs ${l.config} --write\`, and commit it in a pull request of its own.` : null;
   };
-  // The first baseline, written by the copy's type check, its checkers installed first where they are not.
-  const baselineWritten = (root, copy) => {
+  const install = (root, copy) => {
     if (!fs.existsSync(path.join(root, copy, ".packages/types/node_modules", l.bin))) {
       const i = runCopy(root, copy, "install.mjs", ["types"]);
       if (i.refused || i.error || i.status !== 0) throw new Unwritten(`the type checkers could not be installed: ${i.refused ?? i.error?.message ?? said(i)}`);
     }
-    const r = runCopy(root, copy, "types.mjs", [l.config, "--write"], { TYPES_BASE: "" });
+  };
+  // The first baseline, written by the copy's type check, its checkers installed first where they are not.
+  const baselineWritten = (root, copy, view) => {
+    install(root, copy);
+    const args = [l.config, "--write"], env = { TYPES_BASE: "" };
+    if (view) {
+      // Use the same verifier and guarded install, with only the compiler's source tree changed.
+      const refused = copyRefused(root, copy);
+      if (refused) throw new Unwritten(refused);
+      const r = types(args, { root, view, env, own: false, install: path.join(root, copy, ".packages/types") });
+      if (r.code || r.out.some(line => line.includes("did not run"))) throw new Unwritten(r.err[0] ?? r.out[0]);
+      return;
+    }
+    const r = runCopy(root, copy, "types.mjs", args, env);
     if (r.refused || r.error) throw new Unwritten(r.refused ?? `types.mjs could not run (${r.error.message})`);
     if (r.status !== 0 || /did not run/u.test(r.out)) throw new Unwritten(`the type check wrote no baseline: ${said(r)}`);
   };
-  const write = (p, busy) => {
-    const copy = copyAt(p), stood = p.read(l.config);
+  const write = (p, busy, { first = false, view = undefined } = {}) => {
+    const copy = copyAt(p), stood = first ? null : p.read(l.config);
     let config;
     try { config = stood === null ? configFor(p, l) : JSON.parse(stood); } catch { throw new Unwritten(`\`${l.config}\` cannot be read as JSON`); }
     if (typeof config?.baseline !== "string") throw new Unwritten(`\`${l.config}\` names no baseline`);
@@ -80,12 +92,13 @@ export function typesStep(l) {
     const wrote = [];
     if (stood === null) { put(p, l.config, `${JSON.stringify(config, null, 2)}\n`); wrote.push(l.config); }
     try {
-      baselineWritten(p.root, copy);
+      baselineWritten(p.root, copy, view);
     } catch (e) {
       for (const f of wrote) fs.rmSync(path.join(p.root, f)); // (the config it wrote for the run taken out again: it wrote nothing)
       throw e;
     }
-    return [...wrote, config.baseline, ...skipWritten(p, [config.baseline], busy)];
+    // The starter includes new baselines when it writes its size marks, leaving existing marks alone.
+    return [...wrote, config.baseline, ...(first ? [] : skipWritten(p, [config.baseline], busy))];
   };
   return { check, write };
 }
