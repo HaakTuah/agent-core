@@ -217,6 +217,30 @@ for (const command of commands) {
   ok(matched.status === 0 && matched.stderr === "" && /core\/tasks\/tests\.md +the path qa\/run\.js/u.test(matched.stdout),
     `${command[0]} still selects test reading after Git matches the configured suite`, matched.stdout + matched.stderr);
 }
+// #2965: simulate a pipe whose writer never closes. Let Git itself match the planned paths.
+config(["qa"]);
+fs.writeFileSync(path.join(project, "pipe.mjs"), `
+  import child from "node:child_process";
+  import { syncBuiltinESMExports } from "node:module";
+  const run = child.spawnSync;
+  child.spawnSync = (cmd, args, opts) => {
+    if (cmd === "git" && (args.includes("--stdin") || args.includes("--index-info")) && (opts.stdio?.[0] ?? "pipe") === "pipe") {
+      return { status: null, error: { code: "ETIMEDOUT" } };
+    }
+    return run(cmd, args, opts);
+  };
+  syncBuiltinESMExports();
+`);
+const planned = invoke(["--import", "./pipe.mjs", reader], "builder", "--path", "outside.js", "--path", "qa/run.js", "--path", "qa");
+ok(planned.status === 0 && planned.stderr === "" && /core\/tasks\/tests\.md +the path qa\/run\.js/u.test(planned.stdout),
+  "a stalled input pipe cannot hide a planned test even with a file of its parent directory's name", planned.stdout + planned.stderr);
+fs.writeFileSync(path.join(project, "full.mjs"), `
+  import fs from "node:fs";
+  fs.writeFileSync = () => { throw Error("disk full"); };
+`);
+const full = invoke(["--import", "./full.mjs", reader], ...readingArgs, "--line");
+ok(full.status === 1 && full.stdout === "" && full.stderr === diagnostic,
+  "an unwritable path list leaves the suite unknown and prints no partial reading", full.stdout + full.stderr);
 fs.writeFileSync(path.join(project, "core/tasks/test-writing.md"), "# Test writing\n");
 for (const command of commands) {
   const finding = invoke(command, "--check");

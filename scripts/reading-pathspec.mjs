@@ -29,19 +29,30 @@ export function matchTestPaths(root, names, specs, attrs = []) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "reading-pathspec-"));
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== "GIT_ATTR_SOURCE"));
   const until = Date.now() + 2000;
-  const run = (env, input, ...args) => gitSync(["--no-optional-locks", ...SAFE, "-c", "core.splitIndex=false", ...args], {
-    cwd: root, env, input, encoding: "utf8", stdio: ["pipe", "pipe", "ignore"],
+  const run = (env, stdin, ...args) => gitSync(["--no-optional-locks", ...SAFE, "-c", "core.splitIndex=false", ...args], {
+    cwd: root, env, encoding: "utf8", stdio: [stdin, "pipe", "ignore"],
     timeout: Math.max(1, until - Date.now()), maxBuffer: 1 << 26,
   });
   try {
-    const hash = run(inherited, "", "hash-object", "--stdin");
+    const hash = run(inherited, "ignore", "hash-object", "--stdin");
     if (hash.status !== 0) return null;
     const blob = hash.stdout.trim(), files = [];
     for (const [index, batch] of batches.entries()) {
       const env = { ...inherited, GIT_INDEX_FILE: path.join(scratch, String(index)) };
       const input = batch.map(file => `100644 ${blob}\t${file}\0`).join("");
-      if (run(env, input, "update-index", "--info-only", "-z", "--index-info").status !== 0) return null;
-      const matched = run(env, "", ...attrs, "ls-files", "--cached", "-z", "--", ...specs);
+      // Git reads to EOF. A pipe can stay open past the deadline even after all entries arrive.
+      const entries = path.join(scratch, `${index}.entries`);
+      let fd;
+      try {
+        fs.writeFileSync(entries, input, { flag: "wx", mode: 0o600 });
+        fd = fs.openSync(entries, "r");
+      } catch { return null; }
+      try {
+        if (run(env, fd, "update-index", "--info-only", "-z", "--index-info").status !== 0) return null;
+      } finally {
+        fs.closeSync(fd);
+      }
+      const matched = run(env, "ignore", ...attrs, "ls-files", "--cached", "-z", "--", ...specs);
       if (matched.status !== 0) return null;
       files.push(...matched.stdout.split("\0").filter(Boolean));
     }

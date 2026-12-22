@@ -29,6 +29,7 @@ const WRITERS = {
 };
 // The scripts that write a file no reader of the core reads in a project, each with why.
 const ELSEWHERE = {
+  "reading-pathspec.mjs": "temporary index entries read only by Git",
   "agent-tools-scratch.mjs": "a scratch project for a test", "releases-scratch.mjs": "a test's scratch core", "checks-scratch.mjs": "a test's scratch projects", "stage-helpers.mjs": "a test's stage", "steps-kit.mjs": "a test's kit project",
   "licence-scan-stage.mjs": "a test's stage", "nuget-gate-scratch.mjs": "a test's scratch project", "scratch-core.mjs": "a test's scratch folders",  "before-ready-scratch.mjs": "a test's scratch repositories", "reading-scratch.mjs": "a test's scratch project", "holders-scratch.mjs": "a test's scratch project", "scratch-shallow.mjs": "a test's scratch history", "twice-scratch.mjs": "a test's scratch project", "core-path-scratch.mjs": "a test's scratch checkouts",
   "check.mjs": "the verdicts, to a file outside every repository, read by release-trial.mjs in the core",
