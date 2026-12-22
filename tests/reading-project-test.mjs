@@ -275,11 +275,17 @@ for (const [arg, change] of [
     `an incomplete ${arg} result (${change.error?.code ?? change.signal ?? "truncated output"}) leaves reading unknown`, cut.stdout + cut.stderr);
 }
 // Short arguments for the reader can expand past a single Git command after adding modes and object IDs.
-const many = ["builder", "--line", ...Array.from({ length: 550 }, (_, i) => ["--path", "p" + i]).flat(), "--path", "qa/a,b\tcafé\nrun.js"];
-const grouped = withFault(null, ...many);
+const many = ["builder", "--line", ...Array.from({ length: 550 }, (_, i) => ["--path", "p" + i]).flat(), "--path"];
+const portable = "qa/a,b café run.js";
+const grouped = withFault(null, ...many, portable);
 ok(grouped.status === 0 && grouped.stderr === "" && listed(grouped.stdout)?.includes("core/tasks/tests.md"),
   "a planned test with punctuation and whitespace still matches in a later group", grouped.stdout + grouped.stderr);
-const full = withFault({ arg: "update-index", update: 2, change: { status: 128, error: { code: "ENOSPC" } } }, ...many);
+// Git for Windows rejects control characters even in a temporary index (#3214).
+const controls = withFault(null, ...many, "qa/a,b\tcafé\nrun.js");
+ok(process.platform === "win32" ? controls.status === 1 && controls.stdout === "" && controls.stderr === diagnostic
+  : controls.status === 0 && controls.stderr === "" && listed(controls.stdout)?.includes("core/tasks/tests.md"),
+  "a tab and newline in a later group match where supported and leave reading unknown on Windows", controls.stdout + controls.stderr);
+const full = withFault({ arg: "update-index", update: 2, change: { status: 128, error: { code: "ENOSPC" } } }, ...many, portable);
 ok(full.status === 1 && full.stdout === "" && full.stderr === diagnostic,
   "an unwritable index after a successful group leaves the suite unknown and prints no partial reading", full.stdout + full.stderr);
 const before = withFault({ arg: "--cached", elapsed: 1999 }, ...readingArgs, "--line");
