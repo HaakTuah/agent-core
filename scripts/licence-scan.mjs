@@ -190,18 +190,35 @@ function needFile(c, f, what, { own = true } = {}) {
   else if (served(c, f) && !by.every((e) => e.ships === true)) c.fail(ownMend`${f} (${what}) reaches users, so every entry covering it ships. Mend: set "ships": true on each entry whose "files" covers it`);
 }
 
-/** What the commands in `text`, of the file `f`, fetch, each held to its entry (scan, above). */
-function fetches(c, text, f, literal = false) {
+// The word after a bare argument is not a known subcommand. Never let a name that
+// happens to be one excuse a new call. At sync only a previously accepted, unchanged
+// file can keep an ambiguity. A failed comparison is no evidence of standing.
+function possibleProgram(c, where, unreadable, unchanged) {
+  const detail = unreadable ? ` (${unreadable})` : "";
+  const message = ownMend`${where}: this call may use the argument as a program and cannot be audited${detail}. Mend: write the program and arguments as literals and audit the fetch, or give a data value a descriptive name`;
+  if (!unreadable && unchanged()) c.reports.push(`Unchanged since the base: ${message}`);
+  else c.fail(message);
+}
+
+function npmFetches(c, text, f, literal) {
+  let held;
+  const unchanged = () => held ??= Boolean(c.base && unchangedAt(c.root, c.base, [f]) && codeOf(f, atBase(c, f) ?? "") === text);
   for (const line of commands(text, JS.test(f) || WEB.test(f), literal)) {
     const { specs, unreadable, packs } = fetched(String(line), line.atCommand === true, literal || line.literal === true);
     const where = `${f}, ${line.trim().replaceAll("\u0000", " ").slice(0, 120)}`;
-    if (unreadable) c.fail(ownMend`${where}: ${unreadable}, which cannot be audited. Mend: fetch it as npx -p <name>@<exact version>`);
+    if (line.possibleProgram && !specs.length) possibleProgram(c, where, unreadable, unchanged);
+    else if (unreadable) c.fail(ownMend`${where}: ${unreadable}, which cannot be audited. Mend: fetch it as npx -p <name>@<exact version>`);
     for (const spec of specs) {
       const exact = EXACT.exec(spec);
       if (exact) need(c, exact[1], where, exact[2]);
       else if (!(packs && byHand(c, f))) c.fail(ownMend`${where}: ${spec} cannot be audited. Mend: write it as name@exact.version${packs ? `, or name ${f} in the "files" of the entry that audits it` : ""}`);
     }
   }
+}
+
+/** What the commands in `text`, of the file `f`, fetch, each held to its entry (scan, above). */
+function fetches(c, text, f, literal = false) {
+  npmFetches(c, text, f, literal);
   if (/\bnpm_config_(@[\w-]+:)?registry\b|\bnpm_config_replace_registry_host\b|\bnpm_config_(user|global)config\b/iu.test(text)) c.fail(ownMend`${f}: it points npm at another registry than npm's, so no audited name can be trusted there. Mend: take that setting out`);
   if (/\bnpm_config_(package_lock|shrinkwrap)\b/iu.test(text)) c.fail(ownMend`${f}: it installs without the lockfile, so what it installs is not what the lockfile's check read. Mend: take that setting out`);
   // (the files it imports are read as they stand where it is read: at the pull request's base, as the base holds them)

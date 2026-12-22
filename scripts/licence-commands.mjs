@@ -231,52 +231,76 @@ function arrayCommand(program, args) {
   return unreadable(program, "its-arguments-not-written-out");
 }
 
-// Keep possible aliases on the audit path. A reference may name a runner even through
-// a property or grouping. Strings and comments are never declarations.
-function processRunners(list, arrows) {
-  const names = new Set(["spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync"]);
-  for (const [i, t] of list.entries()) {
-    if (!isId(t)) continue;
-    const value = list[i + 2];
-    if (isP(list[i + 1], "=") && !isP(value, "=") && !isId(value, "function") && !arrows.has(i + 2)) names.add(t.v);
-    if (isId(list[i - 1], "as") || (isP(list[i - 1], ":") && names.has(list[i - 2]?.v))) names.add(t.v);
-  }
-  return names;
+// A parameter declares a name. A call can pass that name to a runner, whatever
+// the callee is called. Exempt only a direct use of a visible, inert definition.
+// At file scope a const arrow cannot be rebound. For a mutable declaration require
+// no earlier statements, immediate use and no other references (including a hoisted definition).
+function inert(list, open, end, uses, constants) {
+  const args = list.slice(open + 1, end);
+  if (!args.every((t, k) => k % 2 ? isP(t, ",") : isId(t))) return;
+  if (isP(list[end + 1], "=>")) {
+    const equal = isId(list[open - 1], "async") ? open - 2 : open - 1;
+    const name = list[equal - 1], result = list[end + 2];
+    if (isId(list[equal - 2], "const") && isId(name) && isP(list[equal], "=")
+      && isId(result) && args.some(t => isId(t, result.v)) && isP(list[end + 3], ";")) constants.add(name.v);
+  } else if (immediate(list, open, end, uses)) constants.add(list[open - 1].v);
 }
 
-// Only plain lists qualify. Keep indirect calls and wrappers with strings or arrays.
-function dataArgument(list, i, open, arrows, runners) {
-  if (!isP(list[i - 1], "(") && !isP(list[i - 1], ",")) return false;
-  if (!isP(list[i + 1], ")") && !isP(list[i + 1], ",")) return false;
-  const caller = list[open - 1];
-  if (arrows.has(open) || isId(caller, "function") || isId(list[open - 2], "function")) return true;
-  if (!isId(caller) || runners.has(caller.v) || isP(list[open - 2], ".")) return false;
-  return isP(list[i + 1], ")") || !(list[i + 2]?.t === "str" || isP(list[i + 2], "["));
+function immediate(list, open, end, uses) {
+  const name = list[open - 1];
+  if (open !== 2 || !isId(list[0], "function") || !isId(name) || uses.get(name.v) !== 2) return false;
+  return isP(list[end + 2], "}") && isId(list[end + 3], name.v) && isP(list[end + 4], "(");
 }
 
-// Match only exact code positions. Past the syntax budget, or without a complete list,
-// leave the original text to the command reader, including commands nested in strings.
+function parameters(list, open, end) {
+  if (isP(list[end + 1], "=>")) return true;
+  const keyword = isId(list[open - 1], "function") ? open - 1 : open - 2;
+  return isId(list[keyword], "function") && !isP(list[keyword - 1], ".") && isP(list[end + 1], "{");
+}
+
+function usesOf(list) {
+  const uses = new Map();
+  for (const t of list) if (isId(t)) uses.set(t.v, (uses.get(t.v) ?? 0) + 1);
+  return uses;
+}
+
+const matching = new Map([[")", "("], ["]", "["], ["}", "{"]]);
+const closing = t => t.t === "punct" && matching.get(t.v);
+
+// Check complete bracket pairs before granting any exemption. A lost or excessive
+// input keeps the text scan. Only exact identifier positions count, never strings.
 function listIdentifiers(text) {
-  const data = new Set(), opens = [], arrows = new Set();
-  if (text.length > LARGEST.javascript) return data;
-  const list = tokens(text);
-  if (list.lost) return data;
+  if (text.length > LARGEST.javascript) return new Map();
+  const list = tokens(text), result = new Map();
+  if (list.lost || list.some(t => isP(t, "\\"))) return result;
+  const uses = usesOf(list), constants = new Set(), stack = [];
   for (const [i, t] of list.entries()) {
-    if (isP(t, "(")) opens.push(i);
-    if (isP(t, ")")) {
-      if (!opens.length) return data;
-      const open = opens.pop();
-      if (isP(list[i + 1], "=>")) arrows.add(open);
-    }
+    if (isP(t, "(") || isP(t, "[") || isP(t, "{")) stack.push({ open: i, names: [] });
+    else if (closing(t)) {
+      const frame = stack.pop();
+      if (!frame || !isP(list[frame.open], closing(t))) return new Map();
+      if (t.v === ")") classify(list, frame, i, !stack.length, uses, constants, result);
+    } else if (isId(t) && /^(npm|npx)$/u.test(t.v)) stack.at(-1)?.names.push(i);
   }
-  if (opens.length) return data;
-  const runners = processRunners(list, arrows);
-  for (const [i, t] of list.entries()) {
-    if (isP(t, "(")) opens.push(i);
-    else if (isP(t, ")")) opens.pop();
-    else if (opens.length && isId(t) && /^(npm|npx)$/iu.test(t.v) && dataArgument(list, i, opens.at(-1), arrows, runners)) data.add(t.at);
+  return stack.length ? new Map() : result;
+}
+
+function directCall(list, open, end, constants) {
+  if (list[end + 1] && !isP(list[end + 1], ";")) return false;
+  const caller = list[open - 1], before = list[open - 2];
+  return isId(caller) && constants.has(caller.v) && (isP(before, ";") || isP(before, "}"));
+}
+
+function classify(list, { open, names }, end, top, uses, constants, result) {
+  const declaration = parameters(list, open, end);
+  if (declaration && top) inert(list, open, end, uses, constants);
+  const direct = top && directCall(list, open, end, constants);
+  for (const i of names) {
+    if (i !== open + 1 && !isP(list[i - 1], ",")) continue;
+    if (i !== end - 1 && !isP(list[i + 1], ",")) continue;
+    if (declaration || direct) result.set(list[i].at, "data");
+    else if (i === open + 1 && isP(list[i + 1], ",") && list[i + 2]?.t !== "str" && !isP(list[i + 2], "[")) result.set(list[i].at, "unknown");
   }
-  return data;
 }
 
 /**
@@ -289,8 +313,12 @@ export function commands(text, code = false, literal = false) {
   let identifiers;
   // Each npx or npm, nested ones too, as in npx -c 'npm install ...', starts a line of its own.
   for (const m of joined.matchAll(/\b(?=(npx|npm)(\.cmd)?\b(?!['"`]\s*,))/giu)) {
-    if (code ? (identifiers ??= listIdentifiers(joined)).has(m.index) : presenceCheck(joined, m.index)) continue;
-    out.push(commandAt(joined, m, literal));
+    if (!code && presenceCheck(joined, m.index)) continue;
+    const kind = code && (identifiers ??= listIdentifiers(joined)).get(m.index);
+    if (kind === "data") continue;
+    const line = commandAt(joined, m, literal);
+    if (kind === "unknown") line.possibleProgram = true;
+    out.push(line);
   }
   // In code, a string naming the program alone may store it for later use. In a workflow or config,
   // "npm" may just name an ecosystem or cache, so look for a shell assignment instead.
