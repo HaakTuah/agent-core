@@ -265,10 +265,10 @@ function declarations(list) {
   return stack.length ? new Set() : found;
 }
 
-// Require both readings of a slash to agree. The lexer cannot settle JSX,
-// division, legacy HTML comments or line comments ending before the next LF.
+// Require both readings of a slash to agree. Keep the full scan for JSX,
+// division, HTML comment markers or line comments ending before the next LF.
 function parameters(text) {
-  if (text.length > LARGEST.javascript || !text.includes("function") || /\r(?!\n)|[\u2028\u2029]|<!--|-->/u.test(text)) return new Set();
+  if (text.length > LARGEST.javascript || !text.includes("function") || /\r(?!\n)|[\u2028\u2029]|<!--|--!?>/u.test(text)) return new Set();
   const found = declarations(tokens(text, true));
   if (!found.size) return found;
   const other = declarations(tokens(text, true, { division: true }));

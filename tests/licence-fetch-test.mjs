@@ -40,6 +40,8 @@ ok(inScript(definition, definition.replace("check", "other")).length === 1, "a m
 refused(header + definition + "\r\n" + header + "check(npm, folder);", folder);
 refused(header + definition + ' execSync("npm install mossgrip-widgets@1.2.3");', missing);
 refused("//".padEnd(LARGEST.javascript - definition.length) + "\n" + definition, folder);
+for (const marker of ["<!--", "-->", "--!>"]) refused("// " + marker + "\n" + definition, folder);
+ok(!inScript("// --x>\n" + definition).length, "an unrelated header still allows a plain declaration");
 
 const call = "check(npm, root);";
 const long = "check(npm, root, [\n" + Array.from({ length: 70 }, (_, i) => `  metadata.field${i},\n`).join("") + "]);";
