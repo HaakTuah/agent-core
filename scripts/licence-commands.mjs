@@ -207,14 +207,15 @@ function presenceCheck(text, at) {
 // A command runs to the next separator that is no redirection. Keep a quote that opens its string so the
 // quotes are read in pairs. A command running past the limit fails as unreadable. In a message, look only
 // for a fetch it names within 1024 characters.
-function commandAt(text, match, literal, possibleProgram) {
-  const at = atCommand(text, match.index), size = at ? 16384 : 1024;
+const WINDOW = 1024;
+function commandAt(text, match, literal, argumentSource) {
+  const at = atCommand(text, match.index), size = at ? 16384 : WINDOW;
   const rest = text.slice(match.index, match.index + size);
   const command = (literal ? /^[^\n]*/u : /^(?:[^\n;|&]|&(?=>)|(?<=[<>])&)*/u).exec(rest)[0];
   const complete = command.length < rest.length || match.index + rest.length === text.length;
   const prev = text[match.index - 1] ?? "", opener = prev && "'\"`".includes(prev) ? prev : "";
   const line = complete || !at ? opener + command : `${match[1].toLowerCase()} install a-command-too-long-to-read`;
-  return Object.assign(new String(line), { atCommand: at, possibleProgram });
+  return Object.assign(new String(line), { atCommand: at, argumentSource });
 }
 
 function unreadable(program, reason) {
@@ -231,76 +232,61 @@ function arrayCommand(program, args) {
   return unreadable(program, "its-arguments-not-written-out");
 }
 
-// A parameter declares a name. A call can pass that name to a runner, whatever
-// the callee is called. Exempt only a direct use of a visible, inert definition.
-// At file scope a const arrow cannot be rebound. For a mutable declaration require
-// no earlier statements, immediate use and no other references (including a hoisted definition).
-function inert(list, open, end, uses, constants) {
-  const args = list.slice(open + 1, end);
-  if (!args.every((t, k) => k % 2 ? isP(t, ",") : isId(t))) return;
-  if (isP(list[end + 1], "=>")) {
-    const equal = isId(list[open - 1], "async") ? open - 2 : open - 1;
-    const name = list[equal - 1], result = list[end + 2];
-    if (isId(list[equal - 2], "const") && isId(name) && isP(list[equal], "=")
-      && isId(result) && args.some(t => isId(t, result.v)) && isP(list[end + 3], ";")) constants.add(name.v);
-  } else if (immediate(list, open, end, uses)) constants.add(list[open - 1].v);
-}
-
-function immediate(list, open, end, uses) {
-  const name = list[open - 1];
-  if (open !== 2 || !isId(list[0], "function") || !isId(name) || uses.get(name.v) !== 2) return false;
-  return isP(list[end + 2], "}") && isId(list[end + 3], name.v) && isP(list[end + 4], "(");
-}
-
+// Only a declaration proves that a name is a parameter. A call may invoke
+// another binding, even where a definition of that name stands beside it.
 function parameters(list, open, end) {
   if (isP(list[end + 1], "=>")) return true;
   const keyword = isId(list[open - 1], "function") ? open - 1 : open - 2;
   return isId(list[keyword], "function") && !isP(list[keyword - 1], ".") && isP(list[end + 1], "{");
 }
 
-function usesOf(list) {
-  const uses = new Map();
-  for (const t of list) if (isId(t)) uses.set(t.v, (uses.get(t.v) ?? 0) + 1);
-  return uses;
+// Compare the source around each argument, including its caller. Keep a
+// multiline list together. Never use a truncated match as evidence at the base.
+function occurrence(text, start, end) {
+  if (end - start > WINDOW) return null;
+  const left = text.slice(Math.max(0, start - WINDOW), start);
+  const right = text.slice(end, end + WINDOW);
+  const from = Math.max(left.lastIndexOf(";"), left.lastIndexOf("\n")) + 1;
+  const to = right.search(/[;\n]/u);
+  if ((!from && left.length < start) || (to < 0 && end + right.length < text.length)) return null;
+  const first = start - left.length + from, last = to < 0 ? text.length : end + to;
+  return last - first <= WINDOW ? text.slice(first, last).trim() : null;
 }
 
 const matching = new Map([[")", "("], ["]", "["], ["}", "{"]]);
 const closing = t => t.t === "punct" && matching.get(t.v);
 
-// Check complete bracket pairs before granting any exemption. A lost or excessive
-// input keeps the text scan. Only exact identifier positions count, never strings.
+// Keep the text scan on an incomplete, lost or excessive input, including a
+// possible argument. No declaration is trusted without complete bracket pairs.
 function listIdentifiers(text) {
-  if (text.length > LARGEST.javascript) return new Map();
-  const list = tokens(text), result = new Map();
-  if (list.lost || list.some(t => isP(t, "\\"))) return result;
-  const uses = usesOf(list), constants = new Set(), stack = [];
+  if (text.length > LARGEST.javascript) return null;
+  const list = tokens(text), result = new Map(), stack = [];
+  if (list.lost) return null;
   for (const [i, t] of list.entries()) {
     if (isP(t, "(") || isP(t, "[") || isP(t, "{")) stack.push({ open: i, names: [] });
     else if (closing(t)) {
       const frame = stack.pop();
-      if (!frame || !isP(list[frame.open], closing(t))) return new Map();
-      if (t.v === ")") classify(list, frame, i, !stack.length, uses, constants, result);
+      if (!frame || !isP(list[frame.open], closing(t))) return null;
+      if (t.v === ")" && frame.names.length) classify(text, list, frame, i, result);
     } else if (isId(t) && /^(npm|npx)$/u.test(t.v)) stack.at(-1)?.names.push(i);
   }
-  return stack.length ? new Map() : result;
+  return stack.length ? null : result;
 }
 
-function directCall(list, open, end, constants) {
-  if (list[end + 1] && !isP(list[end + 1], ";")) return false;
-  const caller = list[open - 1], before = list[open - 2];
-  return isId(caller) && constants.has(caller.v) && (isP(before, ";") || isP(before, "}"));
-}
-
-function classify(list, { open, names }, end, top, uses, constants, result) {
+function classify(text, list, { open, names }, end, result) {
   const declaration = parameters(list, open, end);
-  if (declaration && top) inert(list, open, end, uses, constants);
-  const direct = top && directCall(list, open, end, constants);
+  const source = occurrence(text, list[open - 1]?.at ?? list[open].at, list[end].at + 1);
   for (const i of names) {
     if (i !== open + 1 && !isP(list[i - 1], ",")) continue;
     if (i !== end - 1 && !isP(list[i + 1], ",")) continue;
-    if (declaration || direct) result.set(list[i].at, "data");
-    else if (i === open + 1 && isP(list[i + 1], ",") && list[i + 2]?.t !== "str" && !isP(list[i + 2], "[")) result.set(list[i].at, "unknown");
+    result.set(list[i].at, { declaration, source });
   }
+}
+
+function argument(text, at, identifiers) {
+  if (identifiers) return identifiers.get(at);
+  if (!/^np[mx]\s*(?:[,)]|\/[*/])/u.test(text.slice(at))) return;
+  return { declaration: false, source: occurrence(text, at, at + 3) };
 }
 
 /**
@@ -314,9 +300,9 @@ export function commands(text, code = false, literal = false) {
   // Each npx or npm, nested ones too, as in npx -c 'npm install ...', starts a line of its own.
   for (const m of joined.matchAll(/\b(?=(npx|npm)(\.cmd)?\b(?!['"`]\s*,))/giu)) {
     if (!code && presenceCheck(joined, m.index)) continue;
-    const kind = code && (identifiers ??= listIdentifiers(joined)).get(m.index);
-    if (kind === "data") continue;
-    out.push(commandAt(joined, m, literal, kind === "unknown"));
+    if (code && identifiers === undefined) identifiers = listIdentifiers(joined);
+    const entry = code ? argument(joined, m.index, identifiers) : undefined;
+    if (!entry?.declaration) out.push(commandAt(joined, m, literal, entry?.source));
   }
   // In code, a string naming the program alone may store it for later use. In a workflow or config,
   // "npm" may just name an ecosystem or cache, so look for a shell assignment instead.
