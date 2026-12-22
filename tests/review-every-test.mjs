@@ -138,6 +138,30 @@ ok(is(runs, false, "Codex's runs"), "while Codex's code review runs, the mend sa
   ok(is(code(bump, [summary(done, none)], [by(HEAD)], src, [], true, undefined, null, {}), true, ""), "Dependabot's own passes on Codex's code review alone");
 }
 
+// Paired counts use the same standing evidence as the individual checks.
+{
+  const prior = { ...done, commit_sha: OLD }, update = [line[0], commit(HEAD, OLD, "c".repeat(40))];
+  const current = [said(`Code review: ${HEAD}`), said(`Security review: ${HEAD}`)];
+  const pair = (hosted, history, merges, p = pull) => {
+    const posts = [summary(hosted, hosted), ...current];
+    return [code(p, posts, history, src, [], true, merges, null, { findings: [] }),
+      security(p, posts, [], history, src, true, { merges })];
+  };
+  const misses = results => results.every(v => is(v, false, "second") && saysMend(v.why));
+  ok(pair(prior, update, [HEAD]).every(v => v.done), "a proved update preserves both readings");
+  ok(misses(pair(prior, update, [])) && misses(pair(prior, update, [HEAD], { ...pull, commits: 3 })),
+    "an unproved update or incomplete history needs both replacements");
+  ok(misses(pair({ ...done, commit_sha: null }, line, [])), "each completed reading needs a revision");
+  const [checked, changed] = pair(prior, line, []);
+  ok(checked.done && !changed.done && sec(pull, [summary(none, prior), current[1]], { light: [HEAD] }).done,
+    "checked fixes carry clear code readings and light commits carry clear security readings");
+  const power = { power: new Set([src[0].filename]) };
+  const before = [summary(none, prior), current[1]];
+  ok(!sec(old, before, power).done && !sec(old, [...before, said(`Security review: ${OLD}`)], power).done
+    && sec(old, [...before, said(`Security review: second ${HEAD}`)], power).done,
+    "both readings of what runs with power stand even on an older pull request");
+}
+
 // The statuses' words fit whole.
 const waits = [drafted, alone, sec(pull, [said(`Security review: of ${HEAD}`)]), cr(pull, [summary(done, none)]), cr(pull, [said(`Code review: of ${HEAD}`)]), runs,
   sec(pull, [summary(none, { commit_sha: HEAD, status: "running" }), said(`Security review: none needed, of ${HEAD}`, "2026-12-12T11:30:00Z")], { ready: Date.parse("2026-12-12T10:45:00Z") })];

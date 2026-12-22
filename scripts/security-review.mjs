@@ -37,7 +37,7 @@ import { guard } from "./mend.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { FINDING, RUNNING, UNREAD, WAIT, codex, codexs, flat, newest, noneOpen, sinceBegun } from "./review-codex.mjs";
 import { POSTED, postedBy, reviewersOf, unreadBy } from "./review-writers.mjs";
-import { SHA, forTheHead, named, since, standsFrom } from "./review-stands.mjs";
+import { SHA, completedOn, forTheHead, named, since, standsFrom } from "./review-stands.mjs";
 import { floorTwo, lightOf, powerFilesOf, queueOnly } from "./review-two.mjs";
 import { direct, everyAsked, impactOf, incomplete, policyOf } from "./review-every.mjs";
 import { CHECKS, HIDDEN, mendsFor, RIGHTS_UNREAD, status, withCode } from "./review-status.mjs";
@@ -87,7 +87,8 @@ export function judge(pull, comments, reviewComments, commits, files, bound = tr
   if (integrated) {
     verdict = combined(verdict, { pull, list, files, more, read, reviewComments, lost, running, forHead, inPlace });
   } else {
-    verdict = floorTwo(verdict, { extra, afterReady: late, sha, pull, files, posted, late: posted.filter(late), waited: inPlace.filter(late), standing: forHead, review, running, bound, pure, copy: more.copy, power: more.power, every: pairedCount(pull, commits, files, sha, more.merges) });
+    const codexDone = completedOn(review, chain, at => noneOpen(review) && stand(at));
+    verdict = floorTwo(verdict, { extra, afterReady: late, sha, pull, files, notes: posted, posted: forHead, late: forHead.filter(late), waited: inPlace.filter(late), codexDone, running, bound, pure, copy: more.copy, power: more.power, every: pairedCount(pull, commits, files, sha, more.merges) });
   }
   if (edited && !verdict.done && editedForHead(all, theirs, namesHead)) verdict = { ...verdict, why: EDITED };
   verdict = declaredClear(verdict, { sha, list, theirs, bound, unread, stands: chain, commits: chain === undefined ? undefined : flat(commits) });

@@ -32,7 +32,7 @@ import { codexAsksWait } from "./codex-asks.mjs";
 import { folded, inToolFolder, ruleByName, ruleFiles, toolFolders, wayLinks } from "./rule-files.mjs";
 import { CODE_SINCE, RUNNING, UNREAD, WAIT, beganOf, codexState, codexs, foundNone, newest, sinceBegun } from "./review-codex.mjs";
 import { WRITERS, asPosted, counted, reviewersOf, unreadBy, writersOf } from "./review-writers.mjs";
-import { named, standsFrom, unproved } from "./review-stands.mjs";
+import { completedOn, named, standsFrom, unproved } from "./review-stands.mjs";
 import { pinsAlone, queueOnly, whole } from "./review-two.mjs";
 import { RIGHTS_UNREAD, status } from "./review-status.mjs";
 import { afterReady, boundOf, eventsOf, pairedCount, readyOf } from "./security-review.mjs";
@@ -83,7 +83,7 @@ export function judge(pull, comments, commits, files, rules = [], bound = true, 
     return checked;
   };
   const checked = checkedBy(more);
-  const given = { pull, list, review, began: beganOf(read, CODE_SINCE), commits, files, rules, bound, merges, copy, more, checked, checkedBy };
+  const given = { pull, list, review, began: beganOf(read, CODE_SINCE), commits, files, rules, bound, merges, copy, more, checked, checkedBy, barred };
   const initial = judgeWith(sha, given, barred, open, held);
   const marked = withMarks(initial, pull, given.list, commits, files, bound, merges, more, checked);
   const verdict = withEvery(marked, given);
@@ -110,10 +110,10 @@ function withMarks(verdict, pull, list, commits, files, bound, merges, more, che
 // For PRs subject to that count (except docs alone), require a posted code
 // review that names a commit of the head's chain or, declaring no blocking finding, one the pull request's checked
 // fixes lead from (as the design check is read: review-marks.mjs's designed), the revision's reviewer's, and, where
-// Codex's code review has not completed, a second posted that stands so too, the one after the ready mark that
+// Codex's code review does not stand, a second posted that stands so too, the one after the ready mark that
 // judgeWith already asks; while Codex's runs, each posted after it began and the one in its place past point 2's wait
 // (review-codex.mjs's sinceBegun, as the security-review status counts its own)
-function withEvery(verdict, { pull, list, review, began, commits, files, rules, bound, merges, copy, more, checked }) {
+function withEvery(verdict, { pull, list, review, began, commits, files, rules, bound, merges, copy, more, checked, barred }) {
   if (!verdict.done || !more.every) return verdict;
   const { duties } = more;
   if (duties === null) return { sha: verdict.sha, done: false, why: incomplete };
@@ -128,13 +128,14 @@ function withEvery(verdict, { pull, list, review, began, commits, files, rules, 
   const chain = standsFrom(pull, flat(commits), verdict.sha, merges);
   const carried = standsFrom(pull, flat(commits), verdict.sha, merges, fixesOf(commits, checked));
   const standing = posted.filter(c => named(c.body).some(at => chain.has(at) || (carried.has(at) && blockingOf(c.body) === 0)));
-  const codexDone = review?.status === "completed";
-  const late = standing.filter(c => inPlace.includes(c));
+  const codexDone = completedOn(review, chain, at => carried.has(at) && !barred.has(at));
+  const ready = afterReady(more.ready);
+  const late = standing.filter(c => inPlace.includes(c) && ready(c));
   const missing = missingOf({ codexDone, posted: standing, late });
   if (missing === null) return verdict;
   const unread = unreadFor(pull, list, POSTED, more, at => carried.has(at));
   const extra = sinceBegun(unread, review, began, WAIT.code, Date.parse(pull.created_at));
-  const lost = bound && unread.length && missingOf({ codexDone, posted: standing.concat(extra.posted), late: late.concat(extra.inPlace) }) === null;
+  const lost = bound && unread.length && missingOf({ codexDone, posted: standing.concat(extra.posted), late: late.concat(extra.inPlace.filter(ready)) }) === null;
   return waitForReading(verdict, bound, missing, running, lost);
 }
 

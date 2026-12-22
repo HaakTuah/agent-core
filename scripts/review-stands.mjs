@@ -4,10 +4,21 @@
 // security-review check (security-review.mjs, beside this file) that one who changes it reads alone (#931);
 // code-review-wait.mjs, clean-merges.mjs and review-rounds.mjs read it too. It reads; it writes nothing. Node's own
 // modules.
+// Last line: yes where the paired statuses are required.
+// Done: a review counts only for the revisions it covers.
 import { flat } from "./review-codex.mjs";
 import { blockingOf, firstLine } from "./review-lines.mjs";
 
 export const SHA = /^[0-9a-f]{40}$/u;
+// Both paired counts use the same update chain and each duty's own clear-review carry.
+// A caller without commits predates revision binding (forTheHead below).
+export function completedOn(review, chain, carries) {
+  if (review?.status !== "completed") return false;
+  if (chain === undefined) return true;
+  const at = review.commit_sha;
+  return typeof at === "string" && SHA.test(at) && (chain.has(at) || carries(at));
+}
+
 // what follows a review's commit where it stands for the head, as a status says it: updates from main alone, or light
 // commits too (#1134, point 1; tasks/reviews.md, "What a posted review stands for")
 export const since = (chain, at) => (chain === undefined || chain.has(at) ? "updates from main" : "light commits or updates from main");
