@@ -42,6 +42,8 @@ r = check("--write-reports");
 ok(r.status === 0 && JSON.stringify(baseline()) === JSON.stringify({ listed: { "reports/a.md": 3000, "reports/sub/c.md": 2500 } }), "--write-reports lists each report past the mark, in a folder inside the named ones too, and no file outside them or under the mark", r.out);
 r = check();
 ok(r.status === 0 && !said(r, /note reports/u), "round trip for reading-size.mjs: with the baseline written, the check passes and notes nothing", r.out);
+ok(said(r, /no base to compare/u) && said(r, /Past 2\.0 KB: other\/d\.md, reports\/a\.md, reports\/sub\/c\.md; reports past it: 2/u),
+  "without a comparison every large file is still named", r.out);
 
 // a new report past the mark fails, with its mend; one under it does not
 project({ "reports/e.md": 1999, "reports/f.md": 2001 });
@@ -95,9 +97,29 @@ ok(check().status === 0, "one that holds what the base's did passes", check().ou
 write(CONFIG, config({ reports: ["reports/"] })); write(BASELINE, "{"); r = check();
 ok(fails(r) && said(r, /delete it and write it again with/u), "a malformed baseline's mend says to delete it before writing it again", r.out);
 write(BASELINE, JSON.stringify({ listed: { "reports/a.md": 3000 } }));
-// a baseline the base holds is never deleted, and a report named like an object's own property is held like any other
+// Git can quote a changed path that the list of tracked files gives verbatim.
+gitP("config", "core.quotePath", "true");
+write("other/文.md", text(9000));
 gitP("add", "-A"); gitP("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-q", "-m", "the base again");
 process.env.SIZES_BASE = gitP("rev-parse", "HEAD").trim();
+r = check();
+ok(r.status === 0 && said(r, /read by every session: none; the project's own 0\.0 of 1\.0 KB\. Past 2\.0 KB: 3 files; split prompts shown: 0; reports past it: 1/u)
+  && !said(r, /other\/|reports\/a\.md/u), "a clean comparison counts large files without listing them or leaving an empty reading list", r.out);
+write("other/文.md", text(9001));
+write(CONFIG, config({ reports: ["reports/"], read: { "a.md": 1000, "core/modules/how-to-work.md": 1000 } }));
+r = check();
+ok(r.status === 0 && said(r, /note other\/文\.md is 9001 bytes, .*Mend: ask in what ways/u),
+  "a file whose path Git would quote still gets its split question", r.out);
+ok(said(r, /note core\/modules\/how-to-work\.md .*now core\/roles\/shared\/how-to-work\.md/u) && !said(r, /reports\/a\.md/u)
+  && said(r, /read by every session: a\.md 0\.0 KB; .*Past 2\.0 KB: 3 files; split prompts shown: 1; reports past it: 1/u),
+  "show the files read, keep the move, count the prompt and leave out the unchanged report", r.out);
+write(CONFIG, config({ reports: ["reports/"], past: { "other/文.md": { mark: 9001, why: "every reader needs it whole" } } }));
+r = check();
+ok(r.status === 0 && said(r, /split prompts shown: 0/u) && !said(r, /other\//u),
+  "a changed file with an answer needs no further decision", r.out);
+write("other/文.md", text(9000));
+
+// a baseline the base holds is never deleted, and a report named like an object's own property is held like any other
 fs.rmSync(path.join(p, BASELINE)); write("reports/a.md", text(9000)); write("own.md", text(50)); write("core/c.md", text(4000)); write(CONFIG, config({ reports: ["reports/"], read: { "own.md": 100, "core/c.md": 4000 }, total: 20000 })); gitP("add", "-A");
 r = check();
 ok(fails(r) && said(r, /reports-baseline\.json is not there, and the base's lists 1 report\(s\)\. Mend: /u) && said(r, /leaves \d+ bytes of room/u) && !said(r, /not there yet/u), "a pull request that deletes the baseline the base holds fails, saying its mend, with no note that none is there yet and the note pushed before it kept", r.out);

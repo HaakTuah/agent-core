@@ -183,7 +183,7 @@ if (!base) try { base = git(["merge-base", "origin/main", "HEAD"]).trim(); } cat
 if (base) {
   // (a submodule's files show here only as its path: one changed by moving the library is not seen as changed)
   let changed;
-  try { changed = new Set(git(["diff", "--name-only", base]).split("\n")); } catch (e) { if (e.code === "ENOBUFS") { console.error(ownMend`FAIL: git could not read the changed paths: more than the 256 MB the check reads. Mend: split the pull request, or bring its branch up to date with the default branch, then run this again`); process.exit(1); } console.error(ownMend`FAIL: ${base} is not a commit here. Mend: fetch it (git fetch origin ${base}), or set SIZES_BASE to the pull request's base`); process.exit(1); }
+  try { changed = new Set(git(["diff", "--name-only", "-z", base]).split("\0")); } catch (e) { if (e.code === "ENOBUFS") { console.error(ownMend`FAIL: git could not read the changed paths: more than the 256 MB the check reads. Mend: split the pull request, or bring its branch up to date with the default branch, then run this again`); process.exit(1); } console.error(ownMend`FAIL: ${base} is not a commit here. Mend: fetch it (git fetch origin ${base}), or set SIZES_BASE to the pull request's base`); process.exit(1); }
   // (the base's own lines of "past", where its config can be read there: a line the base did not hold is this PR's)
   let basePast = {};
   try { const was = JSON.parse(git(["show", `${base}:${path.relative(real(process.cwd()), MARKS_AT).split(path.sep).join("/")}`])); if (was?.past && typeof was.past === "object") basePast = was.past; } catch { /* (no config on the base: every line is this PR's) */ }
@@ -212,6 +212,7 @@ for (const f of Object.keys(marks.past)) if (!big.includes(f)) fail.push(ownMend
 for (const n of notes) console.log(asText(`note ${n}`));
 for (const x of fail) console.error(asText(`FAIL: ${x}`));
 if (fail.length) process.exit(1);
-console.log(asText(`ok   read by every session: ${counted.join(", ")}; the project's own ${kb(total)} of ${kb(marks.total)} KB. `
-  + `Past ${kb(marks.split)} KB: ${big.join(", ") || "none"}${base ? asked.length ? `, ${asked.length} changed here asked above` : ", none changed here unasked" : ""}`
+const past = base ? `${big.length} file${big.length === 1 ? "" : "s"}; split prompts shown: ${asked.length}` : big.join(", ") || "none";
+console.log(asText(`ok   read by every session: ${counted.join(", ") || "none"}; the project's own ${kb(total)} of ${kb(marks.total)} KB. `
+  + `Past ${kb(marks.split)} KB: ${past}`
   + (marks.reports ? `; reports past it: ${Object.keys(sizes).length}` : "")));
