@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { EXPRESSIONS, JOBS, stepsOf } from "../scripts/before-ready.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { loadedBy, scratchDir, scratchRepositories } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -27,6 +27,53 @@ const root = path.dirname(path.dirname(fileURLToPath(new URL("../scripts/before-
   ok(JOBS.length === 2 && Object.keys(EXPRESSIONS).length > 0, "it reads own-description.yml's job and size.yml's");
   ok(steps[0]?.run === "node scripts/printer.mjs node scripts/install.mjs",
     "the first runnable step prepares the packages used by the core's copies check");
+}
+
+// #2965: exercise scope and unavailable checks without replaying the other jobs.
+{
+  const { fresh, env, git, run } = scratchRepositories("ready-reader-");
+  const dir = fresh("core"), reader = "scripts/one-reader.mjs", settings = ".claude/settings.json";
+  const put = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), text);
+  };
+  for (const file of loadedBy("one-reader.mjs")) put(`scripts/${file}`, fs.readFileSync(path.join(root, "scripts", file)));
+  const sample = "scripts/nested/read.ts";
+  put(sample, 'import fs from "node:fs"; fs.readFileSync("x");');
+  put(settings, "{}");
+  put("note", "old");
+  put("tests/mend-test.mjs", "// inventory");
+  const commit = () => { git(dir, "add", "-A"); git(dir, "commit", "-qm", "change"); return git(dir, "rev-parse", "HEAD"); };
+  const check = base => { env.BASE_SHA = base; return run(dir, path.join(root, "core-changes/ready-inventory.mjs")); };
+  const base = commit();
+  put("note", "new");
+  const note = commit();
+  const quiet = result => result.status === 0 && result.out === "";
+  ok(quiet(check(base)), "an unrelated edit skips the reader even with an existing violation");
+  put(settings, '{"hooks":{}}');
+  const hooks = commit();
+  for (const [why, ref] of [["only the hook settings changed", note], ["the diff failed", "0".repeat(40)], ["no base was given", ""]]) {
+    const result = check(ref);
+    ok(result.status === 1 && result.out.includes(`${sample}:1 reads past the one reader`) && mended(result.out),
+      `the reader catches a nested script when ${why}`, result.out);
+  }
+  put(sample, 'import { ownText } from "../own-read.mjs"; ownText("x");');
+  commit();
+  ok(quiet(check(hooks)), "a clean script edit adds no output");
+  for (const [why, text] of [["silent success", "// no result"], ["failed run", 'console.log("partial"); process.exitCode = 2;']]) {
+    put(reader, text);
+    commit();
+    const result = check(hooks);
+    ok(result.status === 1 && result.out.includes(reader) && mended(result.out), `no reader verdict stops readiness with a remedy (${why})`, result.out);
+  }
+  git(dir, "rm", reader);
+  commit();
+  const missing = check(hooks);
+  ok(missing.status === 1 && missing.out.includes(reader) && mended(missing.out), "a missing checker stops readiness", missing.out);
+  put(`${reader}/index.js`, 'console.log("wrong entry");');
+  commit();
+  const unsafe = check(hooks);
+  ok(unsafe.status === 1 && unsafe.out.includes("missing or unsafe") && mended(unsafe.out), "a directory cannot stand in for the checker", unsafe.out);
 }
 
 // a step that runs always() is run, as the host runs it, and one that asks a value this does not know still fails saying so (#1890)

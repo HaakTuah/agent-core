@@ -10,7 +10,8 @@
 //     as they stand, each with the values the host would give it (EXPRESSIONS) and the description read from the file;
 //     a step that reads the pull request's comments (a raise of a cap, its "Leanness check:") is the host's alone, and
 //     said so. Run the Tests job's copies check after the description job's package setup. A change to tracked
-//     paths or the inventory also runs the core's inventory test on this merge;
+//     paths or the inventory also runs the core's inventory test on this merge. Changes under scripts/
+//     or to .claude/settings.json run the one-reader check before the inventory test and workflow steps.
 //   - in a project, its copy's checks.mjs, the parts copies (the reading-size check among them) and description, each
 //     with the inputs the project's own calls to the core's workflows give it (--from-calls), and never the package
 //     checks, which install or restore the change's packages.

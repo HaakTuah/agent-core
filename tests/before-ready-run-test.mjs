@@ -152,8 +152,11 @@ ok(ranFor("main") && !ranFor("trial/692-B"),
   const entry = "core-changes/ready-inventory.mjs";
   fs.cpSync(path.join(path.dirname(script), "../core-changes"), path.join(dir, "core-changes"), { recursive: true });
   // #2965: a duplicate formed only on the merge must stop it. Use the real detector.
-  for (const file of new Set([...loadedBy("copies.mjs"), ...loadedBy("printer.mjs"), "tool-hooks.mjs", "schemas/copies.json"]))
+  for (const file of new Set([...loadedBy("copies.mjs"), ...loadedBy("printer.mjs"), ...loadedBy("one-reader.mjs"), "tool-hooks.mjs", "schemas/copies.json"]))
     write(dir, `scripts/${file}`, fs.readFileSync(path.join(path.dirname(script), file)));
+  const sample = "scripts/sample.mjs";
+  write(dir, sample, "// safe");
+  write(dir, ".claude/settings.json", fs.readFileSync(new URL("../.claude/settings.json", import.meta.url)));
   const config = ".github/copies.json", phrase = "one two three four five six seven eight nine ten eleven twelve";
   write(dir, config, JSON.stringify({ baseline: "list.json", prose: ["old", "base-only"] }));
   write(dir, "list.json", '{"windows":{}}');
@@ -218,6 +221,13 @@ if (fs.existsSync("base-only") && !fs.existsSync("staged")) {
     "dropping a file read by the merge base fails before ready", narrower.stderr);
   git(dir, "restore", "--source=main", "--", config);
   git(dir, "commit", "-qm", "restore", "--", config);
+  edit(sample, 'import fs from "node:fs"; fs.openSync("x", "r");');
+  write(dir, sample, "// safe");
+  const read = local();
+  ok(read.status === 1 && read.stderr.includes(`${sample}:1 reads past the one reader, by openSync`) &&
+    read.stderr.includes("ownText or readOwn") && mended(read.stderr),
+    "a committed direct read fails with its mend despite a local repair", read.stderr);
+  edit(sample, "// safe");
   git(dir, "rm", check); git(dir, "commit", "-qm", "missing test");
   const missing = local();
   ok(missing.status === 1 && missing.stderr.includes(check) && mended(missing.stderr), "a missing inventory test stops readiness with its mend", missing.stderr);
