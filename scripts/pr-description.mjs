@@ -82,7 +82,7 @@ import { isPart, milestoneMends } from "./milestones.mjs";
 import { asking, coreAtBase, issuesOf, textsOf, yesOf } from "./owner-yes.mjs";
 import { numberOf, statedWhole } from "./meaning-kept.mjs";
 import { proven } from "./path-only.mjs";
-import { lineMend, pathIn, textOf, whole } from "./reading.mjs";
+import { leftOut, lineMend, pathIn, textOf, whole } from "./reading.mjs";
 import { changedMend, plain, testsChanged } from "./weakened.mjs";
 import { bugCheck, said } from "./pr-bugs.mjs";
 import { followUpMends } from "./pr-follow-ups.mjs";
@@ -94,8 +94,8 @@ import { headMends, headOf } from "./pr-head.mjs";
 import { HEADING, HOLDS, entriesChanged, entriesMend, numberMend } from "./pr-number.mjs";
 import { calledFor, coreHere } from "./pr-reads.mjs";
 import { MANIFEST_MAX, REASONS, UNREADABLE, differencesAdded, reasonsMend } from "./pr-reasons.mjs";
-import { OBVIOUS, obviousMend } from "./pr-obvious.mjs";
-import { BASE_FORM, HOST_TIME, WAITS, heldAt, outOfForm, repoInForm, waitsMend, waitsOn } from "./pr-waits.mjs";
+import { OBVIOUS, obviousLines, obviousMend } from "./pr-obvious.mjs";
+import { BASE_FORM, HOST_TIME, WAITS, heldAt, hostTime, outOfForm, repoInForm, waitsMend, waitsOn } from "./pr-waits.mjs";
 import { asText, logged, opener, parseBounded, reportRules } from "./guards.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -182,9 +182,34 @@ export const HARDENING_SINCE = "2026-12-17T00:00:00Z";
 // against its first parent, the base: where the base's manifest puts the core (its "Core:" line, read by pathIn), or the
 // core's own scripts/ where the base holds no manifest; never the head's, so that a pull request cannot move the path to
 // skip the lines (#455).
-export function copyAtBase(dir) {
+function baseCopy(dir) {
   const r = gitSync(["show", "HEAD^1:core-manifest.md"], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 });
-  return `${r.status === 0 ? pathIn(r.stdout) : ""}scripts/pr-description.mjs`;
+  const manifest = r.status === 0 ? r.stdout : null;
+  return { manifest, file: `${manifest === null ? "" : pathIn(manifest)}scripts/pr-description.mjs` };
+}
+export const copyAtBase = dir => baseCopy(dir).file;
+
+// A short page can establish that there was no copy yet. A full page of later changes cannot.
+function openingCopy(repo, base, file, created, gh) {
+  const page = parseBounded(gh(`repos/${repo}/commits?path=${file}&sha=${base}&per_page=100`));
+  if (!Array.isArray(page) || page.length > 100) return null;
+  // Newest first: only dates through the first match and that match's hash affect the choice.
+  for (const row of page) {
+    const date = row?.commit?.committer?.date;
+    if (typeof date !== "string" || !HOST_TIME.test(date) || hostTime(date) !== date) return null;
+    if (date > created) continue;
+    if (typeof row.sha !== "string" || !BASE_FORM.test(row.sha)) return null;
+    return openingText(parseBounded(gh(`repos/${repo}/contents/${file}?ref=${row.sha}`)));
+  }
+  return page.length < 100 ? "" : null;
+}
+
+function openingText({ content, encoding, size }) {
+  if (typeof content !== "string" || (encoding !== undefined && encoding !== "base64")) return null;
+  // Buffer accepts partial base64. Only a complete, readable file can establish an exemption.
+  const bytes = Buffer.from(content, "base64");
+  if (bytes.toString("base64") !== content.replace(/\r?\n/gu, "") || (size !== undefined && size !== bytes.length)) return null;
+  return new TextDecoder("utf-8", { fatal: true }).decode(bytes).trim() || null;
 }
 
 export const PARTS = ["What the owner can try", "Readings taken"];
@@ -224,27 +249,31 @@ if (guard(import.meta.url)) {
   const description = "roles/shared/how-to-work.md: No description left untrue";
   const append = group => { mends.push(...group.mends); keys.push(...group.keys); };
   if (HOST_TIME.test(created) && created >= WAITS_SINCE && BASE_FORM.test(base) && repoInForm(repo)) {
-    const file = copyAtBase(".");
+    const { file, manifest } = baseCopy(".");
     const gh = (...a) => { const r = spawnSync("gh", ["api", ...a], { encoding: "utf8", maxBuffer: 1 << 24 }); if (r.status !== 0) throw new Error("no answer"); return r.stdout; };
     // the copy as it stood when the pull request opened, read once
     let then = null;
-    try {
-      const commits = JSON.parse(gh(`repos/${repo}/commits?path=${file}&sha=${base}&per_page=100`)).map(c => ({ sha: c.sha, date: c.commit?.committer?.date })).filter(c => /^[0-9a-f]{40}$/.test(c.sha));
-      then = "";
-      heldAt(commits, created, sha => { then = Buffer.from(parseBounded(gh(`repos/${repo}/contents/${file}?ref=${sha}`)).content ?? "", "base64").toString("utf8"); return true; });
-    } catch { then = null; }
-    const why = then === null ? "whether the copy on its base held it could not be read" : "the copy on its base did not hold it when the pull request opened";
+    try { then = openingCopy(repo, base, file, created, gh); } catch { then = null; }
+    const why = "the copy on its base did not hold it when the pull request opened";
+    const unverified = [];
+    const omitted = then === null && manifest !== null ? leftOut(manifest) : null;
+    const report = (since, name, line, module) => {
+      if (created < since) return;
+      if (then !== null) console.log(line);
+      else if (!module || !omitted?.has(module)) unverified.push(name);
+    };
+    const skip = (since, name, status = "is not asked", module) => report(since, name, `ok   ${name} ${status} here: ${why}`, module);
     // (where the core lies at the head, read once; where it cannot be read there, a failure, so that no line below that
     // reads it passes as not asked: pr-reads.mjs)
     const here = coreHere(process.cwd());
     if (here.mend) mends.push(here.mend); // The failed location read can affect several rules.
     if (then?.includes("export const WAITS_SINCE")) { const mend = waitsMend(process.env.PR_BODY); if (mend) fail("roles/shared/work-flow.md: Nothing waits silently", mend); }
-    else console.log(`ok   the line "${WAITS}" is not asked here: ${why}`);
+    else skip(WAITS_SINCE, `the line "${WAITS}"`);
     if (created >= FOLLOW_UP_SINCE && then?.includes("export const FOLLOW_UP_SINCE")) {
       fail("roles/shared/inbox.md: Bugs don't wait", ...followUpMends(process.env.PR_BODY));
-    } else console.log(`ok   follow-up issues are not asked here: ${why}`);
+    } else skip(FOLLOW_UP_SINCE, "follow-up issues", "are not asked");
     if (process.env.PR_HARDENING === "true") {
-      if (created < HARDENING_SINCE || !then?.includes("export const HARDENING_SINCE")) console.log(`ok   the line "Hardens against:" is not asked here: ${why}`);
+      if (created < HARDENING_SINCE || !then?.includes("export const HARDENING_SINCE")) skip(HARDENING_SINCE, 'the line "Hardens against:"');
       else if (!said(process.env.PR_BODY, "Hardens against:")) fail("floor/topics/weaknesses.md: A weakness fixed twice is fixed at its root",
         ownMend`the description of this pull request labelled hardening lacks a kind of weakness. Mend: add a line "Hardens against: <kind>" in the same general words the pull request uses, never how to attack it`);
     }
@@ -256,44 +285,44 @@ if (guard(import.meta.url)) {
         if (mend) fail("roles/builder.md: Read by task, twice", mend);
         else console.log(`ok   the description lists what its changed paths call for (${called.length} file${called.length === 1 ? "" : "s"})`);
       }
-    } else console.log(`ok   the line that lists what the changed paths call for is not asked here: ${why}`);
+    } else skip(READS_SINCE, "the line that lists what the changed paths call for");
     const bugs = bugsAsked(created, then), outlined = outlineAsked(created, then), lined = lineAsked(created, then), speed = speedAsked(created, then);
     const at = here.at ?? "", queue = doneAsked(created, then) || planAsked(created, then) || bugs || outlined || lined || speed ? queueAt(process.cwd(), at) : null;
     // (one read of each item for every check, so that none is read twice and a run reads a dozen at most between them)
     const owner = queue ? ownerAt(queue.manifest, at, repo) : null, seen = new Map();
     const read = item => { if (!seen.has(item)) seen.set(item, readItem(repo, item, ".", owner)); return seen.get(item); };
-    if (queue && !doneAsked(created, then)) console.log(`ok   how done will be judged is not asked here: ${why}`);
+    if (!doneAsked(created, then)) skip(DONE_SINCE, "how done will be judged", "is not asked", "done-when.md");
     else if (queue && !takesIt(queue.manifest, at)) console.log("ok   how done will be judged is not asked here: the manifest leaves done-when.md out");
     else if (queue) {
       const done = doneMends({ body: process.env.PR_BODY, queue, read, at });
       for (const note of done.notes) console.log(`ok   ${note}`);
       if (done.mends.length) append(done);
       else console.log("ok   how done will be judged: the entries this pull request queues or closes are in the form, and proved");
-    } else console.log(`ok   how done will be judged is not asked here: ${doneAsked(created, then) ? "the change could not be read against its base" : why}`);
-    if (queue && !planAsked(created, then)) console.log(`ok   the milestones are not asked here: ${why}`);
+    } else console.log("ok   how done will be judged is not asked here: the change could not be read against its base");
+    if (!planAsked(created, then)) skip(PLAN_SINCE, "the milestones", "are not asked", "planning.md");
     else if (queue && !takesIt(queue.manifest, at, "planning.md")) console.log("ok   the milestones are not asked here: the manifest leaves planning.md out");
     else if (queue) {
       const plan = milestoneMends({ body: process.env.PR_BODY, queue, read, at, already: new Set(seen.keys()) });
       for (const note of plan.notes) console.log(`ok   ${note}`);
       if (plan.mends.length) append(plan);
       else console.log("ok   the milestones of the progress file are in their form, and each one reached is named");
-    } else console.log(`ok   the milestones are not asked here: ${planAsked(created, then) ? "the change could not be read against its base" : why}`);
+    } else console.log("ok   the milestones are not asked here: the change could not be read against its base");
     const outline = outlineCheck({ asked: outlined, why, queue, at, read, already: new Set(seen.keys()), dir: process.cwd() });
-    if (outline.line) console.log(`ok   ${outline.line}`);
+    if (outline.line) report(OUTLINE_SINCE, "the form of a queue planned from an outline", `ok   ${outline.line}`, "planning.md");
     else {
       for (const note of outline.notes) console.log(`ok   ${note}`);
       if (outline.mends.length) append(outline);
       else console.log("ok   the queue planned from an outline: the purpose page, the first milestone and its tasks are in their form");
     }
     const bug = bugCheck({ asked: bugs, why, queue, at, body: process.env.PR_BODY, read, dir: process.cwd() });
-    if (bug.line) console.log(`ok   ${bug.line}`);
+    if (bug.line) report(BUGS_SINCE, "the lines of a bug's mend", `ok   ${bug.line}`, "bugs.md");
     else {
       for (const note of bug.notes) console.log(`ok   ${note}`);
       if (bug.mends.length) append(bug);
       else console.log(bug.bugs.length ? "ok   the bug it closes: the lines of tasks/bugs.md are there" : "ok   it closes no issue labelled `bug`");
     }
     const line = lineCheck({ asked: lined, why, queue, at, body: process.env.PR_BODY, dir: process.cwd() });
-    if (line.line) console.log(`ok   ${line.line}`);
+    if (line.line) report(LINE_SINCE, "what it says of its line's issue", `ok   ${line.line}`, "planning.md");
     else {
       for (const note of line.notes) console.log(`ok   ${note}`);
       if (line.mends.length) fail("tasks/planning.md: A pull request that completes its line's issue closes it", ...line.mends);
@@ -301,11 +330,11 @@ if (guard(import.meta.url)) {
     }
     const proof = await speedCheck({ asked: speed, why, queue, at, body: process.env.PR_BODY, read, already: seen });
     append(proof);
-    if (proof.line) console.log(proof.line);
+    if (proof.line) report(SPEED_SINCE, "the speed comparison", proof.line, "keeps-working.md");
     const unread = unreadWarning(seen);
     if (unread) console.log(unread);
     if (created >= COST_SINCE && then?.includes("export const COST_SINCE")) { const mend = costMend(process.env.PR_BODY); if (mend) fail("tasks/reviews.md: An exemption leaves a mark", mend); else console.log("ok   the description has its cost line, or the mark that the script printed none"); }
-    else console.log(`ok   the cost line or its mark is not asked here: ${why}`);
+    else skip(COST_SINCE, "the cost line or its mark");
     if (created >= CHANGED_SINCE && then?.includes("export const CHANGED_SINCE")) {
       const found = testsChanged(process.cwd());
       if (found === null) console.log("ok   the tests this pull request edits are not asked here: the change, or the shape check's config at its base, could not be read, or that config names no tests");
@@ -315,27 +344,29 @@ if (guard(import.meta.url)) {
         const mend = changedMend(process.env.PR_BODY, found, `node ${here.at ?? ""}scripts/weakened.mjs`);
         if (mend) fail("tasks/test-strength.md: A test taken out or weakened is said", mend); else console.log(`ok   the description names each test file this pull request leaves with fewer lines that assert, or in which it skips a case (${found.filter(f => f.weaker).length})`);
       }
-    } else console.log(`ok   the tests this pull request edits are not asked here: ${why}`);
+    } else skip(CHANGED_SINCE, "the tests this pull request edits", "are not asked");
     // (asked only where the part is, which is where the rules change)
     if (parts.includes(HOLDS) && created >= NUMBER_SINCE && then?.includes("export const NUMBER_SINCE")) { const mend = numberMend(process.env.PR_BODY); if (mend) fail(holds, mend); else console.log(`ok   the part "${HOLDS}" names a rule's number, or "None"`); }
-    else if (parts.includes(HOLDS)) console.log(`ok   the number under "${HOLDS}" is not asked here: ${why}`);
+    else if (parts.includes(HOLDS)) skip(NUMBER_SINCE, `the number under "${HOLDS}"`);
     // (the core's own repository alone, read from its base: pr-form.mjs's ownLines; the lines "Reading only:" and "Reads
     // from:" whatever parts are asked, since its AGENTS.md and core-changes/ hold rules too, and a description may give
     // the part where the workflow asks none)
     const own = { entries: parts.includes(HOLDS) && created >= ENTRIES_SINCE && Boolean(then?.includes("export const ENTRIES_SINCE")), form: created >= FORM_SINCE && Boolean(then?.includes("export const FORM_SINCE")),
       readsFrom: readsFromAsked(created, then), figures: figuresAsked(created, then) };
-    if (parts.includes(HOLDS) && !own.entries) console.log(`ok   the lines "Number:" are not held to the entries here: ${why}`);
-    if (!own.form) console.log(`ok   the line "Reading only:" is not asked here: ${why}`);
-    if (!own.readsFrom) console.log(`ok   the line "Reads from:" is not asked here: ${why}`);
-    if (!own.figures) console.log(`ok   the byte counts are not asked here: ${why}`);
+    if (manifest === null) {
+      if (parts.includes(HOLDS) && !own.entries) skip(ENTRIES_SINCE, 'the lines "Number:"', "are not held to the entries");
+      if (!own.form) skip(FORM_SINCE, 'the line "Reading only:"');
+      if (!own.readsFrom) skip(READS_FROM_SINCE, 'the line "Reads from:"');
+      if (!own.figures) skip(FIGURES_SINCE, "the byte counts", "are not asked");
+    }
     if (own.entries || own.form || own.readsFrom || own.figures) { const { ownLines } = await import("./pr-form.mjs"), r = ownLines(process.cwd(), process.env.PR_BODY, own); append(r); for (const l of r.said) console.log(l); }
     if (created >= REASONS_SINCE && then?.includes("export const REASONS_SINCE")) {
       const added = differencesAdded(process.cwd()), mend = added === null ? null : reasonsMend(process.env.PR_BODY, added, here.at ?? "core/");
       if (mend) fail("setup/rules/updates.md: A question or difference about a rule of the core starts from its reasons", mend);
       else console.log(added === null ? `ok   the line "${REASONS}" is not asked here: the change could not be read against its base` : added.length ? `ok   the description says the reasons read for the difference it adds` : `ok   the line "${REASONS}" is not asked here: no line is added under the manifest's "Differences"`);
-    } else console.log(`ok   the line "${REASONS}" is not asked here: ${why}`);
+    } else skip(REASONS_SINCE, `the line "${REASONS}"`);
     if (headAsked(created, then)) { const head = headOf(process.env.PR_BODY, here.at); for (const line of head.oks) console.log(`ok   ${line}`); fail(description, ...head.mends); }
-    else console.log(`ok   the archive keys and placeholders of the description are not asked here: ${why}`);
+    else skip(HEAD_SINCE, "the archive keys and placeholders of the description", "are not asked");
     let paths = null;
     const askYes = created >= YES_SINCE && then?.includes("export const YES_SINCE");
     if (askYes || parts.includes(HOLDS)) {
@@ -365,13 +396,21 @@ if (guard(import.meta.url)) {
         else if (yes.unverified) mends.push(yes.mend);
         else fail("floor/topics/protected-files.md: The owner's yes in the PR", yes.mend);
       }
-    } else console.log(`ok   the owner's yes is not asked here: ${why}`);
+    } else if (manifest === null && paths?.length !== 0) skip(YES_SINCE, "the owner's yes");
     const obvious = obviousMend(process.env.PR_BODY, askYes ? paths : null);
-    if (obvious) fail("roles/stand-in.md: A yes whose answer is obvious is taken, not asked", obvious); else console.log(`ok   each line "${OBVIOUS}" links a comment and takes no yes of the floor's`);
+    if (obvious) fail("roles/stand-in.md: A yes whose answer is obvious is taken, not asked", obvious);
+    else if ((!askYes || paths === null) && obviousLines(process.env.PR_BODY).length) {
+      console.log(`ok   each line "${OBVIOUS}" links a comment`);
+      if (then === null && created >= YES_SINCE && manifest === null && paths?.length !== 0)
+        unverified.push(`whether "${OBVIOUS}" replaces a required owner approval`);
+    } else console.log(`ok   each line "${OBVIOUS}" links a comment and takes no yes of the floor's`);
+    if (unverified.length) console.log(opener("warning") + logged(ownMend`Not verified because the description check could not read the base copy as it stood when the pull request opened: ${unverified.join(", ")}. Mend: verify on GitHub which checks applied then and review the description against them`));
   // (a time, base or repository out of the form the host gives it is said, never skipped in silence: #1855)
   } else {
     const said = outOfForm(created, base, repo, WAITS_SINCE);
-    if (said?.mend) fail(null, said.mend); else if (said) console.log(`ok   ${said.note}`);
+    if (said?.mend) fail(null, said.mend);
+    else if (said && created) console.log(opener("warning") + logged(ownMend`Not verified beyond the headings. ${said.note}. Mend: supply BASE_SHA as a full commit hash and GITHUB_REPOSITORY as owner/repository, then run the check again`));
+    else if (said) console.log(`ok   ${said.note}`);
   }
   for (const mend of mends) console.log(asText(`FAIL ${mend}`));
   process.exitCode = absent.length || mends.length ? 1 : 0;
