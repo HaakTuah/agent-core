@@ -99,6 +99,7 @@ import { survey } from "./shape-survey.mjs";
 import { REVISION, guardProcess } from "./revision.mjs";
 import { READERS, unreachedReaders } from "./shape-readers.mjs";
 import { installStep, notInstalled } from "./packages.mjs";
+import { ParserFailed } from "./parser.mjs";
 import { fileURLToPath } from "node:url";
 import { guard, saysMend } from "./mend.mjs";
 import { isFile, markOf, own as ownMend, ownParts } from "./own-mend.mjs";
@@ -229,13 +230,23 @@ function failures(groups) {
   return 1;
 }
 
+// A load failure in the initial survey gives no verdict. A later comparison can have other findings.
+function readCurrent(config) {
+  const now = standing(config);
+  try { return survey(now.texts, config, now.tests); } catch (error) {
+    const cause = error?.cause;
+    if (cause instanceof ParserFailed && cause.kind === "load") reportRules([]);
+    throw error;
+  }
+}
+
 // A project that has not written its config yet: held to the starter kit's own, with the pull request's base as its
 // baseline, so that from the sync that brings the check nothing gets worse and nothing that stood before fails.
 function unwritten(self, base) {
   const config = parseConfig(readOwn(TEMPLATE, { root: CORE_ROOT }), "the starter kit's config");
   const yet = `the project has not written its config of the shape check yet (${KIT}; core/setup/sync-notes/, "how code is put together")`;
   if (!base) { console.log(`ok   ${yet}, and there is no base to compare with: nothing was held`); return 0; }
-  const now = standing(config), found = survey(now.texts, config, now.tests);
+  const found = readCurrent(config);
   const current = new Map([...found.entries].map(([id, e]) => [id, e.n]));
   const news = unclaimed(current, readAt({ standing: () => standingAt(base.name, config) }, config).stood(), config.marks);
   const fail = byKind(news, found, current, config, `; a file of tests is not held to the marks once the project's own config names it under "tests"`);
@@ -335,7 +346,7 @@ function main(argv) {
   if (rest[0] === "--suite") return suite(config, at, self, rest.slice(1));
   const command = { "--first": first, "--write": write }[rest[0] ?? ""];
   if (rest.length > 1 || (rest.length && !command)) notRun(`the check does not know ${rest.join(" ")}`, `run node ${self} [<config>] [--first | --write], or --suite <name> with -- <command> or --since <seconds>`);
-  const now = standing(config), found = survey(now.texts, config, now.tests);
+  const found = readCurrent(config);
   // (a baseline is written only where every reader of a file the project holds could run: one that has no file to read
   // is no reason to refuse, so a project with no file a reader on the parser reads writes its own with the parser's
   // packages not installed)
