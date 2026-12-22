@@ -5,6 +5,8 @@
 // printout of comments alone, the queue-only shape, and what power.mjs wrote of light commits and paths with power.
 // A part of the check that one who changes it reads alone (#931); code-review-wait.mjs and security-review-record.mjs
 // read it too. It reads; it writes nothing. Node's own modules.
+// Last line: yes where security-review is required.
+// Done: count the required security readings that stand for the head.
 import { RUNS } from "./runs-by-itself.mjs";
 import { mayRun } from "./power.mjs";
 import { WAIT, flat } from "./review-codex.mjs";
@@ -24,15 +26,14 @@ const withPower = (file, copy, power) => (power instanceof Set ? [file.filename,
 // and, given `every` (a pull request every review is asked of: review-every.mjs, #2581), the same count whatever it
 // changes: Codex's and the revision's reviewer's, or two posted, one after the ready mark
 export function floorTwo(verdict, given) {
-  const { sha, pull, files, posted, late = posted, review, bound, pure, copy, power, every = false } = given;
+  const { sha, pull, files, posted, late, codexDone, bound, pure, copy, power, every = false } = given;
   if (!verdict.done || pure === true) return verdict;
-  const three = asksTwo({ sha, pull, files, posted, copy, power });
+  const three = asksTwo({ sha, pull, files, posted: given.notes, copy, power });
   if (!three && !every) return verdict;
-  const codexDone = review !== null && typeof review === "object" && review.status === "completed";
   // (where Codex's has not run, two posted, one of them after the ready mark, `late`, in its place: #2497; floor rule
   // 3's two keep the count that stood)
-  const floor = three ? missingOf({ codexDone, posted, late }) : null;
-  const missing = floor ?? (every ? everyMissing(codexDone, given) : null);
+  const floor = three ? pairMissing(codexDone, posted, late) : null;
+  const missing = floor ?? (every ? pairMissing(codexDone, posted, given.waited) : null);
   if (missing !== null) {
     const why = missingWhy(given, codexDone, three, floor, missing);
     // a pull request whose head does not hold this check as the default branch does stood before it came: reported
@@ -51,9 +52,9 @@ function missedPost(given, codexDone, three) {
   const extra = given.extra();
   if (!extra.posted.length) return false;
   const posted = given.posted.concat(extra.posted), late = given.late.concat(extra.posted.filter(given.afterReady));
-  if (three && missingOf({ codexDone, posted, late })) return false;
-  const standing = given.standing.concat(extra.posted), waited = given.waited.concat(extra.inPlace.filter(given.afterReady));
-  return !given.every || everyMissing(codexDone, { posted, late, standing, waited }) === null;
+  if (three && pairMissing(codexDone, posted, late)) return false;
+  const waited = given.waited.concat(extra.inPlace.filter(given.afterReady));
+  return !given.every || pairMissing(codexDone, posted, waited) === null;
 }
 // the words of what `every` misses: no posted review of the head beside Codex's completed one, none at all where
 // Codex's has not completed, or the second; while Codex's runs (`running`), any of them is to wait for it first, the
@@ -64,14 +65,11 @@ const everyWhy = (missing, codexDone, running) => running ? own`Codex's runs. Me
 // whether floor rule 3 asks two: what runs with power changed beyond its pins (a list cut short counts so), and no
 // printout of comments alone is posted for the head
 const asksTwo = ({ sha, pull, files, posted, copy, power }) => files !== undefined && (!whole(pull, files) || flat(files).some((file) => withPower(file, copy, power) && !pinsAlone(file))) && !posted.some((comment) => commentsAlone(comment.body, sha));
-// what `every` asks (review-every.mjs's missingOf): reviews and never notes, each standing for the head (`standing`),
-// the one after the ready mark among them (`waited`: of those `late`, while Codex's runs, the ones past point 3's wait,
-// which floor rule 3's own count does not ask); while Codex's runs the caller gives only those posted after it began,
-// since a stalled Codex's is not told from a running one (floor rule 8)
-const isReview = (comment) => postedKind(comment.body) === "security";
-const everyMissing = (codexDone, { posted, late = posted, waited = late, standing = posted }) => {
-  const stands = standing.filter(isReview);
-  return missingOf({ codexDone, posted: stands, late: stands.filter((comment) => waited.includes(comment)), standing: stands });
+// Both counts need actual readings. Only `every` asks that the replacement
+// follow point 3's full wait as well as the ready mark.
+const pairMissing = (codexDone, posted, replacements) => {
+  const stands = posted.filter(c => postedKind(c.body) === "security"), eligible = new Set(replacements);
+  return missingOf({ codexDone, posted: stands, late: stands.filter(c => eligible.has(c)) });
 };
 
 // whether a pull request's files are those of a queue-only one, which its caller proved with queue-only.mjs (#750): the

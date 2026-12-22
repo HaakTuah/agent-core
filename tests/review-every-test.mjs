@@ -138,6 +138,54 @@ ok(is(runs, false, "Codex's runs"), "while Codex's code review runs, the mend sa
   ok(is(code(bump, [summary(done, none)], [by(HEAD)], src, [], true, undefined, null, {}), true, ""), "Dependabot's own passes on Codex's code review alone");
 }
 
+// Paired counts use the same standing evidence as the individual checks.
+{
+  const prior = { ...done, commit_sha: OLD }, update = [line[0], commit(HEAD, OLD, "c".repeat(40))];
+  const current = [said(`Code review: ${HEAD}`), said(`Security review: ${HEAD}`)];
+  const pair = (hosted, history, merges, p = pull) => {
+    const posts = [summary(hosted, hosted), ...current];
+    return [code(p, posts, history, src, [], true, merges, null, { findings: [] }),
+      security(p, posts, [], history, src, true, { merges })];
+  };
+  const misses = results => results.every(v => is(v, false, "second") && saysMend(v.why));
+  ok(pair(prior, update, [HEAD]).every(v => v.done), "a proved update preserves both readings");
+  ok(misses(pair(prior, update, [])) && misses(pair(prior, update, [HEAD], { ...pull, commits: 3 })),
+    "an unproved update or incomplete history needs both replacements");
+  ok(misses(pair({ ...done, commit_sha: null }, line, [])), "each completed reading needs a revision");
+  const [checked, changed] = pair(prior, line, []);
+  ok(checked.done && !changed.done && sec(pull, [summary(none, prior), current[1]], { light: [HEAD] }).done,
+    "checked fixes carry clear code readings and light commits carry clear security readings");
+  const power = { power: new Set([src[0].filename]) };
+  const note = said(`Security review: none needed ${HEAD}`);
+  ok(sec(old, [note]).done && !sec(old, [note, current[1]], power).done && !sec(old, [summary(none, done), note], power).done,
+    "a permitted note cannot supply a required reading");
+  const posts = [said(`Code review: ${OLD}`), current[0]];
+  ok(cr(pull, posts).done && !cr(pull, [summary(prior, none), ...posts]).done
+    && !cr(pull, [summary({ ...prior, status: "running" }, none), ...posts]).done,
+    "a posted reading carries across a checked fix only from an eligible revision");
+  const before = [summary(none, prior), current[1]];
+  ok(!sec(old, before, power).done && !sec(old, [...before, said(`Security review: ${OLD}`)], power).done
+    && sec(old, [...before, said(`Security review: second ${HEAD}`)], power).done,
+    "both readings of what runs with power stand even on an older pull request");
+
+  const mid = "d".repeat(40), history = [line[0], commit(mid, OLD, "c".repeat(40)), commit(HEAD, mid)];
+  const across = (review, readings, more = { findings: [] }, p = pull) =>
+    code({ ...p, commits: history.length }, [summary(review, none), ...readings], history, src, [], true, [mid], null, more);
+  const middle = { ...done, commit_sha: mid }, finding = { ...middle, has_any_findings: true, has_unresolved_findings: true };
+  const inline = { user: summary(done, none).user, commit_id: mid, body: "![P1 Badge]", created_at: NEW };
+  ok(across(none, posts).done && across(prior, [current[0]]).done,
+    "a proved update and checked fix retain eligible posted and hosted readings");
+  ok(is(across(finding, posts), false, "second") && is(across(middle, posts, {}), false, "second"),
+    "each intervening revision needs clear evidence for reuse");
+  ok(is(across(prior, [current[0]], { findings: [inline] }), false, "second"),
+    "an earlier hosted judgment respects intervening findings too");
+  ok(!across(finding, [posts[0], current[1]], { findings: [] }, old).done,
+    "the earlier single code check applies the same carry rule");
+  ok(across(finding, [current[0], said(`Code review: second ${HEAD}`)]).done
+    && across({ ...finding, commit_sha: HEAD }, [current[0]]).done,
+    "current reviews and a current resolution still count");
+}
+
 // The statuses' words fit whole.
 const waits = [drafted, alone, sec(pull, [said(`Security review: of ${HEAD}`)]), cr(pull, [summary(done, none)]), cr(pull, [said(`Code review: of ${HEAD}`)]), runs,
   sec(pull, [summary(none, { commit_sha: HEAD, status: "running" }), said(`Security review: none needed, of ${HEAD}`, "2026-12-12T11:30:00Z")], { ready: Date.parse("2026-12-12T10:45:00Z") })];
