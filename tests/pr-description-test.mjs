@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
+import { CORE } from "../scripts/core-address.mjs";
 import { asked, copyAtBase, doneAsked, DONE_SINCE, HEAD_SINCE, headAsked, missing, PARTS } from "../scripts/pr-description.mjs";
 import { costMend, NO_COST } from "../scripts/pr-cost.mjs";
 import { HEAD_MEND, PLACE_MEND, SHOWN, headMends, headOf, keysAt, linksNote } from "../scripts/pr-head.mjs";
@@ -140,17 +141,23 @@ ok(Date.now() - slow < 2000, "a long description of signs and spaces is read in 
     "the line is asked of a pull request opened on or after its day, its base's copy holding it");
 }
 // the copy whose history says which lines are asked: where the base's manifest puts the core, never the head's (#455)
+const adopted = scratchDir("pr-description-copy-");
 {
-  const tmp = scratchDir("pr-description-copy-");
+  const tmp = adopted;
   const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
   const git = (...a) => execFileSync("git", a, { cwd: tmp, env, stdio: ["ignore", "pipe", "pipe"] });
-  const manifest = under => `# Core manifest\n\nCore: an-owner/agent-core at ${"a".repeat(40)}, copied whole under ${under} (never edited here).\n`;
+  const manifest = under => `# Core manifest\n\nCore: ${CORE} at ${"a".repeat(40)}, copied whole under ${under} (never edited here).\n`;
   const commit = text => { if (text === null) fs.rmSync(path.join(tmp, "core-manifest.md"), { force: true }); else fs.writeFileSync(path.join(tmp, "core-manifest.md"), text); git("add", "-A"); git("commit", "-q", "--allow-empty", "-m", "x"); };
   git("init", "-q");
   commit(manifest("vendor/core/")); commit(manifest("elsewhere/"));
   ok(copyAtBase(tmp) === "vendor/core/scripts/pr-description.mjs", "the copy is read where the base's manifest puts it, under another path than core/, whatever the head's manifest says");
-  commit(null); commit(manifest("vendor/core/"));
+  const project = manifest("vendor/core/") + "Modules: `tests.md`.\nNot taken: `planning.md` (no milestones).\n";
+  commit(null);
+  for (const file of ["floor/security.md", "roles/builder.md", "scripts/pr-description.mjs"])
+    fs.cpSync(path.join(root, file), path.join(tmp, "vendor/core", file));
+  commit(project);
   ok(copyAtBase(tmp) === "scripts/pr-description.mjs", "where the base holds no manifest, the core's own scripts/ are read, though the head adds one");
+  commit(manifest("vendor/core/"));
 }
 // an item the run could not read, as on a private repository every issue to a token that reads contents alone, is said
 // as a warning, never passed in silence (#2275, #2289); one read, or rate-limited, which fails on its own, is not named
@@ -169,12 +176,16 @@ ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon"
 {
   const tmp = scratchDir("pr-fired-"), { env, ghData } = ghStandIn(process.env, tmp, tmp);
   const sha = "a".repeat(40), held = "export const WAITS_SINCE; export const COST_SINCE; export const NUMBER_SINCE; export const HEAD_SINCE";
-  const baseWith = text => fs.writeFileSync(ghData, JSON.stringify({ "/commits": [{ sha, commit: { committer: { date: "2026-11-01T00:00:00Z" } } }],
-    "/contents/": { content: Buffer.from(text).toString("base64") } }));
+  const change = date => ({ sha, commit: { committer: { date } } });
+  const past = change("2026-11-01T00:00:00Z");
+  const answer = (commits, file) => fs.writeFileSync(ghData, JSON.stringify({ "/commits": commits, "/contents/": file }));
+  const baseWith = text => answer([past], { content: Buffer.from(text).toString("base64") });
   baseWith(held);
+  env.GITHUB_REPOSITORY = "someone/project";
+  env.BASE_SHA = sha;
   const printed = (body, created = "", ...args) => spawnSync(process.execPath,
     ["scripts/printer.mjs", process.execPath, "scripts/pr-description.mjs", ...args], { cwd: root, encoding: "utf8",
-      env: { ...env, PR_BODY: body, PR_CREATED: created, GITHUB_REPOSITORY: "someone/project", BASE_SHA: sha, GITHUB_ACTIONS: "false" } });
+      env: { ...env, PR_BODY: body, PR_CREATED: created, GITHUB_ACTIONS: "false" } });
   const ctx = context(root), then = "2026-12-15T00:00:00Z";
   const only = (r, ...leads) => r.status === 1 && mended(r.stdout)
     && r.stderr.match(/^From `/gmu)?.length === leads.length && leads.every(lead => r.stderr.includes(asLog(ruleText(find(ctx.all, lead), ctx), "")))
@@ -186,8 +197,31 @@ ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon"
   const older = printed(whole, then);
   ok(older.status === 0 && older.stdout.includes("the copy on its base did not hold it") && !older.stdout.includes("Not verified"),
     "a known older copy excuses missing lines without a warning about history");
-  fs.writeFileSync(ghData, "{}");
-  const unknown = printed(whole, then);
+  const newer = Array(100).fill(change("2026-12-21T00:00:00Z"));
+  answer([...newer.slice(1), past], { content: Buffer.from(held).toString("base64") + "\n", encoding: "base64", size: held.length });
+  ok(only(printed(whole, then), "Nothing waits silently", "An exemption leaves a mark"),
+    "a complete answer at the page boundary still enforces the opening copy");
+  answer(newer.slice(1));
+  const absent = printed(whole, then);
+  ok(absent.status === 0 && !absent.stdout.includes("Not verified"), "a short page of later changes establishes no opening copy");
+  for (const [commits, file] of [[newer], [{ wrong: true }], [[{ sha }]], [[past], {}], [[past], { content: "!" }],
+    [[past], { content: "eA==", size: 9 }], [[past], { content: "eA==", encoding: "none" }]]) {
+    answer(commits, file);
+    const incomplete = printed(whole, then);
+    ok(incomplete.status === 0 && /::warning::Not verified.*Waits on:.*Mend:/u.test(incomplete.stdout)
+      && !incomplete.stdout.includes("did not hold it"), "incomplete history or contents cannot establish an exemption");
+  }
+  for (const key of ["GITHUB_REPOSITORY", "BASE_SHA"]) {
+    const saved = env[key];
+    env[key] = "";
+    const missing = printed(whole, then);
+    ok(missing.status === 0 && /::warning::Not verified.*Mend:.*run/u.test(missing.stdout) && missing.stdout.includes(key),
+      `a dated PR with no ${key} gives recovery guidance`);
+    env[key] = saved;
+  }
+  ok(!printed(whole).stdout.includes("Not verified"), "a standalone heading check requires no history");
+  answer();
+  const unknown = printed(whole, facade.FOLLOW_UP_SINCE);
   const warning = unknown.stdout.split("\n").filter(line => line.startsWith("::warning::Not verified"));
   ok(unknown.status === 0 && warning.length === 1 && warning[0].includes("could not read") && warning[0].includes("Mend: verify")
     && ["Waits on:", "follow-up", "changed paths", "done", "milestones", "outline", "bug", "line's issue", "speed", "cost", "tests",
@@ -195,12 +229,31 @@ ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon"
     && !/Hardens against:|Number:|^ok .*not asked/mu.test(unknown.stdout),
     "one warning names the unverified checks, why and what to do, with no false successes");
   env.PR_HARDENING = "true";
-  const broken = printed("## What holds it\nTaken as obvious: private-example", then, "+What holds it");
+  const linked = printed(whole + "- **Taken as obvious:** https://github.com/a/b/issues/1#issuecomment-2", then);
+  ok(linked.status === 0 && /Not verified.*Taken as obvious:/u.test(linked.stdout) && linked.stdout.includes("links a comment")
+    && !/takes no yes|Hardens against:|speed comparison|follow-up issues/u.test(linked.stdout),
+    "a linked verdict verifies only its link and an earlier opening excludes later duties");
+  const first = printed(whole, facade.WAITS_SINCE);
+  ok(first.status === 0 && /Not verified.*Waits on:.*changed paths/u.test(first.stdout) && !/cost|milestones|owner's yes/u.test(first.stdout),
+    "only the first day's checks need recovery on that day");
+  const broken = printed("## What holds it\nTaken as obvious: private-example", facade.HARDENING_SINCE, "+What holds it");
   ok(only(broken, "Each PR has the headings", "A yes whose answer is obvious is taken, not asked")
     && /Not verified.*Hardens against:.*Number:/u.test(broken.stdout) && !broken.stdout.includes("private-example")
+    && broken.stdout.includes("speed comparison") && !broken.stdout.includes("follow-up issues")
     && broken.stdout.includes('Mend: add "## Readings taken"') && broken.stdout.includes("Mend: link, on each such line"),
     "conditional checks stay visible alongside the separate heading and obvious-answer failures and remedies");
   delete env.PR_HARDENING;
+  const inProject = () => spawnSync(process.execPath, [path.join(root, "scripts/pr-description.mjs"), "+What holds it"],
+    { cwd: adopted, encoding: "utf8", env: { ...env, PR_BODY: whole + "## What holds it\nNone", PR_CREATED: facade.FOLLOW_UP_SINCE } });
+  const copy = inProject();
+  ok(copy.status === 0 && /Not verified.*Waits on:.*number under/u.test(copy.stdout)
+    && !/Number:|Reading only:|Reads from:|byte counts|owner's yes|milestones|outline|line's issue/u.test(copy.stdout),
+    "a project retains its heading's number check without core-only checks or planning excluded at the base");
+  fs.writeFileSync(ghData, JSON.stringify({ "/commits[?]path=vendor/core/scripts/pr-description[.]mjs&": [past],
+    "/contents/vendor/core/scripts/pr-description[.]mjs[?]": { content: Buffer.from("an older copy").toString("base64") } }));
+  const oldProject = inProject();
+  ok(oldProject.status === 0 && oldProject.stdout.includes("did not hold it") && !oldProject.stdout.includes("Not verified"),
+    "a project with a known older copy at the base's path keeps its exemption");
   baseWith(held);
   const heading = printed("");
   ok(only(heading, "Each PR has the headings") && heading.stdout.includes('has no heading "Readings taken". Mend:'),
