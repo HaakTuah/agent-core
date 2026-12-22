@@ -9,17 +9,18 @@ if you wrote no test. Include the heading "What let it through". If you find a b
 task's own unmerged work, fix it in that task without filing it. That bug needs none of
 these lines or the heading.
 
-- **A bug is made to happen before it is mended**. For a bug's pull request, the builder
-  reproduces the bug before changing anything, even if the fix looks obvious.
+- **A bug is made to happen before it is mended**. By default the builder fixing a bug
+  reproduces it before changing anything, even if the fix looks obvious.
 
-  - Add or change a test. See it fail on the commit you started from and pass with the fix.
+  - Use a test. See it fail on the commit you started from and pass with the fix.
     Keep it. Test the reported case and a neighbour on each side, the nearest input that
     should work and the nearest of the same kind that failed.
   - If no test can be written, record a run that reproduces the bug.
-    On `No test:` say why no test is possible and what you ran instead.
   - The one condition that changes it is a bug you cannot reproduce. Don't guess at a fix.
     Close nothing, say in the pull request that you couldn't reproduce it and add a way
     to catch it next time.
+  - If the pull request's description closes an issue labelled `bug`, add or change a test
+    or say on `No test:` why no test can be written and what you ran instead.
 
   Reason: a fix for a bug you never reproduced may do nothing, and a model may hard-code
   the answer for the reported case alone.
@@ -42,7 +43,8 @@ these lines or the heading.
   on `Siblings:`. Nothing changes it. You needn't search every file.
   File a sibling if fixing it would delay this work.
   Reason: the owner can hit the same fault in the next place.
-  Held in part by the description check for the line and by reviews for where you looked.
+  Held in part by reviewers who assess where you looked and by the description check
+  for text on the `Siblings:` line.
 
 - **What let a bug through is named**. Every filed bug reached the default branch or a user.
   In the bug's pull request, the builder gives three lines under "What let it through".
