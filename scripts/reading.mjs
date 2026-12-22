@@ -669,7 +669,12 @@ let until = Infinity; // (the hook's line has eight seconds for all its calls to
 const git = (dir, ...args) => {
   const left = until - Date.now();
   if (left <= 0) return null;
-  const r = spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", ...args], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"], timeout: Math.min(10000, left), env: { ...gitEnv, ...QUIET } });
+  const env = { ...gitEnv, ...QUIET };
+  // Inherited pathspec modes conflict with literal lookups. Keep them for suite matching.
+  if (args[0] === "--literal-pathspecs") {
+    for (const key of Object.keys(env)) if (/^GIT_(?:GLOB|NOGLOB|ICASE)_PATHSPECS$/iu.test(key)) delete env[key];
+  }
+  const r = spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", ...args], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"], timeout: Math.min(10000, left), env });
   return r.status === 0 && !r.error && !r.signal ? r.stdout : null;
 };
 // The project's main as its remote holds it, by its whole name: a tag or a branch named origin/main stands for nothing.
@@ -746,14 +751,26 @@ async function taskPaths(argv, dir, prefix, manifest, all) {
   return { paths: [...new Set([...explicit, ...paths])], isTest: file => handTest(file) || nowTest(file), required, diff, target };
 }
 
+// Only a successful empty listing establishes absence. Read the exact blob the listing names.
+function baseFile(dir, base, file) {
+  const entry = git(dir, "--literal-pathspecs", "--no-replace-objects", "ls-tree", "-lz", "--full-tree", "--end-of-options", base, "--", file);
+  if (entry === "") return null;
+  const blob = /^100(?:644|755) blob ([0-9a-f]{40}|[0-9a-f]{64}) +(\d+)\t([^\0]+)\0$/u.exec(entry ?? "");
+  if (blob && blob[3] === file) {
+    const text = git(dir, "--no-replace-objects", "cat-file", "blob", blob[1]);
+    if (text !== null && Buffer.byteLength(text) === Number(blob[2])) return text;
+  }
+  throw new UnreadPaths(ownMend`FAIL: the base reading configuration could not be read in full. Mend: check that Git can read the regular files on the base, then rerun --changed`);
+}
+
 function baseRequired(dir, { base, paths, prefix, all, specs, nowTest }) {
-  const from = f => git(dir, "--no-replace-objects", "show", "--end-of-options", `${base}:${f}`);
+  const from = f => baseFile(dir, base, f);
   const manifest = prefix ? from("core-manifest.md") : null;
   const baseSpecs = testSpecs(manifest, from);
   const attrs = attributeArgs(baseSpecs, base);
   const isTest = !attrs.length && JSON.stringify(baseSpecs) === JSON.stringify(specs) ? nowTest : testsByPath(paths, baseSpecs, wanted => changed(dir, base, wanted, attrs));
   const lib = taken(all, leftOut(manifest, knownOf(all)), prefix);
-  const own = prefix ? ownPaths(OWN.map(from).find(text => text !== null)) : [];
+  const own = prefix ? ownPaths(OWN.reduce((text, file) => text ?? from(file), null)) : [];
   return calledByPaths(lib, paths, own, budget(), isTest);
 }
 // The start hook's line: what the paths changed on the checked-out branch call for, by the roles, modules and config

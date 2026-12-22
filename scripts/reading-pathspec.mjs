@@ -54,6 +54,7 @@ export function matchTestPaths(root, names, specs, attrs = []) {
       cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
       timeout, maxBuffer: 1 << 26,
     });
+    if (Date.now() >= until) return null;
     return result.status === 0 && !result.error && !result.signal && typeof result.stdout === "string" ? result.stdout : null;
   };
   try {

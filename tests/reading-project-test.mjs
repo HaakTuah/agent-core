@@ -233,6 +233,7 @@ fs.writeFileSync(path.join(project, "pipe.mjs"), `
   import { syncBuiltinESMExports } from "node:module";
   const run = child.spawnSync;
   const fault = JSON.parse(fs.readFileSync("fault.json", "utf8"));
+  if (fault?.elapsed !== undefined) Date.now = () => 0;
   let updates = 0;
   child.spawnSync = (cmd, args, opts) => {
     if (cmd === "git" && (args.includes("--stdin") || args.includes("--index-info")) && (opts.stdio?.[0] ?? "pipe") === "pipe") {
@@ -240,7 +241,10 @@ fs.writeFileSync(path.join(project, "pipe.mjs"), `
     }
     const result = run(cmd, args, opts);
     if (cmd === "git" && args.includes("update-index")) updates++;
-    if (cmd === "git" && fault && args.includes(fault.arg) && (!fault.update || fault.update === updates)) Object.assign(result, fault.change);
+    if (cmd === "git" && fault && (args.includes(fault.arg) || args.includes(fault.blob)) && (!fault.update || fault.update === updates)) {
+      if (fault.elapsed !== undefined) Date.now = () => fault.elapsed;
+      Object.assign(result, fault.change);
+    }
     return result;
   };
   syncBuiltinESMExports();
@@ -278,6 +282,41 @@ ok(grouped.status === 0 && grouped.stderr === "" && listed(grouped.stdout)?.incl
 const full = withFault({ arg: "update-index", update: 2, change: { status: 128, error: { code: "ENOSPC" } } }, ...many);
 ok(full.status === 1 && full.stdout === "" && full.stderr === diagnostic,
   "an unwritable index after a successful group leaves the suite unknown and prints no partial reading", full.stdout + full.stderr);
+const before = withFault({ arg: "--cached", elapsed: 1999 }, ...readingArgs, "--line");
+const late = withFault({ arg: "--cached", elapsed: 2001 }, ...readingArgs, "--line");
+ok(before.status === 0 && listed(before.stdout)?.includes("core/tasks/tests.md") &&
+  late.status === 1 && late.stdout === "" && late.stderr === diagnostic,
+  "the final listing must return within the shared deadline", late.stdout + late.stderr);
+
+// Remove the only test and change the suite. Only the base can still identify the retired test.
+config(["qa/run.js"]);
+git("add", "core-manifest.md", "checks/custom.json", "qa/run.js");
+git("commit", "-q", "-m", "one custom test");
+config(["elsewhere"]);
+fs.rmSync(path.join(project, "qa/run.js"));
+const retired = ["builder", "--changed", "HEAD"];
+const needed = at(...retired, "--line");
+ok(needed.status === 0 && listed(needed.out)?.includes("core/tasks/tests.md") && at(...retired).out.includes("qa/run.js"),
+  "an intact base keeps the retired test's guides even with no replacement", needed.out);
+const absent = at("builder", "--changed", "HEAD^", "--line");
+ok(absent.status === 0 && !listed(absent.out).includes("core/tasks/tests.md"),
+  "a base with no suite configuration still permits a reading line", absent.out);
+const arg = "HEAD:checks/custom.json", blob = git("rev-parse", arg).trim();
+const baseFailure = "FAIL: the base reading configuration could not be read in full. Mend: check that Git can read the regular files on the base, then rerun --changed\n";
+for (const fault of [
+  { arg, blob, change: { status: 128 } },
+  { arg, blob, change: { error: { code: "ETIMEDOUT" } } },
+  { arg, blob, change: { stdout: "{}" } },
+  { arg: "checks/custom.json", change: { status: 1, stdout: "" } },
+  { arg: "checks/custom.json", change: { stdout: "100644 blob" } },
+]) {
+  const cut = withFault(fault, ...retired, "--line");
+  ok(cut.status === 1 && cut.stdout === "" && cut.stderr === baseFailure,
+    "an interrupted or incomplete base lookup cannot hide a retired test", cut.stdout + cut.stderr);
+}
+const interrupted = withFault({ arg, blob, change: { signal: "SIGTERM" } }, ...retired);
+ok(interrupted.status === 1 && interrupted.stdout === "" && interrupted.stderr === baseFailure,
+  "interactive reading reports an interrupted base lookup with its remedy", interrupted.stdout + interrupted.stderr);
 fs.writeFileSync(path.join(project, "core/tasks/test-writing.md"), "# Test writing\n");
 for (const command of commands) {
   const finding = invoke(command, "--check");
