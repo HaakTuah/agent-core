@@ -62,7 +62,7 @@ these lines or the heading.
   Nothing changes it. If you can't find steps, say so and file without delay.
   Reason: a bug no one can reproduce invites guesswork.
   Held in part by `scripts/labels.mjs`, which flags missing text under the steps heading
-  on reports it checks. No check verifies replay or the other details.
+  on reports it checks (no check verifies replay or the other details).
 
 - **A part whose gaps repeat is read for its whole input**. Fix the cause as usual (core #308).
   The one condition that changes it is the third bug filed against one part for missing
@@ -87,13 +87,17 @@ these lines or the heading.
 
 *What the checks show*
 
-- The description check (`scripts/pr-bugs.mjs`) looks for the heading and text on
-  `Cause:` and `Siblings:`. If no test file named by the *shape check*'s config was added
-  or changed, it requires `No test:` with text. It checks presence alone.
-- The job running `scripts/bug-fails-first.mjs` runs again on description edits
-  once the pull request is ready.
-  It reads bugs closed by `#n` in the description. Repository-qualified references,
-  links and commit messages don't count. It sees a later `bug` label on its next run.
+- The description check (`scripts/pr-bugs.mjs`) warns and skips unreadable issues,
+  as in a private repository with only `contents: read`. A GitHub rate limit fails the check.
+  Reviewers still verify the issues and evidence it missed.
+- For bugs it finds, it checks presence alone. It looks for the heading and text on
+  `Cause:` and `Siblings:`. It requires text on `No test:` if no test file named by the
+  *shape check*'s config was added or changed. It skips that demand if it can't read
+  which tests changed.
+- Where installed, the separate `scripts/bug-fails-first.mjs` job reruns on edits to a
+  ready pull request's description. Both checks look for issues closed by `#n` there,
+  ignoring repository-qualified references, links and commit messages. Each sees
+  a later `bug` label on its next successful read.
 - For eligible new or changed test files that Node runs individually, the job requires
   at least one failure on the pull request's base. That tells you neither why it failed
   nor whether the fix works.
