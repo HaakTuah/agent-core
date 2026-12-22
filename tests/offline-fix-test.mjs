@@ -6,7 +6,7 @@ import path from "node:path";
 import { guide } from "../core-changes/offline-fix.mjs";
 import { removeScratch, root, scratchRepositories } from "../scripts/scratch-core.mjs";
 
-const { tmp, git, run, fresh } = scratchRepositories("offline-fix-");
+const { tmp, env, git, run, fresh } = scratchRepositories("offline-fix-");
 try {
   const dir = fresh("base");
   const at = file => path.join(dir, file);
@@ -39,9 +39,20 @@ try {
     assert.match(out, /return to AGENTS.md and scripts\/reading.mjs/i);
     assert.doesNotMatch(out, /private|case contents/);
   };
+  const warned = args => {
+    // Have Git itself warn on stderr while still returning the normal listing and exit code.
+    const previous = env.GIT_TRACE;
+    env.GIT_TRACE = "private";
+    try { rejected(args, /^Stop the trial\. Git status .*incomplete.*\r?\n$/); }
+    finally {
+      if (previous === undefined) delete env.GIT_TRACE;
+      else env.GIT_TRACE = previous;
+    }
+  };
   const read = (args, ...files) => guide(dir, [...args, ...files.flatMap(f => ["--read", f])]);
   rejected(builder, /assigned task branch/);
   change("switch", "-c", "repair");
+  warned(builder);
   const plan = guide(dir, builder);
   assert.match(plan, /Start: .*AGENTS.md.*floor\/security.md.*roles\/builder.md.*tools\/codex.md/);
   assert.match(plan, /Task: .*tasks\/bugs.md.*tasks\/code-shape.md.*floor\/topics\/licences.md/);
@@ -107,6 +118,10 @@ try {
   fs.writeFileSync(at(test), "// case\n");
   rejected([...builder, "--check"], /Stage all/);
   change("add", code, test);
+  const staged = change("ls-files", "--stage");
+  warned([...builder, "--read", "tools/codex.md"]);
+  warned([...builder, "--check"]);
+  assert.equal(change("ls-files", "--stage"), staged);
   assert.deepEqual(cli([...builder, "--check"]), { status: 0, out: "" });
   assert.equal(read(builder, "tools/codex.md"), restored);
   fs.appendFileSync(at(other), "// another case\n");
@@ -119,6 +134,8 @@ try {
   change("switch", "--detach", base);
   rejected(builder, /assigned task branch/);
   const reviewer = ["reviewer", "offline", base, head];
+  warned(reviewer);
+  warned([...reviewer, "--read", "tools/codex.md"]);
   const review = guide(dir, reviewer);
   assert.match(read(reviewer, "AGENTS.md"), /Every file here is protected/);
   assert.match(read(reviewer, "AGENTS.md"), /This repository uses direct reviews/);
