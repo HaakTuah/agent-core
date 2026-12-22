@@ -221,19 +221,40 @@ for (const command of commands) {
 config(["qa"]);
 fs.writeFileSync(path.join(project, "pipe.mjs"), `
   import child from "node:child_process";
+  import fs from "node:fs";
   import { syncBuiltinESMExports } from "node:module";
   const run = child.spawnSync;
+  const fault = JSON.parse(fs.readFileSync("fault.json", "utf8"));
   child.spawnSync = (cmd, args, opts) => {
     if (cmd === "git" && (args.includes("--stdin") || args.includes("--index-info")) && (opts.stdio?.[0] ?? "pipe") === "pipe") {
       return { status: null, error: { code: "ETIMEDOUT" } };
     }
-    return run(cmd, args, opts);
+    const result = run(cmd, args, opts);
+    if (cmd === "git" && fault && args.includes(fault.arg)) Object.assign(result, fault.change);
+    return result;
   };
   syncBuiltinESMExports();
 `);
-const planned = invoke(["--import", "./pipe.mjs", reader], "builder", "--path", "outside.js", "--path", "qa/run.js", "--path", "qa");
+const withFault = (fault, ...args) => {
+  fs.writeFileSync(path.join(project, "fault.json"), JSON.stringify(fault));
+  return invoke(["--import", "./pipe.mjs", reader], ...args);
+};
+const planned = withFault(null, "builder", "--path", "outside.js", "--path", "qa/run.js", "--path", "qa");
 ok(planned.status === 0 && planned.stderr === "" && /core\/tasks\/tests\.md +the path qa\/run\.js/u.test(planned.stdout),
   "a stalled input pipe cannot hide a planned test even with a file of its parent directory's name", planned.stdout + planned.stderr);
+// A zero exit status may accompany a spawn error or truncated output.
+for (const [arg, change] of [
+  ["hash-object", { error: { code: "EPERM" } }],
+  ["hash-object", { stdout: "" }],
+  ["--index-info", { signal: "SIGTERM" }],
+  ["--cached", { error: { code: "EPERM" }, stdout: "" }],
+  ["--cached", { error: { code: "ENOBUFS" }, stdout: "qa/run.js\0" }],
+  ["--cached", { stdout: "qa/run.j" }],
+]) {
+  const cut = withFault({ arg, change }, ...readingArgs, "--line");
+  ok(cut.status === 1 && cut.stdout === "" && cut.stderr === diagnostic,
+    `an incomplete ${arg} result (${change.error?.code ?? change.signal ?? "truncated output"}) leaves reading unknown`, cut.stdout + cut.stderr);
+}
 fs.writeFileSync(path.join(project, "full.mjs"), `
   import fs from "node:fs";
   fs.writeFileSync = () => { throw Error("disk full"); };

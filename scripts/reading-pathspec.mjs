@@ -29,14 +29,17 @@ export function matchTestPaths(root, names, specs, attrs = []) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "reading-pathspec-"));
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== "GIT_ATTR_SOURCE"));
   const until = Date.now() + 2000;
-  const run = (env, stdin, ...args) => gitSync(["--no-optional-locks", ...SAFE, "-c", "core.splitIndex=false", ...args], {
-    cwd: root, env, encoding: "utf8", stdio: [stdin, "pipe", "ignore"],
-    timeout: Math.max(1, until - Date.now()), maxBuffer: 1 << 26,
-  });
+  const run = (env, stdin, ...args) => {
+    const result = gitSync(["--no-optional-locks", ...SAFE, "-c", "core.splitIndex=false", ...args], {
+      cwd: root, env, encoding: "utf8", stdio: [stdin, "pipe", "ignore"],
+      timeout: Math.max(1, until - Date.now()), maxBuffer: 1 << 26,
+    });
+    return result.status === 0 && !result.error && !result.signal && typeof result.stdout === "string" ? result.stdout : null;
+  };
   try {
     const hash = run(inherited, "ignore", "hash-object", "--stdin");
-    if (hash.status !== 0) return null;
-    const blob = hash.stdout.trim(), files = [];
+    if (!hash || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})\r?\n$/u.test(hash)) return null;
+    const blob = hash.trim(), files = [];
     for (const [index, batch] of batches.entries()) {
       const env = { ...inherited, GIT_INDEX_FILE: path.join(scratch, String(index)) };
       const input = batch.map(file => `100644 ${blob}\t${file}\0`).join("");
@@ -48,13 +51,13 @@ export function matchTestPaths(root, names, specs, attrs = []) {
         fd = fs.openSync(entries, "r");
       } catch { return null; }
       try {
-        if (run(env, fd, "update-index", "--info-only", "-z", "--index-info").status !== 0) return null;
+        if (run(env, fd, "update-index", "--info-only", "-z", "--index-info") === null) return null;
       } finally {
         fs.closeSync(fd);
       }
       const matched = run(env, "ignore", ...attrs, "ls-files", "--cached", "-z", "--", ...specs);
-      if (matched.status !== 0) return null;
-      files.push(...matched.stdout.split("\0").filter(Boolean));
+      if (matched === null || (matched && !matched.endsWith("\0"))) return null;
+      files.push(...matched.split("\0").filter(Boolean));
     }
     return files;
   } finally {
