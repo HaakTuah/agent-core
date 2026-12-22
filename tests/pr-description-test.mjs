@@ -179,6 +179,29 @@ ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon"
   const only = (r, ...leads) => r.status === 1 && mended(r.stdout)
     && r.stderr.match(/^From `/gmu)?.length === leads.length && leads.every(lead => r.stderr.includes(asLog(ruleText(find(ctx.all, lead), ctx), "")))
     && r.stderr.includes("What the session scripts/pr-description.mjs stopped does") && r.stderr.includes("The check's failures stand above:");
+  const current = printed(whole + NO_COST + "\nWaits on: nothing", then);
+  ok(current.status === 0 && current.stdout.includes("the description has its cost line") && !current.stdout.includes("Not verified"),
+    "a readable copy still checks the lines it held");
+  baseWith("an older copy");
+  const older = printed(whole, then);
+  ok(older.status === 0 && older.stdout.includes("the copy on its base did not hold it") && !older.stdout.includes("Not verified"),
+    "a known older copy excuses missing lines without a warning about history");
+  fs.writeFileSync(ghData, "{}");
+  const unknown = printed(whole, then);
+  const warning = unknown.stdout.split("\n").filter(line => line.startsWith("::warning::Not verified"));
+  ok(unknown.status === 0 && warning.length === 1 && warning[0].includes("could not read") && warning[0].includes("Mend: verify")
+    && ["Waits on:", "follow-up", "changed paths", "done", "milestones", "outline", "bug", "line's issue", "speed", "cost", "tests",
+      "Reading only:", "Reads from:", "byte counts", "Reasons read:", "archive", "owner's yes"].every(name => warning[0].includes(name))
+    && !/Hardens against:|Number:|^ok .*not asked/mu.test(unknown.stdout),
+    "one warning names the unverified checks, why and what to do, with no false successes");
+  env.PR_HARDENING = "true";
+  const broken = printed("## What holds it\nTaken as obvious: private-example", then, "+What holds it");
+  ok(only(broken, "Each PR has the headings", "A yes whose answer is obvious is taken, not asked")
+    && /Not verified.*Hardens against:.*Number:/u.test(broken.stdout) && !broken.stdout.includes("private-example")
+    && broken.stdout.includes('Mend: add "## Readings taken"') && broken.stdout.includes("Mend: link, on each such line"),
+    "conditional checks stay visible alongside the separate heading and obvious-answer failures and remedies");
+  delete env.PR_HARDENING;
+  baseWith(held);
   const heading = printed("");
   ok(only(heading, "Each PR has the headings") && heading.stdout.includes('has no heading "Readings taken". Mend:'),
     "two absent headings give their one whole rule and the session's next step, with the breach and mend intact");
