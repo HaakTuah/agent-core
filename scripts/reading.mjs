@@ -29,7 +29,8 @@
 //                                                             report always starts at the merge base.
 //                                                             With --issue, compare its Systems: line.
 //                                                             With --line, only the line
-//                                                             "Read for it:" for the pull request's description
+//                                                             "Read for it:" for the pull request's description.
+//                                                             An unreadable comparison fails without a line.
 //   node core/scripts/reading.mjs --kinds                     each kind, with the files it calls for
 //   node scripts/reading.mjs --check                          in the core: every module and role says when it is read
 //   ... | node --input-type=module - --hook                   the start hook's line: what the branch's changed paths
@@ -459,14 +460,14 @@ export const attributeArgs = (specs, revision) => revision && usesAttributes(spe
 // A guarded Git call checks settings before the requested command. Detect an unsupported option before that check.
 export const attributeSourceAvailable = (dir, attrs) => !attrs.length || git(dir, ...attrs, "--version") !== null;
 
-class UnreadSuite extends Error {}
+class UnreadPaths extends Error {}
 
 /** @returns {never} */
 function unreadSuite(specs) {
   const what = "the configured test suite could not be matched, so its reading is unknown";
-  if (specs === UNREAD_SUITE) throw new UnreadSuite(ownMend`FAIL: ${what}. Mend: keep the shape configuration within ${TEST_CONFIG_BYTES / (1 << 20)} MiB and run again`);
-  if (usesAttributes(specs)) throw new UnreadSuite(ownMend`FAIL: ${what}. Mend: check the shape configuration's tests pathspecs, use Git with --attr-source support for committed attributes, and run again`);
-  throw new UnreadSuite(ownMend`FAIL: ${what}. Mend: check the shape configuration's tests pathspecs and that Git can finish matching them within its time and argument limits, then run again`);
+  if (specs === UNREAD_SUITE) throw new UnreadPaths(ownMend`FAIL: ${what}. Mend: keep the shape configuration within ${TEST_CONFIG_BYTES / (1 << 20)} MiB and run again`);
+  if (usesAttributes(specs)) throw new UnreadPaths(ownMend`FAIL: ${what}. Mend: check the shape configuration's tests pathspecs, use Git with --attr-source support for committed attributes, and run again`);
+  throw new UnreadPaths(ownMend`FAIL: ${what}. Mend: check the shape configuration's tests pathspecs and that Git can finish matching them within its time and argument limits, then run again`);
 }
 
 // An available suite that matches nothing is an empty list. Only an unavailable suite uses the usual test names.
@@ -669,7 +670,7 @@ const git = (dir, ...args) => {
   const left = until - Date.now();
   if (left <= 0) return null;
   const r = spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", ...args], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"], timeout: Math.min(10000, left), env: { ...gitEnv, ...QUIET } });
-  return r.status === 0 ? r.stdout : null;
+  return r.status === 0 && !r.error && !r.signal ? r.stdout : null;
 };
 // The project's main as its remote holds it, by its whole name: a tag or a branch named origin/main stands for nothing.
 const MAIN = "refs/remotes/origin/main";
@@ -683,7 +684,7 @@ export function changed(dir, base, specs = [], attrs = []) {
   const from = base || startOf(dir);
   if (!from) return null;
   const diff = git(dir, ...attrs, "diff", "--name-only", "--no-renames", "-z", "--end-of-options", from, "--", ...specs), fresh = git(dir, ...attrs, "ls-files", "--others", "--exclude-standard", "-z", "--", ...specs);
-  if (fresh === null || diff === null) return null;
+  if (fresh === null || diff === null || (fresh && !fresh.endsWith("\0")) || (diff && !diff.endsWith("\0"))) return null;
   return [...new Set(`${diff}\0${fresh}`.split("\0").filter(Boolean))];
 }
 
@@ -734,6 +735,9 @@ async function taskPaths(argv, dir, prefix, manifest, all) {
   const target = many(argv, "--changed")[0];
   const base = argv.includes("--changed") ? target ?? startOf(dir) : null;
   const diff = base ? changed(dir, base) : null, paths = ownOf(diff ?? [], prefix);
+  if (diff === null && argv.includes("--changed") && argv.includes("--line")) {
+    throw new UnreadPaths(ownMend`FAIL: Git could not list the changed paths, so the required reading is unknown. Mend: check the checkout and rerun --changed with a readable base`);
+  }
   const specs = explicit.length || paths.length ? testSpecs(manifest, f => regular(dir, f)) : null;
   const nowTest = testsByPath(paths, specs, wanted => changed(dir, base, wanted));
   const virtual = explicit.length && Array.isArray(specs) ? (await import("./reading-pathspec.mjs")).matchTestPaths : null;
@@ -894,7 +898,7 @@ if (direct()) {
   if (fromFile) (await import("./mend.mjs")).guard(import.meta.url);
   // The optional report loads the shape reader, which imports this module. Let this module finish loading first.
   main(process.argv.slice(2)).then(code => { process.exitCode = code; }, async error => {
-    if (fromFile && error instanceof UnreadSuite) (await import("./guards.mjs")).reportRules([]);
+    if (fromFile && error instanceof UnreadPaths) (await import("./guards.mjs")).reportRules([]);
     throw error;
   });
 }

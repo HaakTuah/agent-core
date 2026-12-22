@@ -120,6 +120,8 @@ ok(r.status === 0 && /  core\/floor\/topics\/workflows\.md +the path \.github\/w
 ok(at("builder", "--changed", "HEAD~1", "--line").out.trim() === `${READ_LINE} \`core/kinds/screens.md\`, \`core/floor/topics/workflows.md\`` && at("builder", "--changed", "HEAD", "--path", "README.md", "--line").out.trim() === `${READ_LINE} \`core/floor/topics/workflows.md\``, "--line prints the line for the description", at("builder", "--changed", "HEAD~1", "--line").out);
 // (a file moved out of a folder counts by the name it left, and the copy's own files by none)
 git("add", "-A"); git("commit", "-q", "-m", "a workflow");
+r = at("builder", "--changed", "HEAD", "--line");
+ok(r.status === 0 && r.out === `${READ_LINE} nothing its paths call for\n`, "a clean comparison gives an empty reading line", r.out);
 git("mv", ".github/workflows/ci.yml", "ci-moved.yml"); fs.writeFileSync(path.join(project, "core", "CLAUDE.md"), "x\n"); fs.writeFileSync(path.join(project, "core", ".node-version"), "1\n");
 ok(at("builder", "--changed", "HEAD", "--line").out.trim() === `${READ_LINE} \`core/floor/topics/workflows.md\``, "a workflow moved elsewhere still calls for the floor's topics, and a change inside the core's copy calls for nothing", at("builder", "--changed", "HEAD").out);
 git("reset", "-q", "--hard"); fs.rmSync(path.join(project, "core", "CLAUDE.md"), { force: true }); fs.rmSync(path.join(project, "core", ".node-version"), { force: true });
@@ -207,6 +209,7 @@ const invoke = (command, ...args) => spawnSync(process.execPath, [...command, ..
   env: { ...env, CORE_LOCAL_RULES: "", CORE_MENDS: "", GITHUB_ACTIONS: "" } });
 const diagnostic = "FAIL: the configured test suite could not be matched, so its reading is unknown. Mend: check the shape configuration's tests pathspecs and that Git can finish matching them within its time and argument limits, then run again\n";
 const readingArgs = ["builder", "--path", "qa/run.js"];
+const unavailable = "FAIL: Git could not list the changed paths, so the required reading is unknown. Mend: check the checkout and rerun --changed with a readable base\n";
 for (const command of commands) {
   config([":(unknown)qa"]);
   const unread = invoke(command, ...readingArgs);
@@ -216,6 +219,11 @@ for (const command of commands) {
   const matched = invoke(command, ...readingArgs);
   ok(matched.status === 0 && matched.stderr === "" && /core\/tasks\/tests\.md +the path qa\/run\.js/u.test(matched.stdout),
     `${command[0]} still selects test reading after Git matches the configured suite`, matched.stdout + matched.stderr);
+  for (const args of [["builder", "--changed"], [...readingArgs, "--changed", "missing-base"]]) {
+    const missing = invoke(command, ...args, "--line");
+    ok(missing.status === 1 && missing.stdout === "" && missing.stderr === unavailable,
+      `${command[0]} refuses an unreadable comparison without an empty or partial reading line`, missing.stdout + missing.stderr);
+  }
 }
 // #2965: simulate a pipe whose writer never closes. Let Git itself match the planned paths.
 config(["qa"]);
@@ -242,6 +250,11 @@ const withFault = (fault, ...args) => {
 const planned = withFault(null, "builder", "--path", "outside.js", "--path", "qa/run.js", "--path", "qa");
 ok(planned.status === 0 && planned.stderr === "" && /core\/tasks\/tests\.md +the path qa\/run\.js/u.test(planned.stdout),
   "a stalled input pipe cannot hide a planned test even with a file of its parent directory's name", planned.stdout + planned.stderr);
+for (const [arg, change] of [["diff", { error: { code: "EPERM" }, stdout: "" }], ["--others", { stdout: "qa/ru" }]]) {
+  const cut = withFault({ arg, change }, "builder", "--changed", "HEAD", "--line");
+  ok(cut.status === 1 && cut.stdout === "" && cut.stderr === unavailable,
+    `an incomplete ${arg} comparison cannot supply a description line`, cut.stdout + cut.stderr);
+}
 // A zero exit status may accompany a spawn error or truncated output.
 for (const [arg, change] of [
   ["hash-object", { error: { code: "EPERM" } }],
