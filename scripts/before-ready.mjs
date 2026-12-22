@@ -296,6 +296,6 @@ async function preflight(session, { top, name, base, head, body, created }) {
 if (started(import.meta.url)) {
   const failed = await main(process.argv.slice(2));
   if (failed.length) fail(`${failed.length} of the checks the host runs before ready failed: ${failed.join("; ")}.`, "mend each FAIL above in the branch or the description's file, commit, and run this again.");
-  console.log("ok   the description and size checks pass on the merge, as the host will run them");
+  console.log("ok   completed local checks pass on the merge. Review any skips above and verify required checks on GitHub.");
   console.log("Before marking ready, check authority, local results, draft evidence and holds (tasks/reviews.md, point 10). The optional ready-evidence.mjs reads one gate. Readiness starts verification.");
 }

@@ -47,7 +47,10 @@ ok(r.status === 1 && /FAIL the description has no heading "What the owner can tr
   "a description that lacks a part fails before ready, on the merge the host checks, each failure with its mend", r.out);
 ok(/ok {3}the sizes, against HEAD\^1/u.test(r.out) && /== size\.yml: The pull request's comments\nnote read on the host alone/u.test(r.out), "  the steps that pass run too, and the one that reads the pull request's comments is left to the host", r.out);
 r = run(core, description("Built so.\n\n## What the owner can try\nNone.\n"), "--base", "main");
-ok(r.status === 0 && /ok {3}the parts \(draft: false\)/u.test(r.out) && /ok {3}the description and size checks pass on the merge/u.test(r.out), "the description mended, it passes, read as a ready pull request's", r.out);
+const localPass = out => out.includes("ok   completed local checks pass on the merge. Review any skips above and verify required checks on GitHub.") &&
+  !out.includes("as the host will run them");
+ok(r.status === 0 && /ok {3}the parts \(draft: false\)/u.test(r.out) && /ok {3}the sizes, against HEAD\^1/u.test(r.out) && localPass(r.out),
+  "the mended description and size steps pass on the local merge", r.out);
 ok(trees(core) === 1 && git(core, "branch", "--show-current").trim() === "change" && git(core, "status", "--porcelain").trim() === "", "  and it leaves no worktree, the branch and its files as they were");
 fs.appendFileSync(path.join(core, "head.md"), "not committed\n");
 ok(/note what is not committed is not read/u.test(run(core, description("## What the owner can try\nNone.\n"), "--base", "main").out), "what is not committed is said, never read");
@@ -60,8 +63,7 @@ git(core, "checkout", "-q", "--", "head.md");
   const x = run(both, description("## What the owner can try\nNone.\n"), "--base", "main");
   ok(x.status === 1 && /FAIL this repository tracks scripts\/core-path\.mjs.*core-manifest\.md.*Mend: /u.test(x.out), "a repository that tracks the core's own script and a manifest with a Core: line fails before ready, naming both and the mend", x.out);
 }
-// the host's read of the base (#1707): the step is given the repository from origin's address, and where gh cannot answer
-// for it, the line checks that read it are said not run, never passed in silence
+// Even when gh answers, only the host reads PR comments (#1707, #2965).
 git(core, "remote", "add", "origin", "https://github.com/example-owner/example-repo.git");
 const withGh = (d, ...a) => { const e = { ...env, PATH: `${d}${path.delimiter}${env.PATH}` }; const x = spawnSync(process.execPath, [script, ...a], { cwd: core, env: e, encoding: "utf8" }); return x.stdout + x.stderr; };
 const body = description("## What the owner can try\nNone.\n");
@@ -70,9 +72,9 @@ const body = description("## What the owner can try\nNone.\n");
 if (process.platform === "win32") console.log("not run: where gh answers or cannot: its stand-ins for gh are shell scripts");
 else {
   let out = withGh(fake("gh-no", "exit 1"), body, "--base", "main");
-  ok(/note gh could not read the repository, so every line check of the description that reads the base through GitHub was not run/u.test(out), "where gh cannot answer, the line checks it did not run are named", out);
+  ok(/note gh could not read the repository, so every line check of the description that reads the base through GitHub was not run/u.test(out) && localPass(out), "unreachable gh leaves line checks to GitHub", out);
   out = withGh(fake("gh-yes", "echo '{}'"), body, "--base", "main");
-  ok(!/gh could not read the repository/u.test(out), "where gh answers, nothing is said of them", out);
+  ok(!/gh could not read the repository/u.test(out) && localPass(out), "reachable gh still leaves checks to GitHub", out);
 }
 // (a base the branch cannot merge into)
 git(core, "checkout", "-q", "main"); write(core, "head.md", "another\n"); git(core, "add", "-A"); git(core, "commit", "-q", "-m", "a conflict"); git(core, "checkout", "-q", "change");
