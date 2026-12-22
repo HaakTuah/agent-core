@@ -77,17 +77,12 @@ function queueOf(r, queued, gh) {
   return { queue, said: `its merge queue: ${what}, ${why}` };
 }
 
-// Whether the checks of the default branch's newest commit all passed (floor rule 12: a red one is fixed first, in every
-// project), as the host lists
-// the runs its push started (held, in releases.mjs, as a release reads them): { sha, state ("passed", "running",
-// "failed" or null where it could not be read), aside, said }. A run still going is "running"; any other reason "failed".
-// A suite run on a schedule alone is no run of the push, so it is not read: a failure only on a platform the pull
-// requests do not test on holds no merge, only the releases (tasks/hosts.md, "A failure only on a platform the pull
-// requests do not test on holds no merge"; #2600); `aside` names the core's such failures this read sets aside.
+// Only push runs count here. Scheduled runs and other checks need separate review (tasks/hosts.md, #2600).
+// The core excludes refused cuts and records its excluded Windows failures in `aside`.
 function newestOf(repo, branch, gh) {
   let sha = null, list = null;
   try { sha = json(gh(`repos/${repo}/commits/${encodeURIComponent(branch)}`))?.sha ?? null; } catch { /* (not read) */ }
-  if (typeof sha !== "string" || !/^[0-9a-f]{40}$/u.test(sha)) return { sha: null, state: null, aside: [], said: `the default branch's newest commit: not read, so whether its checks passed is not known` };
+  if (typeof sha !== "string" || !/^[0-9a-f]{40}$/u.test(sha)) return { sha: null, state: null, aside: [], said: "the default branch's newest commit: not read, push checks unknown" };
   try { list = json(gh(`repos/${repo}/actions/runs?head_sha=${sha}&branch=${encodeURIComponent(branch)}&event=push&per_page=100`)); } catch { /* (held says so) */ }
   // (no workflow is set aside in a project: its own release workflow, run on a push, is one of its checks; in the core
   // a run of its release workflow that failed in its cut or its jobs on Windows alone holds no merge, so a cut refused
@@ -97,7 +92,11 @@ function newestOf(repo, branch, gh) {
   if (String(repo).toLowerCase() === CORE.toLowerCase()) ({ list, aside } = withoutAside(repo, list, gh));
   const reasons = held(list, null);
   const state = !reasons.length ? "passed" : list?.workflow_runs && reasons.every(r => going(r) || r === "no check has passed on it yet") ? "running" : reasons.some(r => /could not be read|were read/u.test(r)) ? null : "failed";
-  const what = { passed: "its checks all passed", running: "its checks are still running", failed: `a check failed (${reasons.filter(r => !going(r)).map(r => oneLine(r).slice(0, 80)).join("; ")})` }[state] ?? "its checks could not be read";
+  const what = {
+    passed: "the push checks used for merging passed",
+    running: reasons.some(going) ? "push checks are still running" : "no push check has passed yet",
+    failed: `a push check failed (${reasons.filter(r => !going(r)).map(r => oneLine(r).slice(0, 80)).join("; ")})`,
+  }[state] ?? "push checks could not be read";
   const off = aside.length ? `; set aside, holding no merge but every release, a check failed only on Windows, a platform its pull requests do not test on (${aside.map(n => oneLine(n).slice(0, 80)).join("; ")})` : "";
   return { sha, state, aside, said: `the default branch's newest commit, ${sha.slice(0, 7)}: ${what}${off}` };
 }
@@ -157,9 +156,12 @@ const stillWorkflows = trial => !trial || trial.runs === false ? "" : ` ${trial.
 
 // What follows from the facts, as tasks/hosts.md says: who keeps the line, and the one line of advice to the owner.
 export function follows(f) {
-  const red = (f.newest?.state === "failed" ? " The default branch's newest commit has a failed check: no pull request but its fix merges. Turn auto-merge off on every other open pull request (the core's tasks/github-calls.md), and give the fix the first lane, or take it as a bug where no open pull request says it fixes it." : f.newest?.state === null ? " Whether the default branch's newest commit's checks passed could not be read: read them before a merge." : "") + (f.newest?.aside?.length ? " A check failed on it only on a platform the pull requests do not test on: it holds no merge, but no release is cut until it passes; file it as a bug at once, or add to the one that stands, and fix it in a lane of its own ahead of the other bugs (the core's tasks/hosts.md)." : "") + stillWorkflows(f.trial);
+  const red = (f.newest?.state === "failed" ? " A push check failed: no pull request but its fix merges. Turn auto-merge off on every other open pull request (the core's tasks/github-calls.md), and give the fix the first lane, or take it as a bug where no open pull request says it fixes it." : f.newest?.state === null ? " Push checks are unknown: read them before a merge." : "")
+    + (f.newest?.aside?.length ? " A check failed on it only on a platform the pull requests do not test on: it holds no merge, but no release is cut until it passes; file it as a bug at once, or add to the one that stands, and fix it in a lane of its own ahead of the other bugs (the core's tasks/hosts.md)." : "")
+    + " Before merging, review scheduled runs and other checks separately. Releases require every check to pass."
+    + stillWorkflows(f.trial);
   if (f.users === "releases") {
-    const own = "Its users get a release: a pull request merges on its own green checks, up to date or not, while no check on the default branch's newest commit failed (floor rule 12; the core's tasks/hosts.md)." + red;
+    const own = "Its users get a release: a pull request merges on its own green checks, up to date or not, unless a check on the default branch's newest commit blocks it (floor rule 12; the core's tasks/hosts.md)." + red;
     if (f.upToDate === false) return `${own} No up-to-date branch is asked: the line has nothing to act on.`;
     if (f.upToDate === null) return `${own} Whether the host asks an up-to-date branch was not read, so the line is kept by hand meanwhile, as the core's tasks/hosts.md says.`;
     return `${own} The host still asks an up-to-date branch, a setting of the default branch's rules only the owner changes: where no open issue names it, file one for the owner, labelled needs-owner, to switch it off, and nothing waits on it. Until then the line is kept${f.queue === "on" ? " by the host's merge queue" : " by hand, as the core's tasks/hosts.md says"}.`;
@@ -167,7 +169,7 @@ export function follows(f) {
   // (where users get each merge, its publishing waits on no green branch yet: the step of the sync notes makes it, and
   // the row *users get* then says releases; #733, point 8; a red default branch is fixed first all the same)
   const pub = "Its users get each merge, published on a merge alone: a pull request is brought up to date first, until its agents make its publishing wait on a green default branch, a step of the core's sync notes, and the manifest's row *users get* then says `releases` (floor rule 12; the core's tasks/hosts.md)." + red;
-  if (f.upToDate === false) return `${pub} No up-to-date branch is asked before a merge: the line has nothing to act on, and nothing waits.`;
+  if (f.upToDate === false) return `${pub} No up-to-date branch is asked before a merge: the line has nothing to act on, and nothing waits on it.`;
   if (f.queue === "on") return `${pub} The host's merge queue keeps the line: bringing branches up to date by hand has nothing to act on.`;
   const line = `${pub} The line is kept by hand, as the core's tasks/hosts.md says: only the first ready pull request is brought up to date.`;
   return f.queue === "offered" ? `${line} The host offers a merge queue for this repository, a setting of the default branch's rules only the owner makes, which would keep the line: where no open issue names it, file one for the owner, labelled needs-owner, and nothing waits on it. (A queue set in the branch's classic protection is not read here; the owner's settings show it.)` : line;

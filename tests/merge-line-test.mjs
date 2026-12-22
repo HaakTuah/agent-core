@@ -30,7 +30,7 @@ const host = ({ owner = "User", priv = false, rules = [], classic = "404", plan 
   const ofRun = /^repos\/o\/n\/actions\/runs\/(\d+)\/jobs\?per_page=100$/.exec(route);
   if (ofRun) { if (!(ofRun[1] in jobs)) throw new Error("HTTP 403"); return JSON.stringify({ jobs: jobs[ofRun[1]] }); }
   if (route === "repos/o/n/commits/main" && newest !== undefined) return JSON.stringify({ sha: "c".repeat(40) });
-  if (route.startsWith("repos/o/n/actions/runs?head_sha=") && newest !== undefined) return JSON.stringify(newest);
+  if (route === `repos/o/n/actions/runs?head_sha=${sha("c")}&branch=main&event=push&per_page=100` && newest !== undefined) return JSON.stringify(newest);
   if (route === "repos/o/n") return JSON.stringify({ default_branch: "main", private: priv, owner: { type: owner, login: "o" } });
   if (route.startsWith("repos/o/n/rules/branches/")) { if (rules === null) throw new Error("HTTP 403"); return JSON.stringify(rules); }
   if (route.includes("/protection/")) { if (classic === "404") throw new Error("gh: Branch not protected (HTTP 404)"); if (classic === "404-other") throw new Error("gh: Not Found (HTTP 404)"); if (classic === null) throw new Error("HTTP 403"); return JSON.stringify(classic); }
@@ -103,14 +103,21 @@ ok(/was not read, so the line is kept/.test(follows(f)) && !/needs-owner/.test(f
 ok(facts({ repo: "o/n", manifest: "| *users get* | `sometimes` |\n", gh: host({ rules: strict }) }).users === "merges", "a row *users get* with no value it takes is read as each merge");
 // The default branch's newest commit, read in every project: a failed check stops every merge but the fix.
 const runsOf = (...rs) => ({ total_count: rs.length, workflow_runs: rs.map(([conclusion, status = "completed"]) => ({ name: "tests", path: ".github/workflows/tests.yml", status, conclusion })) });
+const passedPush = /ccccccc: the push checks used for merging passed/;
+const scoped = f => /Before merging, review scheduled runs and other checks separately\. Releases require every check to pass\./.test(follows(f))
+  && !/its checks all passed/.test(f.said.join(" ") + follows(f));
 f = facts({ repo: "o/n", manifest: releases, gh: host({ rules: [], newest: runsOf(["success"]) }) });
-ok(f.newest.state === "passed" && /cccccc.: its checks all passed/.test(f.said.at(-1)) && !/auto-merge off/.test(follows(f)), "the newest commit passed: merging goes on", f.said.at(-1));
+ok(f.newest.state === "passed" && passedPush.test(f.said.at(-1)) && scoped(f) && !/auto-merge off/.test(follows(f)), "a passing push leaves scheduled results to check before merging", f.said.at(-1));
+f = facts({ repo: "o/n", gh: host({ newest: runsOf(["success"], ["skipped"]) }) });
+ok(f.users === "merges" && f.newest.state === "passed" && scoped(f) && passedPush.test(f.newest.said), "publishing each merge still requires checking beyond the push", follows(f));
 f = facts({ repo: "o/n", manifest: releases, gh: host({ rules: [], newest: runsOf(["success"], [null, "in_progress"]) }) });
-ok(f.newest.state === "running" && /still running/.test(f.said.at(-1)) && !/auto-merge off/.test(follows(f)), "its checks still running: merging goes on", f.said.at(-1));
+ok(f.newest.state === "running" && /push checks are still running/.test(f.said.at(-1)) && scoped(f) && !/auto-merge off/.test(follows(f)), "push checks still running: no failure yet", f.said.at(-1));
+f = facts({ repo: "o/n", gh: host({ newest: runsOf() }) });
+ok(f.newest.state === "running" && /no push check has passed yet/.test(f.newest.said) && scoped(f), "an empty list gives no evidence of a running or passing push check", f.newest.said);
 f = facts({ repo: "o/n", manifest: releases, gh: host({ rules: [], newest: runsOf(["success"], ["failure"]) }) });
-ok(f.newest.state === "failed" && /a check failed \(tests: failure\)/.test(f.said.at(-1)) && /no pull request but its fix merges/.test(follows(f)) && /auto-merge off on every other open pull request/.test(follows(f)), "a failed check: no pull request but its fix merges, auto-merge turned off on the others", follows(f));
+ok(f.newest.state === "failed" && /a push check failed \(tests: failure\)/.test(f.said.at(-1)) && scoped(f) && /no pull request but its fix merges/.test(follows(f)) && /auto-merge off on every other open pull request/.test(follows(f)), "a failed check: no pull request but its fix merges, auto-merge turned off on the others", follows(f));
 f = facts({ repo: "o/n", manifest: releases, gh: host({ rules: [], newest: "not json" }) });
-ok(f.newest.state === null && /read them before a merge/.test(follows(f)), "checks that cannot be read are said so, and read before a merge", follows(f));
+ok(f.newest.state === null && /push checks could not be read/.test(f.newest.said) && scoped(f) && /read them before a merge/.test(follows(f)), "checks that cannot be read are said so, and read before a merge", follows(f));
 f = facts({ repo: "o/n", gh: host({ rules: [], newest: runsOf(["failure"]) }) });
 ok(f.users === "merges" && f.newest.state === "failed" && /published on a merge alone/.test(follows(f)) && /no pull request but its fix merges/.test(follows(f)) && /auto-merge off on every other open pull request/.test(follows(f)), "where users get each merge, a failed check on the newest commit stops every merge but the fix all the same", follows(f));
 // In the core a run of its release workflow that failed in its cut alone is no check of the commit, so a cut refused
@@ -132,10 +139,11 @@ const unlabelled = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rul
 const jobsUnread = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [], newest: cutRefused })), trial: quiet });
 const inProject = facts({ repo: "o/n", manifest: releases, gh: host({ rules: [], newest: cutRefused, jobs: { 77: ran("success", "failure") } }) });
 const winProject = facts({ repo: "o/n", manifest: releases, gh: host({ rules: [], newest: cutRefused, jobs: { 77: ran("failure", "skipped") } }) });
-ok(inCore.newest.state === "passed" && !inCore.newest.aside.length && !/set aside/.test(inCore.said.at(-1)) && !/holds no merge/.test(follows(inCore))
+ok(inCore.newest.state === "passed" && scoped(inCore) && passedPush.test(inCore.newest.said) && !inCore.newest.aside.length && !/set aside/.test(inCore.said.at(-1)) && !/holds no merge/.test(follows(inCore))
   && jobsUnread.newest.state === "failed" && inProject.newest.state === "failed" && /release: failure/.test(inProject.said.at(-1)),
   "a cut refused on the core's main is no failed check there, where a run whose jobs cannot be read is, and a project's own release run", `${inCore.said.at(-1)} | ${jobsUnread.said.at(-1)} | ${inProject.said.at(-1)}`);
 ok(testFailed.newest.state === "passed" && bothFailed.newest.state === "passed"
+  && scoped(testFailed) && scoped(bothFailed) && passedPush.test(testFailed.newest.said)
   && /set aside, holding no merge but every release, a check failed only on Windows[^]*upgrade \(windows-latest, older-pre, main\): failure/.test(testFailed.said.at(-1))
   && /holds no merge, but no release is cut until it passes; file it as a bug at once/.test(follows(testFailed)) && /lane of its own ahead of the other bugs/.test(follows(bothFailed))
   && !/no pull request but its fix merges/.test(follows(testFailed)),
@@ -157,6 +165,7 @@ ok(holds.test(follows(running)) && /trial runs, its release not cut yet \(the br
 ok(holds.test(follows(notRead)) && /could not be read \(no tags here\), so it is taken as running/.test(follows(notRead)), "one that cannot be read holds them as one that runs does", follows(notRead));
 ok(!/workflows/.test(follows(inCore)) && !/workflows/.test(follows(projectTrial)) && projectTrial.trial === null && heads.length === 2, "with no trial, and in a project, nothing waits for it and nothing is read", `${follows(inCore)} | ${follows(projectTrial)}`);
 const newestUnread = facts({ repo: CORE, manifest: releases, gh: asCore(host({ rules: [] })) });
+ok(newestUnread.newest.state === null && /not read.*push checks unknown/.test(newestUnread.newest.said) && scoped(newestUnread) && /read them before a merge/.test(follows(newestUnread)), "an unknown head leaves push checks unknown", newestUnread.newest.said);
 ok(newestUnread.trial?.runs === null && holds.test(follows(newestUnread)), "where main's newest commit is not read, the trial is not read at the clone's own branch but taken as running", follows(newestUnread));
 // The core's own row, read from its AGENTS.md where no manifest stands.
 const root = scratchDir("merge-line-core-");
@@ -237,6 +246,12 @@ ok(mended(`FAIL: ${thrown}`), "a front that is no open pull request is refused, 
 const run = (argv, gh) => { const out = [], err = []; const code = main(argv, { gh, say: l => out.push(l), warn: l => err.push(l) }); return { code, out: out.join("\n"), err: err.join("\n") }; };
 let r = run(["--repo", "o/n"], host({ rules: strict }));
 ok(r.code === 0 && /^What o\/n's host says of the merge line:\n- a branch must be up to date .*yes/.test(r.out) && /kept by hand/.test(r.out), "by itself it prints what it read and what follows", r.out);
+// A scheduled failure can coexist with a passing push on the same commit (#2965).
+const asked = [], pushed = host({ newest: runsOf(["success"]) });
+r = run(["--repo", "o/n"], route => { asked.push(route); return pushed(route); });
+ok(r.code === 0 && asked.filter(route => route.includes("/actions/")).length === 1
+  && passedPush.test(r.out) && /review scheduled runs and other checks separately/.test(r.out)
+  && !/its checks all passed/.test(r.out), "the command reads only the push and leaves other results open", r.out);
 cancelled.length = 0;
 r = run(["--repo", "o/n", "--cancel", "1,2"], queue({}));
 ok(r.code === 0 && cancelled.length === 3 && /cancelled: run 13/.test(r.out), "--cancel spares the front and the next it is given", r.out);
