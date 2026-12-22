@@ -1,6 +1,6 @@
 {
   "rule": "tasks/hosts.md: Recovering work",
-  "behind": ["#2682", "#2697.11", "#2697.19", "#3063"],
+  "behind": ["#2682", "#2697.11", "#2697.19", "#3063", "#3198"],
   "number": "findings; outcome: robust; rare harm",
   "moment": "task",
   "holder": ["check: scripts/session-watch.mjs, in part", "check: scripts/lease.mjs, in part"]

@@ -1,5 +1,7 @@
 {
   "rule": "roles/orchestrator.md: One project",
-  "behind": ["#492", "#2356"],
-  "number": "correction: does not work; outcome: robust"
+  "behind": ["#492", "#2356", "#3198"],
+  "number": "correction: does not work; outcome: robust",
+  "moment": "start",
+  "noCheck": "an orchestrator’s assignment and authority to write private records cannot be inferred from this project’s files"
 }

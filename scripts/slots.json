@@ -13,7 +13,7 @@
   {"names": ["shape check"], "mark": "choice", "default": "`checks/shape.json`, which the starter kit writes"},
   {"names": ["dose"], "mark": "read", "detail": "the state the shape check's baseline shows (`scripts/dose.mjs`)"},
   {"names": ["mutation tool"], "mark": "read", "detail": "by `scripts/mutation-tools.mjs`, which the starter kit runs and its `--write` after it: the core's list's tool for the languages of the project's code by their endings, whether it has tests and what the project's package list runs them with; a command of the project's own tool, or a `none` with a reason of the owner's own, overrides it"},
-  {"names": ["private records"], "mark": "choice", "default": "none: a weakness is fixed at once with no record but the messages that pass it on"},
+  {"names": ["private records"], "mark": "choice", "default": "none: no private handover copies. Fix a weakness at once with no record but the messages that pass it on"},
   {"names": ["audits"], "mark": "choice", "default": "`docs/audits/`"},
   {"names": ["large file"], "mark": "choice", "default": "past about 50 KB"},
   {"names": ["one at a time"], "mark": "choice", "default": "the main lane's tasks"},

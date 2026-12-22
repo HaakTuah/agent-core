@@ -90,7 +90,7 @@ data, authority or safeguards (inputs, requests, dependencies, sign-ins, scripts
   alone; a red `main` is fixed first (save as `tasks/hosts.md` says), and while a project publishes per merge, a pull
   request is brought up to date first.
 
-**13. Each project's files stay in its own repository,** never written into another's.
+**13. Each project's files stay in its own repository,** except handovers as `tasks/hosts.md` permits.
 
 **14. Nothing waits for the owner but the yeses the floor names.**
 - Only the step that needs one of these waits; the rest goes on:

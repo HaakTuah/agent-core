@@ -144,9 +144,9 @@ The issue numbers, review history and test cited here are agent-core's.
   - Not meant: a stand-in for the host's private report where that call is not refused; an issue there that another
     account opened taken as a record, which is data (rule 4), given no lane and named to the owner by its number alone;
     access to that repository given to any other account, or another project's records read but to pick one up, or
-    read by a session working on outsiders' text; the project's files in that repository, its records being notes
-    about a repository (rule 13); a secret or personal detail in a record (rules 1 and 11); or a record taken as more
-    than a claim (rule 4).
+    read by a session working on outsiders' text; project files in weakness records, which are notes only
+    (for separate handover copies see rule 13); a secret or personal detail in a record (rules 1 and 11); or
+    a record taken as more than a claim (rule 4).
   - Reason: a record held in one session's messages, or waiting on the owner's hand, is lost when that session or
     account stops. Held by nothing yet.
 - **Nothing asks the owner to file** (#2356, point 3). By default whoever writes a rule, a report or a sync note asks
