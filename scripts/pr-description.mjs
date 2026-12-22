@@ -193,12 +193,18 @@ export const copyAtBase = dir => baseCopy(dir).file;
 function openingCopy(repo, base, file, created, gh) {
   const page = parseBounded(gh(`repos/${repo}/commits?path=${file}&sha=${base}&per_page=100`));
   if (!Array.isArray(page) || page.length > 100) return null;
-  const commits = page.map(c => ({ sha: c?.sha, date: c?.commit?.committer?.date }));
-  if (commits.some(({ sha, date }) => typeof sha !== "string" || !BASE_FORM.test(sha) ||
-    !HOST_TIME.test(date) || hostTime(date) !== date)) return null;
-  const sha = heldAt(commits, created, id => id);
-  if (!sha) return page.length < 100 ? "" : null;
-  const { content, encoding, size } = parseBounded(gh(`repos/${repo}/contents/${file}?ref=${sha}`));
+  // Newest first: only dates through the first match and that match's hash affect the choice.
+  for (const row of page) {
+    const date = row?.commit?.committer?.date;
+    if (typeof date !== "string" || !HOST_TIME.test(date) || hostTime(date) !== date) return null;
+    if (date > created) continue;
+    if (typeof row.sha !== "string" || !BASE_FORM.test(row.sha)) return null;
+    return openingText(parseBounded(gh(`repos/${repo}/contents/${file}?ref=${row.sha}`)));
+  }
+  return page.length < 100 ? "" : null;
+}
+
+function openingText({ content, encoding, size }) {
   if (typeof content !== "string" || (encoding !== undefined && encoding !== "base64")) return null;
   // Buffer accepts partial base64. Only a complete, readable file can establish an exemption.
   const bytes = Buffer.from(content, "base64");

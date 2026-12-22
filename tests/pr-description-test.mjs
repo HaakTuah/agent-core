@@ -198,6 +198,23 @@ ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon"
   ok(older.status === 0 && older.stdout.includes("the copy on its base did not hold it") && !older.stdout.includes("Not verified"),
     "a known older copy excuses missing lines without a warning about history");
   const newer = Array(100).fill(change("2026-12-21T00:00:00Z"));
+  const opening = change(then), fileAtOpening = { content: Buffer.from(held).toString("base64") };
+  for (const [rows, reason] of [
+    [[opening, { sha }], "an incomplete older row cannot undo the selected copy"],
+    [[{ commit: newer[0].commit }, opening], "a change dated after opening needs no hash"]
+  ]) {
+    answer(rows, fileAtOpening);
+    const result = printed(whole, then);
+    ok(only(result, "Nothing waits silently", "An exemption leaves a mark") && !result.stdout.includes("Not verified"), reason);
+  }
+  for (const [row, reason] of [
+    [{ sha }, "an unknown date before the match leaves the choice unresolved"],
+    [{ commit: opening.commit }, "a missing hash at opening cannot fall back to an older copy"]
+  ]) {
+    answer([row, past], fileAtOpening);
+    const result = printed(whole, then);
+    ok(result.status === 0 && /::warning::Not verified.*Waits on:.*Mend:/u.test(result.stdout), reason);
+  }
   answer([...newer.slice(1), past], { content: Buffer.from(held).toString("base64") + "\n", encoding: "base64", size: held.length });
   ok(only(printed(whole, then), "Nothing waits silently", "An exemption leaves a mark"),
     "a complete answer at the page boundary still enforces the opening copy");
