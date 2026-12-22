@@ -32,7 +32,7 @@ const spans = {
   "tasks/code-shape.md": ["ec38d01db9d309e4", ["- **Never worse", "- **Only the owner"],
     ["- **Between systems", "- **One program"], ["- **A boundary that crosses", "- **The build"],
     ["- **Adding a thing", "- **A port"], ["- **Near-copies", "**What has no mark"]],
-  "tasks/tests.md": ["7d837a85e80152e8", ["- **A pull request", "- **A time mark"],
+  "tasks/tests.md": ["c148c3fadd496d21", ["- **A pull request", "- **A time mark"],
     ["- **A test that fails", "- **A long measurement"]],
   "tasks/reviews.md": ["3d0a658b2f0a0179", ["**Which:", "2. **No sign"], ["3. **Security", "   - In paired mode"],
     ["   - **A fix of a weakness", "   - **A fix is checked"],

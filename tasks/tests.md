@@ -123,32 +123,37 @@ check here reads is the *shape check*'s config.
   This leaves unchanged checks and tests' own assertions alone.
   Reason: a session otherwise has to find the rule before it can act.
   Held in part by `tests/reading-check-test.mjs` in the core for delivery. Reviewers judge the mend.
-- **A check that fires names its rule, and the session it stopped says whether it fired rightly**. By
-  default a check of the core's that fails a pull request says, beside what is wrong and its mend, the rule it holds,
-  whole, as `core/scripts/rule.mjs` gives it, so the session can judge the failure against what the rule is for. The
-  session it stopped then does one of two things, and says which under "Readings taken", naming the check: it mends;
-  or, where it finds the check read the rule wrongly (a case the rule does not mean, a file the check should not read),
-  it files a `bug` on the check where the check comes from (one of the core's in the core, as "Reporting to the core"
-  in its README says), naming the rule and the case: by its file and line in the repository the check fired in, and
-  from a project in the core only by the kind of file and what the check read, as that section allows; never the text
-  it matched where that is a secret or personal (floor rules 1 and 11); with a line
-  `Fired wrongly: <the workflow's path>#<the step's name>` as the failed run names them; and its pull request waits on
-  that bug as on any other (`Waits on: #<n>`, or `<the core's address>#<n>` for a bug filed in the core). It never
-  switches the check off, narrows it or works round it in that pull request: whether the check was wrong is judged by
-  whoever takes the bug, never by the session it stopped. A failure that says the check did not run (an argument it does
-  not take, a package not installed, its time run out) is mended as it says, and is no firing. A check is a floor, not
-  the rule: passing it does not make a change right, and a session that notices a case a check misses files it as a
-  `bug` on that check, a gap in it, which counts as good work. Nothing changes it. It does not mean a check that guards
-  against harm lets anything through meanwhile, nor that the owner is not told it failed (floor rule 14); nor that a
-  project's own checks are asked to name their rule, though a session one of them stops mends or files as here; nor that
-  a workflow's own step that runs no script gives a rule, since what holds a rule names the workflow as a whole, whose
-  many rules would mislead. A guarded core check run directly or in the stop hook's quick check also gives its
-  rules on failure where its errors reach the session. A file receiving the errors gets no extra output.
-  Reason: a session told only that a check failed cannot tell a rule broken from a check mistaken, and nothing counted the
-  second; the bugs filed so are how often each check fired wrongly. Held, in the core, in part by
-  `tests/printer-test.mjs`, `tests/rule-test.mjs` and `tests/rule-export-test.mjs`, which check delivery of the
-  rules and this rule by the printer (unless the step reads the status itself with `--read-status`), a direct
-  run and the stop hook, leaving the session's decision to mend or file unchecked.
+- **A check that fires names its rule, and the session it stopped says whether it fired rightly**.
+  If a check against harm fails, stop its step and tell the owner (floor rule 14).
+  - If a check says it didn't run (invalid argument, missing package, timeout), follow its mend.
+    It didn't fire.
+  - When a check fires, compare its finding with the rule's purpose. Fix the fault or report
+    a suspected misfire (wrong case or file). Under "Readings taken", name the check and say
+    which you did. This applies to a project's own checks too.
+  - Never disable, narrow or bypass the check in that PR. The stopped session cannot
+    decide whether the check was wrong. Whoever takes the bug decides.
+  - For a suspected misfire, file a `bug` where the check comes from. Name the rule and case.
+    Never include secret or personal matches (floor rules 1 and 11).
+    - In the repository where the check fired, give the file and line.
+    - File core bugs in the core. Follow its README, "Reporting to the core". From a project,
+      describe the case only by file type and what the check read, as that section allows.
+    - Include a line `Fired wrongly: <workflow path>#<step name>` as the failed run names them.
+    - Hold the PR on that bug with `Waits on: #<n>` or, from a project to the core,
+      `Waits on: <the core's address>#<n>`.
+  - Passing never proves correctness. File any missed case you notice as a `bug` on the check.
+    Finding gaps counts as good work.
+  - By default a core check failing a PR prints its whole rule from `core/scripts/rule.mjs`
+    alongside the fault and mend. A project's own checks needn't print rules. A workflow step
+    without a script gives none. The list of checks names the whole workflow, whose many
+    rules would mislead.
+  - Guarded core checks run directly or in the stop hook's quick check also give their rules
+    on failure when errors reach the session. Files receiving errors get no extra output.
+  - Nothing changes it. Reason: the rule helps distinguish faults from misfires and the bug
+    reports give a count of misfires per check.
+    Held in part by `tests/printer-test.mjs`, `tests/rule-test.mjs` and `tests/rule-export-test.mjs`
+    in the core for delivery of the rules and this guidance by the printer (except when
+    the step reads its own status with `--read-status`), direct runs and the stop hook,
+    leaving the decision to fix or file unchecked.
 - **Tests are asked only where they can run**. By default what a rule
   asks run of a project's tests (the *quick check*, the *other builders' checks*, the *major version checks*, a bug's
   test on its base: `tasks/bugs.md`) runs where the session or check runs. The one condition that changes it: the
