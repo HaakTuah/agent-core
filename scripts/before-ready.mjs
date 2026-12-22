@@ -264,7 +264,13 @@ export async function main(args) {
   const { top, name, base, head } = commits(baseName);
   const both = bothSignals(top);
   if (both) { console.error(`FAIL ${both}`); return ["the repository"]; }
-  if (git(top, "status", "--porcelain", "--untracked-files=no").trim()) console.log("note what is not committed is not read: the checks read the branch's commit, as the host does");
+  let note;
+  try {
+    const status = gitExec(["--no-optional-locks", "status", "--porcelain", "--untracked-files=normal"],
+      { cwd: top, timeout: 10_000, killSignal: "SIGKILL", maxBuffer: 1 << 20, stdio: ["ignore", "pipe", "ignore"], caught: true });
+    if (status.length) note = "what is not committed is not read";
+  } catch { note = "could not read git status"; }
+  if (note) console.log(`note ${note}: the checks read the branch's commit. Review local changes, commit intended work and rerun preflight.`);
   const session = { stop: new AbortController(), uncertain: false, failed: [] };
   const { stop } = session;
   const interrupt = signal => stop.abort(signal);
