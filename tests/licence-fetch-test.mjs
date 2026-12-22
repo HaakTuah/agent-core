@@ -4,8 +4,10 @@
 // the cases of the files tests/licence-fetch-*-test.mjs. Run by the core's tests workflow (.github/workflows/tests.yml).
 //   node tests/licence-fetch-test.mjs
 import { fetched } from "../scripts/licence-npm.mjs";
+import { commands } from "../scripts/licence-commands.mjs";
 import { append, asOutput, done, handAudited, ok, run, write } from "../scripts/licence-scan-stage.mjs";
 import { mended } from "../scripts/mend.mjs";
+import { LARGEST } from "../scripts/tree-walk.mjs";
 
 for (const names of ["npm, folder, root, own, env", "npm, root, folder", "folder, npm, install, root", "npx , folder", "folder, npx"]) {
   const failures = run(write("scripts/run.mjs", `function check(${names}) {}\ncheck(${names});\n`));
@@ -14,10 +16,27 @@ for (const names of ["npm, folder, root, own, env", "npm, root, folder", "folder
 const declaration = run(write("scripts/run.mjs", "function spawn(npm, folder, root) {}"));
 ok(!declaration.length, "a runner's definition runs no program", declaration.join("\n"));
 
+for (const code of [
+  "function check(npm, { folder }) {}", "function check(npm, [folder]) {}", "function check(npm /* package */, folder) {}",
+  "check(npm, 2);", "check(npm, { folder });", "check(npm, /* folder */ root);", "check(npm, /* package */ folder);",
+  'const message = "spawn: check"; check(npm, folder);', 'const message = "spawn: check"; check(npm, root);',
+  "const check = (npm, folder) => folder; check(npm, folder);", "if (check === other) check(npm, folder);",
+  "function check(npm, folder) {}", "check(npm, folder);",
+]) ok(!commands(code, true).length, `no command in ${code}`);
+
+const incomplete = "check(npm, folder";
+ok(commands(incomplete, true).length === 1, "an incomplete list cannot excuse a possible command");
+ok(commands(" ".repeat(LARGEST.javascript) + incomplete + ")", true).length === 1, "past the syntax limit a possible command still counts");
+ok(commands(incomplete + ")").length === 1, "the code exemption does not apply to shell input");
+
 for (const [code, why] of [
   ['check(npm, folder); execSync("npm install mossgrip-widgets@1.2.3");', /mossgrip-widgets .* is not in/],
   ['execFileSync(npm, ["install", "mossgrip-widgets@1.2.3"]);', /mossgrip-widgets .* is not in/],
   ["child.spawn(npm, args);", /npm args: no npm command/],
+  ["(child.spawn)(npm, args);", /npm args: no npm command/],
+  ["child.spawn((npm), args);", /npm args: no npm command/],
+  ["child['spawn'](npm, args);", /npm args: no npm command/],
+  ["const execute = child . spawn; execute(npm, args);", /npm args: no npm command/],
   ["const execute = spawn; execute(npm, args);", /npm args: no npm command/],
   ['import { execFile as execute } from "node:child_process"; execute(npm, args);', /npm args: no npm command/],
   ['run(npx, ["mossgrip-widgets@1.2.3"]);', /mossgrip-widgets .* is not in/],

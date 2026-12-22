@@ -8,8 +8,10 @@
 // "command", a task's program with its arguments). What each line fetches is read apart, in licence-npm.mjs
 // (fetched), and the fetchers of other kinds in licence-fetchers.mjs. What cannot be read here: a command running on
 // past 16 KB.
-// Node's own modules only, and licence-npm.mjs, beside this file.
+// Node's own modules and the core's lexer, syntax limits and npm reader.
+import { isId, isP, tokens } from "./code-shape-lexer.mjs";
 import { CONFIG, NO_FETCH, RUN, whole } from "./licence-npm.mjs";
+import { LARGEST } from "./tree-walk.mjs";
 
 // The words that run another program, given among their arguments (sudo -Hu root npm, timeout --signal KILL 60 npm,
 // flock /tmp/lock npm, npx cross-env A=1 npm); those that run a string as a command line (eval "npm ...", sh -c,
@@ -229,32 +231,52 @@ function arrayCommand(program, args) {
   return unreadable(program, "its-arguments-not-written-out");
 }
 
-// A program passed by name to Node or to a direct alias of its runner still needs an audit.
-function processRunners(text) {
+// Keep possible aliases on the audit path. A reference may name a runner even through
+// a property or grouping. Strings and comments are never declarations.
+function processRunners(list, arrows) {
   const names = new Set(["spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync"]);
-  for (const [, source, alias] of text.matchAll(/(?<![\w$])([\w$]+)(?:\s+as\s+|\s*:\s*)([\w$]+)/gu)) {
-    if (names.has(source)) names.add(alias);
-  }
-  for (const [, alias, source] of text.matchAll(/(?<![\w$])([\w$]+)\s*=\s*(?:[\w$]+\.)?([\w$]+)/gu)) {
-    if (names.has(source)) names.add(alias);
+  for (const [i, t] of list.entries()) {
+    if (!isId(t)) continue;
+    const value = list[i + 2];
+    if (isP(list[i + 1], "=") && !isP(value, "=") && !isId(value, "function") && !arrows.has(i + 2)) names.add(t.v);
+    if (isId(list[i - 1], "as") || (isP(list[i - 1], ":") && names.has(list[i - 2]?.v))) names.add(t.v);
   }
   return names;
 }
 
-// In code the next name in a parameter or argument list is no subcommand. Keep a program
-// handed to a process runner, a shell substitution and a wrapper's quoted or array arguments.
-function listIdentifier(text, match, runners) {
-  const after = text.slice(match.index + match[1].length);
-  if (!/^\s*(?:\)|,\s*(?:[$_\p{ID_Start}]|\)))/u.test(after)) return false;
-  const before = text.slice(0, match.index).trimEnd();
-  if (before.endsWith(",")) return true;
-  if (!before.endsWith("(")) return false;
-  const caller = before.slice(0, -1).trimEnd();
-  const end = caller.endsWith("?.") ? caller.length - 2 : caller.length;
-  let start = end;
-  while (start && /[\w$]/u.test(caller[start - 1])) start--;
-  if (runners.has(caller.slice(start, end))) return /\bfunction$/u.test(caller.slice(0, start).trimEnd());
-  return /[\p{ID_Continue}()\]=,.]$/u.test(caller);
+// Only plain lists qualify. Keep indirect calls and wrappers with strings or arrays.
+function dataArgument(list, i, open, arrows, runners) {
+  if (!isP(list[i - 1], "(") && !isP(list[i - 1], ",")) return false;
+  if (!isP(list[i + 1], ")") && !isP(list[i + 1], ",")) return false;
+  const caller = list[open - 1];
+  if (arrows.has(open) || isId(caller, "function") || isId(list[open - 2], "function")) return true;
+  if (!isId(caller) || runners.has(caller.v) || isP(list[open - 2], ".")) return false;
+  return isP(list[i + 1], ")") || !(list[i + 2]?.t === "str" || isP(list[i + 2], "["));
+}
+
+// Match only exact code positions. Past the syntax budget, or without a complete list,
+// leave the original text to the command reader, including commands nested in strings.
+function listIdentifiers(text) {
+  const data = new Set(), opens = [], arrows = new Set();
+  if (text.length > LARGEST.javascript) return data;
+  const list = tokens(text);
+  if (list.lost) return data;
+  for (const [i, t] of list.entries()) {
+    if (isP(t, "(")) opens.push(i);
+    if (isP(t, ")")) {
+      if (!opens.length) return data;
+      const open = opens.pop();
+      if (isP(list[i + 1], "=>")) arrows.add(open);
+    }
+  }
+  if (opens.length) return data;
+  const runners = processRunners(list, arrows);
+  for (const [i, t] of list.entries()) {
+    if (isP(t, "(")) opens.push(i);
+    else if (isP(t, ")")) opens.pop();
+    else if (opens.length && isId(t) && /^(npm|npx)$/iu.test(t.v) && dataArgument(list, i, opens.at(-1), arrows, runners)) data.add(t.at);
+  }
+  return data;
 }
 
 /**
@@ -264,10 +286,10 @@ function listIdentifier(text, match, runners) {
 export function commands(text, code = false, literal = false) {
   const out = [];
   const joined = folded(text.replace(/\\\r?\n/gu, " "));
-  let runners;
+  let identifiers;
   // Each npx or npm, nested ones too, as in npx -c 'npm install ...', starts a line of its own.
   for (const m of joined.matchAll(/\b(?=(npx|npm)(\.cmd)?\b(?!['"`]\s*,))/giu)) {
-    if (code ? listIdentifier(joined, m, runners ??= processRunners(joined)) : presenceCheck(joined, m.index)) continue;
+    if (code ? (identifiers ??= listIdentifiers(joined)).has(m.index) : presenceCheck(joined, m.index)) continue;
     out.push(commandAt(joined, m, literal));
   }
   // In code, a string naming the program alone may store it for later use. In a workflow or config,
