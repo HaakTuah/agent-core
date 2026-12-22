@@ -9,6 +9,7 @@
 //   the path `.github/workflows/`, the paths `a`, `b`         a changed path: a folder (ending in /), a file's name
 //                                                              wherever it lies (no /), or a path from the root (* and **)
 //   the tool `claude`, every tool but `claude`                the agent tool a session runs in or hands work to
+//   (for `claude` sessions)                                   limits a tool guide's kinds only, never a path or request
 //   at the start, at its start                                read at a role's start: a role's file names it
 // A role's file opens "Read ... by the role `<its file's name>`". A project gives its own paths a kind in a config of
 // its own, checks/reading.json (or .github/reading.json): { "paths": { "src/screens/": "screen" } }. A test path gives
@@ -87,7 +88,8 @@ export function opening(text) {
 export function whenOf(text) {
   const said = opening(text);
   if (!/^Read\b/u.test(said)) return null;
-  return { start: /\bat (?:the|its) start\b/u.test(said), kinds: clause(said, "the kinds?"), paths: clause(said, "the paths?"),
+  const [audience, another] = said.matchAll(/\(for `([a-z][a-z0-9-]{0,39})` sessions\)/gu);
+  return { ...(audience && !another && { session: audience[1] }), start: /\bat (?:the|its) start\b/u.test(said), kinds: clause(said, "the kinds?"), paths: clause(said, "the paths?"),
     tools: clause(said, "the tools?"), others: clause(said, "every tool but"), roles: clause(said, "the roles?"), core: /^Read in the core by\b/u.test(said) };
 }
 
@@ -504,6 +506,12 @@ export const displayedPath = p => writtenOut(shown(p));
 // spent says so, as PAST.
 export const PAST = "the changed paths, past the steps a reading tries them for, where each pattern left counts as matching";
 export function calledByPaths(lib, paths, own = [], within = budget(), isTest = usualTest) {
+  return pathReading(lib, paths, own, within, isTest).calls;
+}
+
+// Keep the matched kinds for the scope decision even when several select the same
+// module or the project has left it out. Spend the path budget only once.
+function pathReading(lib, paths, own, within, isTest) {
   const out = new Map(), kinds = new Map(), ready = paths.map(pathOf);
   // (the first path some of the patterns match: each kind's patterns, and each module's, are tried together, so that
   // past the budget, where every try matches, each answers at once, with the first path)
@@ -531,12 +539,31 @@ export function calledByPaths(lib, paths, own = [], within = budget(), isTest = 
     const hit = first(w.paths), kind = w.kinds.find(k => kinds.has(k));
     if (hit !== undefined) out.set(f, why(hit)); else if (kind) out.set(f, kinds.get(kind));
   }
-  return [...out].map(([file, why]) => ({ file, why }));
+  const calls = [...out].map(([file, why]) => ({ file, why }));
+  const setup = within.over || [...kinds.keys()].some(setupKind) || ready.some(p => p.whole.startsWith("setup/")) ||
+    calls.some(c => c.file.startsWith("floor/") || ["tasks/tools.md", "tasks/rules.md", "tasks/ways.md"].includes(c.file));
+  return { calls, setup };
 }
 
 // What the kinds given call for ([{ kind, why }]): [{ file, why }], the floor's topics among them.
-function calledByKinds(lib, given) {
-  return [...Object.entries(FLOOR_WHEN), ...Object.entries(lib.modules)].map(([file, w]) => ({ file, why: given.find(g => w?.kinds.includes(g.kind))?.why })).filter(c => c.why);
+function calledByKinds(lib, given, tool) {
+  return [...Object.entries(FLOOR_WHEN), ...Object.entries(lib.modules)].flatMap(([file, w]) => {
+    const hit = given.find(g => w?.kinds.includes(g.kind));
+    if (!hit?.why) return [];
+    const session = lib.modules[file]?.session;
+    if (tool && session && tool !== session && file.startsWith(`tools/${session}-`)) return [];
+    return [{ file, why: hit.why }];
+  });
+}
+
+// A session may be working on another tool's permissions. Keep the full reading
+// for setup, transfers and protection changes, and whenever the tool is uncertain.
+const setupKind = kind => ["tool", "way", "hook", "settings", "hand-off", "orchestrator", "rule", "security-review"].includes(kind);
+function sessionTool(lib, tools, given, named) {
+  const [tool] = tools;
+  if (tools.length !== 1 || !lib.modules[`tools/${tool}.md`]?.tools.includes(tool) || named.length) return;
+  if (given.some(g => setupKind(g.kind))) return;
+  return tool;
 }
 // The part of each tool given: the modules that name it, or name every tool but others, as { start: [file], task: [{ file, why }] }.
 function toolParts(lib, tools) {
@@ -554,7 +581,7 @@ function toolParts(lib, tools) {
 // (only a session of Claude alone expands CLAUDE.md's imports: another tool beside it does not)
 const lone = tools => tools.length === 1 && tools[0] === "claude";
 // `loaded`: files the tool's session already holds (Claude's imports, `importedBy`); the start leaves them out and names them.
-export function reading(lib, { role, tools = [], kinds = [], paths = [], named = [], own = [], within = undefined, isTest = usualTest, loaded = [] }) {
+export function reading(lib, { role, tools = [], kinds = [], paths = [], named = [], own = [], within = budget(), isTest = usualTest, loaded = [], keepGuides = false }) {
   const file = Object.keys(lib.roles).find(f => lib.roles[f].name === role);
   if (!file) return { error: ownMend`"${role}" is no role the core has a file for. Mend: give one of ${Object.values(lib.roles).map(r => writtenOut(r.name)).join(", ")} (the builder, where your brief names none)` };
   const start = [FLOOR], task = new Map(), parts = toolParts(lib, tools);
@@ -565,8 +592,11 @@ export function reading(lib, { role, tools = [], kinds = [], paths = [], named =
   const call = c => { if (!start.includes(c.file) && !task.has(c.file)) task.set(c.file, c.why); };
   parts.task.forEach(call);
   for (const f of named) call({ file: f, why: "the issue names it" });
-  calledByKinds(lib, kinds.map(k => (typeof k === "string" ? { kind: k, why: `the kind ${k}` } : k))).forEach(call);
-  calledByPaths(lib, paths, own, within, isTest).forEach(call);
+  const { calls, setup } = pathReading(lib, paths, own, within, isTest);
+  const given = kinds.map(k => (typeof k === "string" ? { kind: k, why: `the kind ${k}` } : k));
+  const tool = keepGuides || setup ? undefined : sessionTool(lib, tools, given, named);
+  calledByKinds(lib, given, tool).forEach(call);
+  calls.forEach(call);
   const held = lone(tools) ? loaded : [];
   const got = { start: start.filter(f => !held.includes(f)), task: [...task].map(([f, why]) => ({ file: f, why })) };
   return start.some(f => held.includes(f)) ? { ...got, loaded: start.filter(f => held.includes(f)) } : got;
@@ -747,8 +777,9 @@ async function taskPaths(argv, dir, prefix, manifest, all) {
   const nowTest = testsByPath(paths, specs, wanted => changed(dir, base, wanted));
   const virtual = explicit.length && Array.isArray(specs) ? (await import("./reading-pathspec.mjs")).matchTestPaths : null;
   const handTest = testsByPath(explicit, specs, wanted => virtual?.(dir, explicit, wanted) ?? null);
-  const required = paths.length ? baseRequired(dir, { base, paths, prefix, all, specs, nowTest }) : [];
-  return { paths: [...new Set([...explicit, ...paths])], isTest: file => handTest(file) || nowTest(file), required, diff, target };
+  const previous = paths.length ? baseRequired(dir, { base, paths, prefix, all, specs, nowTest }) : { calls: [], setup: false };
+  return { paths: [...new Set([...explicit, ...paths])], isTest: file => handTest(file) || nowTest(file),
+    required: previous.calls, baseSetup: previous.setup, diff, target };
 }
 
 // Only a successful empty listing establishes absence. Read the exact blob the listing names.
@@ -771,7 +802,7 @@ function baseRequired(dir, { base, paths, prefix, all, specs, nowTest }) {
   const isTest = !attrs.length && JSON.stringify(baseSpecs) === JSON.stringify(specs) ? nowTest : testsByPath(paths, baseSpecs, wanted => changed(dir, base, wanted, attrs));
   const lib = taken(all, leftOut(manifest, knownOf(all)), prefix);
   const own = prefix ? ownPaths(OWN.reduce((text, file) => text ?? from(file), null)) : [];
-  return calledByPaths(lib, paths, own, budget(), isTest);
+  return pathReading(lib, paths, own, budget(), isTest);
 }
 // The start hook's line: what the paths changed on the checked-out branch call for, by the roles, modules and config
 // of main's own tree (the copy at the manifest's path where main holds one), named by main's files alone; null where
@@ -842,6 +873,10 @@ function located(dir) {
   return { prefix, all, manifest };
 }
 
+function missingContext(argv, task, diff) {
+  return (argv.includes("--changed") && diff === null) || task.issues.some(body => typeof body !== "string");
+}
+
 async function main(argv) {
   const dir = process.cwd();
   if (argv.includes("--hook")) { const line = hookLine(dir); if (line) console.log(line); return 0; }
@@ -853,13 +888,14 @@ async function main(argv) {
   if (mode !== null) return mode;
   const role = argv[0] && !argv[0].startsWith("--") ? argv[0] : "", tools = many(argv, "--tool"), task = taskOf(argv, dir, lib, self);
   const config = prefix ? OWN.find(f => real(dir, f) === "file") : undefined, own = config ? ownPaths(regular(dir, config)) : [];
-  const { paths, isTest, required, diff, target } = await taskPaths(argv, dir, prefix, manifest, all);
+  const { paths, isTest, required, diff, target, baseSetup } = await taskPaths(argv, dir, prefix, manifest, all);
   if (argv.includes("--line")) {
     line([...calledByPaths(lib, paths, own, budget(), isTest), ...required], at);
     return 0;
   }
   const loaded = lone(tools) ? importedBy(f => regular(dir, f), "CLAUDE.md", prefix) : [];
-  const got = reading(lib, { role, tools, kinds: task.kinds, paths, named: task.named, own, isTest, loaded });
+  const got = reading(lib, { role, tools, kinds: task.kinds, paths, named: task.named, own, isTest, loaded,
+    keepGuides: baseSetup || missingContext(argv, task, diff) });
   if (got.error) { console.error(`FAIL: ${got.error}`); return 1; }
   const held = new Set([...got.start, ...(got.loaded ?? []), ...got.task.map(c => c.file)]);
   got.task.push(...required.filter(c => !held.has(c.file)));
