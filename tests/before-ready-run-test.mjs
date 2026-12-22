@@ -72,7 +72,8 @@ const body = description("## What the owner can try\nNone.\n");
 if (process.platform === "win32") console.log("not run: where gh answers or cannot: its stand-ins for gh are shell scripts");
 else {
   let out = withGh(fake("gh-no", "exit 1"), body, "--base", "main");
-  ok(/note gh could not read the repository, so every line check of the description that reads the base through GitHub was not run/u.test(out) && localPass(out), "unreachable gh leaves line checks to GitHub", out);
+  ok(/^note gh could not read the repository\. Description checks that need the base may be skipped\. Mend: look for skips even on "ok" lines and verify results on GitHub\.$/mu.test(out) &&
+    localPass(out), "a failed probe warns of possible skips", out);
   out = withGh(fake("gh-yes", "echo '{}'"), body, "--base", "main");
   ok(!/gh could not read the repository/u.test(out) && localPass(out), "reachable gh still leaves checks to GitHub", out);
 }

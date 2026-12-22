@@ -244,7 +244,7 @@ async function checks(session, { top, tree, scratch, made, project, body, create
     if (available(check, "inventory")) await run(check, process.execPath, [check], { BASE_SHA: base });
   }
   const answers = repo && await bounded(session, "gh", "gh", ["api", `repos/${repo}`], { env: localEnv(hostEnv(repo, { GH_TOKEN: process.env.GH_TOKEN })), stdio: "ignore" });
-  if (!answers) console.log(own`note gh could not read the repository, so every line check of the description that reads the base through GitHub was not run: each says so below as \"is not asked here\", and the host runs it. Mend: give gh a token that reads the repository (GH_TOKEN, or gh auth login) and run this again`);
+  if (!answers) console.log(own`note gh could not read the repository. Description checks that need the base may be skipped. Mend: look for skips even on "ok" lines and verify results on GitHub.`);
   for (const s of steps) {
     if (s.host) { console.log(`== ${s.name}\nnote read on the host alone, from the pull request's comments: a raise of a cap there asks its "Leanness check:" comment`); continue; }
     const script = path.join(scratch, `step-${made.size}.sh`);
