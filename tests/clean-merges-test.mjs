@@ -201,10 +201,14 @@ const member = { user: { login: "a-member", type: "User" }, author_association: 
 const rightOf = (role_name, permission) => ({ "collaborators/a-member/permission$": { permission, role_name, user: { login: "a-member", type: "User" } } });
 // (with the member's code review of the head beside it, which the security-review status waits for too: #1339)
 const memberCode = { ...member, body: `Code review: ${OWN}\nNo blocking finding.\nNo other finding.` };
-const writer = check(2, OWN, [member, memberCode], rightOf("write", "write"));
-ok(writer.passed && writer.security.state === "success" && writer.security.description.includes("a security review is posted") && writer.code.state === "success", "the workflow: a member the host lets write counts with nothing named", writer.out + JSON.stringify(writer.security));
-const reader = check(2, OWN, [member, memberCode], rightOf("triage", "read")), unread = check(2, OWN, [member, memberCode]);
-ok([reader, unread].every((r) => r.passed && r.security.state === "pending" && !r.security.description.includes("code-review waits")) && unread.out.includes("The host's rights of a-member could not be read"),
+// The owner supplies one reading on OWN. The member must supply the other and the code review.
+const withMember = (rights = {}) => check(2, OWN, [{ ...second, body: member.body }, member, memberCode], rights);
+const writer = withMember(rightOf("write", "write"));
+ok(writer.passed && writer.security.state === "success" && writer.security.description.includes("a security review is posted")
+  && writer.security.description.includes("floor rule 3") && writer.code.state === "success", "the workflow: a member the host lets write counts with nothing named", writer.out + JSON.stringify(writer.security));
+const reader = withMember(rightOf("triage", "read")), unread = withMember();
+ok([reader, unread].every((r) => r.passed && r.security.state === "pending" && r.code.state === "pending" && !r.security.description.includes("code-review waits"))
+  && reader.security.description.includes("asks two") && unread.security.description.includes("rights unread") && unread.out.includes("The host's rights of a-member could not be read"),
   "  and one it lets only triage, or whose rights cannot be read, does not, the run saying the second", reader.out + unread.out + JSON.stringify([reader.security, unread.security]));
 
 // a pull request that leaves the check's scripts alone, whose head holds none: from before the check only where it was
