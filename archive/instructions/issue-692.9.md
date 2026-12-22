@@ -19,3 +19,4 @@ The index, and how an item is written: `archive/instructions.md`.
      carries, and the carrier for a task's moment only once #534's point 8 finds every tool loading a skill by itself;
      and that the rule stands in `core-changes/holders.md`, beside point 8's, are this builder's readings.
      It stands behind "A rule is given whole, never the check" in `core-changes/holders.md`.
+     Changed by: #2965.

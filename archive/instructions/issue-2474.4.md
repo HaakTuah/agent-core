@@ -12,3 +12,4 @@ The index, and how an item is written: `archive/instructions.md`.
      broken. It stands behind "Rules are rendered for a project only where the layout is not enough" and "A file is
      taken or left whole" in `core-changes/rules.md`.
      Changes: #692.4, #692.5.
+     Changed by: #2965.

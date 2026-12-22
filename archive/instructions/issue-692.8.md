@@ -20,3 +20,4 @@ The index, and how an item is written: `archive/instructions.md`.
      rule's entry in `scripts/holders/`, the builder of the first to leave a session's start building the failure
      in `scripts/holders.mjs` that reads it, are this builder's readings.
      It stands behind "A rule reaches a session at the latest moment early enough" in `core-changes/holders.md`.
+     Changed by: #2965.

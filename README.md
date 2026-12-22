@@ -807,6 +807,11 @@ choices that are hard to undo: `CHOICES.md`, each a file of `choices/` (`node sc
 whole); what its own scripts read of its effect, written again each month: `EVIDENCE.md` (`node scripts/evidence.mjs`);
 its security: `SECURITY.md`.
 
+For an explicitly assigned offline bug fix with tests, the Codex reading trial (`core-changes/offline-fix.md`)
+selects passages from a trusted base for a builder or an independent reviewer. The assignment
+determines whether the work is offline. A file list alone cannot tell. To end the trial,
+stop assigning it. The ordinary reading command and project copies are unchanged.
+
 ### Direct review here
 
 Use the policy, checks and host requirements **already in force** to amend or replace them.
