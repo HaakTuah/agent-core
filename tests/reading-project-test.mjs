@@ -120,6 +120,8 @@ ok(r.status === 0 && /  core\/floor\/topics\/workflows\.md +the path \.github\/w
 ok(at("builder", "--changed", "HEAD~1", "--line").out.trim() === `${READ_LINE} \`core/kinds/screens.md\`, \`core/floor/topics/workflows.md\`` && at("builder", "--changed", "HEAD", "--path", "README.md", "--line").out.trim() === `${READ_LINE} \`core/floor/topics/workflows.md\``, "--line prints the line for the description", at("builder", "--changed", "HEAD~1", "--line").out);
 // (a file moved out of a folder counts by the name it left, and the copy's own files by none)
 git("add", "-A"); git("commit", "-q", "-m", "a workflow");
+r = at("builder", "--changed", "HEAD", "--line");
+ok(r.status === 0 && r.out === `${READ_LINE} nothing its paths call for\n`, "a clean comparison gives an empty reading line", r.out);
 git("mv", ".github/workflows/ci.yml", "ci-moved.yml"); fs.writeFileSync(path.join(project, "core", "CLAUDE.md"), "x\n"); fs.writeFileSync(path.join(project, "core", ".node-version"), "1\n");
 ok(at("builder", "--changed", "HEAD", "--line").out.trim() === `${READ_LINE} \`core/floor/topics/workflows.md\``, "a workflow moved elsewhere still calls for the floor's topics, and a change inside the core's copy calls for nothing", at("builder", "--changed", "HEAD").out);
 git("reset", "-q", "--hard"); fs.rmSync(path.join(project, "core", "CLAUDE.md"), { force: true }); fs.rmSync(path.join(project, "core", ".node-version"), { force: true });
@@ -207,6 +209,7 @@ const invoke = (command, ...args) => spawnSync(process.execPath, [...command, ..
   env: { ...env, CORE_LOCAL_RULES: "", CORE_MENDS: "", GITHUB_ACTIONS: "" } });
 const diagnostic = "FAIL: the configured test suite could not be matched, so its reading is unknown. Mend: check the shape configuration's tests pathspecs and that Git can finish matching them within its time and argument limits, then run again\n";
 const readingArgs = ["builder", "--path", "qa/run.js"];
+const unavailable = "FAIL: Git could not list the changed paths, so the required reading is unknown. Mend: check the checkout and rerun --changed with a readable base\n";
 for (const command of commands) {
   config([":(unknown)qa"]);
   const unread = invoke(command, ...readingArgs);
@@ -216,7 +219,104 @@ for (const command of commands) {
   const matched = invoke(command, ...readingArgs);
   ok(matched.status === 0 && matched.stderr === "" && /core\/tasks\/tests\.md +the path qa\/run\.js/u.test(matched.stdout),
     `${command[0]} still selects test reading after Git matches the configured suite`, matched.stdout + matched.stderr);
+  for (const args of [["builder", "--changed"], [...readingArgs, "--changed", "missing-base"]]) {
+    const missing = invoke(command, ...args, "--line");
+    ok(missing.status === 1 && missing.stdout === "" && missing.stderr === unavailable,
+      `${command[0]} refuses an unreadable comparison without an empty or partial reading line`, missing.stdout + missing.stderr);
+  }
 }
+// #2965: simulate a pipe whose writer never closes. Let Git itself match the planned paths.
+config(["qa"]);
+fs.writeFileSync(path.join(project, "pipe.mjs"), `
+  import child from "node:child_process";
+  import fs from "node:fs";
+  import { syncBuiltinESMExports } from "node:module";
+  const run = child.spawnSync;
+  const fault = JSON.parse(fs.readFileSync("fault.json", "utf8"));
+  if (fault?.elapsed !== undefined) Date.now = () => 0;
+  let updates = 0;
+  child.spawnSync = (cmd, args, opts) => {
+    if (cmd === "git" && (args.includes("--stdin") || args.includes("--index-info")) && (opts.stdio?.[0] ?? "pipe") === "pipe") {
+      return { status: null, error: { code: "ETIMEDOUT" } };
+    }
+    const result = run(cmd, args, opts);
+    if (cmd === "git" && args.includes("update-index")) updates++;
+    if (cmd === "git" && fault && (args.includes(fault.arg) || args.includes(fault.blob)) && (!fault.update || fault.update === updates)) {
+      if (fault.elapsed !== undefined) Date.now = () => fault.elapsed;
+      Object.assign(result, fault.change);
+    }
+    return result;
+  };
+  syncBuiltinESMExports();
+`);
+const withFault = (fault, ...args) => {
+  fs.writeFileSync(path.join(project, "fault.json"), JSON.stringify(fault));
+  return invoke(["--import", "./pipe.mjs", reader], ...args);
+};
+const planned = withFault(null, "builder", "--path", "outside.js", "--path", "qa/run.js", "--path", "qa");
+ok(planned.status === 0 && planned.stderr === "" && /core\/tasks\/tests\.md +the path qa\/run\.js/u.test(planned.stdout),
+  "a stalled input pipe cannot hide a planned test even with a file of its parent directory's name", planned.stdout + planned.stderr);
+for (const [arg, change] of [["diff", { error: { code: "EPERM" }, stdout: "" }], ["--others", { stdout: "qa/ru" }]]) {
+  const cut = withFault({ arg, change }, "builder", "--changed", "HEAD", "--line");
+  ok(cut.status === 1 && cut.stdout === "" && cut.stderr === unavailable,
+    `an incomplete ${arg} comparison cannot supply a description line`, cut.stdout + cut.stderr);
+}
+// A zero exit status may accompany a spawn error or truncated output.
+for (const [arg, change] of [
+  ["hash-object", { error: { code: "EPERM" } }],
+  ["hash-object", { stdout: "" }],
+  ["update-index", { signal: "SIGTERM" }],
+  ["--cached", { error: { code: "EPERM" }, stdout: "" }],
+  ["--cached", { error: { code: "ENOBUFS" }, stdout: "qa/run.js\0" }],
+  ["--cached", { stdout: "qa/run.j" }],
+]) {
+  const cut = withFault({ arg, change }, ...readingArgs, "--line");
+  ok(cut.status === 1 && cut.stdout === "" && cut.stderr === diagnostic,
+    `an incomplete ${arg} result (${change.error?.code ?? change.signal ?? "truncated output"}) leaves reading unknown`, cut.stdout + cut.stderr);
+}
+// Short arguments for the reader can expand past a single Git command after adding modes and object IDs.
+const many = ["builder", "--line", ...Array.from({ length: 550 }, (_, i) => ["--path", "p" + i]).flat(), "--path", "qa/a,b\tcafé\nrun.js"];
+const grouped = withFault(null, ...many);
+ok(grouped.status === 0 && grouped.stderr === "" && listed(grouped.stdout)?.includes("core/tasks/tests.md"),
+  "a planned test with punctuation and whitespace still matches in a later group", grouped.stdout + grouped.stderr);
+const full = withFault({ arg: "update-index", update: 2, change: { status: 128, error: { code: "ENOSPC" } } }, ...many);
+ok(full.status === 1 && full.stdout === "" && full.stderr === diagnostic,
+  "an unwritable index after a successful group leaves the suite unknown and prints no partial reading", full.stdout + full.stderr);
+const before = withFault({ arg: "--cached", elapsed: 1999 }, ...readingArgs, "--line");
+const late = withFault({ arg: "--cached", elapsed: 2001 }, ...readingArgs, "--line");
+ok(before.status === 0 && listed(before.stdout)?.includes("core/tasks/tests.md") &&
+  late.status === 1 && late.stdout === "" && late.stderr === diagnostic,
+  "the final listing must return within the shared deadline", late.stdout + late.stderr);
+
+// Remove the only test and change the suite. Only the base can still identify the retired test.
+config(["qa/run.js"]);
+git("add", "core-manifest.md", "checks/custom.json", "qa/run.js");
+git("commit", "-q", "-m", "one custom test");
+config(["elsewhere"]);
+fs.rmSync(path.join(project, "qa/run.js"));
+const retired = ["builder", "--changed", "HEAD"];
+const needed = at(...retired, "--line");
+ok(needed.status === 0 && listed(needed.out)?.includes("core/tasks/tests.md") && at(...retired).out.includes("qa/run.js"),
+  "an intact base keeps the retired test's guides even with no replacement", needed.out);
+const absent = at("builder", "--changed", "HEAD^", "--line");
+ok(absent.status === 0 && !listed(absent.out).includes("core/tasks/tests.md"),
+  "a base with no suite configuration still permits a reading line", absent.out);
+const arg = "HEAD:checks/custom.json", blob = git("rev-parse", arg).trim();
+const baseFailure = "FAIL: the base reading configuration could not be read in full. Mend: check that Git can read the regular files on the base, then rerun --changed\n";
+for (const fault of [
+  { arg, blob, change: { status: 128 } },
+  { arg, blob, change: { error: { code: "ETIMEDOUT" } } },
+  { arg, blob, change: { stdout: "{}" } },
+  { arg: "checks/custom.json", change: { status: 1, stdout: "" } },
+  { arg: "checks/custom.json", change: { stdout: "100644 blob" } },
+]) {
+  const cut = withFault(fault, ...retired, "--line");
+  ok(cut.status === 1 && cut.stdout === "" && cut.stderr === baseFailure,
+    "an interrupted or incomplete base lookup cannot hide a retired test", cut.stdout + cut.stderr);
+}
+const interrupted = withFault({ arg, blob, change: { signal: "SIGTERM" } }, ...retired);
+ok(interrupted.status === 1 && interrupted.stdout === "" && interrupted.stderr === baseFailure,
+  "interactive reading reports an interrupted base lookup with its remedy", interrupted.stdout + interrupted.stderr);
 fs.writeFileSync(path.join(project, "core/tasks/test-writing.md"), "# Test writing\n");
 for (const command of commands) {
   const finding = invoke(command, "--check");
