@@ -65,6 +65,11 @@ const auto = "tools/claude-auto-mode.md";
 const host = run(root, "builder", "--tool", "codex", "--kind", "host");
 ok(host.status === 0 && host.out.includes("tasks/hosts.md") && !host.out.includes(auto),
   "an ordinary Codex host task omits auto mode", host.out);
+for (const [flag, note] of [["--issue", "the issue missing.md could not be read"], ["--changed", "the changed paths could not be read"]]) {
+  const result = run(root, "builder", "--tool", "codex", "--kind", "host", flag, "missing.md");
+  ok(result.status === 0 && result.out.includes(auto) && result.out.includes(note),
+    `unavailable ${flag} context keeps the host guide and the diagnostic`, result.out);
+}
 const ordinary = { role: "builder", tools: ["codex"], kinds: ["host"] };
 for (const lib of [taken(library(root, ""), new Set()), visible]) {
   const plan = (overrides = {}) => reading(lib, { ...ordinary, ...overrides });
@@ -82,17 +87,27 @@ for (const lib of [taken(library(root, ""), new Set()), visible]) {
   ok([[], ["claude"], ["unknown"], ["codex", "claude"], ["kiro", "codex"]].every(tools => needs({ tools })) &&
     needs({ tools: ["claude"], kinds: ["cloud"] }), "an uncertain or Claude task keeps auto mode");
   ok(needs({ named: [auto] }) && needs({ kinds: ["host", "tool"] }) && needs({ kinds: ["cloud", "settings"] }) &&
-    [".claude/settings.json", "setup/template/claude-settings.json.tmpl", "scripts/tool-hooks.mjs"].every(file => needs({ paths: [file] })),
+    [".claude/settings.json", "setup/template/claude-settings.json.tmpl", "scripts/tool-hooks.mjs", "scripts/ways.mjs"].every(file => needs({ paths: [file] })),
     "an explicit request or work on tool settings keeps the instructions even for Codex");
   ok(needs({ kinds: [], paths: ["site/a"], own: [{ path: "site/", kind: "host" }] }),
     "a project's path obligation is independent of session scope");
 }
 
+const launch = { own: [{ path: "launch/", kind: "way" }], paths: ["launch/start.sh"] };
+for (const role of ["builder", "reviewer"]) for (const kind of ["host", "cloud"]) {
+  const needs = options => reading(visible, { ...ordinary, role, kinds: [kind], ...options }).task.some(t => t.file === auto);
+  ok(needs({ kinds: [kind, "way"] }) && needs(launch) && !needs({ ...launch, paths: ["other/start.sh"] }),
+    `a project mapping a launch to way protects the ${role} on a ${kind} task just like the explicit kind`);
+}
+const reduced = taken(visible, new Set(["ways.md"]), "core/");
+ok(reading(reduced, { ...ordinary, ...launch }).task.some(t => t.file === auto),
+  "a matched transfer still counts when the project leaves the ways module out");
+
 const text = fs.readFileSync(path.join(core, auto), "utf8");
-for (const wording of ["", "(for `other` sessions)"]) {
+for (const wording of ["", "(for `other` sessions)", "(for `claude` sessions) (for `codex` sessions)"]) {
   const changed = whenOf(text.replace("(for `claude` sessions)", wording));
   const modules = { ...visible.modules, [auto]: changed };
-  ok(reading({ ...visible, modules }, ordinary).task.some(t => t.file === auto), "a missing or mismatched audience keeps the full guide");
+  ok(reading({ ...visible, modules }, ordinary).task.some(t => t.file === auto), "a missing, ambiguous or mismatched audience keeps the full guide");
 }
 
 // A project's own PR check can be a script or a step in a workflow (#2596).
