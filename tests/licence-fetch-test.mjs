@@ -34,6 +34,7 @@ for (const next of ["folder", "root"]) {
 // The same call with no definition could run a program. The next name cannot settle it.
 const ambiguous = /as a program.*cannot be audited.*Mend:.*data/u;
 for (const code of [
+  "check(npx, folder);", "check(npx, root);",
   "check(npm, folder);", "check(npm, root);", "check(npm, 2);", "check(npm, { folder });", "check(npm, /* folder */ root);", "check(npm, /* package */ folder);",
   'const message = "spawn: check"; check(npm, folder);', 'const message = "spawn: check"; check(npm, root);',
 ]) {
@@ -53,6 +54,12 @@ for (const [now, before] of [[standing, () => {}], [standing, rejected], [reject
 const adjacent = run(write(script, 'check(npm, folder); execSync("npm install mossgrip-widgets@1.2.3");'));
 ok(adjacent.length === 2 && adjacent.some(m => ambiguous.test(m)) && adjacent.some(m => /mossgrip-widgets .* is not in/.test(m))
   && mended(asOutput(adjacent)), "an uncertain call leaves a neighbouring install visible", adjacent.join("\n"));
+
+const npxCall = write(script, 'check(npx, folder); run("npx", ["mossgrip-widgets@1.2.3"]);');
+const both = run(npxCall, npxCall);
+ok(both.length === 2 && both.some(m => ambiguous.test(m) && m.includes("folder cannot be audited"))
+  && both.some(m => /mossgrip-widgets .* is not in/.test(m)) && mended(asOutput(both)),
+  "an ambiguous npx argument and a separate package still fail on unchanged input", both.join("\n"));
 
 const incomplete = "check(npm, folder";
 ok(commands(incomplete, true).length === 1, "an incomplete list cannot excuse a possible command");

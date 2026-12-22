@@ -207,14 +207,14 @@ function presenceCheck(text, at) {
 // A command runs to the next separator that is no redirection. Keep a quote that opens its string so the
 // quotes are read in pairs. A command running past the limit fails as unreadable. In a message, look only
 // for a fetch it names within 1024 characters.
-function commandAt(text, match, literal) {
+function commandAt(text, match, literal, possibleProgram) {
   const at = atCommand(text, match.index), size = at ? 16384 : 1024;
   const rest = text.slice(match.index, match.index + size);
   const command = (literal ? /^[^\n]*/u : /^(?:[^\n;|&]|&(?=>)|(?<=[<>])&)*/u).exec(rest)[0];
   const complete = command.length < rest.length || match.index + rest.length === text.length;
   const prev = text[match.index - 1] ?? "", opener = prev && "'\"`".includes(prev) ? prev : "";
   const line = complete || !at ? opener + command : `${match[1].toLowerCase()} install a-command-too-long-to-read`;
-  return Object.assign(new String(line), { atCommand: at });
+  return Object.assign(new String(line), { atCommand: at, possibleProgram });
 }
 
 function unreadable(program, reason) {
@@ -316,9 +316,7 @@ export function commands(text, code = false, literal = false) {
     if (!code && presenceCheck(joined, m.index)) continue;
     const kind = code && (identifiers ??= listIdentifiers(joined)).get(m.index);
     if (kind === "data") continue;
-    const line = commandAt(joined, m, literal);
-    if (kind === "unknown") line.possibleProgram = true;
-    out.push(line);
+    out.push(commandAt(joined, m, literal, kind === "unknown"));
   }
   // In code, a string naming the program alone may store it for later use. In a workflow or config,
   // "npm" may just name an ecosystem or cache, so look for a shell assignment instead.

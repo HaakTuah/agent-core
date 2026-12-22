@@ -193,26 +193,37 @@ function needFile(c, f, what, { own = true } = {}) {
 // The word after a bare argument is not a known subcommand. Never let a name that
 // happens to be one excuse a new call. At sync only a previously accepted, unchanged
 // file can keep an ambiguity. A failed comparison is no evidence of standing.
-function possibleProgram(c, where, unreadable, unchanged) {
-  const detail = unreadable ? ` (${unreadable})` : "";
-  const message = ownMend`${where}: this call may use the argument as a program and cannot be audited${detail}. Mend: write the program and arguments as literals and audit the fetch, or give a data value a descriptive name`;
-  if (!unreadable && unchanged()) c.reports.push(`Unchanged since the base: ${message}`);
+function possibleProgram(c, where, reason, held) {
+  const detail = reason ? ` (${reason})` : "";
+  const message = ownMend`${where}: this call may use the argument as a program and cannot be audited${detail}. Mend: write the program and arguments as literals and audit each fetch as name@exact.version, or give a data value a descriptive name`;
+  if (held) c.reports.push(`Unchanged since the base: ${message}`);
   else c.fail(message);
+}
+
+// An argument can look like an unversioned package to the command reader.
+// Keep that refusal even at the base. Exact packages still need their own entries.
+function packageSpecs(c, f, where, { specs, packs = false }, possible) {
+  for (const spec of specs) {
+    const exact = EXACT.exec(spec);
+    if (exact) need(c, exact[1], where, exact[2]);
+    else if (possible && !packs) possibleProgram(c, where, `${spec} cannot be audited as a package`, false);
+    else if (!(packs && byHand(c, f))) c.fail(ownMend`${where}: ${spec} cannot be audited. Mend: write it as name@exact.version${packs ? `, or name ${f} in the "files" of the entry that audits it` : ""}`);
+  }
 }
 
 function npmFetches(c, text, f, literal) {
   let held;
   const unchanged = () => held ??= Boolean(c.base && unchangedAt(c.root, c.base, [f]) && codeOf(f, atBase(c, f) ?? "") === text);
   for (const line of commands(text, JS.test(f) || WEB.test(f), literal)) {
-    const { specs, unreadable, packs } = fetched(String(line), line.atCommand === true, literal || line.literal === true);
+    const flags = typeof line === "string" ? {} : line;
+    const atCommand = "atCommand" in flags && flags.atCommand === true;
+    const raw = "literal" in flags && flags.literal === true;
+    const possible = "possibleProgram" in flags && flags.possibleProgram === true;
+    const plan = fetched(String(line), atCommand, literal || raw);
     const where = `${f}, ${line.trim().replaceAll("\u0000", " ").slice(0, 120)}`;
-    if (line.possibleProgram && !specs.length) possibleProgram(c, where, unreadable, unchanged);
-    else if (unreadable) c.fail(ownMend`${where}: ${unreadable}, which cannot be audited. Mend: fetch it as npx -p <name>@<exact version>`);
-    for (const spec of specs) {
-      const exact = EXACT.exec(spec);
-      if (exact) need(c, exact[1], where, exact[2]);
-      else if (!(packs && byHand(c, f))) c.fail(ownMend`${where}: ${spec} cannot be audited. Mend: write it as name@exact.version${packs ? `, or name ${f} in the "files" of the entry that audits it` : ""}`);
-    }
+    if (possible && !plan.specs.length) possibleProgram(c, where, plan.unreadable, !plan.unreadable && unchanged());
+    else if (plan.unreadable) c.fail(ownMend`${where}: ${plan.unreadable}, which cannot be audited. Mend: fetch it as npx -p <name>@<exact version>`);
+    packageSpecs(c, f, where, plan, possible);
   }
 }
 
