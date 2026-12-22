@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
 import { gitExec } from "../scripts/git-entry.mjs";
-import { library, reading, real, regular, taken, outSet } from "../scripts/reading.mjs";
+import { library, opening, reading, real, regular, taken, outSet } from "../scripts/reading.mjs";
 import { started } from "../scripts/started.mjs";
 
 // Half-open spans between actual source lines. Any edit restores the whole file until
@@ -121,6 +121,19 @@ function pathsFor(dir, role, base, head, planned, options) {
   return diff().split("\0").filter(Boolean);
 }
 
+function selection(lib, role, paths) {
+  const kinds = ["bug", "test", "input", "check"];
+  if (role === "reviewer") kinds.push("review", "security-review");
+  const select = kinds => reading(lib, { role, tools: ["codex"], kinds, paths });
+  const got = select([...kinds, "system", "licence"]);
+  if (got.error) fail("Restore the role file.");
+  // A role or path can independently require either topic. Never defer that reading.
+  const conditional = new Set(["tasks/code-shape.md"]);
+  if (role === "builder") conditional.add("floor/topics/licences.md");
+  for (const { file } of select(kinds).task) conditional.delete(file);
+  return { got, conditional };
+}
+
 function documents(dir, role, paths) {
   if (paths.length > 32 || paths.some(f => f.length > 128)) fail("The trial takes up to 32 paths of 128 characters each.");
   if (paths.some(f => inputs.has(f))) fail("Use the ordinary route for a change to the trial's own dependencies.");
@@ -129,10 +142,7 @@ function documents(dir, role, paths) {
   const all = library(dir, "");
   if (all.links.length) fail("Restore regular rule files in a trusted checkout.");
   const review = role === "reviewer";
-  const kinds = ["bug", "test", "system", "input", "licence", "check"];
-  if (review) kinds.push("review", "security-review");
-  const got = reading(taken(all, outSet()), { role, tools: ["codex"], kinds, paths });
-  if (got.error) fail("Restore the role file.");
+  const { got, conditional } = selection(taken(all, outSet()), role, paths);
   const start = new Set(["AGENTS.md", "core-changes/offline-fix.md", ...got.start, "tools/codex.md"]);
   if (review) start.add("SECURITY.md");
   const files = new Set([...start, ...got.task.map(t => t.file), "tasks/reviews.md", "floor/topics/weaknesses.md"]);
@@ -150,7 +160,7 @@ function documents(dir, role, paths) {
   return [...files].map(file => {
     const text = regular(dir, file);
     if (!text?.trim()) fail("Restore missing guidance in a trusted checkout.");
-    return { file, start: start.has(file), text: excerpt(file, text, role) };
+    return { file, start: start.has(file), text: excerpt(file, text, role), trigger: conditional.has(file) && opening(text) };
   });
 }
 
@@ -166,9 +176,12 @@ export function guide(dir, args) {
   if (values.check) return "";
   if (values.read) return [...new Set(values.read)].map(file =>
     docs.find(d => d.file === file)?.text ?? fail("Choose a listed file for --read.")).join("\n");
-  const phase = start => docs.filter(d => d.start === start).map(d => d.file).join(" ");
-  return ["Read missing text with --read FILE. Check issue additions and offline scope before acting.",
-    "Start: " + phase(true), "Task: " + phase(false), ""].join("\n");
+  const files = list => list.map(d => d.file).join(" ");
+  const conditional = docs.filter(d => !d.start && d.trigger);
+  const task = files(docs.filter(d => !d.start && !d.trigger));
+  const also = conditional.length ? " | Read now unless explicitly excluded: " + files(conditional) : "";
+  return ["Verify issue and offline scope. Use --read FILE.", "Start: " + files(docs.filter(d => d.start)),
+    "Task: " + task + also, ...conditional.map(d => d.trigger), ""].join("\n");
 }
 
 if (started(import.meta.url)) {
