@@ -1,5 +1,4 @@
-// Tests of the script that runs the checks a builder runs before ready (before-ready.mjs; #1413, point 6), on scratch
-// repositories in the core's form, on the merge it makes. Git and Node's own modules.
+// before-ready.mjs on a scratch core's merge (#1413, point 6).
 //
 //   node tests/before-ready-run-test.mjs
 import { spawnSync } from "node:child_process";
@@ -16,6 +15,10 @@ jobs:
   own-description:
     steps:
       - uses: actions/checkout@v0
+      - name: Regression
+        env:
+          BUGS: \${{ needs.bugs.result }}
+        run: test "$BUGS" = success
       - name: The description has its parts
         env:
           PR_BODY: \${{ github.event.pull_request.body }}
@@ -43,9 +46,13 @@ git(core, "add", "-A"); git(core, "commit", "-q", "-m", "base");
 git(core, "checkout", "-q", "-b", "change"); write(core, "head.md", "the change\n"); git(core, "add", "-A"); git(core, "commit", "-q", "-m", "change");
 
 let r = run(core, description("Built so.\n"), "--base", "main");
-ok(r.status === 1 && /FAIL the description has no heading "What the owner can try"/u.test(r.out) && /FAIL 1 of the checks the host runs before ready failed: own-description\.yml: The description has its parts\./u.test(r.out) && mended(r.out),
-  "a description that lacks a part fails before ready, on the merge the host checks, each failure with its mend", r.out);
-ok(/ok {3}the sizes, against HEAD\^1/u.test(r.out) && /== size\.yml: The pull request's comments\nnote read on the host alone/u.test(r.out), "  the steps that pass run too, and the one that reads the pull request's comments is left to the host", r.out);
+ok(r.status === 1 && /FAIL the description has no heading "What the owner can try"/u.test(r.out) && mended(r.out) &&
+  r.out.includes("FAIL 1 of the local preflight steps failed: own-description.yml: The description has its parts.") &&
+  !r.out.includes("checks pass on the merge"), "a missing heading fails locally with a remedy", r.out);
+ok(/ok {3}the sizes, against HEAD\^1/u.test(r.out) && /== size\.yml: The pull request's comments\nnote read on the host alone.*Leanness check:/u.test(r.out),
+  "sizes run locally, cap comments stay on GitHub", r.out);
+ok(/^== own-description\.yml: Regression\nnote read on the host alone: the result of the bugs job\.$/mu.test(r.out),
+  "the bugs job gets its own GitHub note", r.out);
 r = run(core, description("Built so.\n\n## What the owner can try\nNone.\n"), "--base", "main");
 const localPass = out => out.includes("ok   completed local checks pass on the merge. Review any skips above and verify required checks on GitHub.") &&
   !out.includes("as the host will run them");
@@ -67,8 +74,7 @@ git(core, "checkout", "-q", "--", "head.md");
 git(core, "remote", "add", "origin", "https://github.com/example-owner/example-repo.git");
 const withGh = (d, ...a) => { const e = { ...env, PATH: `${d}${path.delimiter}${env.PATH}` }; const x = spawnSync(process.execPath, [script, ...a], { cwd: core, env: e, encoding: "utf8" }); return x.stdout + x.stderr; };
 const body = description("## What the owner can try\nNone.\n");
-// (its stand-ins for gh are shell scripts, which Windows does not run by their name: the runner's own gh answers there,
-// and cannot read the invented repository)
+// Windows cannot run the shell stand-ins by name.
 if (process.platform === "win32") console.log("not run: where gh answers or cannot: its stand-ins for gh are shell scripts");
 else {
   let out = withGh(fake("gh-no", "exit 1"), body, "--base", "main");

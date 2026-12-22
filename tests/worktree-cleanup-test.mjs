@@ -105,7 +105,8 @@ offline("conflict", () => {
 step("git worktree lock .");
 commit("lock the merge");
 const locked = run(root, text, "--base", "HEAD");
-ok(locked.status === 1 && /FAIL .*worktree.*Mend: /u.test(locked.out) && !locked.out.includes("checks pass on the merge"),
+ok(locked.status === 1 && /FAIL .*worktree.*Mend: .*resolve any lock/u.test(locked.out) && !locked.out.includes("checks pass on the merge") &&
+  locked.out.includes("FAIL 1 of the local preflight steps failed: worktree cleanup. Mend: follow each remedy above. Commit any required branch changes and rerun preflight."),
   "a refused removal fails readiness and tells the builder how to recover", locked.out);
 const scratch = path.join(tmp, "partial"), remaining = [];
 const [held, free] = ["held", "free"].map(name => copyAt(root, "HEAD", [], path.join(scratch, name), [], remaining).dir);
