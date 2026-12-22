@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { copied } from "../scripts/core-path-scratch.mjs";
 import { mendOf, mended } from "../scripts/mend.mjs";
-import { projectOf } from "../scripts/scratch-core.mjs";
+import { loadedBy, projectOf } from "../scripts/scratch-core.mjs";
 import { ok, done, script, tmp, fake, asked, standIn, env, git, write, repo, description, run, trees } from "../scripts/before-ready-scratch.mjs";
 
 const core = repo("core");
@@ -151,8 +151,12 @@ ok(ranFor("main") && !ranFor("trial/692-B"),
   for (const job of ["own-description", "size"]) write(dir, `.github/workflows/${job}.yml`, `jobs:\n  ${job}:\n    steps: []\n`);
   const entry = "core-changes/ready-inventory.mjs";
   fs.cpSync(path.join(path.dirname(script), "../core-changes"), path.join(dir, "core-changes"), { recursive: true });
-  for (const file of ["core-path", "git-entry", "guards", "own-mend", "own-read", "revision", "tool-hooks"])
-    write(dir, `scripts/${file}.mjs`, fs.readFileSync(path.join(path.dirname(script), `${file}.mjs`)));
+  // #2965: a duplicate formed only on the merge must stop it. Use the real detector.
+  for (const file of new Set([...loadedBy("copies.mjs"), ...loadedBy("printer.mjs"), "tool-hooks.mjs", "schemas/copies.json"]))
+    write(dir, `scripts/${file}`, fs.readFileSync(path.join(path.dirname(script), file)));
+  const config = ".github/copies.json", phrase = "one two three four five six seven eight nine ten eleven twelve";
+  write(dir, config, JSON.stringify({ baseline: "list.json", prose: ["old", "base-only"] }));
+  write(dir, "list.json", '{"windows":{}}');
   write(dir, "inventory/a.md", "old\n");
   write(dir, "old", "x");
   write(dir, check, `import fs from "node:fs";
@@ -164,7 +168,7 @@ if (fs.existsSync("base-only") && !fs.existsSync("staged")) {
   const commit = name => { git(dir, "add", "-A"); git(dir, "commit", "-qm", name); };
   commit("start");
   git(dir, "branch", "change");
-  write(dir, "base-only", "x"); commit("new base");
+  write(dir, "base-only", phrase); commit("new base");
   const branch = name => git(dir, "checkout", "-qb", name, "change");
   branch("content"); write(dir, "old", "edited"); commit("content");
   branch("added"); write(dir, "new", "x"); commit("added");
@@ -198,12 +202,32 @@ if (fs.existsSync("base-only") && !fs.existsSync("staged")) {
   git(dir, "commit", "-qm", "repair", "--", "staged");
   const repaired = local();
   ok(repaired.status === 0 && repaired.stdout.includes(check), "the inventory test runs and passes once the repair is committed", repaired.stderr);
+  const edit = (file, text) => { write(dir, file, text); git(dir, "commit", "-qm", "edit", "--", file); };
+  edit("old", phrase);
+  write(dir, "old", "edited");
+  const duplicate = local();
+  ok(duplicate.status === 1 && duplicate.stderr.includes("a new copy: base-only:1-1 and old:1-1") && mended(duplicate.stderr),
+    "the committed merge fails with the duplicate and its remedy despite a local repair", duplicate.stderr);
+  edit("old", phrase.replace("twelve", "different"));
+  const clean = local();
+  ok(clean.status === 0 && clean.stdout.match(/no new copies/gu)?.length === 1 && !clean.stderr.includes("a new copy"),
+    "eleven shared words pass once with no duplicate remedy", clean.stderr);
+  edit(config, JSON.stringify({ baseline: "list.json", prose: ["old"] }));
+  const narrower = local();
+  ok(narrower.status === 1 && narrower.stderr.includes("reads 1 files fewer") && mended(narrower.stderr),
+    "dropping a file read by the merge base fails before ready", narrower.stderr);
+  git(dir, "restore", "--source=main", "--", config);
+  git(dir, "commit", "-qm", "restore", "--", config);
   git(dir, "rm", check); git(dir, "commit", "-qm", "missing test");
   const missing = local();
   ok(missing.status === 1 && missing.stderr.includes(check) && mended(missing.stderr), "a missing inventory test stops readiness with its mend", missing.stderr);
   git(dir, "rm", "-r", "core-changes"); git(dir, "commit", "-qm", "missing entry");
   const absent = local();
   ok(absent.status === 1 && absent.stderr.includes(entry) && mended(absent.stderr), "a missing core-only entry also stops readiness with its mend", absent.stderr);
+  git(dir, "rm", "scripts/copies.mjs"); git(dir, "commit", "-qm", "missing detector");
+  const lost = local();
+  ok(lost.status === 1 && lost.stderr.includes("scripts/copies.mjs is missing or unsafe") && mended(lost.stderr),
+    "a missing detector reports its own remedy even when inventory also fails", lost.stderr);
 }
 
 // no case needed the default stand-in: each asked gh only through a stand-in of its own, or not at all

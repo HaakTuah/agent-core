@@ -25,6 +25,8 @@ const root = path.dirname(path.dirname(fileURLToPath(new URL("../scripts/before-
     && steps.filter(s => s.host).length === 4 && named(/^own-description\.yml: A bug's test was seen to fail/u)?.host && steps.every(s => s.host || !/\$\{\{/u.test(s.run + Object.values(s.env).join(""))),
     "the core's description and size jobs are read as the host runs them on a ready pull request, every value they ask given, and the three steps that read its comments and the one that reads the job bugs' result left to the host", JSON.stringify(steps.map(s => s.name)));
   ok(JOBS.length === 2 && Object.keys(EXPRESSIONS).length > 0, "it reads own-description.yml's job and size.yml's");
+  ok(steps[0]?.run === "node scripts/printer.mjs node scripts/install.mjs",
+    "the first runnable step prepares the packages used by the core's copies check");
 }
 
 // a step that runs always() is run, as the host runs it, and one that asks a value this does not know still fails saying so (#1890)
