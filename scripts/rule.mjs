@@ -291,8 +291,8 @@ export function context(cwd = process.cwd(), root = ROOT) {
 function failedRules(applicable, ctx, check, report) {
   const holders = named(ROOT).named;
   const fallback = () => ofCheck(applicable, holders, check);
-  // The code review command reports only when it could not reach a verdict.
-  if (check === "scripts/code-review-wait.mjs") return report === "[]" ? [] : fallback();
+  // These commands report only when they could not reach a verdict or complete their reading.
+  if (check === "scripts/code-review-wait.mjs" || check === "scripts/reading.mjs") return report === "[]" ? [] : fallback();
   if (!report || !["scripts/pr-description.mjs", "scripts/size.mjs", "scripts/security-review.mjs", "scripts/general.mjs", "scripts/holders.mjs", "scripts/shape.mjs", "scripts/tools-offer.mjs"].includes(check)) return fallback();
   let keys;
   try { keys = parseBounded(report); } catch { return fallback(); }
