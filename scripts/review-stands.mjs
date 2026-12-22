@@ -54,13 +54,18 @@ export const listCutShort = (pull, commits) => !Number.isInteger(pull.commits) |
 // merge's own tree, still stands. Given `past` (a Set or an array of SHAs), it goes too past each commit of it whose one
 // parent is a commit of the pull request's (#1134, point 1). A list GitHub cut short (250 commits) proves no update from
 // main: the head alone then. scripts/code-review-wait.mjs and scripts/clean-merges.mjs read it too.
-export function standsFrom(pull, commits, head, merges, past) {
+// For checked fixes, a barred ancestor ends reuse regardless of the kind of
+// update. The caller judges findings on the head and their resolution separately.
+export function standsFrom(pull, commits, head, merges, past, barred) {
   const chain = new Set([head]);
   if (listCutShort(pull, commits)) return chain;
   const proved = merges === undefined ? undefined : new Set(Array.isArray(merges) ? merges : []);
   const by = new Map(commits.filter((commit) => typeof commit.sha === "string").map((commit) => [commit.sha, commit]));
   const passes = new Set(Array.isArray(past) || past instanceof Set ? past : []);
-  for (let at = before(head, by, passes, proved); at !== null && !chain.has(at) && chain.size <= by.size; at = before(at, by, passes, proved)) chain.add(at);
+  for (let at = before(head, by, passes, proved); at !== null && !chain.has(at) && chain.size <= by.size; at = before(at, by, passes, proved)) {
+    if (barred?.has(at)) break;
+    chain.add(at);
+  }
   return chain;
 }
 // the commit a review of `at`'s carries back to, or null: the parent of a commit of `passes` whose one parent is the

@@ -167,6 +167,23 @@ ok(is(runs, false, "Codex's runs"), "while Codex's code review runs, the mend sa
   ok(!sec(old, before, power).done && !sec(old, [...before, said(`Security review: ${OLD}`)], power).done
     && sec(old, [...before, said(`Security review: second ${HEAD}`)], power).done,
     "both readings of what runs with power stand even on an older pull request");
+
+  const mid = "d".repeat(40), history = [line[0], commit(mid, OLD, "c".repeat(40)), commit(HEAD, mid)];
+  const across = (review, readings, more = { findings: [] }, p = pull) =>
+    code({ ...p, commits: history.length }, [summary(review, none), ...readings], history, src, [], true, [mid], null, more);
+  const middle = { ...done, commit_sha: mid }, finding = { ...middle, has_any_findings: true, has_unresolved_findings: true };
+  const inline = { user: summary(done, none).user, commit_id: mid, body: "![P1 Badge]", created_at: NEW };
+  ok(across(none, posts).done && across(prior, [current[0]]).done,
+    "a proved update and checked fix retain eligible posted and hosted readings");
+  ok(is(across(finding, posts), false, "second") && is(across(middle, posts, {}), false, "second"),
+    "each intervening revision needs clear evidence for reuse");
+  ok(is(across(prior, [current[0]], { findings: [inline] }), false, "second"),
+    "an earlier hosted judgment respects intervening findings too");
+  ok(!across(finding, [posts[0], current[1]], { findings: [] }, old).done,
+    "the earlier single code check applies the same carry rule");
+  ok(across(finding, [current[0], said(`Code review: second ${HEAD}`)]).done
+    && across({ ...finding, commit_sha: HEAD }, [current[0]]).done,
+    "current reviews and a current resolution still count");
 }
 
 // The statuses' words fit whole.
