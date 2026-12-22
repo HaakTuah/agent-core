@@ -9,7 +9,8 @@
 //   - in the core's own repository (coreItself: a manifest at its root does not make it a project, #1821), the steps of own-description.yml's job and size.yml's
 //     as they stand, each with the values the host would give it (EXPRESSIONS) and the description read from the file;
 //     a step that reads the pull request's comments (a raise of a cap, its "Leanness check:") is the host's alone, and
-//     said so. A change to tracked paths or the inventory also runs the core's inventory test on this merge;
+//     said so. Run the Tests job's copies check after the description job's package setup. A change to tracked
+//     paths or the inventory also runs the core's inventory test on this merge;
 //   - in a project, its copy's checks.mjs, the parts copies (the reading-size check among them) and description, each
 //     with the inputs the project's own calls to the core's workflows give it (--from-calls), and never the package
 //     checks, which install or restore the change's packages.
@@ -226,11 +227,20 @@ async function checks(session, { top, tree, scratch, made, project, body, create
   }
   // A copy never runs the enclosing repository's tests, even if its manifest is missing.
   if (ownCheckout && coreItself(tree)) {
+    const available = (file, what) => {
+      if (ownText(path.join(tree, file), { root: tree, linked: false, head: 1 })) return true;
+      console.error(own`FAIL ${file} is missing or unsafe. Mend: restore the ${what} check as a regular file in the core.`);
+      failed.push(file);
+      return false;
+    };
+    // The first step installs the packages. Pins can occur outside the configured prose and code.
+    // Use the actual base even if Git made no merge commit.
+    const copies = "scripts/copies.mjs";
+    if (available(copies, "copies")) steps.splice(1, 0, {
+      name: copies, run: `node scripts/printer.mjs node ${copies} .github/copies.json`, env: { COPIES_BASE: base },
+    });
     const check = "core-changes/ready-inventory.mjs";
-    if (ownText(path.join(tree, check), { root: tree, linked: false, head: 1 }) === null) {
-      console.error(own`FAIL ${check} is missing or unsafe. Mend: restore the inventory check as a regular file in the core.`);
-      failed.push(check);
-    } else await run(check, process.execPath, [check], { BASE_SHA: base });
+    if (available(check, "inventory")) await run(check, process.execPath, [check], { BASE_SHA: base });
   }
   const answers = repo && await bounded(session, "gh", "gh", ["api", `repos/${repo}`], { env: localEnv(hostEnv(repo, { GH_TOKEN: process.env.GH_TOKEN })), stdio: "ignore" });
   if (!answers) console.log(own`note gh could not read the repository, so every line check of the description that reads the base through GitHub was not run: each says so below as \"is not asked here\", and the host runs it. Mend: give gh a token that reads the repository (GH_TOKEN, or gh auth login) and run this again`);
