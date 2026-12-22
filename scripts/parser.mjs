@@ -60,7 +60,7 @@ export function readerFailure(error, reader) {
     const install = `. ${WORD}run \`if [ -f core/scripts/install.mjs ]; then node core/scripts/install.mjs parser; fi\` (in PowerShell, \`if (Test-Path core/scripts/install.mjs) { node core/scripts/install.mjs parser }\`; in the core, node scripts/install.mjs parser), which installs the parser's packages from its lock file, then run ${retry} again`;
     message = own(["", install], message);
   }
-  return new Error(`The parser or ${READER_GRAMMAR[reader]} could not be loaded: ${message}`);
+  return new Error(`The parser or ${READER_GRAMMAR[reader]} could not be loaded: ${message}`, { cause: error });
 }
 
 /** The parser loaded, in the thread that calls this: { parse(language, text, budget) }, a tree its caller frees with

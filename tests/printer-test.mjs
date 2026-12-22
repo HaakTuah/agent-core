@@ -17,7 +17,7 @@ import { MARK, opener, withMark } from "../scripts/guards.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { opener as packagesOpener, unmarked } from "../scripts/packages.mjs";
 import { asLog, asLogLine, failedAbove, printedSync, ruleOf } from "../scripts/printer.mjs";
-import { loadedBy, root, scratchDir, tally } from "../scripts/scratch-core.mjs";
+import { loadedBy, root, scratch, scratchDir, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
 const tmp = scratchDir("printer-test-");
@@ -183,6 +183,26 @@ console.log(String(process.env.CORE_PRINTER_MARK === undefined) + " " + seen.joi
     "each step of the core's workflows that runs a script of the core runs it through the printer (or a job that sets up no Node says why it cannot)", [...steps.unread, ...found].join("\n"));
   const preview = fs.readFileSync(path.join(root, ".github/workflows/preview.yml"), "utf8");
   ok(!/setup-node/u.test(preview), "the one workflow left out sets up no Node, as it says");
+}
+
+// The scratch core has its rules and lock files but no installed parser.
+{
+  const { core, env } = scratch("shape-parser-guidance-");
+  const shape = ["scripts/shape.mjs", ".github/shape.json"];
+  const throughPrinter = ["scripts/printer.mjs", process.execPath, ...shape];
+  const run = (args, base = "") => spawnSync(process.execPath, args, { cwd: core, encoding: "utf8",
+    env: { ...env, CORE_LOCAL_RULES: "", CORE_PACKAGES_UNREACHED: "", GITHUB_ACTIONS: "", SHAPE_BASE: base } });
+  const parserMend = /^FAIL: The parser or JavaScript's grammars could not be loaded: the check did not run: the package web-tree-sitter is not installed .*\. Mend: run .*scripts\/install\.mjs parser.*$/mu;
+  for (const args of [shape, throughPrinter]) {
+    const r = run(args);
+    ok(r.status === 1 && parserMend.test(r.stderr) && r.stderr.trimEnd().split("\n").length === 1,
+      `the missing parser keeps the failure and install mend alone through ${args[0]}`, r.stderr);
+  }
+  const config = path.join(core, shape[1]);
+  fs.writeFileSync(config, JSON.stringify({ ...JSON.parse(fs.readFileSync(config, "utf8")), code: ["empty"], tests: [] }));
+  const later = run(throughPrinter, "HEAD");
+  ok(later.status === 1 && parserMend.test(later.stderr) && later.stderr.includes("The check scripts/shape.mjs holds the "),
+    "a parser setup failure during comparison with the base keeps the full fallback", later.stderr);
 }
 
 // a check of the core's that fails is followed by the rules it holds and what the session it stopped does; nothing else
