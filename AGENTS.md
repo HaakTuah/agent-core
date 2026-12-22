@@ -1,15 +1,17 @@
 # agent-core
 
-This core serves the owner's agent-built projects. Copies omit this file. In a project follow
-its own `AGENTS.md` (`README.md`, "The copy's own files"). Each takes the whole floor and picks modules.
+Codex in #2965's offline trial starts with `core-changes/offline-fix.md` instead.
+
+For the owner's agent-built projects. Copies omit this file. Follow each project's
+`AGENTS.md` (`README.md`, "The copy's own files"). Each takes the whole floor and picks modules.
 
 ## The core this repository takes
 
-The whole floor and all modules except "Not taken" below. `scripts/own-modules.mjs` fails any
-module of `roles/shared/`, `tasks/`, `tools/` or `kinds/` neither named nor excused here.
-For additional or other roles' readings run `node scripts/reading.mjs <role> --issue <its line's issue>`
-(`tasks/tools.md`, "One script says what to read"). Builders read these whole at every task's
-start (Claude Code imports them):
+The whole floor and all modules except "Not taken". `scripts/own-modules.mjs` fails any
+unnamed, unexcused module of `roles/shared/`, `tasks/`, `tools/` or `kinds/`.
+Run `node scripts/reading.mjs <role> --issue <its line's issue>`
+(`tasks/tools.md`, "One script says what to read"). Builders start each task with these whole
+(Claude Code imports them):
 
 @floor/security.md
 @roles/builder.md
@@ -19,8 +21,8 @@ start (Claude Code imports them):
 
 The last makes builders finish their PRs. Its "Sessions" sync has no copy here to act on.
 
-Also read at every start, via the tool's entry file, `tools/claude.md` for Claude (`CLAUDE.md` imports
-it), otherwise `tools/other-builders.md` and the tool's part (`tasks/tools.md`, "Each tool's part").
+Also at every start via the entry file, read `tools/claude.md` for Claude (`CLAUDE.md` imports it),
+else `tools/other-builders.md` and the tool's part (`tasks/tools.md`, "Each tool's part").
 
 Read on need, as its opening line says: the files of `floor/topics/` and `core-changes/`, `floor/threat-model.md`,
 `tasks/roles.md`, `tasks/helpers.md`, `tasks/reviews.md`, `tasks/review-record.md`, `roles/shared/review-guidelines.md`,
@@ -43,18 +45,21 @@ the *mutation tool*: `node scripts/stryker.mjs --tool tests/mutation --report {r
 `tests/mutation/`'s lock file pins (#581), in `tests.yml`;
 the archive is `archive/instructions.md`, the items behind each rule listed in `scripts/holders/`; the *settling references* and the *descriptions*:
 `README.md`; the *copies check*: `scripts/copies.mjs` on `.github/copies.json`, in
-`tests.yml`, its baseline empty (#259); the *owner's account*: `HaakTuah`; the *private records*: none until a session creates `HaakTuah/private-records`, private, on the owner's yes in that session, and then that repository (#2356, point 4); the *users get*:
-`releases`, or latest green commit for followers of `main` (#733); *one at a time*: lines changing
-the same file and all growing any role's start (shared caps); the
-*design-checked PRs*: those that add or change a rule of the floor or the modules; the *review reference*: the line's
-issue, with the owner's words quoted on it; the *tools*: the core's defaults (`tasks/roles.md`); the *pace*:
+`tests.yml`, its baseline empty (#259);
+the *owner's account*: `HaakTuah`; the *private records*: none until a session creates `HaakTuah/private-records`, private, on the owner's yes in that session, and then that repository (#2356, point 4);
+the *users get*: `releases`, or latest green commit for followers of `main` (#733); *one at a time*: lines changing
+the same file and all growing any role's start (shared caps);
+the *design-checked PRs*: those that add or change a rule of the floor or the modules; the *review reference*: the line's
+issue, with the owner's words quoted on it;
+the *tools*: the core's defaults (`tasks/roles.md`); the *pace*:
 "Pace" below and `roles/orchestrator.md`; the *hard work*: a new or changed rule; the *size marks*: the marks
 `scripts/size.mjs` sets, and the split mark, 20 KB, with its `"past"`
 list, in `.github/sizes.json`, which `scripts/reading-size.mjs` reads as a project's; the *major version checks*:
 the suites of `.github/workflows/tests.yml`; *planning design*: none; the *releasable main*: `yes`; the *quick check*: `node scripts/holders.mjs && node scripts/size.mjs && node scripts/reading.mjs --check && node tests/holders-test.mjs && node tests/manifest-reads-test.mjs && node tests/general-test.mjs`; the *other builders' checks*:
 before finishing, builders using any tool here run the local checks in `tasks/reviews.md`, point 10.
 Defer only what required host checks will cover. Outside a PR or where no host checks are due,
-run the suites above in full. Every file here is protected (`SECURITY.md`).
+run the suites above in full.
+Every file here is protected (`SECURITY.md`).
 
 For confidential decisions and hand-offs see "Recovering work" in `tasks/hosts.md`.
 

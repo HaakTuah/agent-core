@@ -1,0 +1,7 @@
+{
+  "rule": "core-changes/offline-fix.md: Read for the assigned operation",
+  "holder": "check: tests/offline-fix-test.mjs, in part",
+  "behind": ["#2965"],
+  "moment": "start",
+  "number": "findings; outcome: fast"
+}

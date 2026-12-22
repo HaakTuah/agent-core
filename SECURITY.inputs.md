@@ -73,6 +73,8 @@
      `scripts/pure-revert.mjs`, `scripts/comment-only.mjs`, `scripts/comment-only-yaml.mjs`),
      the words check (`scripts/general.mjs`, a forced text diff for rules and dated records, including the
      changed records' context to distinguish binary evidence on either side from words),
+     the core's offline reading trial (`core-changes/offline-fix.mjs`, paths from a local Git comparison
+     or a builder's plan, checked against regular files on the trusted base, no head source read),
      the licence check for standing model pins (`scripts/licences.mjs`, the raw NUL-separated Git diff
      from the base to the index, with both sides of candidate documentation read by object ID),
      the selection of tests (`scripts/select.mjs`, its limits and `git show` reads also in `scripts/select-reach.mjs` and
@@ -104,7 +106,9 @@
      `scripts/reading.mjs` prints a changed path, with its control and bidirectional formatting characters written out
      as `\uXXXX`, and reads a link, what is no regular file of the checkout's own, and a name a rule
      file gives that is absolute or holds a ".." segment as no file; and the config of agreed floor moves,
-     `.github/read-total.json`, read bounded, any shape but lists of `floor/topics/` paths as naming none); limits: 64 MB of git's answer (256 MB for the
+     `.github/read-total.json`, read bounded, any shape but lists of `floor/topics/` paths as naming none); limits:
+     for the offline trial, 32 paths of up to 128 ASCII characters each, 1 MiB and 10 s per Git call,
+     refusing on failure or overflow and withholding raw diagnostics. Otherwise 64 MB of git's answer (256 MB for the
      comments proof, the selection, the extra trials and the total read, 16 MB for the manifest and for the entries of `scripts/holders/`, a tree's list or all their text, past which it is
      reported unread), 256 MiB and 5 s per words check diff, failing if unread, binary records identified
      by a NUL in the first 8000 bytes and invalid UTF-8, 64 MiB for the model diff and 1 MiB per regular documentation blob,
@@ -142,7 +146,8 @@
      answer, and a list of 3,000 files or more, which GitHub may cut, not read, the reading said unread; hostile tests: a file for each reader, `tests/hostile-pr-changes-pure-sync-test.mjs`, `tests/hostile-pr-changes-comment-only-test.mjs`, `tests/hostile-pr-changes-select-test.mjs`, `tests/hostile-pr-changes-copy-tree-test.mjs`, `tests/hostile-pr-changes-manifest-differences-test.mjs`, `tests/hostile-pr-changes-read-total-test.mjs`, `tests/hostile-pr-changes-reading-test.mjs` and `tests/hostile-pr-changes-shape-test.mjs`, for the
      shape check's readers' own limits (a file past the largest, a tree past its nodes, a grammar past its time, a file that never closes)
      `tests/code-shape-functions-test.mjs`, `tests/shape-readers-csharp-test.mjs` and `tests/shape-readers-python-test.mjs`,
-     for the words check `tests/general-test.mjs`, for standing model pins `tests/licence-weight-digests-test.mjs`, for changed systems `tests/system-coverage-test.mjs`,
+     for the offline trial `tests/offline-fix-test.mjs`, for the words check `tests/general-test.mjs`,
+     for standing model pins `tests/licence-weight-digests-test.mjs`, for changed systems `tests/system-coverage-test.mjs`,
      for the audit report `tests/dose-test.mjs` and `tests/audit-record-test.mjs`, for the
      rules file and the config `tests/select-test.mjs`, for C# `tests/select-csharp-test.mjs`,
      `tests/select-csharp-compile-test.mjs`, `tests/select-csharp-held-test.mjs`,
