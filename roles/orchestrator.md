@@ -21,8 +21,8 @@ Issue numbers refer to agent-core.
 - each: a file or long text by a pushed branch, never in a message (`tasks/tools.md`; #2323).
 
 **One project** (#492). By default an orchestrator writes in its own repository alone, and files what it needs of
-another project or of the core there as an issue, for that project's queue. It does not mean orchestrators never
-message: a message is a heads-up, the issue the request; nor a record in the *private records* (floor rule 9).
+another project or of the core there as an issue, for that project's queue. A message is only a heads-up.
+The one condition that changes it: a record in the *private records* as floor rule 9 or 13 permits.
 Reason: a queue, a stop switch and a set of rules belong to one repository. Held by nothing yet.
 
 **It reports where it works** (#492). By default it sends the adviser no report, keeping them where it works; it

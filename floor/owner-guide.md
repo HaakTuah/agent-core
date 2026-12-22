@@ -22,7 +22,7 @@ beyond the budget. Merge approvals under rule 12 follow the host’s rules.
 | 10 | Check rights to code and assets and keep required notices. | Set terms for your work. Approve licence exceptions and shipped packages whose licence needs a manual check. |
 | 11 | Keep personal details out of records and agent instructions. | Only the copyright holder enters their name in a licence or notice. |
 | 12 | Change the main branch only through checked pull requests. Publish only from a passing main branch or a release made there. | Give any approval the host requires of you. |
-| 13 | Keep each project’s files in its own repository. | — |
+| 13 | Keep files in their project’s repository. Only eligible handover documents, reports and evidence may be copied to its designated private records. Verify access for every reader, keep the originals and have another authorised session retrieve and check the files. See “Recovering work” in the core’s `tasks/hosts.md`. | — |
 | 14 | Pause only the step needing approval. Cap what each run of project code can spend on model calls. | Approve irreversible steps and spending beyond your budget. Make any new purchase yourself. |
 | 15 | Check new packages and install exact versions with installation scripts disabled. | — |
 | 17 | Verify Dependabot’s automatic updates. Redo failed proposals separately. | — |

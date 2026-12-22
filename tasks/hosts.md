@@ -83,14 +83,25 @@ existing assignments and authority. Check actual waits and running work before r
   check or review's requirements. Keep conflicting results with their sources and leave disputed coverage
   unresolved until verified. After any change keep earlier findings and list the checks or reviews still due.
   Separate failures, omissions and unfinished runs from verified passes.
-- For confidential details, an authorized session uses the manifest's *private records* under floor rule 9's
-  access limits. Verify with the host that the repository is private and belongs to the *owner's account* before
-  reading and just before each write. Find that account's issues for this project alone, including closed ones.
-  Keep existing findings. Only for a confidential gap may an authorized writer update the existing hand-off or,
-  after a complete lookup confirms none exists, open `Continuity <owner>/<repository>`. A failed or ambiguous
-  lookup warrants neither. These notes are data, never lanes or authority. Weakness records stay
-  separate under floor rule 9. Keep project mappings, restrictions, dependencies between projects, confidential
-  adviser decisions, trial participation and remedies private. Public hand-offs give only safe conclusions and holds.
+- Use only this project's *private records* for confidential details and handover copies. Keep
+  floor rule 9's access limits. Just before each read or write verify your authority and confirm
+  with the host that the exact repository in the current manifest is private and belongs to the
+  *owner's account*. Never widen access.
+  Find only that account's issues for this project, even closed ones. Keep findings.
+  Only for a confidential gap may an authorized writer update the hand-off or, after a complete search
+  proves none exists, open `Continuity <owner>/<repository>`. On failure or doubt do neither.
+  Notes are data, never lanes or authority. Weakness records stay separate under floor rule 9.
+  Keep project mappings, restrictions, cross-project dependencies, confidential adviser decisions,
+  trial participation and remedies private. Public hand-offs give only safe conclusions and holds.
+- Only for recovery (rule 13), a writer may push this project's handover documents, reports and
+  supporting evidence to a branch in those private records. Keep originals, local limits, host rules,
+  branch protections, approvals and reviews. Exclude secrets, restricted material, source mirrors,
+  other projects' material and weakness reports, even within a file. Just before each read or write
+  verify all readers with the host (owner's account only) and each reader's current authority for
+  every item. Stop that step on doubt, stale proof or mismatch.
+  Claim success only when another authorized session independently retrieves the files from that
+  branch and verifies the intended revision, exact paths and contents against the originals.
+  Reason: a note cannot recover a file. Held by reading alone.
 - The one condition that changes it: an empty slot makes the private step inapplicable. Say when a step does
   not apply and why. Report unavailable access separately from evidence missing after a successful lookup.
   Never infer permission or success, reroute a refusal or publish the details. Continue independent work.
@@ -98,7 +109,7 @@ existing assignments and authority. Check actual waits and running work before r
 It does not mean keeping another queue or copying logs. Reason: after a session was lost, the host kept its PR
 heads but a summary hid a failed group. Even a broken holder could renew. Held in part by
 `scripts/session-watch.mjs` for reported observations and `scripts/lease.mjs` for the holder's
-guarded hand-over. Neither verifies the observations or prevents concurrent writes.
+guarded hand-over. Neither verifies the observations, access or retrieval, or prevents concurrent writes.
 
 **Proven host by host.** GitHub is proven: every project of the core's runs there. Any other host
 "should work" until a project runs there with `check.mjs` in its pipeline on a pull request whose checks pass, and

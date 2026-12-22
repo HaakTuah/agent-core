@@ -17,6 +17,7 @@ The index, and how an item is written: `archive/instructions.md`.
 
 4. **26 October 2026** (Amarna Letters, item 199). Asked: whether one project's notes, logs or files may be written into
    another project's repository or folders. Decided: It is strictly forbidden.
+   Changed by: #3198.
 
 5. **27 October 2026** (Amarna Letters, item 14). Asked: who merges once a milestone pull request is open and green.
    Decided: The session that built it merges, always.
