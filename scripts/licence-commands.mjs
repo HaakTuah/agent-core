@@ -246,26 +246,29 @@ function plainParameters(list, start, found) {
 }
 
 const matching = new Map([[")", "("], ["]", "["], ["}", "{"]]);
+const startsDeclaration = (list, i) => isId(list[i], "function")
+  && (!i || isP(list[i - 1], ";") || isP(list[i - 1], "}"));
 
 // Only at statement boundaries at file scope. Incomplete input keeps the text scan.
 function declarations(list) {
   const stack = [], found = new Set();
   if (list.lost) return found;
   for (const [i, t] of list.entries()) {
+    if (t.t === "jsx" || isP(t, "/")) return new Set();
     if (isP(t, "(") || isP(t, "[") || isP(t, "{")) stack.push(t.v);
     else if (t.t === "punct" && matching.has(t.v)) {
       if (stack.pop() !== matching.get(t.v)) return new Set();
-    } else if (!stack.length && isId(t, "function") && (!i || isP(list[i - 1], ";") || isP(list[i - 1], "}"))) {
+    } else if (!stack.length && startsDeclaration(list, i)) {
       plainParameters(list, i, found);
     }
   }
   return stack.length ? new Set() : found;
 }
 
-// The lexer can read a slash as division or a regular expression. Require
-// both readings to identify the very same parameter in the original text.
+// Require both readings of a slash to agree. The lexer cannot settle JSX,
+// division, legacy HTML comments or line comments ending before the next LF.
 function parameters(text) {
-  if (text.length > LARGEST.javascript || !text.includes("function")) return new Set();
+  if (text.length > LARGEST.javascript || !text.includes("function") || /\r(?!\n)|[\u2028\u2029]|<!--|-->/u.test(text)) return new Set();
   const found = declarations(tokens(text, true));
   if (!found.size) return found;
   const other = declarations(tokens(text, true, { division: true }));
@@ -273,20 +276,37 @@ function parameters(text) {
   return found;
 }
 
+// In a standalone script codeOf drops whole comment lines and normalises
+// CRLF. A retained character keeps its line and column.
+function parameterOffsets(source, text) {
+  const names = parameters(source);
+  if (!names.size || source === text) return names;
+  const kept = text.split("\n"), raw = source.split("\n"), found = new Set();
+  if (raw.length !== kept.length) return found;
+  let from = 0, to = 0;
+  for (const [i, line] of kept.entries()) {
+    if (line && raw[i] !== line && raw[i] !== line + "\r") return new Set();
+    for (const { index } of line.matchAll(/np[mx]/gu)) if (names.has(from + index)) found.add(to + index);
+    from += raw[i].length + 1;
+    to += line.length + 1;
+  }
+  return found;
+}
+
 /**
  * The command lines in a text: each npx or npm and what follows it on its line, and each written as an array. A line
  * continued on the next (a shell's "\\" at its end, or a YAML folded block, "key: >") is read as one.
  */
-export function commands(text, code = false, literal = false, { standalone = false } = {}) {
+export function commands(text, code = false, literal = false, { source = null } = {}) {
   const out = [];
   const joined = folded(text.replace(/\\\r?\n/gu, " "));
   // A page joins separate fragments. Only a standalone script can establish a declaration.
-  const original = standalone && code && !literal && joined === text;
+  const original = typeof source === "string" && code && !literal && joined === text;
   let names;
   // Each npx or npm, nested ones too, as in npx -c 'npm install ...', starts a line of its own.
   for (const m of joined.matchAll(/\b(?=(npx|npm)(\.cmd)?\b(?!['"`]\s*,))/giu)) {
     if (!code && presenceCheck(joined, m.index)) continue;
-    if (original && (names ??= parameters(text)).has(m.index)) continue;
+    if (original && (names ??= parameterOffsets(source, text)).has(m.index)) continue;
     out.push(commandAt(joined, m, literal));
   }
   // In code, a string naming the program alone may store it for later use. In a workflow or config,

@@ -12,7 +12,7 @@ import { LARGEST } from "../scripts/tree-walk.mjs";
 const script = "scripts/run.mjs", missing = /mossgrip-widgets .* is not in/;
 const folder = /npm folder: no npm command/, args = /npm args: no npm command/;
 
-const inScript = text => commands(text, true, false, { standalone: true });
+const inScript = (text, source = text) => commands(text, true, false, { source });
 
 // The two orders in #1612. The declaration runs nothing. The scan of the
 // call remains separate, including the difference between folder and root.
@@ -33,6 +33,13 @@ function refused(code, why, path = script) {
   const failures = run(write(path, code));
   ok(failures.length === 1 && why.test(failures[0]) && mended(asOutput(failures)), `still audits ${code.slice(0, 120)}`, failures.join("\n"));
 }
+
+const definition = "function check(npm, folder) {}", header = "// setup\r\n";
+ok(inScript(definition, "check(npm, folder);").length === 1, "a declaration needs matching source");
+ok(inScript(definition, definition.replace("check", "other")).length === 1, "a matching position alone is insufficient");
+refused(header + definition + "\r\n" + header + "check(npm, folder);", folder);
+refused(header + definition + ' execSync("npm install mossgrip-widgets@1.2.3");', missing);
+refused("//".padEnd(LARGEST.javascript - definition.length) + "\n" + definition, folder);
 
 const call = "check(npm, root);";
 const long = "check(npm, root, [\n" + Array.from({ length: 70 }, (_, i) => `  metadata.field${i},\n`).join("") + "]);";

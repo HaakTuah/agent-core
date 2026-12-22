@@ -191,9 +191,8 @@ function needFile(c, f, what, { own = true } = {}) {
 }
 
 /** What the commands in `text`, of the file `f`, fetch, each held to its entry (scan, above). */
-function fetches(c, text, f, literal = false) {
-  const standalone = JS.test(f);
-  for (const line of commands(text, standalone || WEB.test(f), literal, { standalone })) {
+function fetches(c, text, f, literal = false, source = null) {
+  for (const line of commands(text, JS.test(f) || WEB.test(f), literal, { source })) {
     const { specs, unreadable, packs } = fetched(String(line), line.atCommand === true, literal || line.literal === true);
     const where = `${f}, ${line.trim().replaceAll("\u0000", " ").slice(0, 120)}`;
     if (unreadable) c.fail(ownMend`${where}: ${unreadable}, which cannot be audited. Mend: fetch it as npx -p <name>@<exact version>`);
@@ -512,7 +511,7 @@ function scanRunning(c, f, text) {
       need(c, used.startsWith("docker://") ? used.split("@")[0] : used.split("@")[0].split("/").slice(0, 2).join("/"), f);
     }
   }
-  fetches(c, src, f);
+  fetches(c, src, f, false, JS.test(f) ? text : null);
 }
 
 /** A script in a language the scan cannot read (scanned, above): the entries of what it uses cover it. */
