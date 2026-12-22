@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
-import { checkoutStandIn, root, scratchDir, scratchEnv, tally } from "../scripts/scratch-core.mjs";
+import { checkoutStandIn, removeScratch, root, scratchDir, scratchEnv, tally } from "../scripts/scratch-core.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { runWorkflow } from "../scripts/workflow-run.mjs";
 
@@ -88,9 +88,11 @@ function runCase(fx, env, tmp, { files = [{ filename: "notes.txt" }], cut = 0, c
   fs.writeFileSync(ghLog, "");
   // (a copy, its history with it, where a script is taken out of the working tree; otherwise the one repository, which
   // the shell writes nothing into, and to which a case adds at most a ref its fetch needs)
+  const copies = [];
   const workspace = () => {
     if (!missing.length && !broken.length && !Object.keys(stand).length && copyAt === null) return fx.repo;
     const ws = fs.mkdtempSync(path.join(tmp, "ws-"));
+    copies.push(ws);
     fs.cpSync(fx.repo, ws, { recursive: true });
     for (const p of missing) fs.rmSync(path.join(ws, p));
     for (const p of broken) fs.writeFileSync(path.join(ws, p), "process.exit(1);\n");
@@ -113,13 +115,17 @@ function runCase(fx, env, tmp, { files = [{ filename: "notes.txt" }], cut = 0, c
   const github = { event_name: run ? "workflow_run" : "pull_request", repository: "someone/project", actor: "someone", server_url: "https://github.com", run_id: "1", token: "not-a-token",
     event: run ? { action: "completed", workflow_run: { event: "pull_request", head_sha: head, head_repository: repoOf, pull_requests: [{ number: 7, base: { ref: "main" } }], actor: { login: "someone" }, ...run }, repository: { default_branch: "main", private: false } }
       : { action, pull_request: pull, repository: { default_branch: "main", private: false } } };
-  const [job] = runWorkflow(WORKFLOW, { github, inputs, temp: dir, workspace,
-    base: { ...env, PATH: `${fx.bin}${path.delimiter}${env.PATH}`, GH_DATA: ghData, GH_LOG: ghLog, ...base },
-    uses: { "actions/checkout": checkoutStandIn(env, tmp), "actions/setup-node": (w) => { nodeFile = w["node-version-file"]; } } });
-  const log = fs.readFileSync(ghLog, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
-  const posted = (context) => log.find((e) => e.post && e.body.context === context)?.body;
-  return { ran: job.ran, passed: job.passed, out: job.steps.map((s) => s.out).join(""), gets: log.filter((e) => e.get).map((e) => e.get),
-    security: posted("security-review"), code: posted("code-review"), posts: log.filter((e) => e.post).length, nodeFile };
+  try {
+    const [job] = runWorkflow(WORKFLOW, { github, inputs, temp: dir, workspace,
+      base: { ...env, PATH: `${fx.bin}${path.delimiter}${env.PATH}`, GH_DATA: ghData, GH_LOG: ghLog, ...base },
+      uses: { "actions/checkout": checkoutStandIn(env, tmp), "actions/setup-node": (w) => { nodeFile = w["node-version-file"]; } } });
+    const log = fs.readFileSync(ghLog, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+    const posted = (context) => log.find((e) => e.post && e.body.context === context)?.body;
+    return { ran: job.ran, passed: job.passed, out: job.steps.map((s) => s.out).join(""), gets: log.filter((e) => e.get).map((e) => e.get),
+      security: posted("security-review"), code: posted("code-review"), posts: log.filter((e) => e.post).length, nodeFile };
+  } finally {
+    if (process.env.RUNNER_ENVIRONMENT !== "github-hosted") copies.forEach(removeScratch);
+  }
 }
 
 const tmp = scratchDir("security-review-workflow-test-");

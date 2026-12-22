@@ -14,13 +14,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { proved } from "../scripts/clean-merges.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { checkoutStandIn, ghStandIn, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
+import { checkoutStandIn, ghStandIn, removeScratch, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
 import { runWorkflow } from "../scripts/workflow-run.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1600).replace(/\n/g, "\n     ")}`}`); } };
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = scratchDir("clean-merges-test-");
+const hosted = process.env.RUNNER_ENVIRONMENT === "github-hosted"; // scratchEnv strips RUNNER_* below
 const slash = (p) => p.replace(/\\/g, "/");
 const env = scratchEnv(tmp, tmp);
 // (the proof runs git with this process's own environment, as the workflow runs it: the same isolation here)
@@ -173,13 +174,24 @@ const check = (number, head, posted = [], rights = {}, { names = scripts, opened
   fs.writeFileSync(ghLog, "");
   const github = { event_name: "pull_request", repository: "someone/project", actor: "someone", server_url: "https://github.com", run_id: "1", token: "not-a-token",
     event: { action: "synchronize", pull_request: pull, repository: { default_branch: branch, private: false } } };
-  const [job] = runWorkflow(fs.readFileSync(path.join(repo, ".github/workflows/security-review.yml"), "utf8"), { github, base: runEnv, temp: tmp, inputs: { advisory: false, root: "." },
-    workspace: () => { const ws = fs.mkdtempSync(path.join(tmp, "ws-")); execFileSync("git", ["clone", "-q", "--no-checkout", "--", ".", ws], { cwd: origin, stdio: ["ignore", "pipe", "pipe"] }); git(ws, "reset", "-q", "--hard"); return ws; },
-    uses: { "actions/checkout": checkoutStandIn(env, tmp), "actions/setup-node": () => {} } });
-  // (each post the stand-in logs: its route, then the status as jq prints it)
-  const statuses = [...fs.readFileSync(ghLog, "utf8").matchAll(/^\S+ (\{[\s\S]*?^\})$/gmu)].map((m) => JSON.parse(m[1]));
-  const of = (context) => statuses.find((s) => s.context === context) ?? {};
-  return { passed: job.passed, out: job.steps.map((x) => x.out).join(""), security: of("security-review"), code: of("code-review") };
+  const copies = [];
+  const workspace = () => {
+    const ws = fs.mkdtempSync(path.join(tmp, "ws-"));
+    copies.push(ws);
+    execFileSync("git", ["clone", "-q", "--no-checkout", "--", ".", ws], { cwd: origin, stdio: ["ignore", "pipe", "pipe"] });
+    git(ws, "reset", "-q", "--hard");
+    return ws;
+  };
+  try {
+    const [job] = runWorkflow(fs.readFileSync(path.join(repo, ".github/workflows/security-review.yml"), "utf8"), { github, base: runEnv, temp: tmp, inputs: { advisory: false, root: "." },
+      workspace, uses: { "actions/checkout": checkoutStandIn(env, tmp), "actions/setup-node": () => {} } });
+    // (each post the stand-in logs: its route, then the status as jq prints it)
+    const statuses = [...fs.readFileSync(ghLog, "utf8").matchAll(/^\S+ (\{[\s\S]*?^\})$/gmu)].map((m) => JSON.parse(m[1]));
+    const of = (context) => statuses.find((s) => s.context === context) ?? {};
+    return { passed: job.passed, out: job.steps.map((x) => x.out).join(""), security: of("security-review"), code: of("code-review") };
+  } finally {
+    if (!hosted) copies.forEach(removeScratch);
+  }
 };
 // (its files are the check's scripts, which run with power, so floor rule 3's two are asked: Codex's, and one posted on
 // the same commit, #1134, point 4)
