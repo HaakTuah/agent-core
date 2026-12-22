@@ -92,9 +92,9 @@ const body = description("## What the owner can try\nNone.\n");
   ok(warned(copy) && copy.out.includes("ran project checks"), "a project also warns and runs its copy", copy.out);
   git(project, "config", "status.showUntrackedFiles", "private-sample");
   const unsure = check(project);
-  ok(unsure.status === 0 && unsure.out.includes("ran project checks") && !unsure.out.includes("private-sample") &&
-    /could not read git status.*commit.*rerun/u.test(unsure.out) && !notices(unsure.out).length,
-    "an unreadable status gives safe advice without guessing or blocking checks", unsure.out);
+  ok(unsure.status === 1 && mended(unsure.out) && /FAIL .*git status.*Mend: .*rerun/u.test(unsure.out) &&
+    !/ran project checks|private-sample|Error:|checks pass on the merge/u.test(unsure.out) && !notices(unsure.out).length,
+    "an unreadable status still stops preflight with a safe remedy", unsure.out);
 }
 // a repository that tracks both the core's own script and a manifest with a "Core:" line fails, naming both and the mend (#1843)
 {

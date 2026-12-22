@@ -258,6 +258,18 @@ async function checks(session, { top, tree, scratch, made, project, body, create
   }
 }
 
+// A large untracked listing must not block a checkout whose tracked status we can read.
+function omittedWork(top) {
+  const dirty = mode => gitExec(["--no-optional-locks", "status", "--porcelain", `--untracked-files=${mode}`],
+    { cwd: top, timeout: 10_000, killSignal: "SIGKILL", maxBuffer: 1 << 20, stdio: ["ignore", "pipe", "ignore"], caught: true }).length;
+  const omitted = "what is not committed is not read";
+  try { return dirty("normal") ? omitted : null; }
+  catch (e) {
+    if (e.refused || !["ENOBUFS", "ETIMEDOUT"].includes(e.code)) throw e;
+    return dirty("no") ? omitted : "could not check for untracked files";
+  }
+}
+
 // The names of failed checks, including any worktree left for recovery.
 export async function main(args) {
   const { body, created, baseName } = given(args);
@@ -265,11 +277,11 @@ export async function main(args) {
   const both = bothSignals(top);
   if (both) { console.error(`FAIL ${both}`); return ["the repository"]; }
   let note;
-  try {
-    const status = gitExec(["--no-optional-locks", "status", "--porcelain", "--untracked-files=normal"],
-      { cwd: top, timeout: 10_000, killSignal: "SIGKILL", maxBuffer: 1 << 20, stdio: ["ignore", "pipe", "ignore"], caught: true });
-    if (status.length) note = "what is not committed is not read";
-  } catch { note = "could not read git status"; }
+  try { note = omittedWork(top); }
+  catch {
+    console.error(own`FAIL could not read git status. Mend: check the checkout and Git settings, resolve any refusal and rerun preflight.`);
+    return ["git status"];
+  }
   if (note) console.log(`note ${note}: the checks read the branch's commit. Review local changes, commit intended work and rerun preflight.`);
   const session = { stop: new AbortController(), uncertain: false, failed: [] };
   const { stop } = session;
