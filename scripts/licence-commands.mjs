@@ -207,15 +207,14 @@ function presenceCheck(text, at) {
 // A command runs to the next separator that is no redirection. Keep a quote that opens its string so the
 // quotes are read in pairs. A command running past the limit fails as unreadable. In a message, look only
 // for a fetch it names within 1024 characters.
-const WINDOW = 1024;
-function commandAt(text, match, literal, argumentSource) {
-  const at = atCommand(text, match.index), size = at ? 16384 : WINDOW;
+function commandAt(text, match, literal) {
+  const at = atCommand(text, match.index), size = at ? 16384 : 1024;
   const rest = text.slice(match.index, match.index + size);
   const command = (literal ? /^[^\n]*/u : /^(?:[^\n;|&]|&(?=>)|(?<=[<>])&)*/u).exec(rest)[0];
   const complete = command.length < rest.length || match.index + rest.length === text.length;
   const prev = text[match.index - 1] ?? "", opener = prev && "'\"`".includes(prev) ? prev : "";
   const line = complete || !at ? opener + command : `${match[1].toLowerCase()} install a-command-too-long-to-read`;
-  return Object.assign(new String(line), { atCommand: at, argumentSource });
+  return Object.assign(new String(line), { atCommand: at });
 }
 
 function unreadable(program, reason) {
@@ -232,61 +231,46 @@ function arrayCommand(program, args) {
   return unreadable(program, "its-arguments-not-written-out");
 }
 
-// Only a declaration proves that a name is a parameter. A call may invoke
-// another binding, even where a definition of that name stands beside it.
-function parameters(list, open, end) {
-  if (isP(list[end + 1], "=>")) return true;
-  const keyword = isId(list[open - 1], "function") ? open - 1 : open - 2;
-  return isId(list[keyword], "function") && !isP(list[keyword - 1], ".") && isP(list[end + 1], "{");
-}
-
-// Compare the source around each argument, including its caller. Keep a
-// multiline list together. Never use a truncated match as evidence at the base.
-function occurrence(text, start, end) {
-  if (end - start > WINDOW) return null;
-  const left = text.slice(Math.max(0, start - WINDOW), start);
-  const right = text.slice(end, end + WINDOW);
-  const from = Math.max(left.lastIndexOf(";"), left.lastIndexOf("\n")) + 1;
-  const to = right.search(/[;\n]/u);
-  if ((!from && left.length < start) || (to < 0 && end + right.length < text.length)) return null;
-  const first = start - left.length + from, last = to < 0 ? text.length : end + to;
-  return last - first <= WINDOW ? text.slice(first, last).trim() : null;
+// Only named function declarations with plain parameters. Nothing about
+// the name of a function tells us whether a call to it runs a program.
+function plainParameters(list, start, found) {
+  if (!isId(list[start + 1]) || !isP(list[start + 2], "(")) return;
+  let end = start + 3;
+  while (isId(list[end])) {
+    end++;
+    if (!isP(list[end], ",")) break;
+    end++;
+  }
+  if (!isP(list[end], ")") || !isP(list[end + 1], "{")) return;
+  for (let i = start + 3; i < end; i += 2) if (isId(list[i], "npm") || isId(list[i], "npx")) found.add(list[i].at);
 }
 
 const matching = new Map([[")", "("], ["]", "["], ["}", "{"]]);
-const closing = t => t.t === "punct" && matching.get(t.v);
 
-// Keep the text scan on an incomplete, lost or excessive input, including a
-// possible argument. No declaration is trusted without complete bracket pairs.
-function listIdentifiers(text) {
-  if (text.length > LARGEST.javascript) return null;
-  const list = tokens(text), result = new Map(), stack = [];
-  if (list.lost) return null;
+// Only at statement boundaries at file scope. Incomplete input keeps the text scan.
+function declarations(list) {
+  const stack = [], found = new Set();
+  if (list.lost) return found;
   for (const [i, t] of list.entries()) {
-    if (isP(t, "(") || isP(t, "[") || isP(t, "{")) stack.push({ open: i, names: [] });
-    else if (closing(t)) {
-      const frame = stack.pop();
-      if (!frame || !isP(list[frame.open], closing(t))) return null;
-      if (t.v === ")" && frame.names.length) classify(text, list, frame, i, result);
-    } else if (isId(t) && /^(npm|npx)$/u.test(t.v)) stack.at(-1)?.names.push(i);
+    if (isP(t, "(") || isP(t, "[") || isP(t, "{")) stack.push(t.v);
+    else if (t.t === "punct" && matching.has(t.v)) {
+      if (stack.pop() !== matching.get(t.v)) return new Set();
+    } else if (!stack.length && isId(t, "function") && (!i || isP(list[i - 1], ";") || isP(list[i - 1], "}"))) {
+      plainParameters(list, i, found);
+    }
   }
-  return stack.length ? null : result;
+  return stack.length ? new Set() : found;
 }
 
-function classify(text, list, { open, names }, end, result) {
-  const declaration = parameters(list, open, end);
-  const source = occurrence(text, list[open - 1]?.at ?? list[open].at, list[end].at + 1);
-  for (const i of names) {
-    if (i !== open + 1 && !isP(list[i - 1], ",")) continue;
-    if (i !== end - 1 && !isP(list[i + 1], ",")) continue;
-    result.set(list[i].at, { declaration, source });
-  }
-}
-
-function argument(text, at, identifiers) {
-  if (identifiers) return identifiers.get(at);
-  if (!/^np[mx]\s*(?:[,)]|\/[*/])/u.test(text.slice(at))) return;
-  return { declaration: false, source: occurrence(text, at, at + 3) };
+// The lexer can read a slash as division or a regular expression. Require
+// both readings to identify the very same parameter in the original text.
+function parameters(text) {
+  if (text.length > LARGEST.javascript || !text.includes("function")) return new Set();
+  const found = declarations(tokens(text, true));
+  if (!found.size) return found;
+  const other = declarations(tokens(text, true, { division: true }));
+  for (const at of found) if (!other.has(at)) found.delete(at);
+  return found;
 }
 
 /**
@@ -296,13 +280,13 @@ function argument(text, at, identifiers) {
 export function commands(text, code = false, literal = false) {
   const out = [];
   const joined = folded(text.replace(/\\\r?\n/gu, " "));
-  let identifiers;
+  const original = code && joined === text;
+  let names;
   // Each npx or npm, nested ones too, as in npx -c 'npm install ...', starts a line of its own.
   for (const m of joined.matchAll(/\b(?=(npx|npm)(\.cmd)?\b(?!['"`]\s*,))/giu)) {
     if (!code && presenceCheck(joined, m.index)) continue;
-    if (code && identifiers === undefined) identifiers = listIdentifiers(joined);
-    const entry = code ? argument(joined, m.index, identifiers) : undefined;
-    if (!entry?.declaration) out.push(commandAt(joined, m, literal, entry?.source));
+    if (original && (names ??= parameters(text)).has(m.index)) continue;
+    out.push(commandAt(joined, m, literal));
   }
   // In code, a string naming the program alone may store it for later use. In a workflow or config,
   // "npm" may just name an ecosystem or cache, so look for a shell assignment instead.

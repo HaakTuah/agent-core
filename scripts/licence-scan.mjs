@@ -10,8 +10,6 @@
 // that cannot be verified against the regular stage-zero blob (64 MiB maximum), unless that file and
 // entry stood unchanged under the base's configured audit. Report those standing faults and, without
 // a base, all such digest faults.
-// Report newly recognised ambiguous program arguments with no base or for a matching occurrence
-// at the base. Existing command refusals and package audits still apply.
 // This assumes the index represents the PR. External payloads and runtime verification are outside the scan.
 //
 // The scan needs:
@@ -192,76 +190,18 @@ function needFile(c, f, what, { own = true } = {}) {
   else if (served(c, f) && !by.every((e) => e.ships === true)) c.fail(ownMend`${f} (${what}) reaches users, so every entry covering it ships. Mend: set "ships": true on each entry whose "files" covers it`);
 }
 
-// A variable may happen to spell a subcommand. Keep the same diagnosis either way.
-function possibleProgram(c, where, reason, report) {
-  const detail = reason ? ` (${reason})` : "";
-  const message = ownMend`${where}: this call may use the argument as a program and cannot be audited${detail}. Mend: write the program and arguments as literals and audit each fetch as name@exact.version, or give a data value a descriptive name`;
-  if (report) c.reports.push(`${report}: ${message}`);
-  else c.fail(message);
-}
-
-// An argument can look like an unversioned package to the command reader.
-// Keep that refusal even at the base. Exact packages still need their own entries.
-function packageSpecs(c, f, where, { specs, packs = false }, possible) {
-  for (const spec of specs) {
-    const exact = EXACT.exec(spec);
-    if (exact) need(c, exact[1], where, exact[2]);
-    else if (possible && !packs) possibleProgram(c, where, `${spec} cannot be audited as a package`, false);
-    else if (!(packs && byHand(c, f))) c.fail(ownMend`${where}: ${spec} cannot be audited. Mend: write it as name@exact.version${packs ? `, or name ${f} in the "files" of the entry that audits it` : ""}`);
-  }
-}
-
-function* npmCommands(text, code, literal) {
-  for (const line of commands(text, code, literal)) {
-    const flags = typeof line === "string" ? {} : line;
-    const atCommand = "atCommand" in flags && flags.atCommand === true;
-    const raw = "literal" in flags && flags.literal === true;
-    // An argument without a complete comparison key has a null source.
-    const source = "argumentSource" in flags ? flags.argumentSource : undefined;
-    yield { line, source, plan: fetched(String(line), atCommand, literal || raw) };
-  }
-}
-
-// Only newly detected ambiguities qualify. Count each identical occurrence once.
-// No base is advisory. An unreadable file at a supplied base proves nothing.
-function standingArguments(text, f, readBase) {
-  const counts = new Map();
-  const was = readBase();
-  if (was === null) return () => false;
-  const before = codeOf(f, was);
-  if (text === before) return () => true;
-  for (const { source, plan } of npmCommands(before, true, false)) {
-    if (typeof source === "string" && !plan.unreadable && !plan.specs.length)
-      counts.set(source, (counts.get(source) ?? 0) + 1);
-  }
-  return source => {
-    const left = counts.get(source);
-    if (!left) return false;
-    counts.set(source, left - 1);
-    return true;
-  };
-}
-
-/** Audit npm commands in the executable text of f. readBase, if supplied, reads its source or returns null. */
-function npmFetches(c, text, f, literal, readBase) {
-  let stood;
-  for (const { line, source, plan } of npmCommands(text, JS.test(f) || WEB.test(f), literal)) {
-    const where = `${f}, ${line.trim().replaceAll("\u0000", " ").slice(0, 120)}`;
-    if (source !== undefined && !plan.specs.length) {
-      let report;
-      if (!plan.unreadable) {
-        if (!readBase) report = "No base for comparison";
-        else if ((stood ??= standingArguments(text, f, readBase))(source)) report = "Unchanged since the base";
-      }
-      possibleProgram(c, where, plan.unreadable, report);
-    } else if (plan.unreadable) c.fail(ownMend`${where}: ${plan.unreadable}, which cannot be audited. Mend: fetch it as npx -p <name>@<exact version>`);
-    packageSpecs(c, f, where, plan, source !== undefined);
-  }
-}
-
 /** What the commands in `text`, of the file `f`, fetch, each held to its entry (scan, above). */
 function fetches(c, text, f, literal = false) {
-  npmFetches(c, text, f, literal, c.base ? () => atBase(c, f) : null);
+  for (const line of commands(text, JS.test(f) || WEB.test(f), literal)) {
+    const { specs, unreadable, packs } = fetched(String(line), line.atCommand === true, literal || line.literal === true);
+    const where = `${f}, ${line.trim().replaceAll("\u0000", " ").slice(0, 120)}`;
+    if (unreadable) c.fail(ownMend`${where}: ${unreadable}, which cannot be audited. Mend: fetch it as npx -p <name>@<exact version>`);
+    for (const spec of specs) {
+      const exact = EXACT.exec(spec);
+      if (exact) need(c, exact[1], where, exact[2]);
+      else if (!(packs && byHand(c, f))) c.fail(ownMend`${where}: ${spec} cannot be audited. Mend: write it as name@exact.version${packs ? `, or name ${f} in the "files" of the entry that audits it` : ""}`);
+    }
+  }
   if (/\bnpm_config_(@[\w-]+:)?registry\b|\bnpm_config_replace_registry_host\b|\bnpm_config_(user|global)config\b/iu.test(text)) c.fail(ownMend`${f}: it points npm at another registry than npm's, so no audited name can be trusted there. Mend: take that setting out`);
   if (/\bnpm_config_(package_lock|shrinkwrap)\b/iu.test(text)) c.fail(ownMend`${f}: it installs without the lockfile, so what it installs is not what the lockfile's check read. Mend: take that setting out`);
   // (the files it imports are read as they stand where it is read: at the pull request's base, as the base holds them)

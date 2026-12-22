@@ -9,102 +9,73 @@ import { append, asOutput, done, handAudited, ok, run, write } from "../scripts/
 import { mended } from "../scripts/mend.mjs";
 import { LARGEST } from "../scripts/tree-walk.mjs";
 
-const script = "scripts/run.mjs", ambiguous = /as a program.*cannot be audited.*Mend:.*data/u;
-const fresh = () => {}; // A real base without this script.
-function refused(code, before = fresh, why = ambiguous, path = script) {
-  const failures = run(write(path, code), before);
-  ok(failures.length === 1 && why.test(failures[0]) && mended(asOutput(failures)), `still audits ${code.slice(0, 120)}`, failures.join("\n"));
-}
+const script = "scripts/run.mjs", missing = /mossgrip-widgets .* is not in/;
+const folder = /npm folder: no npm command/, args = /npm args: no npm command/;
 
-// A declaration alone runs nothing. A name in a call may reach a runner even
-// beside a harmless definition. Neither the next name nor the body decides it.
+// The two orders in #1612. The declaration runs nothing. The scan of the
+// call remains separate, including the difference between folder and root.
 for (const names of ["npm, folder, root, own, env", "npm, root, folder, own, env", "npm, root, folder", "folder, npm, install, root", "npx , folder", "folder, npx"]) {
-  const definition = `function check(${names}) {}`;
-  ok(!commands(definition, true).length, definition);
-  refused(`${definition}\ncheck(${names});\n`);
+  const definition = `function check(${names}) {}`, call = `check(${names});`;
+  ok(!commands(definition, true).length, `no command in ${definition}`);
+  const lines = commands(definition + "\n" + call, true);
+  ok(lines.length === 1 && String(lines[0]) === String(commands(call, true)[0]), `still reads ${call}`);
 }
-for (const code of [
-  "function check(npm, { folder }) {}", "function check(npm, [folder]) {}", "function check(npm /* package */, folder) {}",
-  "function check(npm, folder) {}", "const check = (npm, folder) => folder;", "check(packageData, folder);",
-]) ok(!commands(code, true).length, `no command in ${code}`);
 
 const declaration = run(write(script, "function spawn(npm, folder, root) {}"));
 ok(!declaration.length, "a runner's definition runs no program", declaration.join("\n"));
+ok(!commands("function check(npm /* package */, folder) {}", true).length, "a comment between parameters");
+ok(commands("function check(npm, folder) {}").length === 1, "only code has parameters");
 
-for (const next of ["folder", "root"]) for (const prefix of ["", "async "]) {
-  const code = `const check = ${prefix}(npm, ${next}) => ${next}; check(npm, ${next});`;
-  for (const extra of ["", "const options = { spawn: check };"]) refused(code + extra);
+function refused(code, why, path = script) {
+  const failures = run(write(path, code));
+  ok(failures.length === 1 && why.test(failures[0]) && mended(asOutput(failures)), `still audits ${code.slice(0, 120)}`, failures.join("\n"));
 }
-for (const next of ["install", "root"]) refused(`function check(dir, npm, ${next}, data) { return data; } check(dir, npm, ${next}, data);`);
+
+const call = "check(npm, root);";
+const long = "check(npm, root, [\n" + Array.from({ length: 70 }, (_, i) => `  metadata.field${i},\n`).join("") + "]);";
+for (const code of [call, long, "function check(dir, npm, root, data) { return data; } check(dir, npm, root, data);"]) {
+  for (const more of ["", "\nconst other = 1;", "\n" + code]) {
+    const result = run(write(script, code + more), more ? write(script, code) : null);
+    ok(!result.length && !result.reports.length, `still accepted: ${code.slice(0, 20)}`, result.join("\n"));
+  }
+}
+for (const size of [LARGEST.javascript, LARGEST.javascript + 1]) {
+  const result = run(write(script, (call + " //").padEnd(size, "z")));
+  ok(!result.length && !result.reports.length, `call unchanged at ${size}`, result.join("\n"));
+}
 
 for (const code of [
-  "check(npx, folder);", "check(npx, root);",
-  "check(npm, folder);", "check(npm, root);", "check(npm, 2);", "check(npm, { folder });", "check(npm, /* folder */ root);", "check(npm, /* package */ folder);",
-  'const message = "spawn: check"; check(npm, folder);', 'const message = "spawn: check"; check(npm, root);',
-]) {
-  refused(code);
-  refused("const check = (a, b) => b; " + code);
-}
+  "function check(npm, folder", "function check(npm, folder) {", "function check(npm, folder = other()) {}",
+  "function check(npm, { folder }) {}", "function check(npm, [folder]) {}", "const check = (npm, folder) => folder;",
+  'const example = "function check(npm, folder) {}";', "const sample = `function check(npm, folder) {}`;",
+  " ".repeat(LARGEST.javascript) + "function check(npm, folder) {}",
+]) ok(commands(code, true).length === 1, `outside plain declarations: ${code.trim().slice(0, 80)}`);
 
-const call = "check(npm, root);", old = "check(npm, folder);", standing = write(script, call);
-for (const [code, before, count] of [[call, null, 0], [call, standing, 0], [call + "\nconst x = 1;", standing, 0], [call + call, standing, 1]]) {
-  const held = run(write(script, code), before);
-  ok(held.length === count && held.every(m => ambiguous.test(m))
-    && held.reports.filter(m => ambiguous.test(m)).length === 1, `only one ambiguity reported: ${code}`, held.join("\n"));
-}
-refused("other(npm, root);", standing);
-refused(call, write(script, "const x = 1;"));
-refused(call, write(script, old));
-for (const before of [null, write(script, old), standing]) refused(old, before);
+for (const code of [
+  "child.spawn(npm, args);", "(child.spawn)(npm, args);", "child.spawn((npm), args);", "child['spawn'](npm, args);",
+  "obj.function(npm, args)\n{}", "obj.function\ncheck(npm, args)\n{}", "const execute = child . spawn; execute(npm, args);",
+  'import { execFile as execute } from "node:child_process"; execute(npm, args);', 'const { ["run"]: check } = tools; check(npm, args);',
+  "function check(program, words) { return run(program, words); } check(npm, args);",
+  "const check = (program, words) => run(program, words); check(npm, args);",
+  "function check(a, b) {} check = run; check(npm, args);", "const check = (a, b) => b; function use(check) { check(npm, args); }",
+  "const check = (a, b) => b; runner.check(npm, args);", 'import check from "./tools.mjs"; check(npm, args);',
+]) refused(code, args);
+refused("const check: typeof run = run; check(npm, args);", args, "scripts/run.ts");
+refused("check(npm, folder);", folder);
+refused("function check(npm, folder) {} check(npm, folder);", folder);
+refused("check(npx, folder);", /folder cannot be audited/);
+refused("function check(dir, npm, install, data) { return data; } check(dir, npm, install, data);", /data cannot be audited/);
 
-const missing = /mossgrip-widgets .* is not in/;
+refused('function check(npm, folder) { execSync("npm install mossgrip-widgets@1.2.3"); }', missing);
+refused('execFileSync(npm, ["install", "mossgrip-widgets@1.2.3"]);', missing);
+refused('run(npx, ["mossgrip-widgets@1.2.3"]);', missing);
 const helper = "<script type=module>const run = (a,b) => b;</script>";
 const page = '<script>run(npm, ["install", "mossgrip-widgets@1.2.3"]);</script>';
-for (const html of [helper + page, page + helper]) refused(html, null, missing, "site/index.html");
+for (const html of [helper + page, page + helper]) refused(html, missing, "site/index.html");
 
-for (const prefix of ["", "function check(npm, folder) {} "]) {
-  const adjacent = run(write(script, prefix + 'check(npm, folder); execSync("npm install mossgrip-widgets@1.2.3");'));
-  ok(adjacent.length === 2 && adjacent.some(m => ambiguous.test(m)) && adjacent.some(m => missing.test(m))
-    && mended(asOutput(adjacent)), "a neighbouring install stays visible", adjacent.join("\n"));
-}
-const npxCall = write(script, 'check(npx, folder); run("npx", ["mossgrip-widgets@1.2.3"]);');
-const both = run(npxCall, npxCall);
-ok(both.length === 2 && both.some(m => ambiguous.test(m) && m.includes("folder cannot be audited"))
-  && both.some(m => missing.test(m)) && mended(asOutput(both)), "both still fail on unchanged input", both.join("\n"));
-
-const incomplete = "check(npm, folder";
-refused(incomplete);
-refused(" ".repeat(LARGEST.javascript) + incomplete + ")");
-// Neither side of the syntax limit loses the warning on a new call.
-for (const size of [LARGEST.javascript, LARGEST.javascript + 1]) refused((call + " //").padEnd(size, "z"));
-refused("const \\u0061 = 1; " + call);
-refused(call + "(");
-ok(commands(incomplete + ")").length === 1, "the code exemption does not apply to shell input");
-
-for (const [code, why] of [
-  ['execFileSync(npm, ["install", "mossgrip-widgets@1.2.3"]);', /mossgrip-widgets .* is not in/],
-  ["child.spawn(npm, args);", /npm args: no npm command/],
-  ["(child.spawn)(npm, args);", /npm args: no npm command/],
-  ["child.spawn((npm), args);", /npm args: no npm command/],
-  ["child['spawn'](npm, args);", /npm args: no npm command/],
-  ["const execute = child . spawn; execute(npm, args);", /npm args: no npm command/],
-  ["const execute = spawn; execute(npm, args);", /npm args: no npm command/],
-  ['import { execFile as execute } from "node:child_process"; execute(npm, args);', /npm args: no npm command/],
-  ["if (check === other) check(npm, folder);", ambiguous],
-  ["function check(program, words) { return run(program, words); } check(npm, args);", ambiguous],
-  ["const check = (program, words) => run(program, words); check(npm, args);", ambiguous],
-  ["function check(a, b) {} check = run; check(npm, args);", ambiguous],
-  ["const check = (a, b) => b; function use(check) { check(npm, args); }", ambiguous],
-  ["const check = (a, b) => b; runner.check(npm, args);", ambiguous],
-  ["const check = (a, b) => a; check(npm, args).then(use);", ambiguous],
-  ["function check(a, b) {} check(npm, args); function check(a, b) { run(a, b); }", ambiguous],
-  ['import check from "./tools.mjs"; check(npm, args);', ambiguous],
-  ['const { ["run"]: check } = tools; check(npm, args);', ambiguous],
-  ['run(npx, ["mossgrip-widgets@1.2.3"]);', /mossgrip-widgets .* is not in/],
-  ['execSync("echo $(npx)");', /names nothing to run here/],
-  ['execSync("(npx)");', /names nothing to run here/],
-]) refused(code, null, why);
-refused("const check: typeof run = run; check(npm, args);", null, ambiguous, "scripts/run.ts");
+const adjacent = run(write(script, 'function check(npm, folder) {} check(npm, folder); execSync("npm install mossgrip-widgets@1.2.3");'));
+ok(adjacent.length === 2 && adjacent.some(m => folder.test(m)) && adjacent.some(m => missing.test(m))
+  && mended(asOutput(adjacent)), "the call and neighbouring install stay visible", adjacent.join("\n"));
 
 for (const [what, change, why] of [
   ["npm install of a package not in the audit", append("scripts/setup.sh", "npm install -g mossgrip-widgets@1.2.3\n"), /mossgrip-widgets .* is not in/],
