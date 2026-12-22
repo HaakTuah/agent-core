@@ -66,9 +66,12 @@ git(core, "checkout", "-q", "--", "head.md");
 const body = description("## What the owner can try\nNone.\n");
 {
   const check = dir => run(dir, body, "--base", "main");
-  const notices = out => out.match(/^note what is not committed is not read.*$/gmu) ?? [];
-  const warned = ({ status, out }) => status === 0 && localPass(out) && notices(out).length === 1 &&
-    /commit.*rerun/u.test(notices(out)[0]) && !out.includes("private-sample");
+  const notices = out => out.match(/^note (?:what is not committed is not read|git status may be incomplete).*$/gmu) ?? [];
+  const warned = ({ status, out }, expected = "what is not committed is not read") => {
+    const lines = notices(out);
+    return status === 0 && localPass(out) && lines.length === 1 && lines[0].includes(expected) &&
+      out.indexOf(lines[0]) < out.indexOf("== ") && /commit.*rerun/u.test(lines[0]) && !out.includes("private-sample");
+  };
   write(core, ".git/info/exclude", "ignored\n");
   write(core, "ignored", "x");
   const ignored = check(core);
@@ -90,6 +93,21 @@ const body = description("## What the owner can try\nNone.\n");
   write(project, "private-sample", "x");
   const copy = check(project);
   ok(warned(copy) && copy.out.includes("ran project checks"), "a project also warns and runs its copy", copy.out);
+  // Model Git skipping an unreadable directory even on Windows and under elevated permissions.
+  const partial = `import cp from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+for (const name of ["execFileSync", "spawnSync"]) {
+  const run = cp[name];
+  cp[name] = (cmd, args, opts) => cmd === "git" && args.includes("status")
+    ? run(process.execPath, ["-e", "console.error('private-sample')"], opts)
+    : run(cmd, args, opts);
+}
+syncBuiltinESMExports();`;
+  const scan = spawnSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(partial)}`, script,
+    body, "--base", "main"], { cwd: project, env, encoding: "utf8" });
+  const out = scan.stdout + scan.stderr;
+  ok(warned({ status: scan.status, out }, "git status may be incomplete") && out.includes("ran project checks"),
+    "a successful but incomplete scan warns privately before checking the commit", out);
   git(project, "config", "status.showUntrackedFiles", "private-sample");
   const unsure = check(project);
   ok(unsure.status === 1 && mended(unsure.out) && /FAIL .*git status.*Mend: .*rerun/u.test(unsure.out) &&

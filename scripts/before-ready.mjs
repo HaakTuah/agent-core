@@ -260,13 +260,19 @@ async function checks(session, { top, tree, scratch, made, project, body, create
 
 // A large untracked listing must not block a checkout whose tracked status we can read.
 function omittedWork(top) {
-  const dirty = mode => gitExec(["--no-optional-locks", "status", "--porcelain", `--untracked-files=${mode}`],
-    { cwd: top, timeout: 10_000, killSignal: "SIGKILL", maxBuffer: 1 << 20, stdio: ["ignore", "pipe", "ignore"], caught: true }).length;
-  const omitted = "what is not committed is not read";
-  try { return dirty("normal") ? omitted : null; }
+  const scan = mode => {
+    const result = gitSync(["--no-optional-locks", "status", "--porcelain", `--untracked-files=${mode}`],
+      { cwd: top, timeout: 10_000, killSignal: "SIGKILL", maxBuffer: 1 << 20, stdio: ["ignore", "pipe", "pipe"], caught: true });
+    if (result.error) throw result.error;
+    if (result.status !== 0) throw new Error("git status failed");
+    if (result.stdout.length) return "what is not committed is not read";
+    // Git can skip an unreadable directory with only a warning, even on success.
+    return result.stderr.length ? "git status may be incomplete" : null;
+  };
+  try { return scan("normal"); }
   catch (e) {
     if (e.refused || !["ENOBUFS", "ETIMEDOUT"].includes(e.code)) throw e;
-    return dirty("no") ? omitted : "could not check for untracked files";
+    return scan("no") ?? "could not check for untracked files";
   }
 }
 
