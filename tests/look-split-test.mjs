@@ -58,15 +58,21 @@ ok(r?.title === SPLIT_TITLE && r.body === null, "once every line answers, its bo
 // where one that stood before answers)
 git(core.dir, "checkout", "-q", "-b", "branch", "HEAD");
 fs.appendFileSync(path.join(core.dir, "old.md"), "one more line\n");
+git(core.dir, "config", "core.quotePath", "true");
+fs.mkdirSync(path.join(core.dir, "other"));
+fs.writeFileSync(path.join(core.dir, "other/文.md"), big(24000));
 commit(core.dir, day(ASKED_SINCE, -10), "a change on a branch, made before");
 git(core.dir, "checkout", "-q", "main");
 execFileSync("git", ["-C", core.dir, "merge", "-q", "--no-ff", "-m", "the branch merged since", "branch"], { env: { ...env, GIT_AUTHOR_DATE: day(ASKED_SINCE, 3), GIT_COMMITTER_DATE: day(ASKED_SINCE, 3) } });
 r = splitAsked({ manifest: null, root: core.dir });
-ok([...String(r?.body).matchAll(/^- `([^`]+)`/gmu)].map(m => m[1]).join() === "old.md", "a branch whose commits were made before the question moved to the look, merged since, is read as changed on the day it merged", JSON.stringify(r));
-core.marks({ "old.md": 24100, "asked.md": { mark: 24100, why: "#100" }, "answered.md": { mark: 24100, why: "every reader of it reads it whole" }, "grown.md": { mark: 24100, why: "#99" } });
+ok([...String(r?.body).matchAll(/^- `([^`]+)`/gmu)].map(m => m[1]).join() === "old.md,other/文.md",
+  "the merge date counts for an older branch, including the split question for a path Git quotes", JSON.stringify(r));
+core.marks({ "other/文.md": { mark: 24100, why: "every reader needs it whole" },
+  "old.md": 24100, "asked.md": { mark: 24100, why: "#100" }, "answered.md": { mark: 24100, why: "every reader of it reads it whole" }, "grown.md": { mark: 24100, why: "#99" } });
 commit(core.dir, day(ASKED_SINCE, 4), "a mark alone written since");
 r = splitAsked({ manifest: null, root: core.dir });
 ok(/`old\.md`, \d+ bytes: its line under "past" is a mark alone, with no why/.test(String(r?.body)), "a mark alone written since says no why, as at the check, and the question stands", JSON.stringify(r));
+ok(r?.body && !r.body.includes("other/文.md"), "answering the quoted path removes only that question", JSON.stringify(r));
 const stood = repo("stood", CORE_MARKS, { "asked.md": 24100 });
 fs.appendFileSync(path.join(stood.dir, "asked.md"), "one more line\n");
 commit(stood.dir, day(ASKED_SINCE, 1), "a change since");

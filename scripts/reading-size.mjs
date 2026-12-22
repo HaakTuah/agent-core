@@ -212,7 +212,7 @@ for (const f of Object.keys(marks.past)) if (!big.includes(f)) fail.push(ownMend
 for (const n of notes) console.log(asText(`note ${n}`));
 for (const x of fail) console.error(asText(`FAIL: ${x}`));
 if (fail.length) process.exit(1);
-const past = base ? `${big.length} file${big.length === 1 ? "" : "s"}; split prompts shown: ${asked.length}` : big.join(", ") || "none";
+const past = base ? `${big.length} file${big.length === 1 ? "" : "s"}; unanswered split questions here: ${asked.length}` : big.join(", ") || "none";
 console.log(asText(`ok   read by every session: ${counted.join(", ") || "none"}; the project's own ${kb(total)} of ${kb(marks.total)} KB. `
   + `Past ${kb(marks.split)} KB: ${past}`
   + (marks.reports ? `; reports past it: ${Object.keys(sizes).length}` : "")));

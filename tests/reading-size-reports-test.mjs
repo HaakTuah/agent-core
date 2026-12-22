@@ -100,10 +100,12 @@ write(BASELINE, JSON.stringify({ listed: { "reports/a.md": 3000 } }));
 // Git can quote a changed path that the list of tracked files gives verbatim.
 gitP("config", "core.quotePath", "true");
 write("other/文.md", text(9000));
+const answered = mark => config({ reports: ["reports/"], past: { "other/文.md": { mark, why: "every reader needs it whole" } } });
+write(CONFIG, answered(9000));
 gitP("add", "-A"); gitP("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-q", "-m", "the base again");
 process.env.SIZES_BASE = gitP("rev-parse", "HEAD").trim();
 r = check();
-ok(r.status === 0 && said(r, /read by every session: none; the project's own 0\.0 of 1\.0 KB\. Past 2\.0 KB: 3 files; split prompts shown: 0; reports past it: 1/u)
+ok(r.status === 0 && said(r, /read by every session: none; the project's own 0\.0 of 1\.0 KB\. Past 2\.0 KB: 3 files; unanswered split questions here: 0; reports past it: 1/u)
   && !said(r, /other\/|reports\/a\.md/u), "a clean comparison counts large files without listing them or leaving an empty reading list", r.out);
 write("other/文.md", text(9001));
 write(CONFIG, config({ reports: ["reports/"], read: { "a.md": 1000, "core/modules/how-to-work.md": 1000 } }));
@@ -111,12 +113,16 @@ r = check();
 ok(r.status === 0 && said(r, /note other\/文\.md is 9001 bytes, .*Mend: ask in what ways/u),
   "a file whose path Git would quote still gets its split question", r.out);
 ok(said(r, /note core\/modules\/how-to-work\.md .*now core\/roles\/shared\/how-to-work\.md/u) && !said(r, /reports\/a\.md/u)
-  && said(r, /read by every session: a\.md 0\.0 KB; .*Past 2\.0 KB: 3 files; split prompts shown: 1; reports past it: 1/u),
+  && said(r, /read by every session: a\.md 0\.0 KB; .*Past 2\.0 KB: 3 files; unanswered split questions here: 1; reports past it: 1/u),
   "show the files read, keep the move, count the prompt and leave out the unchanged report", r.out);
-write(CONFIG, config({ reports: ["reports/"], past: { "other/文.md": { mark: 9001, why: "every reader needs it whole" } } }));
+write(CONFIG, answered(9000));
 r = check();
-ok(r.status === 0 && said(r, /split prompts shown: 0/u) && !said(r, /other\//u),
+ok(r.status === 0 && said(r, /unanswered split questions here: 0/u) && !said(r, /other\//u),
   "a changed file with an answer needs no further decision", r.out);
+write(CONFIG, answered(9001));
+r = check();
+ok(r.status === 0 && said(r, /note other\/文\.md: this PR raises its mark .*from 9000 to 9001, so the question is asked again/u)
+  && said(r, /unanswered split questions here: 0/u), "raising an answered mark still calls for review, without an unanswered question", r.out);
 write("other/文.md", text(9000));
 
 // a baseline the base holds is never deleted, and a report named like an object's own property is held like any other
