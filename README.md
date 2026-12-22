@@ -810,7 +810,9 @@ its security: `SECURITY.md`.
 For an explicitly assigned offline bug fix with tests, the Codex reading trial (`core-changes/offline-fix.md`)
 selects passages from a trusted base for a builder or an independent reviewer. The assignment
 determines whether the work is offline. A file list alone cannot tell. To end the trial,
-stop assigning it. The ordinary reading command and project copies are unchanged.
+stop assigning it. Ordinary reading and project defaults stay the same. Copies carry the
+updated README, archive, inventory, holder and input list. They exclude the trial guide,
+script, test and root AGENTS.md.
 
 ### Direct review here
 

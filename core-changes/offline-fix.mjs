@@ -1,9 +1,11 @@
+// Last line: yes
+// Done: Stop trial reads outside the local scope and reject incomplete, mixed or whitespace-failing staged repairs.
 // #2965. Read only a trusted base. Use the ordinary selector. The few narrower readings
 // below are a trial for one operation, never a filter installed in a project's copy.
 import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
 import { gitExec } from "../scripts/git-entry.mjs";
-import { library, reading, regular, taken, outSet } from "../scripts/reading.mjs";
+import { library, reading, real, regular, taken, outSet } from "../scripts/reading.mjs";
 import { started } from "../scripts/started.mjs";
 
 // Half-open spans between actual source lines. Any edit restores the whole file until
@@ -14,25 +16,26 @@ const spans = {
     ["## How changes are made here"]],
   "tools/codex.md": ["92cc39faaa2bc855", ["For direct sessions", "| Tier"], ["Use the existing task", "Asked for a review"],
     ["- Its skills", "- The starter kit"], ["  These command hooks", "  On Windows"]],
-  "tools/other-builders.md": ["7f3abd0850a6da69", ["- Handed a brief", "- Started by the owner"], ["- **The tests"]],
+  "tools/other-builders.md": ["7f3abd0850a6da69", ["- **The tests"]],
   "roles/shared/how-to-work.md": ["791f654b7ac9a72f", ["Finish the most", "- **A choice"],
     ["- **Read little", "- **A project's own rules"], ["- **The smallest setup", "- **Rule files"]],
   "roles/builder.md": ["4962935b896d3db1", ["**Read by task", "**Points of one issue"], ["**Hands over"]],
   "roles/shared/work-flow.md": ["c650c594df6f7a2f", ["**Sessions:", "- A builder no orchestrator"],
-    ["- **Push after", "- **Updates,"]],
+    ["## Git and GitHub", "- A PR's headings"]],
+  "tasks/github-calls.md": ["da7f8a3d919a3525", ["**One plain command", "## Cloud calls"]],
   "roles/shared/inbox.md": ["fe6ccbe0f20627a0", ["- **Nothing goes", "- **The stand-in"],
     ["  - In an item", "- **The *progress"], ["- **Bugs don't", "- **The core itself"],
     ["- **Read every comment", "- **An order"]],
-  "core-changes/projects.md": ["10627461699adad8", ["- **Nothing locks", "- **One process"],
-    ["- **The core's checks", "- **A writer"], ["- **A check that fails"]],
+  "core-changes/projects.md": ["10627461699adad8", ["Read in the core", "- **One process"],
+    ["- **The core's checks", "- **The host is read"], ["- **A check that fails"]],
   "core-changes/parts.md": ["c62c2db9532c52fd", ["- **A part is asked again"]],
   "tasks/code-shape.md": ["ec38d01db9d309e4", ["- **Never worse", "- **Only the owner"],
-    ["- **Between systems", "- **One program"], ["- **Data is checked", "- **The build"],
+    ["- **Between systems", "- **One program"], ["- **A boundary that crosses", "- **The build"],
     ["- **Adding a thing", "- **A port"], ["- **Near-copies", "**What has no mark"]],
   "tasks/tests.md": ["7d837a85e80152e8", ["- **A pull request", "- **A time mark"],
-    ["- **A test that fails", "- **Tests are asked"]],
+    ["- **A test that fails", "- **A long measurement"]],
   "tasks/reviews.md": ["3d0a658b2f0a0179", ["**Which:", "2. **No sign"], ["3. **Security", "   - In paired mode"],
-    ["   - **What a posted review stands", "   - **A fix is checked"],
+    ["   - **A fix of a weakness", "   - **A fix is checked"],
     ["   - **What a posted review declares", "4. **The design"],
     ["7. **The fallback", "9. The core tests"]],
 };
@@ -64,7 +67,8 @@ function excerpt(file, text, role) {
   return parts.join("\n\n").trimEnd() + "\n";
 }
 
-const fail = message => { throw new Error(message); };
+class Refusal extends Error {}
+const fail = message => { throw new Refusal(message); };
 const sha = value => /^[a-f0-9]{40}$/u.test(value);
 // Never assign edits to this reader's own imports, even as part of an ordinary repair.
 const inputs = new Set(["reading", "git-entry", "started", "revision", "tool-hooks", "own-mend", "own-read", "guards"]
@@ -72,30 +76,37 @@ const inputs = new Set(["reading", "git-entry", "started", "revision", "tool-hoo
 const script = file => /^scripts\/[a-z0-9-]+\.mjs$/u.test(file);
 const test = file => /^tests\/[a-z0-9-]+-test\.mjs$/u.test(file) && !file.includes("network");
 
+function checkIndex(git, planned, base) {
+  const files = git("diff", "--cached", "--no-renames", "--name-only", "-z", base, "--").split("\0");
+  if (!files.some(script) || !files.some(test)) fail("Stage both the fix and its regression test.");
+  try { git("diff", "--cached", "--check", base, "--"); }
+  catch (error) {
+    // The next line of Git's diagnostic can contain sensitive source. Give locations only.
+    const where = error.stdout?.split("\n").map(line => /^(.*?):(\d+): /u.exec(line))
+      .filter(match => match && (script(match[1]) || test(match[1])) && planned.includes(match[1]))
+      .map(match => match[1] + ":" + match[2]);
+    if (!where?.length) throw error;
+    fail("Fix git diff --cached --check whitespace or conflict markers at " + where.join(", ") + ". Stage again.");
+  }
+}
+
 function localEdits(git, planned, base, check, recovering) {
+  const branch = git("branch", "--show-current").trim();
+  if (!branch || branch === "main") fail("Switch to the assigned task branch at the verified base.");
   const changes = git("status", "--porcelain=v1", "-z", "--untracked-files=all").split("\0").filter(Boolean);
   if (changes.length && !check && !recovering) fail("Start in a clean checkout at the assigned base.");
   if (changes.some(row => !/^( M|M |MM) /u.test(row) || !planned.includes(row.slice(3))))
     fail("Unassigned or unsupported edits. Recheck scope and changed paths with the assigner.");
   if (check) {
-    const files = git("diff", "--name-only", "-z", base, "--").split("\0");
-    if (!files.some(script) || !files.some(test)) fail("Show both the fix and its regression test before review.");
-    try { git("diff", "--check", base, "--"); }
-    catch (error) {
-      // The next line of Git's diagnostic can contain sensitive source. Give locations only.
-      const where = error.stdout?.split("\n").map(line => /^(.*?):(\d+): /u.exec(line))
-        .filter(match => match && (script(match[1]) || test(match[1])) && planned.includes(match[1]))
-        .map(match => match[1] + ":" + match[2]);
-      if (!where?.length) throw error;
-      fail("Fix git diff --check whitespace or conflict markers at " + where.join(", ") + ".");
-    }
+    if (changes.some(row => !row.startsWith("M  "))) fail("Stage all intended edits. Leave no unstaged changes.");
+    checkIndex(git, planned, base);
   }
   return planned;
 }
 
 function pathsFor(dir, role, base, head, planned, options) {
   const git = (...args) => gitExec(["--no-optional-locks", "--no-replace-objects", ...args], {
-    cwd: dir, timeout: 10000, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"]
+    cwd: dir, timeout: 10000, maxBuffer: 1 << 20, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"]
   });
   if (!sha(base) || !sha(head)) fail("Supply full verified base and head SHAs.");
   const expected = [base, base, head];
@@ -111,8 +122,9 @@ function pathsFor(dir, role, base, head, planned, options) {
 }
 
 function documents(dir, role, paths) {
+  if (paths.length > 32 || paths.some(f => f.length > 128)) fail("The trial takes up to 32 paths of 128 characters each.");
   if (paths.some(f => inputs.has(f))) fail("Use the ordinary route for a change to the trial's own dependencies.");
-  if (!paths.some(script) || !paths.some(test) || paths.some(f => !(script(f) || test(f)) || !regular(dir, f)))
+  if (!paths.some(script) || !paths.some(test) || paths.some(f => !(script(f) || test(f)) || real(dir, f) !== "file"))
     fail("Use existing local scripts/*.mjs and tests/*-test.mjs only. Check for live effects before running.");
   const all = library(dir, "");
   if (all.links.length) fail("Restore regular rule files in a trusted checkout.");
@@ -123,7 +135,8 @@ function documents(dir, role, paths) {
   if (got.error) fail("Restore the role file.");
   const start = new Set(["AGENTS.md", "core-changes/offline-fix.md", ...got.start, "tools/codex.md"]);
   if (review) start.add("SECURITY.md");
-  const files = new Set([...start, ...got.task.map(t => t.file), "tasks/reviews.md"]);
+  const files = new Set([...start, ...got.task.map(t => t.file), "tasks/reviews.md", "floor/topics/weaknesses.md"]);
+  if (!review) files.add("tasks/github-calls.md");
   // A missing module can silently disappear from discovery. Keep the trial's minimum set.
   const required = ["tools/other-builders.md", "roles/shared/how-to-work.md", "tasks/bugs.md", "tasks/test-writing.md",
     "tasks/test-strength.md", "tasks/tests.md", "tasks/code-shape.md", "core-changes/parts.md", "core-changes/projects.md"];
@@ -161,7 +174,7 @@ export function guide(dir, args) {
 if (started(import.meta.url)) {
   try { process.stdout.write(guide(process.cwd(), process.argv.slice(2))); }
   catch (e) {
-    const reason = e.code || e.status ? "Check arguments, Git access and the assigned revisions." : e.message;
+    const reason = e instanceof Refusal ? e.message : "Check arguments, Git access, output limits and the assigned revisions.";
     console.error("Stop the trial.", reason, "Resolve and retry or return to AGENTS.md and scripts/reading.mjs with full files before acting.");
     process.exitCode = 1;
   }
