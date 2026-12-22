@@ -1,3 +1,5 @@
+// Last line: yes
+// Done: Identify the npm and npx command forms below for the licence scan to audit.
 // Where the commands in a project's files stand, for the licence scan (licence-scan.mjs, beside this file, which says
 // what it needs of each): each npx, npm exec (Windows' npx.cmd and npm.cmd too), npm install (and its other spellings),
 // npm link, npm pack, npm diff, npm cache add and npm publish, past any redirection, in a file's text (commands: a line
@@ -227,6 +229,34 @@ function arrayCommand(program, args) {
   return unreadable(program, "its-arguments-not-written-out");
 }
 
+// A program passed by name to Node or to a direct alias of its runner still needs an audit.
+function processRunners(text) {
+  const names = new Set(["spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync"]);
+  for (const [, source, alias] of text.matchAll(/(?<![\w$])([\w$]+)(?:\s+as\s+|\s*:\s*)([\w$]+)/gu)) {
+    if (names.has(source)) names.add(alias);
+  }
+  for (const [, alias, source] of text.matchAll(/(?<![\w$])([\w$]+)\s*=\s*(?:[\w$]+\.)?([\w$]+)/gu)) {
+    if (names.has(source)) names.add(alias);
+  }
+  return names;
+}
+
+// In code the next name in a parameter or argument list is no subcommand. Keep a program
+// handed to a process runner, a shell substitution and a wrapper's quoted or array arguments.
+function listIdentifier(text, match, runners) {
+  const after = text.slice(match.index + match[1].length);
+  if (!/^\s*(?:\)|,\s*(?:[$_\p{ID_Start}]|\)))/u.test(after)) return false;
+  const before = text.slice(0, match.index).trimEnd();
+  if (before.endsWith(",")) return true;
+  if (!before.endsWith("(")) return false;
+  const caller = before.slice(0, -1).trimEnd();
+  const end = caller.endsWith("?.") ? caller.length - 2 : caller.length;
+  let start = end;
+  while (start && /[\w$]/u.test(caller[start - 1])) start--;
+  if (runners.has(caller.slice(start, end))) return /\bfunction$/u.test(caller.slice(0, start).trimEnd());
+  return /[\p{ID_Continue}()\]=,.]$/u.test(caller);
+}
+
 /**
  * The command lines in a text: each npx or npm and what follows it on its line, and each written as an array. A line
  * continued on the next (a shell's "\\" at its end, or a YAML folded block, "key: >") is read as one.
@@ -234,9 +264,10 @@ function arrayCommand(program, args) {
 export function commands(text, code = false, literal = false) {
   const out = [];
   const joined = folded(text.replace(/\\\r?\n/gu, " "));
+  let runners;
   // Each npx or npm, nested ones too, as in npx -c 'npm install ...', starts a line of its own.
   for (const m of joined.matchAll(/\b(?=(npx|npm)(\.cmd)?\b(?!['"`]\s*,))/giu)) {
-    if (!code && presenceCheck(joined, m.index)) continue;
+    if (code ? listIdentifier(joined, m, runners ??= processRunners(joined)) : presenceCheck(joined, m.index)) continue;
     out.push(commandAt(joined, m, literal));
   }
   // In code, a string naming the program alone may store it for later use. In a workflow or config,

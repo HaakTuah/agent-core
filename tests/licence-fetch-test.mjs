@@ -4,7 +4,29 @@
 // the cases of the files tests/licence-fetch-*-test.mjs. Run by the core's tests workflow (.github/workflows/tests.yml).
 //   node tests/licence-fetch-test.mjs
 import { fetched } from "../scripts/licence-npm.mjs";
-import { append, done, handAudited, ok, run, write } from "../scripts/licence-scan-stage.mjs";
+import { append, asOutput, done, handAudited, ok, run, write } from "../scripts/licence-scan-stage.mjs";
+import { mended } from "../scripts/mend.mjs";
+
+for (const names of ["npm, folder, root, own, env", "npm, root, folder", "folder, npm, install, root", "npx , folder", "folder, npx"]) {
+  const failures = run(write("scripts/run.mjs", `function check(${names}) {}\ncheck(${names});\n`));
+  ok(!failures.length, `parameters and arguments (${names}) run no program`, failures.join("\n"));
+}
+const declaration = run(write("scripts/run.mjs", "function spawn(npm, folder, root) {}"));
+ok(!declaration.length, "a runner's definition runs no program", declaration.join("\n"));
+
+for (const [code, why] of [
+  ['check(npm, folder); execSync("npm install mossgrip-widgets@1.2.3");', /mossgrip-widgets .* is not in/],
+  ['execFileSync(npm, ["install", "mossgrip-widgets@1.2.3"]);', /mossgrip-widgets .* is not in/],
+  ["child.spawn(npm, args);", /npm args: no npm command/],
+  ["const execute = spawn; execute(npm, args);", /npm args: no npm command/],
+  ['import { execFile as execute } from "node:child_process"; execute(npm, args);', /npm args: no npm command/],
+  ['run(npx, ["mossgrip-widgets@1.2.3"]);', /mossgrip-widgets .* is not in/],
+  ['execSync("echo $(npx)");', /names nothing to run here/],
+  ['execSync("(npx)");', /names nothing to run here/],
+]) {
+  const failures = run(write("scripts/run.mjs", code));
+  ok(failures.length === 1 && why.test(failures[0]) && mended(asOutput(failures)), `still audits ${code}`, failures.join("\n"));
+}
 
 for (const [what, change, why] of [
   ["npm install of a package not in the audit", append("scripts/setup.sh", "npm install -g mossgrip-widgets@1.2.3\n"), /mossgrip-widgets .* is not in/],
