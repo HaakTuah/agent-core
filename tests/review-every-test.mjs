@@ -156,6 +156,13 @@ ok(is(runs, false, "Codex's runs"), "while Codex's code review runs, the mend sa
   ok(checked.done && !changed.done && sec(pull, [summary(none, prior), current[1]], { light: [HEAD] }).done,
     "checked fixes carry clear code readings and light commits carry clear security readings");
   const power = { power: new Set([src[0].filename]) };
+  const note = said(`Security review: none needed ${HEAD}`);
+  ok(sec(old, [note]).done && !sec(old, [note, current[1]], power).done && !sec(old, [summary(none, done), note], power).done,
+    "a permitted note cannot supply a required reading");
+  const posts = [said(`Code review: ${OLD}`), current[0]];
+  ok(cr(pull, posts).done && !cr(pull, [summary(prior, none), ...posts]).done
+    && !cr(pull, [summary({ ...prior, status: "running" }, none), ...posts]).done,
+    "a posted reading carries across a checked fix only from an eligible revision");
   const before = [summary(none, prior), current[1]];
   ok(!sec(old, before, power).done && !sec(old, [...before, said(`Security review: ${OLD}`)], power).done
     && sec(old, [...before, said(`Security review: second ${HEAD}`)], power).done,

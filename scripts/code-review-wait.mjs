@@ -127,13 +127,14 @@ function withEvery(verdict, { pull, list, review, began, commits, files, rules, 
   if (docsAlone(pull, files, rules, copy, more)) return verdict;
   const chain = standsFrom(pull, flat(commits), verdict.sha, merges);
   const carried = standsFrom(pull, flat(commits), verdict.sha, merges, fixesOf(commits, checked));
-  const standing = posted.filter(c => named(c.body).some(at => chain.has(at) || (carried.has(at) && blockingOf(c.body) === 0)));
-  const codexDone = completedOn(review, chain, at => carried.has(at) && !barred.has(at));
+  const carries = at => carried.has(at) && !barred.has(at);
+  const standing = posted.filter(c => named(c.body).some(at => chain.has(at) || (carries(at) && blockingOf(c.body) === 0)));
+  const codexDone = completedOn(review, chain, carries);
   const ready = afterReady(more.ready);
   const late = standing.filter(c => inPlace.includes(c) && ready(c));
   const missing = missingOf({ codexDone, posted: standing, late });
   if (missing === null) return verdict;
-  const unread = unreadFor(pull, list, POSTED, more, at => carried.has(at));
+  const unread = unreadFor(pull, list, POSTED, more, at => chain.has(at) || carries(at));
   const extra = sinceBegun(unread, review, began, WAIT.code, Date.parse(pull.created_at));
   const lost = bound && unread.length && missingOf({ codexDone, posted: standing.concat(extra.posted), late: late.concat(extra.inPlace.filter(ready)) }) === null;
   return waitForReading(verdict, bound, missing, running, lost);
