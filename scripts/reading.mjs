@@ -459,12 +459,14 @@ export const attributeArgs = (specs, revision) => revision && usesAttributes(spe
 // A guarded Git call checks settings before the requested command. Detect an unsupported option before that check.
 export const attributeSourceAvailable = (dir, attrs) => !attrs.length || git(dir, ...attrs, "--version") !== null;
 
+class UnreadSuite extends Error {}
+
 /** @returns {never} */
 function unreadSuite(specs) {
   const what = "the configured test suite could not be matched, so its reading is unknown";
-  if (specs === UNREAD_SUITE) throw new Error(ownMend`FAIL: ${what}. Mend: keep the shape configuration within ${TEST_CONFIG_BYTES / (1 << 20)} MiB and run again`);
-  if (usesAttributes(specs)) throw new Error(ownMend`FAIL: ${what}. Mend: check the shape configuration's tests pathspecs, use Git with --attr-source support for committed attributes, and run again`);
-  throw new Error(ownMend`FAIL: ${what}. Mend: check the shape configuration's tests pathspecs and that Git can finish matching them within its time and argument limits, then run again`);
+  if (specs === UNREAD_SUITE) throw new UnreadSuite(ownMend`FAIL: ${what}. Mend: keep the shape configuration within ${TEST_CONFIG_BYTES / (1 << 20)} MiB and run again`);
+  if (usesAttributes(specs)) throw new UnreadSuite(ownMend`FAIL: ${what}. Mend: check the shape configuration's tests pathspecs, use Git with --attr-source support for committed attributes, and run again`);
+  throw new UnreadSuite(ownMend`FAIL: ${what}. Mend: check the shape configuration's tests pathspecs and that Git can finish matching them within its time and argument limits, then run again`);
 }
 
 // An available suite that matches nothing is an empty list. Only an unavailable suite uses the usual test names.
@@ -888,7 +890,11 @@ const direct = () => { try { return process.argv[1] === "-" ? import.meta.url.en
 if (direct()) {
   // (an error it does not catch fails with its mend, mend.mjs imported late as guards.mjs is: from stdin, as the start
   // hook runs it, nothing stands beside it)
-  if (process.argv[1] !== "-") (await import("./mend.mjs")).guard(import.meta.url);
+  const fromFile = process.argv[1] !== "-";
+  if (fromFile) (await import("./mend.mjs")).guard(import.meta.url);
   // The optional report loads the shape reader, which imports this module. Let this module finish loading first.
-  main(process.argv.slice(2)).then(code => { process.exitCode = code; });
+  main(process.argv.slice(2)).then(code => { process.exitCode = code; }, async error => {
+    if (fromFile && error instanceof UnreadSuite) (await import("./guards.mjs")).reportRules([]);
+    throw error;
+  });
 }

@@ -10,6 +10,7 @@ import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
 import { READ_LINE, coreAt, knownOf, leftOut, library, lineMend, listed, reading, taken } from "../scripts/reading.mjs";
 import { eq, file, run, scratchProject } from "../scripts/reading-scratch.mjs";
+import { fired } from "../scripts/rule.mjs";
 import { loadedBy, root, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -22,7 +23,7 @@ ok(/is missing; it must list `floor\/topics\/workflows\.md` \(the path \.github\
   && mended(`FAIL ${lineMend("x", called, "cmd")}`), "one that lacks a file fails, naming each file lacking with the path that called it, and the mend");
 
 // a scratch project that holds the core's copy
-const { tmp, project, git, at } = scratchProject("reading-project-test-", { files: { "inbox/idea.md": "State: queued\nBy: owner\n\n**What it is**\nA choice.\n\n**What to read**\n`choice`, `core/tasks/helpers.md`, `constructor` and `whatever`.\n" } });
+const { tmp, project, env, git, at } = scratchProject("reading-project-test-", { files: { "inbox/idea.md": "State: queued\nBy: owner\n\n**What it is**\nA choice.\n\n**What to read**\n`choice`, `core/tasks/helpers.md`, `constructor` and `whatever`.\n" } });
 // The same instruction reaches coordinators here and after copying, even without a tool preference (#2697).
 for (const [dir, prefix] of [[root, ""], [project, "core/"]]) {
   const lib = library(dir, prefix), shared = "roles/shared/how-to-work.md";
@@ -199,4 +200,30 @@ for (const args of [["--path", "tests/x-test.mjs"], ["--changed", "HEAD"]]) {
   ok(r.status === 1 && /configured test suite/.test(r.out) && mended(r.out) && listed(r.out) === null,
     `${args[0]} reports a configured suite Git cannot match without printing a partial description line`, r.out);
 }
+
+const reader = "core/scripts/reading.mjs", printer = "core/scripts/printer.mjs";
+const commands = [[reader], [printer, process.execPath, reader]];
+const invoke = (command, ...args) => spawnSync(process.execPath, [...command, ...args], { cwd: project, encoding: "utf8",
+  env: { ...env, CORE_LOCAL_RULES: "", CORE_MENDS: "", GITHUB_ACTIONS: "" } });
+const diagnostic = "FAIL: the configured test suite could not be matched, so its reading is unknown. Mend: check the shape configuration's tests pathspecs and that Git can finish matching them within its time and argument limits, then run again\n";
+const readingArgs = ["builder", "--path", "qa/run.js"];
+for (const command of commands) {
+  config([":(unknown)qa"]);
+  const unread = invoke(command, ...readingArgs);
+  ok(unread.status === 1 && unread.stdout === "" && unread.stderr === diagnostic,
+    `${command[0]} gives only the setup failure and its exact mend when Git cannot match the configured suite`, unread.stderr);
+  config(["qa"]);
+  const matched = invoke(command, ...readingArgs);
+  ok(matched.status === 0 && matched.stderr === "" && /core\/tasks\/tests\.md +the path qa\/run\.js/u.test(matched.stdout),
+    `${command[0]} still selects test reading after Git matches the configured suite`, matched.stdout + matched.stderr);
+}
+fs.writeFileSync(path.join(project, "core/tasks/test-writing.md"), "# Test writing\n");
+for (const command of commands) {
+  const finding = invoke(command, "--check");
+  ok(finding.status === 1 && finding.stdout === "" && /test-writing\.md does not say when it is read/u.test(finding.stderr) && finding.stderr.includes(`The check ${reader} holds `),
+    `${command[0]} still gives the reader's rules for an ordinary finding`, finding.stderr);
+}
+const held = fired("scripts/reading.mjs", root);
+ok(held.includes("The check scripts/reading.mjs holds ") && ["invalid", '["tasks/roles.md: A file for each role"]'].every(report => fired("scripts/reading.mjs", root, report) === held),
+  "invalid or nonempty rule reports for the reader keep its full fallback");
 done("the reading script run in a project");
