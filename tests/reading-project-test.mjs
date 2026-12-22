@@ -233,12 +233,14 @@ fs.writeFileSync(path.join(project, "pipe.mjs"), `
   import { syncBuiltinESMExports } from "node:module";
   const run = child.spawnSync;
   const fault = JSON.parse(fs.readFileSync("fault.json", "utf8"));
+  let updates = 0;
   child.spawnSync = (cmd, args, opts) => {
     if (cmd === "git" && (args.includes("--stdin") || args.includes("--index-info")) && (opts.stdio?.[0] ?? "pipe") === "pipe") {
       return { status: null, error: { code: "ETIMEDOUT" } };
     }
     const result = run(cmd, args, opts);
-    if (cmd === "git" && fault && args.includes(fault.arg)) Object.assign(result, fault.change);
+    if (cmd === "git" && args.includes("update-index")) updates++;
+    if (cmd === "git" && fault && args.includes(fault.arg) && (!fault.update || fault.update === updates)) Object.assign(result, fault.change);
     return result;
   };
   syncBuiltinESMExports();
@@ -259,7 +261,7 @@ for (const [arg, change] of [["diff", { error: { code: "EPERM" }, stdout: "" }],
 for (const [arg, change] of [
   ["hash-object", { error: { code: "EPERM" } }],
   ["hash-object", { stdout: "" }],
-  ["--index-info", { signal: "SIGTERM" }],
+  ["update-index", { signal: "SIGTERM" }],
   ["--cached", { error: { code: "EPERM" }, stdout: "" }],
   ["--cached", { error: { code: "ENOBUFS" }, stdout: "qa/run.js\0" }],
   ["--cached", { stdout: "qa/run.j" }],
@@ -268,13 +270,14 @@ for (const [arg, change] of [
   ok(cut.status === 1 && cut.stdout === "" && cut.stderr === diagnostic,
     `an incomplete ${arg} result (${change.error?.code ?? change.signal ?? "truncated output"}) leaves reading unknown`, cut.stdout + cut.stderr);
 }
-fs.writeFileSync(path.join(project, "full.mjs"), `
-  import fs from "node:fs";
-  fs.writeFileSync = () => { throw Error("disk full"); };
-`);
-const full = invoke(["--import", "./full.mjs", reader], ...readingArgs, "--line");
+// Short arguments for the reader can expand past a single Git command after adding modes and object IDs.
+const many = ["builder", "--line", ...Array.from({ length: 550 }, (_, i) => ["--path", "p" + i]).flat(), "--path", "qa/a,b\tcafé\nrun.js"];
+const grouped = withFault(null, ...many);
+ok(grouped.status === 0 && grouped.stderr === "" && listed(grouped.stdout)?.includes("core/tasks/tests.md"),
+  "a planned test with punctuation and whitespace still matches in a later group", grouped.stdout + grouped.stderr);
+const full = withFault({ arg: "update-index", update: 2, change: { status: 128, error: { code: "ENOSPC" } } }, ...many);
 ok(full.status === 1 && full.stdout === "" && full.stderr === diagnostic,
-  "an unwritable path list leaves the suite unknown and prints no partial reading", full.stdout + full.stderr);
+  "an unwritable index after a successful group leaves the suite unknown and prints no partial reading", full.stdout + full.stderr);
 fs.writeFileSync(path.join(project, "core/tasks/test-writing.md"), "# Test writing\n");
 for (const command of commands) {
   const finding = invoke(command, "--check");

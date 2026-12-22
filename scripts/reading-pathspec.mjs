@@ -23,39 +23,49 @@ function batchesOf(names) {
   return batches;
 }
 
+// A pipe may not reach EOF before the deadline. Give Git each name inside a single cache entry,
+// leaving room for quoting and fixed arguments under the Windows command line limit.
+function* cacheEntries(batch, blob) {
+  let args = [], length = 0;
+  for (const file of batch) {
+    const entry = `100644,${blob},${file}`;
+    const size = "--cacheinfo ".length + 2 * entry.length + 3;
+    if (args.length && length + size > 30000) {
+      yield args;
+      args = [];
+      length = 0;
+    }
+    args.push("--cacheinfo", entry);
+    length += size;
+  }
+  yield args;
+}
+
 export function matchTestPaths(root, names, specs, attrs = []) {
   const batches = batchesOf(names);
   if (!batches.length) return [];
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "reading-pathspec-"));
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== "GIT_ATTR_SOURCE"));
   const until = Date.now() + 2000;
-  const run = (env, stdin, ...args) => {
+  const run = (env, ...args) => {
+    const timeout = until - Date.now();
+    if (timeout <= 0) return null;
     const result = gitSync(["--no-optional-locks", ...SAFE, "-c", "core.splitIndex=false", ...args], {
-      cwd: root, env, encoding: "utf8", stdio: [stdin, "pipe", "ignore"],
-      timeout: Math.max(1, until - Date.now()), maxBuffer: 1 << 26,
+      cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
+      timeout, maxBuffer: 1 << 26,
     });
     return result.status === 0 && !result.error && !result.signal && typeof result.stdout === "string" ? result.stdout : null;
   };
   try {
-    const hash = run(inherited, "ignore", "hash-object", "--stdin");
+    const hash = run(inherited, "hash-object", "--stdin");
     if (!hash || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})\r?\n$/u.test(hash)) return null;
     const blob = hash.trim(), files = [];
     for (const [index, batch] of batches.entries()) {
       const env = { ...inherited, GIT_INDEX_FILE: path.join(scratch, String(index)) };
-      const input = batch.map(file => `100644 ${blob}\t${file}\0`).join("");
-      // Git reads to EOF. A pipe can stay open past the deadline even after all entries arrive.
-      const entries = path.join(scratch, `${index}.entries`);
-      let fd;
-      try {
-        fs.writeFileSync(entries, input, { flag: "wx", mode: 0o600 });
-        fd = fs.openSync(entries, "r");
-      } catch { return null; }
-      try {
-        if (run(env, fd, "update-index", "--info-only", "-z", "--index-info") === null) return null;
-      } finally {
-        fs.closeSync(fd);
+      for (const entries of cacheEntries(batch, blob)) {
+        if (run(env, "update-index", "--info-only", "--add", ...entries) === null) return null;
       }
-      const matched = run(env, "ignore", ...attrs, "ls-files", "--cached", "-z", "--", ...specs);
+      const matched = run(env, ...attrs, "ls-files", "--cached", "-z", "--", ...specs);
       if (matched === null || (matched && !matched.endsWith("\0"))) return null;
       files.push(...matched.split("\0").filter(Boolean));
     }
