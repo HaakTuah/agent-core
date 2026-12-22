@@ -43,7 +43,7 @@ function marksAt(manifest, root) {
 function changedSince(git) {
   try {
     if (git(["rev-parse", "--is-shallow-repository"]).trim() !== "false") return { unread: "the history is shallow, so what the default branch changed is not read whole" };
-    return new Set(git(["log", "--first-parent", "-m", `--since=${ASKED_SINCE}T00:00:00Z`, "--format=", "--name-only", "HEAD"]).split("\n").filter(Boolean));
+    return new Set(git(["log", "--first-parent", "-m", `--since=${ASKED_SINCE}T00:00:00Z`, "--format=", "--name-only", "-z", "HEAD"]).split("\0").filter(Boolean));
   } catch { return { unread: "git could not read the default branch's history" }; }
 }
 
