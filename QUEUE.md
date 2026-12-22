@@ -13,20 +13,21 @@ Each issue in a row gets its own PR.
 |Issue|Who|Waits on|
 |---|---|---|
 |#3193|rule builder, pair for publication safeguards||
+|#3198|rule builder, pair||
 |#2965|rule builder, owner's review then only agreed changes||
 
 ### Release 10's remaining work (#2474)
 
-| Issue | Who | Waits on |
-| --- | --- | --- |
+|Issue|Who|Waits on|
+|---|---|---|
 | #692, points 2 to 5 | rule builder; rebuilt on `main` from the reading branch | |
 | #1968 | rule builder, #2642 | |
 | #1968 | rule builder, #2643 | #2642 |
 
 ### Release 11's chain: #2537
 
-| Issue | Who | Waits on |
-| --- | --- | --- |
+|Issue|Who|Waits on|
+|---|---|---|
 | #1968 | rule builder | worker proof |
 | #1113, #1116, #1119, #1121, #2256's 7, #2458's 1 | rule builder | |
 | #692, points 8 to 12 | rule builder; a PR a point, in order; point 8's moves past 8 December's wait for 13's trial | |
@@ -35,8 +36,8 @@ Each issue in a row gets its own PR.
 
 ### What sessions read, models and tools
 
-| Issue | Who | Waits on |
-| --- | --- | --- |
+|Issue|Who|Waits on|
+|---|---|---|
 | #2649, #2697 | rule builder | |
 | #534 | rule builder; examples and reuse | |
 | #534 | builder; ccusage and costs | |
