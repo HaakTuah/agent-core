@@ -12,19 +12,22 @@ import { LARGEST } from "../scripts/tree-walk.mjs";
 const script = "scripts/run.mjs", missing = /mossgrip-widgets .* is not in/;
 const folder = /npm folder: no npm command/, args = /npm args: no npm command/;
 
+const inScript = text => commands(text, true, false, { standalone: true });
+
 // The two orders in #1612. The declaration runs nothing. The scan of the
 // call remains separate, including the difference between folder and root.
 for (const names of ["npm, folder, root, own, env", "npm, root, folder, own, env", "npm, root, folder", "folder, npm, install, root", "npx , folder", "folder, npx"]) {
   const definition = `function check(${names}) {}`, call = `check(${names});`;
-  ok(!commands(definition, true).length, `no command in ${definition}`);
-  const lines = commands(definition + "\n" + call, true);
-  ok(lines.length === 1 && String(lines[0]) === String(commands(call, true)[0]), `still reads ${call}`);
+  ok(!inScript(definition).length, `no command in ${definition}`);
+  const lines = inScript(definition + "\n" + call);
+  ok(lines.length === 1 && String(lines[0]) === String(inScript(call)[0]), `still reads ${call}`);
 }
 
 const declaration = run(write(script, "function spawn(npm, folder, root) {}"));
 ok(!declaration.length, "a runner's definition runs no program", declaration.join("\n"));
-ok(!commands("function check(npm /* package */, folder) {}", true).length, "a comment between parameters");
+ok(!inScript("function check(npm /* package */, folder) {}").length, "a comment between parameters");
 ok(commands("function check(npm, folder) {}").length === 1, "only code has parameters");
+ok(commands("function check(npm, folder) {}", true).length === 1, "code of unknown origin keeps the full scan");
 
 function refused(code, why, path = script) {
   const failures = run(write(path, code));
@@ -49,7 +52,7 @@ for (const code of [
   "function check(npm, { folder }) {}", "function check(npm, [folder]) {}", "const check = (npm, folder) => folder;",
   'const example = "function check(npm, folder) {}";', "const sample = `function check(npm, folder) {}`;",
   " ".repeat(LARGEST.javascript) + "function check(npm, folder) {}",
-]) ok(commands(code, true).length === 1, `outside plain declarations: ${code.trim().slice(0, 80)}`);
+]) ok(inScript(code).length === 1, `outside plain declarations: ${code.trim().slice(0, 80)}`);
 
 for (const code of [
   "child.spawn(npm, args);", "(child.spawn)(npm, args);", "child.spawn((npm), args);", "child['spawn'](npm, args);",
@@ -69,6 +72,10 @@ refused("function check(dir, npm, install, data) { return data; } check(dir, npm
 refused('function check(npm, folder) { execSync("npm install mossgrip-widgets@1.2.3"); }', missing);
 refused('execFileSync(npm, ["install", "mossgrip-widgets@1.2.3"]);', missing);
 refused('run(npx, ["mossgrip-widgets@1.2.3"]);', missing);
+// A page gives the reader fragments, even when one looks like a declaration.
+for (const ext of ["htm", "html", "vue", "svelte", "astro"]) {
+  refused("<script>function check(npm, args) {}</script>", args, `site/index.${ext}`);
+}
 const helper = "<script type=module>const run = (a,b) => b;</script>";
 const page = '<script>run(npm, ["install", "mossgrip-widgets@1.2.3"]);</script>';
 for (const html of [helper + page, page + helper]) refused(html, missing, "site/index.html");

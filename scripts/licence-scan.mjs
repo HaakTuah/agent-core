@@ -192,7 +192,8 @@ function needFile(c, f, what, { own = true } = {}) {
 
 /** What the commands in `text`, of the file `f`, fetch, each held to its entry (scan, above). */
 function fetches(c, text, f, literal = false) {
-  for (const line of commands(text, JS.test(f) || WEB.test(f), literal)) {
+  const standalone = JS.test(f);
+  for (const line of commands(text, standalone || WEB.test(f), literal, { standalone })) {
     const { specs, unreadable, packs } = fetched(String(line), line.atCommand === true, literal || line.literal === true);
     const where = `${f}, ${line.trim().replaceAll("\u0000", " ").slice(0, 120)}`;
     if (unreadable) c.fail(ownMend`${where}: ${unreadable}, which cannot be audited. Mend: fetch it as npx -p <name>@<exact version>`);

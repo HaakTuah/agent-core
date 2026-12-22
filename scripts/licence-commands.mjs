@@ -277,10 +277,11 @@ function parameters(text) {
  * The command lines in a text: each npx or npm and what follows it on its line, and each written as an array. A line
  * continued on the next (a shell's "\\" at its end, or a YAML folded block, "key: >") is read as one.
  */
-export function commands(text, code = false, literal = false) {
+export function commands(text, code = false, literal = false, { standalone = false } = {}) {
   const out = [];
   const joined = folded(text.replace(/\\\r?\n/gu, " "));
-  const original = code && joined === text;
+  // A page joins separate fragments. Only a standalone script can establish a declaration.
+  const original = standalone && code && !literal && joined === text;
   let names;
   // Each npx or npm, nested ones too, as in npx -c 'npm install ...', starts a line of its own.
   for (const m of joined.matchAll(/\b(?=(npx|npm)(\.cmd)?\b(?!['"`]\s*,))/giu)) {
