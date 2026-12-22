@@ -6,7 +6,7 @@
 import { mended } from "../scripts/mend.mjs";
 import fs from "node:fs";
 import path from "node:path";
-import { FLOOR, START, THERE, coreAt, faults, gather, leftOut, library, reading, taken } from "../scripts/reading.mjs";
+import { FLOOR, START, THERE, coreAt, faults, gather, leftOut, library, reading, taken, whenOf } from "../scripts/reading.mjs";
 import { rulesOf } from "../scripts/rules.mjs";
 import { eq, run, texts } from "../scripts/reading-scratch.mjs";
 import { root, scratchDir, tally } from "../scripts/scratch-core.mjs";
@@ -58,6 +58,42 @@ ok(["builder", "reviewer"].every(role => {
 }) && reading(visible, { role: "builder", kinds: ["role"] }).task.some(t => t.file === roles) &&
   critique?.includes(`\`${roles}\``) && !critique.includes("`tools/"),
   "the screen module reaches builder and reviewer on demand and assigns the critique through shared roles");
+
+// The host bug and its review need the host protections, but a Codex-only task
+// does not need Claude Code's classifier instructions (#2965).
+const auto = "tools/claude-auto-mode.md";
+const host = run(root, "builder", "--tool", "codex", "--kind", "host");
+ok(host.status === 0 && host.out.includes("tasks/hosts.md") && !host.out.includes(auto),
+  "an ordinary Codex host task omits auto mode", host.out);
+const ordinary = { role: "builder", tools: ["codex"], kinds: ["host"] };
+for (const lib of [taken(library(root, ""), new Set()), visible]) {
+  const plan = (overrides = {}) => reading(lib, { ...ordinary, ...overrides });
+  const needs = options => plan(options).task.some(t => t.file === auto);
+  for (const role of ["builder", "reviewer"]) {
+    const work = { role, kinds: ["host", "bug", "check", "test", "input"], paths: ["scripts/merge-line.mjs", "tests/merge-line-test.mjs"] };
+    const full = plan({ ...work, tools: [] }).task;
+    ok(full.some(t => t.file === auto) && eq(plan(work).task.filter(t => t.file !== "tools/codex.md"), full.filter(t => t.file !== auto)),
+      `the Codex ${role} of a host fix keeps every other module`);
+  }
+  ok(!needs({ tools: ["kiro"] }) && needs({ kinds: ["host", "way"] }) && plan({ kinds: ["way"] }).task.some(t => t.file === "tools/claude-sessions.md"),
+    "another tool gets the same host scoping without losing shared guidance for starting sessions");
+  ok(!needs({ kinds: ["cloud"] }) && plan({ kinds: ["cloud"] }).task.some(t => t.file === "tasks/ways.md") &&
+    !needs({ tools: ["claude"], kinds: [] }), "the cloud refusal procedure stays and Claude gets auto mode only on demand");
+  ok([[], ["claude"], ["unknown"], ["codex", "claude"], ["kiro", "codex"]].every(tools => needs({ tools })) &&
+    needs({ tools: ["claude"], kinds: ["cloud"] }), "an uncertain or Claude task keeps auto mode");
+  ok(needs({ named: [auto] }) && needs({ kinds: ["host", "tool"] }) && needs({ kinds: ["cloud", "settings"] }) &&
+    [".claude/settings.json", "setup/template/claude-settings.json.tmpl", "scripts/tool-hooks.mjs"].every(file => needs({ paths: [file] })),
+    "an explicit request or work on tool settings keeps the instructions even for Codex");
+  ok(needs({ kinds: [], paths: ["site/a"], own: [{ path: "site/", kind: "host" }] }),
+    "a project's path obligation is independent of session scope");
+}
+
+const text = fs.readFileSync(path.join(core, auto), "utf8");
+for (const wording of ["", "(for `other` sessions)"]) {
+  const changed = whenOf(text.replace("(for `claude` sessions)", wording));
+  const modules = { ...visible.modules, [auto]: changed };
+  ok(reading({ ...visible, modules }, ordinary).task.some(t => t.file === auto), "a missing or mismatched audience keeps the full guide");
+}
 
 // A project's own PR check can be a script or a step in a workflow (#2596).
 const tests = "tasks/tests.md";

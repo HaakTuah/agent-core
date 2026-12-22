@@ -9,6 +9,7 @@
 //   the path `.github/workflows/`, the paths `a`, `b`         a changed path: a folder (ending in /), a file's name
 //                                                              wherever it lies (no /), or a path from the root (* and **)
 //   the tool `claude`, every tool but `claude`                the agent tool a session runs in or hands work to
+//   (for `claude` sessions)                                   limits a tool guide's kinds only, never a path or request
 //   at the start, at its start                                read at a role's start: a role's file names it
 // A role's file opens "Read ... by the role `<its file's name>`". A project gives its own paths a kind in a config of
 // its own, checks/reading.json (or .github/reading.json): { "paths": { "src/screens/": "screen" } }. A test path gives
@@ -87,7 +88,8 @@ export function opening(text) {
 export function whenOf(text) {
   const said = opening(text);
   if (!/^Read\b/u.test(said)) return null;
-  return { start: /\bat (?:the|its) start\b/u.test(said), kinds: clause(said, "the kinds?"), paths: clause(said, "the paths?"),
+  const session = /\(for `([a-z][a-z0-9-]{0,39})` sessions\)/u.exec(said)?.[1];
+  return { ...(session && { session }), start: /\bat (?:the|its) start\b/u.test(said), kinds: clause(said, "the kinds?"), paths: clause(said, "the paths?"),
     tools: clause(said, "the tools?"), others: clause(said, "every tool but"), roles: clause(said, "the roles?"), core: /^Read in the core by\b/u.test(said) };
 }
 
@@ -535,8 +537,25 @@ export function calledByPaths(lib, paths, own = [], within = budget(), isTest = 
 }
 
 // What the kinds given call for ([{ kind, why }]): [{ file, why }], the floor's topics among them.
-function calledByKinds(lib, given) {
-  return [...Object.entries(FLOOR_WHEN), ...Object.entries(lib.modules)].map(([file, w]) => ({ file, why: given.find(g => w?.kinds.includes(g.kind))?.why })).filter(c => c.why);
+function calledByKinds(lib, given, tool) {
+  return [...Object.entries(FLOOR_WHEN), ...Object.entries(lib.modules)].flatMap(([file, w]) => {
+    const hit = given.find(g => w?.kinds.includes(g.kind));
+    if (!hit?.why) return [];
+    const session = lib.modules[file]?.session;
+    if (tool && session && tool !== session && file.startsWith(`tools/${session}-`)) return [];
+    return [{ file, why: hit.why }];
+  });
+}
+
+// A session may be working on another tool's permissions. Keep the full reading
+// for setup, transfers and protection changes, and whenever the tool is uncertain.
+function sessionTool(lib, tools, given, named, paths, byPath) {
+  const [tool] = tools;
+  if (tools.length !== 1 || !lib.modules[`tools/${tool}.md`]?.tools.includes(tool) || named.length) return;
+  if (given.some(g => ["tool", "way", "hook", "settings", "hand-off", "orchestrator", "rule", "security-review"].includes(g.kind))) return;
+  if (paths.some(p => pathOf(p).whole.startsWith("setup/"))) return;
+  if (byPath.some(c => c.file.startsWith("floor/") || ["tasks/tools.md", "tasks/rules.md"].includes(c.file))) return;
+  return tool;
 }
 // The part of each tool given: the modules that name it, or name every tool but others, as { start: [file], task: [{ file, why }] }.
 function toolParts(lib, tools) {
@@ -565,8 +584,10 @@ export function reading(lib, { role, tools = [], kinds = [], paths = [], named =
   const call = c => { if (!start.includes(c.file) && !task.has(c.file)) task.set(c.file, c.why); };
   parts.task.forEach(call);
   for (const f of named) call({ file: f, why: "the issue names it" });
-  calledByKinds(lib, kinds.map(k => (typeof k === "string" ? { kind: k, why: `the kind ${k}` } : k))).forEach(call);
-  calledByPaths(lib, paths, own, within, isTest).forEach(call);
+  const byPath = calledByPaths(lib, paths, own, within, isTest);
+  const given = kinds.map(k => (typeof k === "string" ? { kind: k, why: `the kind ${k}` } : k));
+  calledByKinds(lib, given, sessionTool(lib, tools, given, named, paths, byPath)).forEach(call);
+  byPath.forEach(call);
   const held = lone(tools) ? loaded : [];
   const got = { start: start.filter(f => !held.includes(f)), task: [...task].map(([f, why]) => ({ file: f, why })) };
   return start.some(f => held.includes(f)) ? { ...got, loaded: start.filter(f => held.includes(f)) } : got;
