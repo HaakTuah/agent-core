@@ -62,6 +62,58 @@ ok(trees(core) === 1 && git(core, "branch", "--show-current").trim() === "change
 fs.appendFileSync(path.join(core, "head.md"), "not committed\n");
 ok(/note what is not committed is not read/u.test(run(core, description("## What the owner can try\nNone.\n"), "--base", "main").out), "what is not committed is said, never read");
 git(core, "checkout", "-q", "--", "head.md");
+// #2965: only committed files reach the checks. Git's display preferences must not hide omissions.
+const body = description("## What the owner can try\nNone.\n");
+{
+  const check = dir => run(dir, body, "--base", "main");
+  const notices = out => out.match(/^note (?:what is not committed is not read|git status may be incomplete).*$/gmu) ?? [];
+  const warned = ({ status, out }, expected = "what is not committed is not read") => {
+    const lines = notices(out);
+    return status === 0 && localPass(out) && lines.length === 1 && lines[0].includes(expected) &&
+      out.indexOf(lines[0]) < out.indexOf("== ") && /commit.*rerun/u.test(lines[0]) && !out.includes("private-sample");
+  };
+  write(core, ".git/info/exclude", "ignored\n");
+  write(core, "ignored", "x");
+  const ignored = check(core);
+  ok(!notices(r.out).length && ignored.status === 0 && ignored.out === r.out, "clean and ignored-only work stay quiet", ignored.out);
+  git(core, "config", "status.showUntrackedFiles", "no");
+  write(core, "tests/private-sample-test.mjs", "throw Error('private-sample')");
+  const fresh = check(core);
+  ok(warned(fresh) && fresh.out.includes("the sizes"), "an untracked test alone gives one private, actionable notice", fresh.out);
+  write(core, "head.md", "edited");
+  const mixed = check(core);
+  ok(warned(mixed), "tracked and untracked changes share one notice", mixed.out);
+  git(core, "checkout", "-q", "--", "head.md");
+  fs.unlinkSync(path.join(core, "tests/private-sample-test.mjs"));
+
+  const project = repo("omitted");
+  write(project, "core-manifest.md", "# Core manifest\n");
+  write(project, "core/scripts/checks.mjs", 'console.log("ran project checks");\n');
+  git(project, "add", "-A"); git(project, "commit", "-qm", "base");
+  write(project, "private-sample", "x");
+  const copy = check(project);
+  ok(warned(copy) && copy.out.includes("ran project checks"), "a project also warns and runs its copy", copy.out);
+  // Model Git skipping an unreadable directory even on Windows and under elevated permissions.
+  const partial = `import cp from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+for (const name of ["execFileSync", "spawnSync"]) {
+  const run = cp[name];
+  cp[name] = (cmd, args, opts) => cmd === "git" && args.includes("status")
+    ? run(process.execPath, ["-e", "console.error('private-sample')"], opts)
+    : run(cmd, args, opts);
+}
+syncBuiltinESMExports();`;
+  const scan = spawnSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(partial)}`, script,
+    body, "--base", "main"], { cwd: project, env, encoding: "utf8" });
+  const out = scan.stdout + scan.stderr;
+  ok(warned({ status: scan.status, out }, "git status may be incomplete") && out.includes("ran project checks"),
+    "a successful but incomplete scan warns privately before checking the commit", out);
+  git(project, "config", "status.showUntrackedFiles", "private-sample");
+  const unsure = check(project);
+  ok(unsure.status === 1 && mended(unsure.out) && /FAIL .*git status.*Mend: .*rerun/u.test(unsure.out) &&
+    !/ran project checks|private-sample|Error:|checks pass on the merge/u.test(unsure.out) && !notices(unsure.out).length,
+    "an unreadable status still stops preflight with a safe remedy", unsure.out);
+}
 // a repository that tracks both the core's own script and a manifest with a "Core:" line fails, naming both and the mend (#1843)
 {
   const both = repo("both");
@@ -73,7 +125,6 @@ git(core, "checkout", "-q", "--", "head.md");
 // Even when gh answers, only the host reads PR comments (#1707, #2965).
 git(core, "remote", "add", "origin", "https://github.com/example-owner/example-repo.git");
 const withGh = (d, ...a) => { const e = { ...env, PATH: `${d}${path.delimiter}${env.PATH}` }; const x = spawnSync(process.execPath, [script, ...a], { cwd: core, env: e, encoding: "utf8" }); return x.stdout + x.stderr; };
-const body = description("## What the owner can try\nNone.\n");
 // Windows cannot run the shell stand-ins by name.
 if (process.platform === "win32") console.log("not run: where gh answers or cannot: its stand-ins for gh are shell scripts");
 else {
