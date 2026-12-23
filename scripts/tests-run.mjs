@@ -49,8 +49,9 @@ export const NETWORK = "network";
 
 // Keep these out of every batch even if an entire step disappears. tests/workflows-test.mjs
 // independently holds the workflow to the same network suite. A new network test needs both.
-const ONLINE = new Set(["nuget-fetch", "nuget-gate-network", "npm-mend", "init-dotnet"].map(n => `tests/${n}-test.mjs`));
-const testPath = file => file?.startsWith("tests/") && TEST.test(file.slice(6));
+const ONLINE = new Set(["nuget-fetch", "nuget-gate-network", "npm-mend", "init-dotnet"]);
+const online = name => ONLINE.has(TEST.exec(name)?.[1]);
+const testPath = file => file?.startsWith(`${TESTS}/`) && TEST.test(file.slice(TESTS.length + 1));
 const relative = file => file?.replace(/^\.\//u, "");
 
 // Follow only commands that forward their arguments as a program. In particular, a '--' in
@@ -98,7 +99,7 @@ function scanStep(job, step, runs) {
     if (off(job.if) || off(step.if)) throw new Error("disabled test step");
     runs.runner ||= !!found.runner;
     for (const file of found.tests) {
-      if (ONLINE.has(file) && !network) throw new Error(`${file} needs its network condition`);
+      if (online(file.slice(TESTS.length + 1)) && !network) throw new Error(`${file} needs its network condition`);
       runs.tests.add(file);
     }
   }
@@ -132,8 +133,10 @@ export const runIn = text => workflowRuns(text).tests ?? new Set();
 
 export function routingError(runs, files, map) {
   if (runs.refused) return runs.refused;
-  for (const file of ONLINE) {
-    if (files.includes(file.slice(6)) && (!runs.tests.has(file) || file in (map?.parts ?? {})))
+  for (const name of files) {
+    if (!online(name)) continue;
+    const file = `${TESTS}/${name}`;
+    if (!runs.tests.has(file) || file in (map?.parts ?? {}))
       return ownMend`${WORKFLOW}: ${file} needs its own network step. Mend: keep it out of ${MAP} and run it in a step guarded by contains(matrix.parts, 'network')`;
   }
 }
