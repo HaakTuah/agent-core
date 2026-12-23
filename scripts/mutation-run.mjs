@@ -3,6 +3,7 @@
 // are linked, so a test that writes there changes the project's own install.
 // Last line: yes
 // Done: Never count a failed launch or an unconfirmed adapter result as a test outcome.
+// Stop copy preparation if a file list fails or has a diagnostic, before applying the listed changes.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -12,18 +13,16 @@ import { leadsOut } from "./guards.mjs";
 import { andHidden } from "./hidden.mjs";
 import { links, reached } from "./select-reach.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
+import { BOUND, gitPaths } from "./shape-files.mjs";
 import { refuse } from "./strength-report.mjs";
 import { addWorktree, removeOwnedScratch, removeWorktree } from "./remove-worktree.mjs";
-import { SAFE, guardProcess } from "./revision.mjs";
-import { gitExec } from "./git-entry.mjs";
+import { guardProcess } from "./revision.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
 export const LONGEST = 60; // seconds: a test slower as it stands (a whole upgrade) is no test a fault is run against
 // The time a test may take with a fault in, in seconds, from the time it took as it stands: past it, the fault is caught.
 export const limitOf = took => Math.max(10, Math.ceil(3 * took + 5));
-// (git's settings that run a command by themselves, off: no hook runs as a working copy is checked out)
-const git = (args, cwd = ".") => gitExec([...SAFE, ...args], { cwd, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
 
 // The tests that name a file: the test files whose text holds its name, not as the end of a longer one, or that import
 // it by a path ending in its name without its ending, or with a JavaScript one, as TypeScript's imports are written
@@ -133,10 +132,12 @@ function noLinkOnTheWay(dir, f) {
 // A working copy of the project: a git worktree of HEAD, with the files that differ from it, staged or not, and the new
 // ones copied in, those deleted taken out, and its installed dependencies linked. The path is returned for the
 // worker. The registration goes into copies for takeAway before any copying or linking can throw.
-export function copyOf(dir, copies) {
+export function copyOf(dir, copies, maxBuffer = BOUND) {
   addWorktree(copies, ".", dir, "HEAD");
-  const differ = [...git(["diff", "-z", "--name-only", "--no-renames", "HEAD"]).split("\0"), ...git(["ls-files", "-z", "--others", "--exclude-standard"]).split("\0")].filter(Boolean);
-  for (const f of differ) {
+  const changed = gitPaths(["diff", "-z", "--name-only", "--no-renames", "HEAD"], ".", maxBuffer);
+  const added = gitPaths(["ls-files", "-z", "--others", "--exclude-standard"], ".", maxBuffer);
+  const manifests = gitPaths(["ls-files", "-z", "--", ":(glob)**/package.json"], ".", maxBuffer);
+  for (const f of [...changed, ...added]) {
     const from = path.join(".", f), to = path.join(dir, f);
     let here = null;
     try { here = fs.lstatSync(from); } catch { /* (deleted in the working folder) */ }
@@ -151,7 +152,7 @@ export function copyOf(dir, copies) {
   }
   // (the dependencies a Node project installed, beside each package.json and ignored by git, reached from the copy so
   // that a test that imports one runs there as it does in the project)
-  for (const manifest of git(["ls-files", "-z", "--", ":(glob)**/package.json"]).split("\0").filter(Boolean)) {
+  for (const manifest of manifests) {
     const installed = path.join(path.dirname(manifest), "node_modules"), to = path.join(dir, installed);
     if (fs.existsSync(installed) && !fs.existsSync(to)) linkInstalled(installed, to, dir);
   }

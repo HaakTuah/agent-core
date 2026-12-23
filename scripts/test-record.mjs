@@ -24,16 +24,14 @@ import { separateInputs } from "./step-checks-hostile.mjs";
 import { Unread } from "./workflow-calls.mjs";
 import { matcher } from "./select-matcher.mjs";
 import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
-import { isObject } from "./shape-config.mjs";
+import { isObject, refuse, Refused } from "./shape-config.mjs";
 import { testsListed } from "./shape-files.mjs";
 import { CAUGHT, SURVIVED, statusOf } from "./strength-report.mjs";
 import { started } from "./started.mjs";
 import { median } from "./wait.mjs";
 import { loggedAlone, parseBounded } from "./guards.mjs";
-import { own, ownParts } from "./own-mend.mjs";
+import { ownParts } from "./own-mend.mjs";
 
-class Refused extends Error {}
-const refuse = (what, mend) => { throw new Refused(own`${what}. Mend: ${mend}`); };
 // What shape.mjs reads for it (the config: held inside the project, through no link, and in its form), its refusal
 // taken as this script's own, its mend kept.
 const asOwn = read => { try { return read(); } catch (e) { const { what, mend } = ownParts(e?.message); if (mend === null) throw e; return refuse(what, mend); } };

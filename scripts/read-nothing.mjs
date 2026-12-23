@@ -28,9 +28,9 @@ import { shown } from "./reading.mjs";
 import { join, posix } from "node:path";
 import { LOCKFILE } from "./licence-scan.mjs";
 import { ownText } from "./own-read.mjs";
-import { readsNone } from "./bug-fails-first.mjs";
+import { readsNone, runnable } from "./bug-fails-first.mjs";
 import { testsElsewhere } from "./tool-hooks.mjs";
-import { testsListed } from "./shape-files.mjs";
+import { lsFiles, testsListed } from "./shape-files.mjs";
 import { CODE, DEFAULT as TYPES, PYTHON, PYTHON_DEFAULT } from "./types.mjs";
 
 // The rules each of the core's scripts holds, by its path under scripts/, as scripts/holders/ names them: those of the
@@ -42,16 +42,13 @@ function rulesHeldBy(manifest) {
   return by;
 }
 
-// How many files a lister gives, or null where git refuses its pathspecs (one that leaves the project): the check then
-// fails, as no check that passes on nothing (that its failure says no mend yet is #924).
-const count = list => { try { return list().length; } catch { return null; } };
-
+// Let listing failures reach the reports. Returning null here would give the check credit for reading code.
 // Why the shape check read nothing, or null where it read something; the third, its config as readNothing reads it.
 function shapeWhy(manifest, root, { at, text, config }) {
   const off = offBy(manifest);
   if (off) return `the manifest's *shape check* is \`none\`, which turns it off: ${off}`;
   if (text === null) return `the project holds no \`${at}\`, the check's config`;
-  if (config && count(() => codeListed(config, root)) === 0) return `\`${at}\` names under "code" and "tests" no file the check's readers know (${LANGUAGES.join(", ")})`;
+  if (config && !codeListed(config, root).length) return `\`${at}\` names under "code" and "tests" no file the check's readers know (${LANGUAGES.join(", ")})`;
   return null;
 }
 
@@ -62,7 +59,7 @@ function strengthWhy(manifest, root, read, { at, text, config }) {
   if (tool.none !== undefined) return "the manifest's *mutation tool* is `none`";
   if (folder && read(`${folder}/package-lock.json`) === null) return `the manifest's *mutation tool* runs Stryker from \`${folder}\`, which holds no lock file to install it from, so no job installs it and the check says it did not measure`;
   if (text === null) return `the measure waits for \`${at}\`, the shape check's config, whose files it measures`;
-  if (config && count(() => measuredCode(config, root)) === 0) return `\`${at}\` names under "code" no file it measures: none that is no test, in a language the core knows by its ending`;
+  if (config && !measuredCode(config, root, lsFiles).length) return `\`${at}\` names under "code" no file it measures: none that is no test, in a language the core knows by its ending`;
   return null;
 }
 
@@ -111,9 +108,9 @@ function bugWhy(root, manifest, read, { at, text, config }) {
   const away = testsElsewhere(manifest, "linux");
   if (away) return `the project's tests run on ${away} alone (its manifest's row *test system*), and it runs on Linux, so it runs none on the base: the run the bug's builder records on the pull request shows its test fail there`;
   if (text === null) return `the project holds no \`${at}\`, the shape check's config, whose "tests" give the files it runs`;
-  let tests = [];
-  try { tests = config ? testsListed(config, root) : []; } catch { /* (git refused its pathspecs: the shape check fails on it itself) */ }
-  return readsNone(read("package.json"), tests);
+  // Another runner needs no inventory. Otherwise let the step and report mark a refused list unread.
+  const pkg = read("package.json");
+  return runnable([], pkg).why ?? readsNone(pkg, config ? testsListed(config, root) : []);
 }
 
 // Why the type check reads nothing, or null where it reads something or the project holds no code it reads: code of the
