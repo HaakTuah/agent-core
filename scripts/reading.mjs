@@ -696,7 +696,8 @@ const QUIET = { GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1", GCM_INTERACTIV
 const ELSEWHERE = /^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE)$/i;
 const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !ELSEWHERE.test(name) && name.toUpperCase() !== "GIT_ATTR_SOURCE"));
 let until = Infinity; // (the hook's line has eight seconds for all its calls together: past them each call fails at once)
-const git = (dir, ...args) => {
+const git = (dir, ...args) => gitOutput(dir, args);
+function gitOutput(dir, args, { requireQuiet = false } = {}) {
   const left = until - Date.now();
   if (left <= 0) return null;
   const env = { ...gitEnv, ...QUIET };
@@ -704,9 +705,10 @@ const git = (dir, ...args) => {
   if (args[0] === "--literal-pathspecs") {
     for (const key of Object.keys(env)) if (/^GIT_(?:GLOB|NOGLOB|ICASE)_PATHSPECS$/iu.test(key)) delete env[key];
   }
-  const r = spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", ...args], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"], timeout: Math.min(10000, left), env });
+  const r = spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", ...args], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", requireQuiet ? "pipe" : "ignore"], timeout: Math.min(10000, left), env });
+  if (requireQuiet && r.stderr !== "") return null;
   return r.status === 0 && !r.error && !r.signal ? r.stdout : null;
-};
+}
 // The project's main as its remote holds it, by its whole name: a tag or a branch named origin/main stands for nothing.
 const MAIN = "refs/remotes/origin/main";
 const startOf = (dir, base = MAIN) => git(dir, "merge-base", "--end-of-options", base, "HEAD")?.trim();
@@ -718,7 +720,9 @@ export const ownOf = (paths, prefix) => (prefix ? paths.filter(p => !p.startsWit
 export function changed(dir, base, specs = [], attrs = []) {
   const from = base || startOf(dir);
   if (!from) return null;
-  const diff = git(dir, ...attrs, "diff", "--name-only", "--no-renames", "-z", "--end-of-options", from, "--", ...specs), fresh = git(dir, ...attrs, "ls-files", "--others", "--exclude-standard", "-z", "--", ...specs);
+  const diff = git(dir, ...attrs, "diff", "--name-only", "--no-renames", "-z", "--end-of-options", from, "--", ...specs);
+  // ls-files can skip a directory with only a warning. Keep it private. Diff can warn about line endings alone.
+  const fresh = gitOutput(dir, [...attrs, "ls-files", "--others", "--exclude-standard", "-z", "--", ...specs], { requireQuiet: true });
   if (fresh === null || diff === null || (fresh && !fresh.endsWith("\0")) || (diff && !diff.endsWith("\0"))) return null;
   return [...new Set(`${diff}\0${fresh}`.split("\0").filter(Boolean))];
 }
@@ -922,7 +926,7 @@ async function reportSystems(dir, { manifest, prefix }, diff, target, issues) {
 }
 
 function changedNotes(argv, { diff, prefix, config, self }, notes) {
-  if (argv.includes("--changed") && diff === null) notes.push("the changed paths could not be read from git: give each with --path");
+  if (argv.includes("--changed") && diff === null) notes.push("the changed paths could not be read from git: give each with --path for current rules only. Resolve any Git warnings and rerun --changed to include rules from the base.");
   if (prefix && argv.includes("--changed") && !config) notes.push(`no path of this project's own has a kind: to have a changed screen or the like call its module, name each folder in ${OWN[0]} as { "paths": { "<folder>/": "<kind>" } } (${self} --kinds lists the kinds)`);
   return notes;
 }
