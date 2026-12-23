@@ -9,8 +9,15 @@ clone separate from your project. Check the Git minimum in the kit and the Node 
 [.node-least](../.node-least). The scripts also use npm and tar.
 
 Inspect the staged diff. The kit names the files it left alone and the lines you need to fill in.
-Read the settings [only the owner gives](reference-settings.md). A verdict of `attached: yes`
-means the copy passed the attachment checks. For an existing project, the first task is still
+Read the settings [only the owner gives](reference-settings.md).
+
+`attached: yes` means the completed checks found no blocker. The kit's full report lists missing
+comparisons under `Not read` and checks with no input under `Read nothing here`. Neither counts
+toward the verdict. To see the full report after a one-line sync verdict, run
+`node core/scripts/attached.mjs` from the project root. If you need a missing comparison,
+run it again when the information is available.
+
+For an existing project, the first task is still
 [reading the project against the core](../tasks/core-reading.md). The kit records that reading
 itself where there is nothing to read. The release trial measures time to attachment in an empty
 repository and the bytes a builder reads at startup (`scripts/adoption.mjs`).
@@ -89,7 +96,7 @@ discard the disposable clone. The original checkout stays at its previous tree.
    owner's part)"), which provider parts changed and what to reassess, what the project holds twice or against the core
    (`scripts/twice.mjs`), once, where the check of a commit's address is new to the project, how many commits its main
    already holds under another address (`scripts/history-addresses.mjs`; a number alone), the line `Read for it:`
-   (`scripts/reading.mjs`) and, last, one line that says whether the project then holds the core whole and wired,
+   (`scripts/reading.mjs`) and, last, the one-line [attachment verdict](#starting-or-migrating),
    `attached: yes` or `attached: no` with how many things stand in the way (`scripts/attached.mjs`, which lists each with
    its mend when a session runs it), for the sync PR's description, and each is done in a PR of its own once the sync is merged, nothing waiting on it (`core-changes/projects.md`'s "A
    release says what it asks, step by step"). The core's
