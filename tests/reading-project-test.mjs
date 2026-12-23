@@ -7,6 +7,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { copied } from "../scripts/core-path-scratch.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { READ_LINE, coreAt, knownOf, leftOut, library, lineMend, listed, reading, taken } from "../scripts/reading.mjs";
 import { eq, file, run, scratchProject } from "../scripts/reading-scratch.mjs";
@@ -166,6 +167,8 @@ config(["core/tests"]);
 const copyPaths = ["core/tests/ex.mjs", "./core/tests/ex.mjs", ".\\core\\tests\\ex.mjs"];
 ok(copyPaths.every(file => !testLine(file).includes("core/tasks/tests.md")), "explicit spellings of paths in the copy are excluded even when the suite matches them");
 fs.rmSync(shape);
+ok(testLine("tests/x-test.mjs").includes("core/tasks/tests.md") && !testLine("qa/run.js").includes("core/tasks/tests.md"),
+  "a genuinely absent configuration restores only the usual test names");
 ok(copyPaths.every(file => !testLine(file).includes("core/tasks/tests.md")), "explicit paths in the copy are excluded with the fallback forms too");
 for (const [name, text] of Object.entries({ empty: '{"tests":[]}', malformed: "{", mixed: '{"tests":["other",1]}', string: '{"tests":"other"}' })) {
   fs.writeFileSync(shape, text);
@@ -230,9 +233,20 @@ config(["qa"]);
 fs.writeFileSync(path.join(project, "pipe.mjs"), `
   import child from "node:child_process";
   import fs from "node:fs";
+  import path from "node:path";
   import { syncBuiltinESMExports } from "node:module";
   const run = child.spawnSync;
   const fault = JSON.parse(fs.readFileSync("fault.json", "utf8"));
+  if (fault?.file) {
+    const read = fs[fault.method];
+    let attempts = 0;
+    fs[fault.method] = (file, ...args) => {
+      if (file === path.resolve(fault.file) && ++attempts > (fault.allow ?? 0)) {
+        throw Object.assign(new Error("private-sample"), { code: "EACCES" });
+      }
+      return read(file, ...args);
+    };
+  }
   if (fault?.elapsed !== undefined) Date.now = () => 0;
   let updates = 0;
   child.spawnSync = (cmd, args, opts) => {
@@ -254,6 +268,81 @@ const withFault = (fault, ...args) => {
   fs.writeFileSync(path.join(project, "fault.json"), JSON.stringify(fault));
   return invoke(["--import", "./pipe.mjs", reader], ...args);
 };
+// #3236: a missing configuration permits fallback names. A failed lookup or read cannot.
+const settings = "checks/custom.json";
+for (const [method, args] of [["lstatSync", ["builder", "--changed", "HEAD", "--line"]], ["openSync", readingArgs]]) {
+  const failed = withFault({ file: settings, method }, ...args);
+  ok(failed.status === 1 && failed.stdout === "" && /test suite.*unknown.*Mend:.*read access/u.test(failed.stderr) &&
+    mended(failed.stderr) && !failed.stderr.includes("private-sample"),
+    `a failed ${method} on the shape configuration stops the reading with a remedy`, failed.stdout + failed.stderr);
+}
+// A project's own roles and floor must not take over when its copy cannot be identified.
+for (const dir of ["roles", "floor"]) fs.mkdirSync(path.join(project, dir));
+fs.writeFileSync(path.join(project, "floor/security.md"), "# Floor\n");
+fs.writeFileSync(path.join(project, "roles/builder.md"), "# Builder\n\nRead at the start by the role `builder`.\n");
+const manifest = "core-manifest.md";
+for (const [file, method] of [[manifest, "openSync"], [manifest, "lstatSync"], ["core", "lstatSync"],
+  ["core/roles", "lstatSync"], ["core/floor/security.md", "lstatSync"]]) {
+  const failed = withFault({ file, method }, ...readingArgs, "--line");
+  ok(failed.status === 1 && failed.stdout === "" && /core-manifest\.md.*Mend:.*read access/u.test(failed.stderr) &&
+    mended(failed.stderr) && !failed.stderr.includes("private-sample"),
+    `a failed ${method} on ${file} stops project selection before the reading line`, failed.stdout + failed.stderr);
+}
+const restored = withFault({ file: manifest, method: "openSync", allow: 1 }, ...readingArgs, "--line");
+ok(restored.status === 0 && listed(restored.stdout)?.includes("core/tasks/tests.md"),
+  "restoring the suite restores its reading even if the project manifest can be opened only once", restored.stdout + restored.stderr);
+// At the outer root there is no default copy. A Core: line makes its named copy required.
+for (const dir of ["roles", "floor"]) fs.renameSync(path.join(project, dir), path.join(tmp, dir));
+const outer = path.join(tmp, manifest);
+fs.writeFileSync(outer, "# Core manifest\n");
+const bare = run(tmp, "builder");
+ok(bare.status === 0 && /^  roles\/builder\.md$/mu.test(bare.out), "a manifest with no Core: line still permits the core's own root", bare.out);
+fs.writeFileSync(outer, copied("project/core/"));
+const declared = () => run(tmp, "builder", "--path", "tests/example.js", "--line");
+const complete = declared();
+ok(complete.status === 0 && listed(complete.out)?.includes("project/core/tasks/tests.md"), "a declared nested copy supplies its test guidance", complete.out);
+for (const marker of ["roles", "floor/security.md"]) {
+  const source = path.join(project, "core", marker), away = path.join(tmp, "held");
+  fs.renameSync(source, away);
+  const absent = declared();
+  ok(coreAt(tmp) === "" && absent.status === 1 && listed(absent.out) === null && mended(absent.out),
+    `without ${marker} the installed lookup still finds the root but a plan needs the declared copy`, absent.out);
+  fs.renameSync(away, source);
+}
+ok(eq(declared(), complete), "restoring the declared copy restores the original plan");
+// #3242: only absence lets a lower-priority project configuration supply path kinds.
+const primary = "checks/reading.json", alternate = ".github/reading.json";
+const first = path.join(project, primary), second = path.join(project, alternate), saved = fs.readFileSync(first);
+const mapped = ["builder", "--path", "lab/sample.js", "--line"];
+fs.writeFileSync(first, '{"paths":{"lab/":"test"}}');
+fs.writeFileSync(second, '{"paths":{"lab/":"update"}}');
+const shadowed = withFault({ file: alternate, method: "openSync" }, ...mapped);
+ok(shadowed.status === 0 && eq(listed(shadowed.stdout)?.sort(), ["core/tasks/test-writing.md", "core/tasks/tests.md"]),
+  "the primary map selects only the test guides taken, without reading the alternate");
+const denied = { file: primary, method: "openSync" };
+const changedMap = withFault(denied, "builder", "--changed", "HEAD", "--line");
+ok(changedMap.status === 1 && changedMap.stdout === "" && mended(changedMap.stderr), "changed paths need the project map too");
+for (const args of [[], ["--path", "core/lab/sample.js"]]) {
+  const role = withFault(denied, "builder", ...args);
+  ok(role.status === 0 && role.stdout.includes("core/roles/builder.md"), "a reading without project paths needs no map");
+}
+for (const file of [primary, alternate]) {
+  for (const method of ["openSync", "lstatSync"]) {
+    const failed = withFault({ file, method }, ...mapped);
+    ok(failed.status === 1 && failed.stdout === "" && failed.stderr.includes(file) && mended(failed.stderr) &&
+      !failed.stderr.includes("private-sample"), `a failed ${method} on ${file} supplies no partial or alternate plan`, failed.stdout + failed.stderr);
+  }
+  ok(testLine("lab/sample.js").includes(file === primary ? "core/tasks/tests.md" : "core/tasks/updates.md"),
+    `path guidance returns when ${file} is readable`);
+  if (file === primary) {
+    fs.writeFileSync(first, '{"paths":[]}');
+    ok(eq(testLine("lab/sample.js"), []), "an invalid paths object gives no kinds and still shadows the alternate");
+  }
+  fs.rmSync(path.join(project, file));
+}
+ok(eq(testLine("lab/sample.js"), []), "a project without either map gives the path no kind");
+fs.writeFileSync(first, saved);
+
 const planned = withFault(null, "builder", "--path", "outside.js", "--path", "qa/run.js", "--path", "qa");
 ok(planned.status === 0 && planned.stderr === "" && /core\/tasks\/tests\.md +the path qa\/run\.js/u.test(planned.stdout),
   "a stalled input pipe cannot hide a planned test even with a file of its parent directory's name", planned.stdout + planned.stderr);

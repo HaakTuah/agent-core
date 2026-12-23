@@ -172,12 +172,15 @@ test("#3243: a failed suite read leaves path selection unknown until access retu
   }
   assert.deepEqual(compare(), clean);
   const at = path.join(core, config);
-  const denied = t.mock.method(fs, "lstatSync", (name, ...rest) => {
-    if (name === path.join(core, ".github")) throw new Error("lookup failed");
-    return lstatSync(name, ...rest);
-  });
-  assert.equal(compare().contrast, "unknown");
-  denied.mock.restore();
+  for (const entry of [".github", "core-manifest.md"]) {
+    const denied = t.mock.method(fs, "lstatSync", (name, ...rest) => {
+      if (name === path.join(core, entry)) throw new Error("lookup failed");
+      return lstatSync(name, ...rest);
+    });
+    assert.equal(compare().contrast, "unknown", entry);
+    denied.mock.restore();
+    assert.deepEqual(compare(), clean);
+  }
   writeFileSync(at, suite.padEnd(TEST_CONFIG_BYTES));
   assert.deepEqual(compare(), clean);
   writeFileSync(at, suite.padEnd(TEST_CONFIG_BYTES + 1));

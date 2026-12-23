@@ -24,7 +24,7 @@
 // run commands turned off, and what it reads of an issue is data: a label or a word there picks among the core's own
 // files and can name no other.
 // Last line: yes
-// Done: Reject invalid reading declarations and role starts in --check, and stop if a required module or role cannot be read from the checkout.
+// Done: Reject invalid reading declarations and role starts in --check. Refuse a checkout plan with uncertain project selection or unreadable required modules, roles, suite settings or path maps.
 //
 //   node core/scripts/reading.mjs <role> [--tool <t>]... [--kind <k>]... [--issue <n or an inbox file>] [--path <p>]...
 //   node core/scripts/reading.mjs <role> --changed [<base>]   for the paths changed since <base> (where the branch
@@ -202,9 +202,26 @@ export function gather(read, list) {
 export const pathIn = manifest => /^Core: \S+(?: at [0-9a-f]{40}, copied whole|, carried by (?:[A-Za-z0-9_][A-Za-z0-9._-]*\/)+) under ((?:[A-Za-z0-9_][A-Za-z0-9._-]*\/)+)(?= |$)/mu.exec(String(manifest ?? ""))?.[1] ?? "core/";
 // Where the core lies under `dir`: the manifest's path in a project (core/ as a rule), "" in the core's own repository,
 // null where neither holds its roles and floor.
-export function coreAt(dir) {
-  const manifest = regular(dir, "core-manifest.md"); // (null: the core's own root, or no project)
-  return [...(manifest === null ? [] : [pathIn(manifest)]), ""].find(prefix => real(dir, `${prefix}roles`) === "folder" && real(dir, `${prefix}${FLOOR}`) === "file") ?? null;
+export const coreAt = dir => coreLocation(dir).prefix;
+const declaresCopy = manifest => /^Core: /mu.test(manifest ?? "");
+// Keep the manifest for selection. A root matching the same layout cannot settle a failed
+// lookup of the copy. Keep that failure for the checkout plan, even when listing other faults.
+function coreLocation(dir, { plan = false } = {}) {
+  const entry = checkoutEntry(dir, "core-manifest.md");
+  const manifest = entry && regularAt(dir, entry);
+  let uncertain = entry !== null && manifest === null;
+  const holds = (file, kind) => {
+    const found = checkoutEntry(dir, file);
+    if (!found) return false;
+    if (found.kind === kind) return true;
+    uncertain = true;
+    return false;
+  };
+  // Installed description checks also inspect the root. A plan needs the copy a project names.
+  const candidates = manifest === null ? [] : [pathIn(manifest)];
+  if (!plan || !declaresCopy(manifest)) candidates.push("");
+  const prefix = candidates.find(p => holds(`${p}roles`, "folder") && holds(`${p}${FLOOR}`, "file")) ?? null;
+  return { prefix, manifest: prefix ? manifest : null, uncertain };
 }
 // What stands at the path `rel` under `dir`: "file" or "folder" where it and each folder on the way to it is a real one,
 // "link" where any of them is a symbolic link, null where one is missing, a pipe or a device. Each part is read with
@@ -224,6 +241,11 @@ function walk(dir, rel) {
   return { kind, at };
 }
 export const real = (dir, rel) => walk(dir, rel).kind;
+// Only a missing component establishes absence. Preserve links and lookup errors for the caller.
+export function checkoutEntry(dir, file) {
+  const entry = walk(dir, file);
+  return entry.error?.code === "ENOENT" ? null : entry;
+}
 // The one reader (own-read.mjs), imported late as guards.mjs is, and only where this file is run or imported from its
 // own folder: handed to node on its input, as the start hook hands it, nothing stands beside it (a file of that name in
 // the folder it is run from is the branch's, never read as code), and that mode reads from git alone.
@@ -237,7 +259,8 @@ const { own: ownMend } = import.meta.url.endsWith("/reading.mjs") ? await import
 // an endless device or to a file outside the checkout), at its own place or on the way to it, a device, a pipe, a
 // folder or a file past 64 mebibytes reads as no file (#848): so a manifest is read whole where pr-reads.mjs holds its
 // lines to core.yml's reading of them.
-export const regular = (dir, rel) => { const w = walk(dir, rel); return w.kind === "file" ? own?.ownText(w.at, { root: dir, linked: false, bound: 64 << 20 }) ?? null : null; };
+const regularAt = (dir, { kind, at }, bound = 64 << 20) => kind === "file" ? own?.ownText(at, { root: dir, linked: false, bound }) ?? null : null;
+export const regular = (dir, rel) => regularAt(dir, walk(dir, rel));
 // git's answer to a read, `r` as spawnSync gives it: its output where git ended well, null where git ended saying it
 // holds no such thing. A read that did not finish (past its buffer, past its time, stopped by a signal, never started)
 // is neither, and is thrown as a failure with its mend, which a check's guard (mend.mjs) prints as it stands, so that
@@ -393,9 +416,11 @@ export function taken(lib, out, prefix = "") {
 
 // The kinds a project gives its own paths, [{ path, kind }], from its config's text ({ "paths": { "<path>": "<kind>" } }).
 export const OWN = ["checks/reading.json", ".github/reading.json"];
+const pathConfig = read => OWN.reduce((text, file) => text ?? read(file), null);
 export function ownPaths(text) {
   let paths = null;
-  try { paths = JSON.parse(String(text ?? "")).paths; } catch { /* (no config, or none that reads: no path of its own has a kind) */ }
+  if (!text) return [];
+  try { paths = JSON.parse(String(text)).paths; } catch { /* (no valid map: no path of its own has a kind) */ }
   return Object.entries(paths !== null && typeof paths === "object" && !Array.isArray(paths) ? paths : {}).filter(([p, k]) => p && typeof k === "string" && WORD.test(k)).map(([p, kind]) => ({ path: p, kind }));
 }
 
@@ -792,6 +817,18 @@ function taskOf(argv, dir, lib, self) {
   return { kinds: given, named, notes, issues };
 }
 
+// Only a missing entry permits the checkout to fall back. A file lost after lookup was not read.
+function checkoutSetting(dir, file, { suite = false } = {}) {
+  const entry = checkoutEntry(dir, file);
+  if (!entry) return null;
+  const text = regularAt(dir, entry, suite && file !== "AGENTS.md" ? TEST_CONFIG_BYTES : undefined);
+  if (text !== null) return text;
+  if (!suite) throw new UnreadPaths(ownMend`FAIL: the project's path kinds are unknown. Mend: restore read access to ${file} as a regular file within 64 MiB, without links, and run again`);
+  throw new UnreadPaths(ownMend`FAIL: the configured test suite could not be read, so its reading is unknown. Mend: restore read access to the rules and shape configuration, use regular files without links, keep the configuration within ${TEST_CONFIG_BYTES / (1 << 20)} MiB and run again`);
+}
+
+export const checkoutSpecs = (dir, manifest) => testSpecs(manifest, f => checkoutSetting(dir, f, { suite: true }));
+
 // Read hand-given paths and Git's path list separately. An explicit path may not exist yet. Changed paths also
 // keep any obligations from the base, even when a suite or its last test is removed by this branch.
 async function taskPaths(argv, dir, prefix, manifest, all) {
@@ -802,7 +839,7 @@ async function taskPaths(argv, dir, prefix, manifest, all) {
   if (diff === null && argv.includes("--changed") && argv.includes("--line")) {
     throw new UnreadPaths(ownMend`FAIL: Git could not list the changed paths, so the required reading is unknown. Mend: check the checkout and rerun --changed with a readable base`);
   }
-  const specs = explicit.length || paths.length ? testSpecs(manifest, f => regular(dir, f)) : null;
+  const specs = explicit.length || paths.length ? checkoutSpecs(dir, manifest) : null;
   const nowTest = testsByPath(paths, specs, wanted => changed(dir, base, wanted));
   const virtual = explicit.length && Array.isArray(specs) ? (await import("./reading-pathspec.mjs")).matchTestPaths : null;
   const handTest = testsByPath(explicit, specs, wanted => virtual?.(dir, explicit, wanted) ?? null);
@@ -830,7 +867,7 @@ function baseRequired(dir, { base, paths, prefix, all, specs, nowTest }) {
   const attrs = attributeArgs(baseSpecs, base);
   const isTest = !attrs.length && JSON.stringify(baseSpecs) === JSON.stringify(specs) ? nowTest : testsByPath(paths, baseSpecs, wanted => changed(dir, base, wanted, attrs));
   const lib = taken(all, leftOut(manifest, knownOf(all)), prefix);
-  const own = prefix ? ownPaths(OWN.reduce((text, file) => text ?? from(file), null)) : [];
+  const own = prefix ? ownPaths(pathConfig(from)) : [];
   return pathReading(lib, paths, own, budget(), isTest);
 }
 // The start hook's line: what the paths changed on the checked-out branch call for, by the roles, modules and config
@@ -856,7 +893,7 @@ export function hookLine(dir, ms = 8000) {
   // (the core's own repository is told by the script it tracks, as core-path.mjs's coreItself tells it, whatever manifest stands at its root, #1842; this file imports none)
   const own = read("scripts/core-path.mjs") !== null, manifest = own ? null : read("core-manifest.md"), prefix = manifest === null ? "" : pathIn(manifest);
   // (main tracking both the core's script and a manifest with a "Core:" line is said, never read as the core in silence: core-both.mjs, #1843)
-  const both = own && /^Core: /mu.test(read("core-manifest.md") ?? "") ? ownMend`Note: main tracks scripts/core-path.mjs, which marks the core's own repository, and core-manifest.md with a "Core:" line, which marks a project, so this branch is read as the core. Mend: take scripts/core-path.mjs out of the project's own files (core-both.mjs).` : null;
+  const both = own && declaresCopy(read("core-manifest.md")) ? ownMend`Note: main tracks scripts/core-path.mjs, which marks the core's own repository, and core-manifest.md with a "Core:" line, which marks a project, so this branch is read as the core. Mend: take scripts/core-path.mjs out of the project's own files (core-both.mjs).` : null;
   // (the core's files from main's tree, or, where a library's submodule carries the core, from the library's commit main
   // pins, in the submodule's own repository: kinds/repositories.md)
   const inCore = treeOf(dir, manifest, prefix);
@@ -892,13 +929,17 @@ const failed = lines => lines.length && import("./guards.mjs").then(g => lines.f
 
 // Where the core lies under `dir`, its roles and modules, and the project's manifest; the exit code, said, where the
 // core is not there or a link stands where its rules do.
-function located(dir) {
-  const prefix = coreAt(dir);
-  if (prefix === null) { console.error(ownMend`FAIL: the core's roles/ and floor/ are not here as a real folder and file, none of them or the folders above them a link. Mend: run it from the project's root, where core-manifest.md names the core's path, or from the core's own root; where the core's copy is a link, put the copy itself in its place`); return 1; }
-  const manifest = prefix ? regular(dir, "core-manifest.md") : null; // (leftOut reads none as no line)
+function located(dir, check) {
+  const { prefix, manifest, uncertain } = coreLocation(dir, { plan: true });
+  if (uncertain) {
+    console.error(ownMend`FAIL: cannot determine the core's location from core-manifest.md, roles/ and floor/security.md. Mend: restore read access to the manifest (at most 64 MiB) and the core's folders and files, without links, and run again`);
+    // --check also reports links wherever it finds the rules.
+    if (!check || prefix === null) return 1;
+  }
+  if (prefix === null) { console.error(ownMend`FAIL: cannot find the core's roles/ and floor/security.md. Mend: run it from the project's root or the core's own root and restore the complete core at the path core-manifest.md names, without links`); return 1; }
   const all = library(dir, prefix);
   failed(all.links.map(l => ownMend`FAIL: ${displayedPath(l)} is a symbolic link where the core's rules stand, and is read as nothing. Mend: put the file or folder itself in its place, or take the link out`));
-  if (all.links.length) return 1;
+  if (uncertain || all.links.length) return 1;
   return { prefix, all, manifest };
 }
 
@@ -909,15 +950,16 @@ function missingContext(argv, task, diff) {
 async function main(argv) {
   const dir = process.cwd();
   if (argv.includes("--hook")) { const line = hookLine(dir); if (line) console.log(line); return 0; }
-  const core = located(dir);
+  const core = located(dir, argv.includes("--check"));
   if (typeof core === "number") return core;
   const { prefix, all, manifest } = core;
   const lib = taken(all, leftOut(manifest, knownOf(all)), prefix), at = f => `${prefix}${f}`, self = `node ${prefix}scripts/reading.mjs`;
   const mode = alone(argv, dir, prefix, lib, all);
   if (mode !== null) return mode;
   const role = argv[0] && !argv[0].startsWith("--") ? argv[0] : "", tools = many(argv, "--tool"), task = taskOf(argv, dir, lib, self);
-  const config = prefix ? OWN.find(f => real(dir, f) === "file") : undefined, own = config ? ownPaths(regular(dir, config)) : [];
   const { paths, isTest, required, diff, target, baseSetup } = await taskPaths(argv, dir, prefix, manifest, all);
+  const config = prefix && paths.length ? pathConfig(f => checkoutSetting(dir, f)) : undefined;
+  const own = ownPaths(config);
   if (argv.includes("--line")) {
     line([...calledByPaths(lib, paths, own, budget(), isTest), ...required], at);
     return 0;
@@ -930,7 +972,7 @@ async function main(argv) {
   if (got.error) { console.error(`FAIL: ${got.error}`); return 1; }
   const held = new Set([...got.start, ...(got.loaded ?? []), ...got.task.map(c => c.file)]);
   got.task.push(...required.filter(c => !held.has(c.file)));
-  print(role, got, f => displayedPath(at(f)), tools.length > 0, changedNotes(argv, { diff, prefix, config, self }, task.notes));
+  print(role, got, f => displayedPath(at(f)), tools.length > 0, changedNotes(argv, { diff, config, self }, task.notes));
   if (argv.includes("--changed")) await reportSystems(dir, core, diff, target, task.issues);
   return 0;
 }
@@ -952,9 +994,9 @@ async function reportSystems(dir, { manifest, prefix }, diff, target, issues) {
   } catch { console.log("Changed systems: report unavailable. Review the shape config, changed paths and issue together."); }
 }
 
-function changedNotes(argv, { diff, prefix, config, self }, notes) {
+function changedNotes(argv, { diff, config, self }, notes) {
   if (argv.includes("--changed") && diff === null) notes.push("the changed paths could not be read from git: give each with --path for current rules only. Resolve any Git warnings and rerun --changed to include rules from the base.");
-  if (prefix && argv.includes("--changed") && !config) notes.push(`no path of this project's own has a kind: to have a changed screen or the like call its module, name each folder in ${OWN[0]} as { "paths": { "<folder>/": "<kind>" } } (${self} --kinds lists the kinds)`);
+  if (argv.includes("--changed") && config === null) notes.push(`no path of this project's own has a kind: to have a changed screen or the like call its module, name each folder in ${OWN[0]} as { "paths": { "<folder>/": "<kind>" } } (${self} --kinds lists the kinds)`);
   return notes;
 }
 function line(called, at) {

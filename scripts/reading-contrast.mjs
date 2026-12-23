@@ -11,15 +11,13 @@
 // parts at every start, even when reading.mjs lists them with the task modules.
 // "onDemand" is the whole rule by lookup, also the rule body if printed on failure.
 // contrast() measures plans only. Deltas are R minus A.
-import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { MANIFEST } from "./core-path.mjs";
 import { counted } from "./file-size.mjs";
 import { entryFile, FILE, holderOf, hook, PATHS } from "./holder-form.mjs";
 import { named } from "./holders.mjs";
-import { readOwn } from "./own-read.mjs";
-import { budget, FLOOR_WHEN, importedBy, kindsOf, library, outSet, reading, real, regular, taken, TEST_CONFIG_BYTES, testsByPath, testSpecs } from "./reading.mjs";
+import { budget, checkoutEntry, checkoutSpecs, FLOOR_WHEN, importedBy, kindsOf, library, outSet, reading, real, regular, taken, testsByPath } from "./reading.mjs";
 import { matchTestPaths, validName } from "./reading-pathspec.mjs";
 import { sha256 } from "./replay-record.mjs";
 import { context, find, ofCheck, whole } from "./rule.mjs";
@@ -28,25 +26,9 @@ import { fingerprint, rulesOf } from "./rules.mjs";
 
 const lf = text => text.replaceAll("\r\n", "\n");
 
-// regular() treats failed lookups like absence. Only a missing component permits
-// that fallback here, so check each folder before looking below it.
-function suiteOf(root, agents) {
-  return testSpecs(agents, file => {
-    const target = path.join(root, file);
-    let at = root;
-    for (const part of file.split("/")) {
-      at = path.join(at, part);
-      const stat = fs.lstatSync(at, { throwIfNoEntry: false });
-      if (!stat) return null;
-      if (at === target ? !stat.isFile() : !stat.isDirectory()) throw new Error("not a plain test config");
-    }
-    return readOwn(target, { root, linked: false, bound: TEST_CONFIG_BYTES });
-  });
-}
-
 function planned(root, { tool, kinds = [], paths, named = [] }) {
   const source = library(root, ""), lib = taken(source, outSet());
-  if (source.links.length || real(root, MANIFEST)) return { missing: "plain core files" };
+  if (source.links.length || checkoutEntry(root, MANIFEST)) return { missing: "plain core files" };
   if (!Object.values(lib.modules).some(m => m?.tools.includes(tool))) return { missing: "tool" };
   const known = kindsOf(lib);
   if (kinds.some(k => !known.has(k))) return { missing: "task kind" };
@@ -54,7 +36,7 @@ function planned(root, { tool, kinds = [], paths, named = [] }) {
   const agents = regular(root, "AGENTS.md"), within = budget();
   if (agents === null) return { missing: "AGENTS.md" };
   const read = file => file === "AGENTS.md" ? agents : regular(root, file);
-  const specs = paths.length ? suiteOf(root, agents) : null;
+  const specs = paths.length ? checkoutSpecs(root, agents) : null;
   const isTest = testsByPath(paths, specs, wanted => matchTestPaths(root, paths, wanted));
   const builder = { role: "builder", tools: [tool] };
   const toolOnly = reading(lib, builder);
