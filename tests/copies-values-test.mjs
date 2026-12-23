@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { parserLeftOut } from "../scripts/packages.mjs";
-import { loadedBy, removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
+import { copiesIn, removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { pinsIn, patternsIn, widens } from "../scripts/copies-values.mjs";
 import { MARK } from "../scripts/core-owned.mjs";
 
@@ -83,7 +83,6 @@ ok(patterns(`const a = ${LONG};\nconst b = /[a-z]+/u;\nconst s = "${LONG.replace
 ok(patterns(`const x = <div>{1}</div>;\nconst r = ${LONG};\n`, "a.jsx").join() === LONG, "a file of JSX is read with its elements");
 
 // ---- the check, in a project ----
-const here = fileURLToPath(new URL("../scripts/", import.meta.url));
 const dir = scratchDir("copies-values-test-");
 
 // (a sync never fails here, so no file the kit writes that carries no mark of the core's may hold a pin: only the
@@ -98,11 +97,7 @@ try {
   const drop = f => fs.rmSync(path.join(dir, f), { force: true });
   const g = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   const commit = what => { g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", what); return g("rev-parse", "HEAD").trim(); };
-  fs.mkdirSync(path.join(dir, "core/scripts"), { recursive: true });
-  for (const f of loadedBy("copies.mjs", { staticOnly: true })) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
-  fs.cpSync(path.join(here, "schemas"), path.join(dir, "core/scripts/schemas"), { recursive: true });
-  fs.cpSync(path.join(here, "..", ".packages"), path.join(dir, "core/.packages"), { recursive: true, filter: parserLeftOut });
-  fs.copyFileSync(path.join(here, "..", ".gitignore"), path.join(dir, "core/.gitignore"));
+  copiesIn(dir, parserLeftOut);
   const config = more => put("checks/copies.json", `${JSON.stringify({ baseline: "checks/copies-baseline.json", code: ["src/*.mjs", "core/scripts/*.mjs"], prose: [], tests: ["test/"], ...more })}\n`);
   config({});
   put("checks/copies-baseline.json", '{ "windows": {} }\n');

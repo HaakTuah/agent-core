@@ -5,10 +5,9 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { parserLeftOut } from "../scripts/packages.mjs";
-import { loadedBy, removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
+import { copiesIn, removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { keyOf } from "../scripts/copies-values.mjs";
 
 let failed = 0;
@@ -16,8 +15,6 @@ const ok = (cond, what, detail = "") => { console.log(`${cond ? "ok  " : "FAIL"}
 // (made-up values of each form: no real pin)
 const made = (seed, n) => Array.from({ length: n }, (_, i) => "0123456789abcdef"[(seed * 7 + i * 5) % 16]).join("");
 const [SHA, DIGEST, OTHER] = [made(1, 40), made(2, 64), made(3, 40)];
-const SCRIPTS = loadedBy("copies.mjs", { staticOnly: true });
-const core = fileURLToPath(new URL("../", import.meta.url));
 const dir = scratchDir("copies-values-list-test-");
 const BASELINE = "checks/copies-baseline.json";
 
@@ -28,8 +25,7 @@ try {
   const commit = what => { g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", what); return g("rev-parse", "HEAD").trim(); };
   // (the project: the core's copy of the scripts the check runs, and a pin in two files of the project's own, one in a
   // file of its own beside the core's copy)
-  for (const f of SCRIPTS) put(`core/scripts/${f}`, fs.readFileSync(path.join(core, "scripts", f)));
-  for (const [from, to, filter] of [["scripts/schemas", "core/scripts/schemas"], [".packages", "core/.packages", parserLeftOut], [".gitignore", "core/.gitignore"]]) fs.cpSync(path.join(core, from), path.join(dir, to), { recursive: true, filter });
+  copiesIn(dir, parserLeftOut);
   put("checks/copies.json", `${JSON.stringify({ baseline: BASELINE, code: ["src/*.mjs", "core/scripts/*.mjs"], prose: [], tests: ["test/"] })}\n`);
   put(BASELINE, '{ "windows": {} }\n');
   put("src/fetch.mjs", `export const SUM = "${DIGEST}";\n`);

@@ -8,10 +8,9 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { parserLeftOut } from "../scripts/packages.mjs";
-import { loadedBy, removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
+import { copiesIn, removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { ofTest, standing, testFiles } from "../scripts/copies-tests.mjs";
 
 let failed = 0;
@@ -33,7 +32,6 @@ ok(standing([], String).length === 0 && standing(two, String).join("|").startsWi
 ok(standing(Array(12).fill(two[0]), String).length === 12 && standing(Array(12).fill(two[0]), String).at(-1) === "  and 2 more", "the note lists ten places and counts the rest");
 
 // ---- the check, in a project ----
-const here = fileURLToPath(new URL("../scripts/", import.meta.url));
 const dir = scratchDir("copies-tests-test-");
 // (made-up code: a function of ten statements, each its own line, more than 240 characters, so it is a run the check reads)
 const body = (name, rate) => [`export function ${name}(items, discount) {`, "  let subtotal = 0, delivered = 0;", "  for (const item of items) {",
@@ -46,11 +44,7 @@ try {
   const drop = f => fs.rmSync(path.join(dir, f), { force: true });
   const g = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   const commit = what => { g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", what); return g("rev-parse", "HEAD").trim(); };
-  fs.mkdirSync(path.join(dir, "core/scripts"), { recursive: true });
-  for (const f of loadedBy("copies.mjs", { staticOnly: true })) fs.copyFileSync(path.join(here, f), path.join(dir, "core/scripts", f));
-  fs.cpSync(path.join(here, "schemas"), path.join(dir, "core/scripts/schemas"), { recursive: true });
-  fs.cpSync(path.join(here, "..", ".packages"), path.join(dir, "core/.packages"), { recursive: true, filter: parserLeftOut });
-  fs.copyFileSync(path.join(here, "..", ".gitignore"), path.join(dir, "core/.gitignore"));
+  copiesIn(dir, parserLeftOut);
   const config = more => put("checks/copies.json", `${JSON.stringify({ baseline: "checks/copies-baseline.json", code: ["src/*.mjs", "test/*.mjs"], prose: [], tests: ["test/"], ...more })}\n`);
   config({});
   put("checks/copies-baseline.json", '{ "windows": {} }\n');

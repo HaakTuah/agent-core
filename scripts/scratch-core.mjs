@@ -141,6 +141,16 @@ export function loadedBy(file, { staticOnly = false, supplied = [] } = {}) {
   return [...seen];
 }
 
+/** The copies check and its inputs in a scratch project, with the test's package filter. */
+export function copiesIn(dir, filter) {
+  const to = path.join(dir, "core");
+  fs.mkdirSync(path.join(to, "scripts"), { recursive: true });
+  for (const f of loadedBy("copies.mjs", { staticOnly: true })) fs.copyFileSync(path.join(root, "scripts", f), path.join(to, "scripts", f));
+  fs.cpSync(path.join(root, "scripts/schemas"), path.join(to, "scripts/schemas"), { recursive: true });
+  fs.cpSync(path.join(root, ".packages"), path.join(to, ".packages"), { recursive: true, filter });
+  fs.copyFileSync(path.join(root, ".gitignore"), path.join(to, ".gitignore"));
+}
+
 /** What the module code `code` prints, run in a process of its own from `cwd`, stopped past `seconds`; null where it
  *  failed or was stopped. For a test of a call that may never end. */
 export function inTime(code, { cwd, seconds = 30 } = {}) {
