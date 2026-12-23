@@ -47,7 +47,7 @@ import { Busy, held, writeShrunk, writeTotal } from "./step-writers.mjs";
 import { ASIDE, asideName, pinsBack, pinsOf, stashed } from "./sync-pins.mjs";
 import { installed, listed, notInstalled } from "./packages.mjs";
 import { guardProcess } from "./revision.mjs";
-import { recovery, writtenSoFar } from "./step-targets.mjs";
+import { Unwritten, recovery, writtenSoFar } from "./step-targets.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
@@ -205,10 +205,9 @@ export function writeReport(done, how = null, name = ASIDE) {
   return [head, ...done.map(d => d.why ? `- ${d.lead}: wrote nothing, since ${d.why}.` : `- ${d.lead}: wrote ${d.wrote.map(f => `\`${shown(f)}\``).join(", ")}${d.mend ? `; still to do: ${d.mend}` : "; the step is done"}${d.left ? `; left to the project: ${d.left}` : ""}.`)].join("\n");
 }
 // What the writers wrote set aside in a stash, so the tree stands as it stood before them; where git cannot make one (no
-// name to make it under, a file it refuses), each file put back as it stood, and false: a file git holds taken back from
-// its last commit, index and tree, since a writer writes none with changes not yet committed, and a new one taken out.
-// Paths are read as written, never as patterns. The pins as they stood, the manifest's `Core:` line and each call to the
-// core's workflows, are put back after either, so a pin the sync moved stays in its pull request (#1094; #1248, point 4). (`push`, git's own, is given another only by the test, to fail.)
+// name to make it under, a file it refuses), return false after putting back each verified original directly and
+// removing the new files. A failure to finish recovery must reach the caller, never a report of success.
+// Paths are literal. After a successful stash restore the pins so the sync's move stays in its pull request.
 export function setAside(root, files, push = stashed(root, files, ASIDE), busy = undefined) {
   const pins = pinsOf(root, files), back = verify => {
     for (const f of pinsBack(root, pins, verify)) console.log(ownMend`note ${f}: the sync's pins in it were not put back, since the writers changed how many it holds. Mend: set its \`Core:\` line and each call to the core's workflows to the commit the sync moved the core's copy to, before the sync's pull request is committed`);
@@ -216,7 +215,12 @@ export function setAside(root, files, push = stashed(root, files, ASIDE), busy =
   const restore = recovery(root, files, busy);
   let pushed = true;
   try { push(); } catch { pushed = false; }
-  back(restore(pushed));
+  try {
+    const verify = restore(pushed);
+    if (pushed) back(verify);
+  } catch {
+    throw new Unwritten("recovery stopped before all writes were put back. Preserve local work and check the index, working tree and stash list before retrying");
+  }
   return pushed;
 }
 const lower = text => text.replace(/^[A-Z](?=[a-z ])/u, c => c.toLowerCase());

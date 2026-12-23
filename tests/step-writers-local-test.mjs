@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { root as core, scratchRepositories, tally } from "../scripts/scratch-core.mjs";
+import { CORE } from "../scripts/core-address.mjs";
 import { firstTypes } from "../scripts/kit-types.mjs";
 import { setAside } from "../scripts/steps.mjs";
 import { Busy, put as writeFile, MANIFEST, Unwritten, held, marksWritten, writable } from "../scripts/step-writers.mjs";
@@ -17,12 +18,13 @@ function refused(run, check) {
 }
 put(marks, "{}\n");
 put(".gitignore", "ignored\n");
-put(MANIFEST, "Core: first\n");
+const pinned = c => `Core: ${CORE} at ${c.repeat(40)}, copied whole under core/\n`;
+put(MANIFEST, pinned("a"));
 git(root, "add", "-A");
 git(root, "commit", "-qm", "start");
 const clean = held(root);
 ok(!clean.size && write(clean)[0] === marks && JSON.parse(read()).total === 2, "a clean file can be written");
-put(MANIFEST, "Core: second\n");
+put(MANIFEST, pinned("b"));
 put("draft", "local");
 const busy = held(root);
 ok(!busy.has(MANIFEST) && busy.has("draft") && refused(() => write(busy), e => e instanceof Busy), "only the pin change is allowed");
@@ -46,14 +48,14 @@ try {
 const saved = "local work\n", change = () => put(marks, saved);
 const pin = () => fs.readFileSync(path.join(root, MANIFEST), "utf8");
 const p = { root };
-put(MANIFEST, "Core: third\n");
-ok(refused(() => writable(p, MANIFEST, busy), () => true) && pin() === "Core: third\n", "even an allowed pin must still be the one verified");
+put(MANIFEST, pinned("c"));
+ok(refused(() => writable(p, MANIFEST, busy), () => true) && pin() === pinned("c"), "even an allowed pin must still be the one verified");
 git(root, "add", "--", MANIFEST);
-put(MANIFEST, "Core: fourth\n");
+put(MANIFEST, pinned("d"));
 const pins = held(root);
 writable(p, MANIFEST, pins);
 writeFile(p, MANIFEST, pin() + "changed by a step\n");
-ok(!setAside(root, [MANIFEST], () => { throw new Error(); }, pins) && pin() === "Core: fourth\n" && git(root, "show", ":" + MANIFEST) === "Core: third",
+ok(!setAside(root, [MANIFEST], () => { throw new Error(); }, pins) && pin() === pinned("d") && git(root, "show", ":" + MANIFEST) === pinned("c").trim(),
   "recovery keeps the staged and working pins distinct");
 git(root, "checkout", "-q", "HEAD", "--", MANIFEST);
 const late = "later.json";

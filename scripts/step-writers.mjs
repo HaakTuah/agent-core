@@ -10,7 +10,7 @@
 // Done: stop step writers from overwriting local changes or ignored files, including when Git cannot verify them.
 import fs from "node:fs";
 import path from "node:path";
-import { firstLink, leadsOut } from "./guards.mjs";
+import { leadsOut } from "./guards.mjs";
 import { leadsAlone, splitReferences } from "./leads-alone.mjs";
 import { OWN as OWN_HOLDERS } from "./holders-own.mjs";
 import { READ_MOST } from "./own-files.mjs";
@@ -29,9 +29,9 @@ import { guardedStep, installed } from "./packages.mjs";
 import { asLF, asMended, reads as workflowsRead } from "./workflows.mjs";
 import { coreText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
-import { Unwritten, checked, id, ignored, plan, rememberPin, removeCreated, start, verify } from "./step-targets.mjs";
+import { Unwritten, checked, ignored, plan, put, removeCreated, start } from "./step-targets.mjs";
 guardProcess();
-export { Unwritten };
+export { Unwritten, put };
 /** A writer kept from a file with changes not yet committed (`held`): at a sync, its own (#1259, point 2). */
 export class Busy extends Unwritten { constructor(message, file) { super(message); this.file = file; } }
 
@@ -44,7 +44,7 @@ export function held(root) {
     r => r.status === 0 && (r.stdout === "" || r.stdout.endsWith("\0")));
   const busy = new Set(out.stdout.split("\0").filter(Boolean).map(l => l.slice(3)));
   start(busy);
-  for (const f of busy) if (pinsOnly(root, f, (tree, staged) => rememberPin(root, busy, f, tree, staged))) busy.delete(f);
+  for (const f of busy) if (pinsOnly(root, f, busy)) busy.delete(f);
   return busy;
 }
 export { MANIFEST };
@@ -66,24 +66,6 @@ export function writable(p, f, busy) {
 // LF; `inEnds` writes an LF text in them.
 export const eolOf = (p, f) => { const raw = p.read(f, true) ?? ""; return /\r\n/u.test(raw) && !/(^|[^\r])\n/u.test(raw) ? "\r\n" : "\n"; };
 export const inEnds = (p, f, text) => eolOf(p, f) === "\r\n" ? text.replace(/\r?\n/gu, "\r\n") : text;
-
-// Keep the original approval only until the write. The next writer must match our exact output.
-export function put(p, f, text) {
-  const at = path.join(p.root, f), bytes = Buffer.from(text);
-  if (bytes.length > READ_MOST) throw new Unwritten("the proposed file is too large for the step readers");
-  try {
-    if (firstLink(at) || leadsOut(p.root, at)) throw new Unwritten("check the destination for links before running again");
-    fs.mkdirSync(path.dirname(at), { recursive: true });
-    const target = verify(p, f);
-    fs.writeFileSync(at, bytes, { flag: target.digest === null ? "wx" : "w" });
-    target.digest = id(bytes);
-    target.wrote = true;
-    target.run?.set(f, target);
-  } catch (e) {
-    if (e instanceof Unwritten) throw e;
-    throw new Unwritten("a step could not write its file. Check the working tree and permissions before running again");
-  }
-}
 
 // A script of the project's copy run from its root (copy-runs.mjs): { status, out, err }; Unwritten where it cannot run.
 function run(p, script, args, env = {}, destination = undefined) {

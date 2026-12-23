@@ -21,11 +21,11 @@
 //                                                  entries for both and its data packages, any audit the project keeps
 //                                                  of its own lock files, and the job's install and step
 // Run from the project's root. Reads the project; --write writes the row and those two files, each through no link.
-// It fails (exit 1) only on an argument it does not know, away from the project's manifest, or with the manifest reached
-// through a link; a manifest or a shape check's config it cannot read yet it says, with the mend, and exits 0 (#1361, point 6).
+// It fails (exit 1) only on an argument it does not know, away from the project's manifest, with a linked manifest, or on an unsafe write.
+// A manifest or a shape check's config it cannot read yet it says, with the mend, and exits 0 (#1361, point 6).
 // git and Node's own modules.
 // Last line: yes
-// Done: refuse a write before changing the project when Git cannot verify local work.
+// Done: refuse an uncertain Git listing or a changed or linked manifest before writing the row.
 import fs from "node:fs";
 import path from "node:path";
 import { copyOf } from "./core-path.mjs";
@@ -301,15 +301,17 @@ async function licencesOf() {
   return { p, at, config };
 }
 
-// The row and the tool's folder written, each through no link, and what is left said; 1 where the manifest is reached
-// through a link by now. The tool's lock file, which a package manager writes and only a script reads, is named under
+// The row and the tool's folder written, each through no link, and what is left said. Refuse if the manifest
+// cannot safely be updated in place. The tool's lock file, which a package manager writes and only a script reads, is named under
 // "skip" in the size marks where they can be written (step-writers.mjs, `skipWritten`; #1247, point 2).
 async function writeRow(manifest, row, busy) {
   const now = written(manifest, row);
   if (now !== manifest) {
-    const { at, fail } = manifestAt();
-    if (fail) { console.error(`FAIL: ${fail}`); return 1; }
-    fs.writeFileSync(at, now);
+    const { replaceText } = await import("./step-targets.mjs");
+    try { replaceText(".", MANIFEST, manifest, now); } catch {
+      console.error(ownMend`FAIL: the manifest could not be updated safely. Mend: check for local changes, links and write permissions, then run node core/scripts/mutation-tools.mjs --write again`);
+      return 1;
+    }
   }
   console.log(now === manifest ? `${MANIFEST} holds that row already.` : `${MANIFEST}: the row written.`);
   const { written: made, blocked } = setUp(".", row), tool = LIST.tools[row.tool], { p, at, config } = await licencesOf();
