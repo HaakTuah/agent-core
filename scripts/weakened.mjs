@@ -13,7 +13,7 @@
 //   node core/scripts/weakened.mjs                 each line, by its file, against where HEAD left origin/main
 //                                                  (with none, a merge commit against its first parent)
 //   node core/scripts/weakened.mjs --base <ref>    against where HEAD left <ref>, a base other than origin/main
-import { parseConfig } from "./shape-config.mjs";
+import { configOf } from "./shape-config.mjs";
 import { where } from "./shape-files.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
@@ -102,7 +102,17 @@ export function baseOf(dir = ".", ref = null) {
   return git("rev-parse", "-q", "--verify", "HEAD^2^{commit}") !== null ? git("rev-parse", "HEAD^1")?.trim() || null : null;
 }
 
-// The *shape check*'s config at the commit `base` of the checkout at `dir`, as parseConfig reads it; null where it
+// The shape reader may default a malformed declaration to [] without schema validation.
+// Only an omitted or genuinely empty list is evidence that no tests were named.
+export function testConfig(text, at, read = configOf) {
+  try {
+    const raw = JSON.parse(text), config = read(raw, at);
+    if (raw.tests !== undefined && (!Array.isArray(raw.tests) || raw.tests.length !== config.tests.length)) return null;
+    return config;
+  } catch { return null; }
+}
+
+// The *shape check*'s config at the commit `base` of the checkout at `dir`; null where it
 // cannot be read (no base, no manifest or config there, or one the check would refuse).
 export function configAt(dir = ".", base = "HEAD^1") {
   if (typeof base !== "string" || !base || base.startsWith("-")) return null;
@@ -112,14 +122,14 @@ export function configAt(dir = ".", base = "HEAD^1") {
   if (manifest === null) return null;
   const at = where(manifest), text = git("show", `${base}:${at}`);
   if (text === null) return null;
-  try { return parseConfig(text, at); } catch { return null; }
+  return testConfig(text, at);
 }
 
 // The test files, as the *shape check*'s config at the commit `base` names them, that the pull request in the checkout
 // at `dir` changes against `base`, by their names; with `kept`, only those still there, a deleted one left out; null where
 // it cannot be read (no base, no config at the base, or one that names no tests).
-export function testFiles(dir = ".", base = "HEAD^1", { kept = false } = {}) {
-  const tests = configAt(dir, base)?.tests ?? [];
+export function testFiles(dir = ".", base = "HEAD^1", { kept = false, config = configAt(dir, base) } = {}) {
+  const tests = config?.tests ?? [];
   if (!tests.length) return null;
   const git = gitIn(dir);
   // (each file by its name, read whole from git's list and given back as a literal path, so that no name git would
@@ -130,8 +140,8 @@ export function testFiles(dir = ".", base = "HEAD^1", { kept = false } = {}) {
 
 // What the pull request in the checkout at `dir` does to its tests against the commit `base`, as weakened() gives it;
 // null where it cannot be read, as testFiles() says.
-export function testsChanged(dir = ".", base = "HEAD^1") {
-  const names = testFiles(dir, base);
+export function testsChanged(dir = ".", base = "HEAD^1", config = configAt(dir, base)) {
+  const names = testFiles(dir, base, { config });
   if (names === null) return null;
   const git = gitIn(dir), found = [];
   for (const file of names) {

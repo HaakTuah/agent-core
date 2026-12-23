@@ -23,7 +23,7 @@ const heading = (body, name) => lines(body).some(l => headingOf(l)?.toLowerCase(
 
 // { mends, keys, notes, bugs }: `read(item)` gives an issue as done-when.mjs's readItem does ({ labels }, { limited }, or null);
 // `tested`, the test files the pull request changes, null where they cannot be read.
-export function bugMends({ body, read, tested, at = "" }) {
+export function bugMends({ body, read, tested, at = "", reportTests = false }) {
   const items = closes(body), notes = [], bugs = [], { mends, keys, fail } = descriptionFailures();
   // (past the most read, it fails, as doneMends does: a bug placed past them would pass unasked)
   if (items.length > MOST) {
@@ -40,20 +40,22 @@ export function bugMends({ body, read, tested, at = "" }) {
   const of = `it closes ${bugs.join(", ")}, labelled \`${KIND}\` (${at}tasks/bugs.md)`;
   if (!said(body, CAUSE)) fail("tasks/bugs.md: A bug is mended at its cause", own`${of}, and holds no line "${CAUSE}". Mend: add it, in a line or two what caused the bug and why the change removes it; where the fix is one of the five shapes that mend a symptom, why nothing better exists`);
   if (!said(body, SIBLINGS)) fail("tasks/bugs.md: A bug's siblings are looked for", own`${of}, and holds no line "${SIBLINGS}". Mend: search for the same fault elsewhere, mend or file what you find, and add the line, saying where you looked and what you found`);
-  if (tested === null) notes.push("the test files it changes could not be read, so a test is not asked");
+  if (tested === null) {
+    if (!reportTests) notes.push("the test files it changes could not be read, so a test is not asked");
+  }
   else if (!tested.length && !said(body, NO_TEST)) fail("tasks/bugs.md: A bug is made to happen before it is mended", own`${of}, and changes no test the shape check's config names. Mend: add a test that fails on the commit the work started from and passes now, with a neighbour on each side of the reported case; where none can be written, add the line "${NO_TEST}" saying why and what you ran instead`);
   if (!heading(body, THROUGH)) fail("tasks/bugs.md: What let a bug through is named", own`${of}, and has no heading "${THROUGH}". Mend: add "## ${THROUGH}" with three lines: what should have caught it (which test, check or review), why it did not, and what does now`);
-  return { mends, keys, notes, bugs };
+  return { mends, keys, notes, bugs, unreadTests: tested === null && !said(body, NO_TEST) };
 }
 
 // What the description check does of a bug's lines (pr-description.mjs runs it): `asked`, its day come and the base's
 // copy holding it, else `why` it is not; `queue`, the base as done-when.mjs's queueAt reads it, null where it could not
 // be read. Gives { line } where nothing is asked, else bugMends' result, the test files read in `dir` against its base
 // (the merge commit's first parent), a deleted one not counted.
-export function bugCheck({ asked, why, queue, at = "", body, read, dir = "." }) {
+export function bugCheck({ asked, why, queue, at = "", body, read, dir = ".", config }) {
   const not = `the lines of a bug's mend are not asked here: `;
   if (!asked) return { line: `${not}${why}` };
   if (!queue) return { line: `${not}the change could not be read against its base` };
   if (!takesIt(queue.manifest, at, "bugs.md")) return { line: `${not}the manifest leaves bugs.md out` };
-  return bugMends({ body, read, tested: testFiles(dir, "HEAD^1", { kept: true }), at });
+  return bugMends({ body, read, tested: testFiles(dir, "HEAD^1", { kept: true, config }), at, reportTests: config !== undefined });
 }

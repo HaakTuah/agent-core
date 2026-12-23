@@ -76,14 +76,15 @@
 //   PR_BODY="$(...)" PR_CREATED="..." node core/scripts/pr-description.mjs ["Part one|Part two"]
 //   PR_BODY="$(...)" node core/scripts/pr-description.mjs "+Part three"     the two, and that one as well
 import { spawnSync } from "node:child_process";
-import { corePath } from "./core-path.mjs";
+import { CORE } from "./core-address.mjs";
+import { corePath, readCore } from "./core-path.mjs";
 import { descriptionFailures, doneMends, ownerAt, queueAt, readItem, takesIt } from "./done-when.mjs";
 import { isPart, milestoneMends } from "./milestones.mjs";
 import { asking, coreAtBase, issuesOf, textsOf, yesOf } from "./owner-yes.mjs";
 import { numberOf, statedWhole } from "./meaning-kept.mjs";
 import { proven } from "./path-only.mjs";
 import { leftOut, lineMend, pathIn, textOf, whole } from "./reading.mjs";
-import { changedMend, plain, testsChanged } from "./weakened.mjs";
+import { changedMend, configAt, plain, testsChanged } from "./weakened.mjs";
 import { bugCheck, said } from "./pr-bugs.mjs";
 import { followUpMends } from "./pr-follow-ups.mjs";
 import { lineCheck } from "./pr-line.mjs";
@@ -178,18 +179,34 @@ export const FOLLOW_UP_SINCE = "2026-12-20T00:00:00Z";
 // Only the event's hardening label asks for the kind of weakness (floor rule 9, #1527).
 export const HARDENING_SINCE = "2026-12-17T00:00:00Z";
 
-// The path of the copy whose history says which lines a pull request is asked, in the checkout at `dir`, the merge commit
-// against its first parent, the base: where the base's manifest puts the core (its "Core:" line, read by pathIn), or the
-// core's own scripts/ where the base holds no manifest; never the head's, so that a pull request cannot move the path to
-// skip the lines (#455).
-function baseCopy(dir) {
-  const r = gitSync(["show", "HEAD^1:core-manifest.md"], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 });
-  const manifest = r.status === 0 ? r.stdout : null;
-  return { manifest, file: `${manifest === null ? "" : pathIn(manifest)}scripts/pr-description.mjs` };
+// Only the merge's first parent supplies the project's path and module choices (#455). The event base
+// identifies the history read through the API, never a local revision to try when the parent is missing (#1231).
+const ROOT_COPY = "scripts/pr-description.mjs";
+const fixedRoot = (repo, file) => repo === CORE && file === ROOT_COPY;
+function baseCopy(dir, base = "", repo = "") {
+  const read = (...args) => {
+    const r = gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: MANIFEST_MAX });
+    return r.status === 0 && !r.error ? r.stdout : null;
+  };
+  const entry = path => read("ls-tree", "-z", "HEAD^1", "--", path);
+  const regular = row => /^100(?:644|755) blob /u.test(row ?? "");
+  const held = entry("core-manifest.md");
+  const manifest = regular(held) ? read("show", "HEAD^1:core-manifest.md") : null;
+  if (held !== "" && manifest === null) return { manifest, file: null, problem: "The first parent or its manifest could not be read" };
+  const prefix = manifest === null ? "" : pathIn(manifest), file = prefix + ROOT_COPY;
+  // Keep the candidate for positive checks. A guessed default or a file in another repository's
+  // submodule cannot establish that this repository's history excuses a line.
+  let problem = null;
+  if (manifest !== null && readCore(manifest).path !== prefix) problem = "The base manifest gives no single valid path";
+  else if (!regular(entry(file))) problem = "The first parent does not show a tracked script here, as when a submodule carries it";
+  // The core itself has a fixed root path. A project's copy can move between the two revisions.
+  else if (!fixedRoot(repo, file) && read("rev-parse", "--verify", "HEAD^1")?.trim() !== base) problem = "The first parent could not be matched to the event base";
+  return { manifest, file, problem };
 }
 export const copyAtBase = dir => baseCopy(dir).file;
 
-// A short page can establish that there was no copy yet. A full page of later changes cannot.
+// A short page without an earlier change establishes absence only at the core's fixed root.
+// A project may have moved its copy or imported a library from a submodule after opening.
 function openingCopy(repo, base, file, created, gh) {
   const page = parseBounded(gh(`repos/${repo}/commits?path=${file}&sha=${base}&per_page=100`));
   if (!Array.isArray(page) || page.length > 100) return null;
@@ -201,7 +218,7 @@ function openingCopy(repo, base, file, created, gh) {
     if (typeof row.sha !== "string" || !BASE_FORM.test(row.sha)) return null;
     return openingText(parseBounded(gh(`repos/${repo}/contents/${file}?ref=${row.sha}`)));
   }
-  return page.length < 100 ? "" : null;
+  return page.length < 100 && fixedRoot(repo, file) ? "" : null;
 }
 
 function openingText({ content, encoding, size }) {
@@ -249,17 +266,20 @@ if (guard(import.meta.url)) {
   const description = "roles/shared/how-to-work.md: No description left untrue";
   const append = group => { mends.push(...group.mends); keys.push(...group.keys); };
   if (HOST_TIME.test(created) && created >= WAITS_SINCE && BASE_FORM.test(base) && repoInForm(repo)) {
-    const { file, manifest } = baseCopy(".");
+    const { file, manifest, problem } = baseCopy(".", base, repo);
     const gh = (...a) => { const r = spawnSync("gh", ["api", ...a], { encoding: "utf8", maxBuffer: 1 << 24 }); if (r.status !== 0) throw new Error("no answer"); return r.stdout; };
     // the copy as it stood when the pull request opened, read once
     let then = null;
-    try { then = openingCopy(repo, base, file, created, gh); } catch { then = null; }
+    // Keep positive checks from the root history, but grant no exemption on a guessed path.
+    try { then = openingCopy(repo, base, file ?? ROOT_COPY, created, gh); } catch { then = null; }
     const why = "the copy on its base did not hold it when the pull request opened";
-    const unverified = [];
-    const omitted = then === null && manifest !== null ? leftOut(manifest) : null;
-    const report = (since, name, line, module) => {
+    const unverified = [], uncompared = [];
+    const omitted = manifest !== null ? leftOut(manifest) : null;
+    const report = (since, name, line, module, missingChange = false) => {
       if (created < since) return;
-      if (then !== null) console.log(line);
+      if (missingChange && omitted?.has(module)) return;
+      if (missingChange) uncompared.push(name);
+      else if (then !== null && !problem) console.log(line);
       else if (!module || !omitted?.has(module)) unverified.push(name);
     };
     const skip = (since, name, status = "is not asked", module) => report(since, name, `ok   ${name} ${status} here: ${why}`, module);
@@ -279,7 +299,7 @@ if (guard(import.meta.url)) {
     }
     if (created >= READS_SINCE && then?.includes("export const READS_SINCE")) {
       const called = calledFor(process.cwd());
-      if (called === null) console.log("ok   the line that lists what the changed paths call for is not asked here: the change could not be read against its base");
+      if (called === null) uncompared.push("the line that lists what the changed paths call for");
       else {
         const mend = lineMend(process.env.PR_BODY, called, `node ${here.at ?? ""}scripts/reading.mjs builder --changed --line`);
         if (mend) fail("roles/builder.md: Read by task, twice", mend);
@@ -292,37 +312,40 @@ if (guard(import.meta.url)) {
     const owner = queue ? ownerAt(queue.manifest, at, repo) : null, seen = new Map();
     const read = item => { if (!seen.has(item)) seen.set(item, readItem(repo, item, ".", owner)); return seen.get(item); };
     if (!doneAsked(created, then)) skip(DONE_SINCE, "how done will be judged", "is not asked", "done-when.md");
-    else if (queue && !takesIt(queue.manifest, at)) console.log("ok   how done will be judged is not asked here: the manifest leaves done-when.md out");
+    else if (queue ? !takesIt(queue.manifest, at) : omitted?.has("done-when.md")) console.log("ok   how done will be judged is not asked here: the manifest leaves done-when.md out");
     else if (queue) {
       const done = doneMends({ body: process.env.PR_BODY, queue, read, at });
       for (const note of done.notes) console.log(`ok   ${note}`);
       if (done.mends.length) append(done);
       else console.log("ok   how done will be judged: the entries this pull request queues or closes are in the form, and proved");
-    } else console.log("ok   how done will be judged is not asked here: the change could not be read against its base");
+    } else uncompared.push("how done will be judged");
     if (!planAsked(created, then)) skip(PLAN_SINCE, "the milestones", "are not asked", "planning.md");
-    else if (queue && !takesIt(queue.manifest, at, "planning.md")) console.log("ok   the milestones are not asked here: the manifest leaves planning.md out");
+    else if (queue ? !takesIt(queue.manifest, at, "planning.md") : omitted?.has("planning.md")) console.log("ok   the milestones are not asked here: the manifest leaves planning.md out");
     else if (queue) {
       const plan = milestoneMends({ body: process.env.PR_BODY, queue, read, at, already: new Set(seen.keys()) });
       for (const note of plan.notes) console.log(`ok   ${note}`);
       if (plan.mends.length) append(plan);
       else console.log("ok   the milestones of the progress file are in their form, and each one reached is named");
-    } else console.log("ok   the milestones are not asked here: the change could not be read against its base");
+    } else uncompared.push("the milestones");
     const outline = outlineCheck({ asked: outlined, why, queue, at, read, already: new Set(seen.keys()), dir: process.cwd() });
-    if (outline.line) report(OUTLINE_SINCE, "the form of a queue planned from an outline", `ok   ${outline.line}`, "planning.md");
+    if (outline.line) report(OUTLINE_SINCE, "the form of a queue planned from an outline", `ok   ${outline.line}`, "planning.md", outlined && !queue);
     else {
       for (const note of outline.notes) console.log(`ok   ${note}`);
       if (outline.mends.length) append(outline);
       else console.log("ok   the queue planned from an outline: the purpose page, the first milestone and its tasks are in their form");
     }
-    const bug = bugCheck({ asked: bugs, why, queue, at, body: process.env.PR_BODY, read, dir: process.cwd() });
-    if (bug.line) report(BUGS_SINCE, "the lines of a bug's mend", `ok   ${bug.line}`, "bugs.md");
+    const checkTests = created >= CHANGED_SINCE && then?.includes("export const CHANGED_SINCE");
+    const config = checkTests || (bugs && queue && takesIt(queue.manifest, at, "bugs.md")) ? configAt() : null;
+    const bug = bugCheck({ asked: bugs, why, queue, at, body: process.env.PR_BODY, read, dir: process.cwd(), config });
+    if (bug.line) report(BUGS_SINCE, "the lines of a bug's mend", `ok   ${bug.line}`, "bugs.md", bugs && !queue);
     else {
       for (const note of bug.notes) console.log(`ok   ${note}`);
+      if (bug.unreadTests && config?.tests.length !== 0) uncompared.push("the test for the bug it closes");
       if (bug.mends.length) append(bug);
-      else console.log(bug.bugs.length ? "ok   the bug it closes: the lines of tasks/bugs.md are there" : "ok   it closes no issue labelled `bug`");
+      else if (!bug.unreadTests) console.log(bug.bugs.length ? "ok   the bug it closes: the lines of tasks/bugs.md are there" : "ok   it closes no issue labelled `bug`");
     }
     const line = lineCheck({ asked: lined, why, queue, at, body: process.env.PR_BODY, dir: process.cwd() });
-    if (line.line) report(LINE_SINCE, "what it says of its line's issue", `ok   ${line.line}`, "planning.md");
+    if (line.line) report(LINE_SINCE, "what it says of its line's issue", `ok   ${line.line}`, "planning.md", lined && !queue);
     else {
       for (const note of line.notes) console.log(`ok   ${note}`);
       if (line.mends.length) fail("tasks/planning.md: A pull request that completes its line's issue closes it", ...line.mends);
@@ -330,15 +353,17 @@ if (guard(import.meta.url)) {
     }
     const proof = await speedCheck({ asked: speed, why, queue, at, body: process.env.PR_BODY, read, already: seen });
     append(proof);
-    if (proof.line) report(SPEED_SINCE, "the speed comparison", proof.line, "keeps-working.md");
+    if (proof.line) report(SPEED_SINCE, "the speed comparison", proof.line, "keeps-working.md", speed && !queue);
     const unread = unreadWarning(seen);
     if (unread) console.log(unread);
     if (created >= COST_SINCE && then?.includes("export const COST_SINCE")) { const mend = costMend(process.env.PR_BODY); if (mend) fail("tasks/reviews.md: An exemption leaves a mark", mend); else console.log("ok   the description has its cost line, or the mark that the script printed none"); }
     else skip(COST_SINCE, "the cost line or its mark");
-    if (created >= CHANGED_SINCE && then?.includes("export const CHANGED_SINCE")) {
-      const found = testsChanged(process.cwd());
-      if (found === null) console.log("ok   the tests this pull request edits are not asked here: the change, or the shape check's config at its base, could not be read, or that config names no tests");
-      else {
+    if (checkTests) {
+      const found = testsChanged(process.cwd(), "HEAD^1", config);
+      if (found === null) {
+        if (config?.tests.length === 0) console.log("ok   the tests this pull request edits are not asked here: the shape check's config at the base names no tests");
+        else uncompared.push("the tests this pull request edits");
+      } else {
         // (each file whose assertions are only changed is listed for the reviewer, and asks nothing: one made stricter is no worse)
         for (const f of found.filter(f => !f.weaker)) console.log(`ok   for the reviewer: ${plain(f.file)} has ${f.asserts.length} line${f.asserts.length === 1 ? "" : "s"} that assert changed, none fewer`);
         const mend = changedMend(process.env.PR_BODY, found, `node ${here.at ?? ""}scripts/weakened.mjs`);
@@ -353,17 +378,25 @@ if (guard(import.meta.url)) {
     // the part where the workflow asks none)
     const own = { entries: parts.includes(HOLDS) && created >= ENTRIES_SINCE && Boolean(then?.includes("export const ENTRIES_SINCE")), form: created >= FORM_SINCE && Boolean(then?.includes("export const FORM_SINCE")),
       readsFrom: readsFromAsked(created, then), figures: figuresAsked(created, then) };
-    if (manifest === null) {
+    // A declared copy may be missing. Only a confirmed non-root location excludes core duties.
+    const baseAt = coreAtBase(process.cwd());
+    if (!baseAt) {
       if (parts.includes(HOLDS) && !own.entries) skip(ENTRIES_SINCE, 'the lines "Number:"', "are not held to the entries");
       if (!own.form) skip(FORM_SINCE, 'the line "Reading only:"');
       if (!own.readsFrom) skip(READS_FROM_SINCE, 'the line "Reads from:"');
       if (!own.figures) skip(FIGURES_SINCE, "the byte counts", "are not asked");
     }
-    if (own.entries || own.form || own.readsFrom || own.figures) { const { ownLines } = await import("./pr-form.mjs"), r = ownLines(process.cwd(), process.env.PR_BODY, own); append(r); for (const l of r.said) console.log(l); }
+    if (own.entries || own.form || own.readsFrom || own.figures) {
+      const { ownLines } = await import("./pr-form.mjs"), r = ownLines(process.cwd(), process.env.PR_BODY, own);
+      append(r);
+      if (baseAt === null && r.said.length) uncompared.push("whether the core's own description checks apply");
+      else for (const l of r.said) console.log(l);
+    }
     if (created >= REASONS_SINCE && then?.includes("export const REASONS_SINCE")) {
       const added = differencesAdded(process.cwd()), mend = added === null ? null : reasonsMend(process.env.PR_BODY, added, here.at ?? "core/");
       if (mend) fail("setup/rules/updates.md: A question or difference about a rule of the core starts from its reasons", mend);
-      else console.log(added === null ? `ok   the line "${REASONS}" is not asked here: the change could not be read against its base` : added.length ? `ok   the description says the reasons read for the difference it adds` : `ok   the line "${REASONS}" is not asked here: no line is added under the manifest's "Differences"`);
+      else if (added === null) uncompared.push(`the line "${REASONS}"`);
+      else console.log(added.length ? `ok   the description says the reasons read for the difference it adds` : `ok   the line "${REASONS}" is not asked here: no line is added under the manifest's "Differences"`);
     } else skip(REASONS_SINCE, `the line "${REASONS}"`);
     if (headAsked(created, then)) { const head = headOf(process.env.PR_BODY, here.at); for (const line of head.oks) console.log(`ok   ${line}`); fail(description, ...head.mends); }
     else skip(HEAD_SINCE, "the archive keys and placeholders of the description", "are not asked");
@@ -371,17 +404,17 @@ if (guard(import.meta.url)) {
     const askYes = created >= YES_SINCE && then?.includes("export const YES_SINCE");
     if (askYes || parts.includes(HOLDS)) {
       const diff = whole(gitSync(["diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD"], { encoding: "utf8", maxBuffer: 1 << 26 }));
-      // (where the core lies is read from the base's manifest, never the head's, which the pull request could bring)
-      const at = coreAtBase(process.cwd());
-      paths = diff !== null && at !== null ? asking(diff.split("\0").filter(Boolean), at) : null;
+      paths = diff !== null && baseAt !== null ? asking(diff.split("\0").filter(Boolean), baseAt) : null;
+      if (paths === null && !baseAt) uncompared.push("the owner's guide");
       if (paths?.length) {
         const { guideMend } = await import("./pr-form.mjs"), mend = guideMend(process.env.PR_BODY, paths);
         if (mend) fail(description, mend);
       }
     }
     if (askYes) {
-      if (paths === null) console.log("ok   the owner's yes is not asked here: the change could not be read against its base");
-      else {
+      if (paths === null) {
+        if (!baseAt) uncompared.push("the owner's yes");
+      } else {
         // (a file whose change only follows files the pull request moves asks no yes: path-only.mjs; #886, point 1)
         const follow = paths.length ? proven(process.cwd(), "HEAD^1", "HEAD", paths) : [], left = paths.filter(p => !follow.includes(p));
         // (each path as text alone, the pull request's to name; #1348)
@@ -396,15 +429,20 @@ if (guard(import.meta.url)) {
         else if (yes.unverified) mends.push(yes.mend);
         else fail("floor/topics/protected-files.md: The owner's yes in the PR", yes.mend);
       }
-    } else if (manifest === null && paths?.length !== 0) skip(YES_SINCE, "the owner's yes");
+    } else if (!baseAt && paths?.length !== 0) skip(YES_SINCE, "the owner's yes");
     const obvious = obviousMend(process.env.PR_BODY, askYes ? paths : null);
     if (obvious) fail("roles/stand-in.md: A yes whose answer is obvious is taken, not asked", obvious);
     else if ((!askYes || paths === null) && obviousLines(process.env.PR_BODY).length) {
       console.log(`ok   each line "${OBVIOUS}" links a comment`);
-      if (then === null && created >= YES_SINCE && manifest === null && paths?.length !== 0)
-        unverified.push(`whether "${OBVIOUS}" replaces a required owner approval`);
+      const approval = `whether "${OBVIOUS}" replaces a required owner approval`;
+      if (askYes && !baseAt) uncompared.push(approval);
+      else if ((then === null || problem) && created >= YES_SINCE && !baseAt && paths?.length !== 0) unverified.push(approval);
     } else console.log(`ok   each line "${OBVIOUS}" links a comment and takes no yes of the floor's`);
-    if (unverified.length) console.log(opener("warning") + logged(ownMend`Not verified because the description check could not read the base copy as it stood when the pull request opened: ${unverified.join(", ")}. Mend: verify on GitHub which checks applied then and review the description against them`));
+    if (problem) console.log(opener("warning") + logged(ownMend`Not verified because the location of the copy at the base is uncertain. ${problem}. Check ${[...unverified, ...uncompared].join(", ") || "which checks applied at opening"}. Mend: check out the merge commit with its first parent and run the check again. If still uncertain, verify the path and rules at opening in the project or the library that carries them`));
+    else {
+      if (uncompared.length) console.log(opener("warning") + logged(ownMend`Not verified because the description check could not compare the change with its base: ${uncompared.join(", ")}. Mend: check out the merge commit with its first parent, verify the base's shape config and test paths and run the check again. Review any remaining gaps against the diff`));
+      if (unverified.length) console.log(opener("warning") + logged(ownMend`Not verified because the description check could not read the base copy as it stood when the pull request opened: ${unverified.join(", ")}. Mend: verify on GitHub where the copy stood at opening, including any library that carried it, and review the description against its rules`));
+    }
   // (a time, base or repository out of the form the host gives it is said, never skipped in silence: #1855)
   } else {
     const said = outOfForm(created, base, repo, WAITS_SINCE);
