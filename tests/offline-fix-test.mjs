@@ -87,7 +87,11 @@ try {
   assert.match(narrow, /a neighbour on each side/);
   assert.doesNotMatch(narrow, /Never worse\.\*\*|Licences: free to use/);
   assert.match(read(report, "roles/shared/how-to-work.md"), /Seek reuse first/);
-  assert.match(read(report, design), /Never worse\.\*\*/);
+  // The same paths can need the search before work. Only delivery is observable here.
+  const guidance = read(report, design);
+  assert.match(guidance, /Never worse\.\*\*/);
+  assert.match(guidance.replace(/\s+/g, " "), /Before writing [^.]*50 lines [^.]*search the web [^.]*registry/);
+  assert.match(guidance, /Looked for:/);
   assert.equal(read(report, licence), source(licence));
   assert.equal(read(builder, design, licence), read(report, design, licence));
   assert.equal(read(builder, "floor/security.md"), source("floor/security.md"));
@@ -98,7 +102,11 @@ try {
   assert.match(local, /each task on a branch of its own/);
   assert.match(local, /One plain command per Git or host change/);
   assert.doesNotMatch(local, /Push after every commit|you open if none/);
-  assert.match(read(builder, "core-changes/offline-fix.md"), /only the assigner[\s\S]*push at once, open or update/);
+  const assignment = read(builder, "core-changes/offline-fix.md").replace(/\s+/g, " ");
+  assert.match(assignment, /only the assigner[\s\S]*push at once, open or update/);
+  assert.match(assignment, /assigner and builder [^.]*fix[^.]*tests[^.]*caller[^.]*before work/i);
+  assert.match(assignment, /about 50 lines [^.]*unclear[^.]*tasks\/code-shape\.md[^.]*search/);
+  assert.match(assignment, /Stop for reassignment before scope, paths, revisions or assumptions change/);
   assert.match(read(builder, "tasks/reviews.md"), /SELECT_BASE/);
   assert.match(read(builder, "tasks/bugs.md"), /a neighbour on each side/);
   const restored = read(builder, "tools/codex.md");

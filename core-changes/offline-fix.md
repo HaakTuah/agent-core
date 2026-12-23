@@ -24,8 +24,11 @@ review and handle merge.
    For each listed file missing from context, append `--read FILE` to the original command
    with all arguments.
    Follow the input list pointer for reader reviews. Seek reuse first.
-   After `|`, defer only for work the assigner explicitly rules out. Read before each trigger
-   or change to its protection. Reverify scope on resume. Recover lost text with `--read`.
+   After `|`, defer only for work the assigner explicitly rules out. The assigner and
+   builder weigh the likely fix, tests and caller changes together before work. If they may take
+   about 50 lines or size is unclear, read `tasks/code-shape.md` now for its search rule.
+   Read before each trigger or change to its protection. Reverify scope on resume.
+   Recover lost text with `--read`.
 3. Stop for reassignment before scope, paths, revisions or assumptions change. On doubt,
    errors or wider work first resume whole files by issue, paths, kinds and floor topics.
    Check network effects including test subprocesses and restores. Before possible access
@@ -35,5 +38,5 @@ review and handle merge.
    with a separate `Next:` line.
    Hand off SHA, results, limits and next step. Report excerpts with `Read for it:`.
 
-Reason: fixes need different guidance.
-Held in part by `tests/offline-fix-test.mjs` for delivery. Judgment and reading unverified.
+Reason: a staged check comes too late for a package search.
+Held in part by `tests/offline-fix-test.mjs` for delivery. Judgment, reading and timing unverified.
