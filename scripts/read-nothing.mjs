@@ -28,7 +28,7 @@ import { shown } from "./reading.mjs";
 import { join, posix } from "node:path";
 import { LOCKFILE } from "./licence-scan.mjs";
 import { ownText } from "./own-read.mjs";
-import { readsNone } from "./bug-fails-first.mjs";
+import { readsNone, runnable } from "./bug-fails-first.mjs";
 import { testsElsewhere } from "./tool-hooks.mjs";
 import { testsListed } from "./shape-files.mjs";
 import { CODE, DEFAULT as TYPES, PYTHON, PYTHON_DEFAULT } from "./types.mjs";
@@ -111,9 +111,9 @@ function bugWhy(root, manifest, read, { at, text, config }) {
   const away = testsElsewhere(manifest, "linux");
   if (away) return `the project's tests run on ${away} alone (its manifest's row *test system*), and it runs on Linux, so it runs none on the base: the run the bug's builder records on the pull request shows its test fail there`;
   if (text === null) return `the project holds no \`${at}\`, the shape check's config, whose "tests" give the files it runs`;
-  let tests = [];
-  try { tests = config ? testsListed(config, root) : []; } catch { /* (git refused its pathspecs: the shape check fails on it itself) */ }
-  return readsNone(read("package.json"), tests);
+  // Another runner needs no inventory. Otherwise let the step and report mark a refused list unread.
+  const pkg = read("package.json");
+  return runnable([], pkg).why ?? readsNone(pkg, config ? testsListed(config, root) : []);
 }
 
 // Why the type check reads nothing, or null where it reads something or the project holds no code it reads: code of the

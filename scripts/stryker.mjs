@@ -36,6 +36,7 @@
 // Stryker.
 // Last line: yes
 // Done: Keep unconfirmed catches out of both reports and the audit record. Never publish a partial list of catchers.
+// Stop before running the tool on a failed working tree listing or one with a diagnostic.
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -44,7 +45,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { LONGEST, copyOf, fileWord, limitOf, projectOf, run, stopAll, takeAway, testsAgainst } from "./mutation-run.mjs";
 import { recordScratch } from "./remove-worktree.mjs";
 import { started } from "./started.mjs";
-import { parseBounded } from "./guards.mjs";
+import { loggedAlone, parseBounded } from "./guards.mjs";
+import { Refused as ShapeRefused } from "./shape-config.mjs";
 import { own } from "./own-mend.mjs";
 import { MIB, coreText, readOwn } from "./own-read.mjs";
 import { catchers, catchesAt, whole } from "./stryker-plugin.mjs";
@@ -368,8 +370,8 @@ async function main(argv) {
 
 if (started(import.meta.url)) {
   main(process.argv.slice(2)).then(code => { process.exitCode = code; }, e => {
-    if (!(e instanceof Refused)) throw e;
-    console.error(`FAIL: ${e.message}`);
+    if (!(e instanceof Refused || e instanceof ShapeRefused)) throw e;
+    console.error(`FAIL: ${loggedAlone(e.message)}`);
     process.exitCode = 1;
   });
 }

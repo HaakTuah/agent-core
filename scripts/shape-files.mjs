@@ -1,6 +1,6 @@
 // The shape check's reading of the project's files: what git lists, what it holds, read through no link, and the manifest's word on the check (shape.mjs, beside this file; #884).
 // Last line: yes
-// Done: Refuse a failed or uncertain working tree listing before using any of its paths.
+// Done: Refuse a failed working tree listing or one with any diagnostic before using its paths.
 // Moved word for word out of shape.mjs, with nothing changed (#884); its other parts are shape-config.mjs, shape-baseline.mjs,
 // shape-survey.mjs, shape-files.mjs and shape-verdict.mjs.
 
@@ -26,12 +26,17 @@ export const git = (args, opts) => gitExec([...SAFE, ...args], {
   encoding: "utf8", maxBuffer: 1 << 28, stdio: [opts?.input === undefined ? "ignore" : "pipe", "pipe", "ignore"], ...opts,
 });
 export const tolerant = read => { try { return read(); } catch { return null; } }; // (what the base cannot be read by holds nothing there)
+// Only selection and extra trials have the larger allowance here (SECURITY.inputs.md).
+export const LARGE_LIST = 256 * MIB;
+export const listArgs = specs => ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...specs];
 // Git can omit an unreadable folder and still succeed. Its diagnostic may contain private paths.
-function lsFiles(specs, root) {
+export function lsFiles(specs, root, maxBuffer = BOUND) {
   if (!specs.length) return [];
   if (specs.some(s => s.includes("\0"))) refuse("git ls-files cannot take a pathspec containing a NUL", "remove the NUL from the shape config's code or tests and rerun the check");
-  const result = gitSync([...SAFE, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...specs],
-    { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
+  const result = gitSync([...SAFE, ...listArgs(specs)],
+    { cwd: root, encoding: "utf8", maxBuffer, stdio: ["ignore", "pipe", "pipe"] });
+  if (result.error?.code === "ENOBUFS") refuse(`git ls-files exceeded ${maxBuffer / MIB} MB`,
+    "check the shape pathspecs and leave generated files out of the project listing, then rerun the check");
   if (result.error || result.status !== 0 || result.stderr?.length !== 0) {
     refuse("git ls-files may have returned an incomplete project file list",
       "run git ls-files --cached --others --exclude-standard locally, fix any access warnings or invalid shape pathspecs, then rerun the check");
@@ -43,7 +48,7 @@ function lsFiles(specs, root) {
 // git lists, not added to the pathspecs as ":!core/": git 2.43 lists nothing for an exclusion beside pathspecs that
 // share a folder ("tests/"). Nothing is left out in the core's own repository, which holds no copy.
 export const outsideCopy = (files, root = ".", copy = copyAside(root)) => files.filter(f => !underCopy(f, copy));
-const ownListed = (specs, root, copy) => outsideCopy(lsFiles(specs, root), root, copy);
+const ownListed = (specs, root, copy, maxBuffer) => outsideCopy(lsFiles(specs, root, maxBuffer), root, copy);
 const readable = f => isCode(f) || isPackageFile(f);
 // A file the check reads in the working folder: a regular file on disk, never a link or a folder (a submodule, a nested
 // repository), nor one under a folder that is a link, as standing() reads it: git elsewhere lists a linked folder as
@@ -65,7 +70,7 @@ const onDiskIn = root => { const folders = new Map(); return f => onDisk(f, root
 export const codeListed = (config, root = ".") => ownListed([...config.code, ...config.tests], root).filter(isCode).filter(onDiskIn(root));
 // The files under the config's "tests" alone, of any kind, in the working folder (read-nothing.mjs, of the run of a
 // bug's test on its base: bug-fails-first.mjs, readsNone).
-export const testsListed = (config, root = ".") => ownListed(config.tests, root).filter(onDiskIn(root));
+export const testsListed = (config, root = ".", maxBuffer = BOUND) => ownListed(config.tests, root, undefined, maxBuffer).filter(onDiskIn(root));
 
 // The most bytes of a file the check reads, its config, its baseline and each file of code or packages (a lock file may
 // run to megabytes): the 64 MB of a file the steps read (SECURITY.md, rule 5); one past it in the working folder is refused.
@@ -74,10 +79,11 @@ export const BOUND = 64 * MIB;
 // The project's files as they stand in the working folder, never through a link. Keep the first path git
 // lists that cannot be inspected: a replay must not take a sparse checkout for a deletion in the change.
 // The selector supplies the copy path from the same manifest it used to choose the config.
-export function standing(config, root = ".", copy = copyAside(root)) {
+export function standing(config, root = ".", copy = copyAside(root), maxBuffer = BOUND) {
   const texts = {}, onDiskHere = onDiskIn(root);
+  const listed = specs => ownListed(specs, root, copy, maxBuffer);
   let missing = null;
-  for (const f of new Set([...ownListed([...config.code, ...config.tests], root, copy), ...ownListed(PACKAGE_FILES, root, copy)].filter(readable))) {
+  for (const f of new Set([...listed([...config.code, ...config.tests]), ...listed(PACKAGE_FILES)].filter(readable))) {
     const present = onDiskHere(f);
     if (present === null) missing ??= f;
     if (!present) continue; // (listed, not on disk, a link, or under one)
@@ -86,7 +92,7 @@ export function standing(config, root = ".", copy = copyAside(root)) {
     texts[f] = text;
   }
   // A runner can discover tests in languages the readers do not parse.
-  const tests = new Set(ownListed(config.tests, root, copy));
+  const tests = new Set(listed(config.tests));
   for (const f of tests) if (!Object.hasOwn(texts, f) && onDiskHere(f) === null) missing ??= f;
   return { texts, tests, missing };
 }

@@ -11,7 +11,7 @@ import { logged, withoutMark } from "./guards.mjs";
 import { LONGEST, copyOf, limitOf, run, stopAll, takeAway, testsOf } from "./mutation-run.mjs";
 import { MIB, ownText } from "./own-read.mjs";
 import { WORKFLOW } from "./power.mjs";
-import { notLinked, testsListed } from "./shape-files.mjs";
+import { LARGE_LIST, notLinked, testsListed } from "./shape-files.mjs";
 import { branches } from "./strength-branches.mjs";
 import { CAUGHT, SURVIVED, counted } from "./strength-report.mjs";
 import { WORKFLOW as MATRIX } from "./tests-parts.mjs";
@@ -67,7 +67,7 @@ export function spread(jobs) {
 }
 
 function plan(config, code, changed, { listed, unchanged }, until) {
-  const files = testsListed(config).filter(f => JS.test(f));
+  const files = testsListed(config, ".", LARGE_LIST).filter(f => JS.test(f));
   const tests = Object.fromEntries(files.map(f => [f, trialText(f) ?? ""]));
   const extra = changed([...WORKFLOWS, ...files]);
   // Only Git's base tree supplies reader paths. The checkout can disqualify a reader but cannot nominate one.

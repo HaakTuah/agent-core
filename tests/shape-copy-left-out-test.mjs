@@ -18,6 +18,9 @@ import { CORE } from "../scripts/core-address.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { root, scratchDir, scratchRepositories, tally, withoutGitVars } from "../scripts/scratch-core.mjs";
+import { BUG_FILE, BUG_WORKFLOW, READY_DONE, write } from "../scripts/stage-helpers.mjs";
+import { notDone, report } from "../scripts/steps.mjs";
+import bugStep from "../scripts/steps/831-a-bug-s-test-fails-on-its-base.mjs";
 
 const { ok, done } = tally();
 const env = withoutGitVars();
@@ -115,23 +118,81 @@ const inCopy = (files, copy) => [...files].filter(f => f.startsWith(copy));
 {
   const { fresh, run, env: local } = scratchRepositories("shape-list-");
   const dir = fresh("private-project");
-  const configure = (spec, baseline = "baseline.json") => fs.writeFileSync(path.join(dir, "shape.json"), JSON.stringify({ baseline, code: [spec] }));
-  const check = (name, ...args) => run(dir, path.join(root, "scripts", name + ".mjs"), "shape.json", ...args);
+  const configure = (spec, baseline = "baseline.json") => write(dir, "shape.json", JSON.stringify({ baseline, code: [spec].flat() }));
+  const script = name => path.join(root, "scripts", name + ".mjs");
+  const check = (name, ...args) => run(dir, script(name), "shape.json", ...args);
   const rejected = ({ status, out }) => status === 1 && mended(out) && /git ls-files.*Mend: .*rerun/iu.test(out) &&
     !/private-|\n\s+at |file:\/\//u.test(out);
-  Object.assign(local, { GIT_TRACE: "private-diagnostic", SHAPE_BASE: "", SELECT_BASE: "", GITHUB_STEP_SUMMARY: "" });
+  Object.assign(local, { GIT_TRACE: "private-diagnostic", SHAPE_BASE: "", SELECT_BASE: "", STRENGTH_BASE: "", GITHUB_STEP_SUMMARY: "" });
   fs.writeFileSync(path.join(dir, "private-input.txt"), "sample");
   configure("private-input.txt");
   ok(rejected(check("shape", "--first")) && !fs.existsSync(path.join(dir, "baseline.json")), "a warning alone stops the first baseline with a private mend");
   ok(rejected(check("select", "--first", "off")), "selection refuses the uncertain listing without a trace");
   ok(rejected(check("test-record")), "the test record also refuses it without a trace");
+  const marker = path.join(dir, "started");
+  const tool = `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "started")`;
+  write(dir, "node_modules/@stryker-mutator/core/bin/stryker.js", tool);
+  write(dir, "tool.cjs", 'const fs = require("node:fs"); fs.writeFileSync("started", process.argv[2]); fs.writeFileSync(process.argv[3], JSON.stringify({ files: {} }));');
+  write(dir, "checks/shape.json", JSON.stringify({ baseline: "baseline.json", code: ["src"], tests: ["src/test.js"] }));
+  write(dir, "src/a.js", "export const a = 1;");
+  write(dir, "src/test.js", "import './a.js';");
+  const manifest = "| *mutation tool* | `node tool.cjs {lines} {report}` |\n";
+  write(dir, "core-manifest.md", manifest);
+  ok(rejected(run(dir, script("stryker"), "--tool", ".", "--report", "report.json")) &&
+    !fs.existsSync(marker) && !fs.existsSync(path.join(dir, "report.json")), "Stryker refuses privately before running the tool or writing a report");
+  ok(rejected(run(dir, script("strength"), "--whole")) && !fs.existsSync(marker), "strength refuses privately before running a project's tool");
+  ok(run(dir, script("strength")).status === 0 && !fs.existsSync(marker), "without a base there are still no lines to measure");
+  write(dir, "core-manifest.md", "| *mutation tool* | `none`: no tool yet |\n");
+  ok(run(dir, script("strength"), "--whole").status === 0, "a project measuring nothing still needs no list");
   delete local.GIT_TRACE;
+  write(dir, "core-manifest.md", manifest);
+  ok(run(dir, script("strength"), "--whole").status === 0 && fs.readFileSync(marker, "utf8") === "./src/a.js",
+    "once the list is clear strength tells the tool the code alone");
+  // Make Git fail without a diagnostic, even after producing output. Inspect only the working tree list.
+  const quiet = (name, mb, result, ...args) => {
+    const probe = `import cp from "node:child_process";
+      import { syncBuiltinESMExports } from "node:module";
+      const spawn = cp.spawnSync;
+      cp.spawnSync = (cmd, args, opts) => {
+        if (cmd !== "git" || !args.includes("ls-files") || !args.includes("--others")) return spawn(cmd, args, opts);
+        if (opts.maxBuffer !== ${mb} * 1024 * 1024 || opts.stdio[0] !== "ignore") throw Error("unexpected listing options");
+        return { stdout: "private-input.txt\\0", stderr: "", ...${JSON.stringify(result)} };
+      };
+      syncBuiltinESMExports();`;
+    return run(dir, "--import", "data:text/javascript," + encodeURIComponent(probe), script(name), "shape.json", ...args);
+  };
+  ok(rejected(quiet("shape", 64, { status: 1 }, "--first")), "a nonzero status alone stops a 64 MB shape list");
+  ok(rejected(quiet("select", 256, { status: 1 }, "--first", "off")), "a nonzero status alone stops a 256 MB selection list");
+  ok(rejected(quiet("test-record", 64, { status: 0, error: { message: "private-error" } })), "a process error alone stops the test record");
+  const overflow = quiet("shape", 64, { status: 0, error: { code: "ENOBUFS" } }, "--first");
+  ok(rejected(overflow) && overflow.out.includes("64 MB"), "a list past its bound says how much it can read");
+  ok(!testsListed(config(["src"], []), dir).length, "no test pathspecs ask for no files");
   configure("private-input/", "clean.json");
   ok(check("shape", "--first").status === 0, "an empty listing without diagnostics is valid");
   configure(":(private-magic)folder", "clean.json");
   ok(rejected(check("shape")), "a failing Git command also gives a private mend");
-  configure("private-argument\0", "clean.json");
-  ok(rejected(check("test-record")), "a pathspec Git cannot receive stays private");
+  configure(["private-input.txt", "private-argument\0"], "clean.json");
+  ok(rejected(check("test-record")), "a pathspec Git cannot receive among valid paths stays private");
+}
+
+// A failed list cannot tell the sync that no test could run on a bug's base.
+{
+  const dir = project("core/", { ".github/workflows/ready.yml": READY_DONE });
+  const setup = tests => {
+    write(dir, "checks/shape.json", JSON.stringify({ baseline: "baseline.json", code: ["src"], tests }));
+    return notDone(dir, [bugStep]);
+  };
+  ok(setup(["tests"])[0]?.unread === false, "a runnable test needs the bug workflow");
+  ok(!setup(["empty"]).length, "an empty list needs no bug workflow");
+  const bad = ["tests", ":(private-magic)folder"];
+  const missed = setup(bad), said = report(missed);
+  ok(missed[0]?.unread && missed.nothing === null && said.includes("git ls-files") && !said.includes("private-"),
+    "the step and the report both leave a refused listing unread without exposing it");
+  write(dir, "package.json", JSON.stringify({ scripts: { test: "vitest run" } }));
+  ok(!setup(bad).length, "another test runner needs no bug workflow");
+  write(dir, "package.json", "{}");
+  write(dir, BUG_FILE, BUG_WORKFLOW);
+  ok(!setup(bad).length, "a complete bug workflow stands even when the list is unreadable");
 }
 
 done("the copy left out of what the shape config's code and tests list");
