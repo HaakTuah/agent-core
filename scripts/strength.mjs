@@ -285,10 +285,15 @@ function lower(p, named) {
   return 0;
 }
 
-function main(argv) {
+function askedOf(argv) {
   const [option, files] = argv;
   const known = (option === "--whole" && argv.length === 1) || (option === "--lower" && argv.length === 2) || !argv.length;
   if (!known) refuse(`the check does not know ${argv.join(" ")}`, "run it with no option on a pull request, with --whole for the audit's whole run, or with --lower <file>[,<file>...] in a cleaning task");
+  return { option, files };
+}
+
+function main(argv) {
+  const { option, files } = askedOf(argv);
   const base = process.env.STRENGTH_BASE || "";
   const p = project(option || base);
   const none = `The strength check reads no mutation tool's report and measures nothing, and fails nothing for it: the manifest`;
