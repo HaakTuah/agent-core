@@ -44,6 +44,7 @@ const ELSEWHERE = {
   "code-scan.mjs": "a scan's files in a temporary folder", "hostile.mjs": "files in a temporary folder", "links.mjs": "a temporary folder",
   "workflows.mjs": "a temporary folder", "pure-sync.mjs": "the base it renders, in a temporary folder",
   "kit-types.mjs": "temporary compiler inputs only, including disk-only previews removed before the writers finish",
+  "step-output.mjs": "sends proposals by pipe or callback for step-targets.mjs to publish. Ordinary commands get the filesystem functions and write their own files",
   "types.mjs": "Pyright's config of the check's own, in a temporary folder removed after the run",
   "size.mjs": "a base's own count of a project's start, in a temporary folder removed after the run",
   "core-path.mjs": "nothing itself: the text it gives the kit's edit and commit forms holds a program that writes main's hook, as the hook runs, in a temporary folder removed after (#2616)",
