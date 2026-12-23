@@ -16,9 +16,9 @@ export const READ_MOST = 64 << 20;
 // file's text, or null where it is not one of its own (`read(f, true)` keeps its line ends); `safe(f)`, whether another
 // script may be given the path; and `unread`, the files left unread for their size. Git runs with core.fsmonitor off,
 // so that no command a repository's own config names runs when its files are listed.
-export function ownFiles(root) {
-  const listed = gitExec([...SAFE, "ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 })
-    .split("\0").filter(f => f && fs.existsSync(path.join(root, f)));
+export function ownFiles(root, paths) {
+  const listed = (paths ?? gitExec([...SAFE, "ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 })
+    .split("\0")).filter(f => f && fs.existsSync(path.join(root, f)));
   // (the files of the library that carries the core, where the manifest's line says it is a submodule, at their paths from
   // here, as git lists them with --recurse-submodules, which it gives for the committed files alone: that library brings
   // the copy (core-path.mjs), and without this git lists it by its commit only. No submodule outside that library is read; #628)

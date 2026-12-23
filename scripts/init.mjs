@@ -57,7 +57,8 @@ import { converged } from "./core-owned.mjs";
 import { privateOf } from "./host-private.mjs";
 import { guardProcess, guardedEnv } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
-import { LIST as MUTATION, leftFor, readProject, rowFor, setUp } from "./mutation-tools.mjs";
+import { LIST as MUTATION, leftFor, readProject, rowFor, setUp, setupFiles } from "./mutation-tools.mjs";
+import { Refused } from "./shape-config.mjs";
 import { BUILD, BUILD_FORM, KINDS_HEADER, Failure, TEMPLATES, VERSIONS, VERSIONS_START, fail, files, licences, sizes, startOf, withTool } from "./kit-files.mjs";
 import { own } from "./own-mend.mjs";
 import { firstTypes, TYPE_FILES } from "./kit-types.mjs";
@@ -312,14 +313,15 @@ function init(argv) {
   }
   // (the tools the project uses already, of those the kit has own parts for, as its own files say: #2370; one it takes
   // up later gets its parts at the next sync or run of the process, once its files or its manifest's "Tools" table say so)
-  const held = raw(["ls-files", "--cached", "--others", "--exclude-standard", "-z"], here, guarded()).split("\0").filter(Boolean);
+  const { paths: held, read: readFile } = setupFiles(here);
   o.tools = toolsUsed({ files: held });
   o.kinds = kindsOfProject({ files: held, game: o.game, writers: o.writers });
   const pin = pinOf(o);
   const moduleNames = modulesAt(pin);
   // (the manifest's row *mutation tool*, from the core's list for the code and tests the project holds already; #1107)
-  const project = readProject(here, "");
-  if (project) o.mutation = rowFor(project);
+  const project = readProject(here, "", readFile);
+  if (!project) fail(own`the starter kit cannot read the shape config to choose a mutation tool. Mend: correct checks/shape.json and rerun the starter kit`);
+  o.mutation = rowFor(project);
 
   const read = name => { try { return raw(["show", `${pin}:${TEMPLATES}/${name}`], ROOT); } catch { return fail(`${pin} holds no ${TEMPLATES}/${name}: take a commit of the core that has the starter kit`); } };
   // (each tool's file for a module read on need, from the core's own files at the pin; #1116, point 1)
@@ -366,7 +368,7 @@ function verdict(here, empty, pending) {
 
 if (started(import.meta.url)) {
   try { init(process.argv.slice(2)); } catch (e) {
-    console.error(`FAIL: ${e instanceof Failure ? e.message : e.stack}`);
+    console.error(`FAIL: ${e instanceof Failure || e instanceof Refused ? e.message : e.stack}`);
     process.exitCode = 1;
   }
 }

@@ -5,7 +5,8 @@
 import { locatedCommands } from "./bash-commands.mjs";
 import { inCopy } from "./core-path.mjs";
 import { parseConfig } from "./shape.mjs";
-import { folderOf } from "./mutation-tools.mjs";
+import { fillable, folderOf } from "./mutation-tools.mjs";
+import { gitPaths, LARGE_LIST } from "./shape-files.mjs";
 import { toolOf } from "./strength.mjs";
 import { installIn } from "./stryker.mjs";
 import { copyAt, readable } from "./workflow-calls.mjs";
@@ -24,7 +25,7 @@ function testsStand(p) {
   try { config = parseConfig(p.read(shapeAt(p.manifest)) ?? "", shapeAt(p.manifest)); } catch { return false; }
   if (!config.tests.length) return false;
   const copy = copyAt(p); // (once: it reads the manifest, which a file at a time would read for each tracked file)
-  return gitExec(["ls-files", "-z", "--", ...config.tests], { cwd: p.root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").some(f => f && !f.startsWith(copy));
+  return gitPaths(["ls-files", "-z", "--", ...config.tests], p.root, LARGE_LIST).some(f => !f.startsWith(copy));
 }
 
 // The pull request step must run the check at the manifest's copy path with a base from env or its own script.
@@ -70,7 +71,7 @@ export function strengthNamed(p) {
   const row = `run \`node ${copy}scripts/mutation-tools.mjs --write\`, which writes the row the core's list gives the project (\`${copy}scripts/mutation-tools.json\`): its tool's command, or \`none\` with the reason where the list has no tool for its code or it has no tests yet; then do what it prints as left to do; or write in the row the command of a mutation tool of the project's own, which stays (\`${copy}scripts/strength-report.mjs\` sets out the report it writes)`;
   if (!tool) return `The manifest has no row *mutation tool*: ${row}. Until then the measure does not run, and nothing fails for it.`;
   if (tool.none !== undefined && !tool.none) return `The manifest's row *mutation tool* says \`none\` with no reason: ${row}; where the owner turns the measure off, the owner gives the reason after \`none\` instead.`;
-  if (tool.none !== undefined) return tool.none.startsWith("no tests yet") && testsStand(p) ? `The manifest's row *mutation tool* says \`none\`: no tests yet, and the project has tests now: ${row}.` : null;
+  if (tool.none !== undefined) return tool.none.startsWith("no tests yet") && fillable(p.manifest) && testsStand(p) ? `The manifest's row *mutation tool* says \`none\`: no tests yet, and the project has tests now: ${row}.` : null;
   const check = `node ${copy}scripts/strength.mjs`;
   if (strengthRuns(p, check)) return null;
   const folder = folderOf(tool.command), install = folder ? `the install of the tool, \`${installIn(folder)}\`, then ` : "";

@@ -33,7 +33,9 @@ import { READ_MOST, ownFiles } from "./own-files.mjs";
 import { coreText } from "./own-read.mjs";
 import { notLinked, parseConfig, where } from "./shape.mjs";
 import { started } from "./started.mjs";
-import { measuredCode, toolOf } from "./strength.mjs";
+import { measuredFiles, toolOf } from "./strength.mjs";
+import { gitPaths, LARGE_LIST, listArgs } from "./shape-files.mjs";
+import { Refused } from "./shape-config.mjs";
 import { installIn } from "./stryker.mjs";
 import { parseBounded } from "./guards.mjs";
 import { npmEntries } from "./npm-lock.mjs";
@@ -126,7 +128,8 @@ function runWith(key, tool, { runner, locked, plain, copy }) {
 }
 
 // The row's line in the manifest, naming the code of the languages its tool does not measure.
-export const lineOf = row => (row.command ? `| ${ROW} | \`${row.command}\`: ${row.tool}, from the core's list (\`mutation-tools.json\`)${row.rest ? `; its ${row.rest.join(" and ")} code not measured` : ""} |` : `| ${ROW} | \`none\`: ${row.none} |`);
+const SOURCE = "from the core's list (`mutation-tools.json`)";
+export const lineOf = row => (row.command ? `| ${ROW} | \`${row.command}\`: ${row.tool}, ${SOURCE}${row.rest ? `; its ${row.rest.join(" and ")} code not measured` : ""} |` : `| ${ROW} | \`none\`: ${row.none} |`);
 
 // Whether the row the manifest holds is the kit's or this script's to fill again: none there, a `none` with no reason,
 // which turns nothing off (the owner's `none` gives the owner's reason), or a `none` with a reason the kit, this script
@@ -224,25 +227,21 @@ export function written(manifest, row) {
 // What the project at `root` holds that the row is read from, its manifest's text `manifest`; its files read by `read`,
 // own-files.mjs's reader by default, which reads only a regular file of the project's own of a bounded size, so that
 // no pipe, device or link out of the project that a project holds stops the steps or the sync (floor topic 5).
-export function readProject(root, manifest, read = ownReader(root)) {
+export function readProject(root, manifest, read = setupFiles(root).read) {
   const at = where(manifest), text = read(at) ?? coreText("setup/template/shape.json.tmpl");
   let config;
   try { config = parseConfig(text, at); } catch { return null; }
   const copy = copyOf(root), own = f => !f.startsWith(copy);
-  const code = measuredCode(config, root).filter(own);
-  const tests = config.tests.length > 0 && measuredTests(config, root).some(own);
+  const files = measuredFiles(config, root, LARGE_LIST);
+  const code = files.code.filter(own), tests = [...files.tests].some(own);
   const json = read("package.json"), runner = testRunner(json), how = LIST.tools.Stryker.runners[runner];
   return { code, tests, runner, packaged: json !== null, locked: Boolean(how?.locked) && lockHolds(read("package-lock.json"), how.locked), plain: !how?.plain || how.plain.includes(scriptOf(json)), copy };
 }
 
-// own-files.mjs's reader of the project at `root`; where git cannot list its files, one that reads nothing.
-function ownReader(root) {
-  try { return ownFiles(root).read; } catch { return () => null; }
-}
-
-// The test files the config's "tests" name, as strength.mjs lists the code (git's files, tracked or not, none ignored).
-function measuredTests(config, root) {
-  return measuredCode({ code: config.tests, tests: [] }, root);
+// A partial inventory could hide the manifest or config before the configured paths are even read.
+export function setupFiles(root) {
+  const paths = gitPaths(listArgs([]), root, LARGE_LIST);
+  return { ...ownFiles(root, paths), paths };
 }
 
 // The step of the sync notes that asks for the row (steps.mjs; the project `p` as it reads it): null where the row is
@@ -250,8 +249,10 @@ function measuredTests(config, root) {
 // nothing to measure yet (no tests, no code) read as one; null too where there is no row, which step 420 asks for, or
 // the shape check's config cannot be read, which step 370's does; else the mend.
 export function named(p) {
-  const now = toolOf(p.manifest), line = p.manifest.split(/\r?\n/u).find(l => l.includes(ROW)), read = p.read ?? ownReader(p.root);
-  const project = now && (fillable(p.manifest) || now.command) ? readProject(p.root, p.manifest, read) : null;
+  const now = toolOf(p.manifest), line = p.manifest.split(/\r?\n/u).find(l => l.includes(ROW));
+  if (!now || (!fillable(p.manifest) && !(now.command && line?.includes(SOURCE)))) return null;
+  const read = p.read ?? setupFiles(p.root).read;
+  const project = readProject(p.root, p.manifest, read);
   if (!project) return null;
   const row = rowFor(project), yet = reason => /^no (?:tests|code) yet/u.test(reason ?? "");
   const name = "tool" in row ? row.tool : undefined, tool = LIST.tools[name], list = tool?.folder && `${tool.folder}/package.json`, write = `node ${project.copy}scripts/mutation-tools.mjs --write`;
@@ -284,7 +285,7 @@ function readHere(argv) {
   const { at, fail } = manifestAt();
   if (fail) return { fail };
   if (!fs.lstatSync(at, { throwIfNoEntry: false })) return { fail: ownMend`there is no ${MANIFEST} here. Mend: run it from the project's root, beside its manifest` };
-  const read = ownReader("."), manifest = read(MANIFEST, true);
+  const { read } = setupFiles("."), manifest = read(MANIFEST, true);
   if (manifest === null) return { advice: ownMend`${MANIFEST} cannot be read as a file of the project's own: it is no regular file, is past ${READ_MOST} bytes, or git does not list it in this repository. Mend: make it a plain file of the project's own, in the project's git repository, then run this again` };
   const project = readProject(".", manifest, read);
   if (!project) return { advice: ownMend`the shape check's config (${where(manifest)}) cannot be read, and the code and tests are read from it. Mend: mend it as node ${copyOf(".")}scripts/shape.mjs says, then run this again` };
@@ -341,7 +342,12 @@ async function main(argv) {
       return 1;
     }
   }
-  const { fail, advice, manifest, project: p } = readHere(argv);
+  let result;
+  try { result = readHere(argv); } catch (e) {
+    if (!(e instanceof Refused)) throw e;
+    result = { advice: e.message };
+  }
+  const { fail, advice, manifest, project: p } = result;
   if (fail) { console.error(`FAIL: ${fail}`); return 1; }
   if (advice) { console.log(`Not read, so no row is given and nothing written: ${advice}`); return 0; }
   const row = rowFor(p);

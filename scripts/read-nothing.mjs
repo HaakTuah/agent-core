@@ -30,7 +30,7 @@ import { LOCKFILE } from "./licence-scan.mjs";
 import { ownText } from "./own-read.mjs";
 import { readsNone, runnable } from "./bug-fails-first.mjs";
 import { testsElsewhere } from "./tool-hooks.mjs";
-import { lsFiles, testsListed } from "./shape-files.mjs";
+import { testsListed } from "./shape-files.mjs";
 import { CODE, DEFAULT as TYPES, PYTHON, PYTHON_DEFAULT } from "./types.mjs";
 
 // The rules each of the core's scripts holds, by its path under scripts/, as scripts/holders/ names them: those of the
@@ -59,7 +59,7 @@ function strengthWhy(manifest, root, read, { at, text, config }) {
   if (tool.none !== undefined) return "the manifest's *mutation tool* is `none`";
   if (folder && read(`${folder}/package-lock.json`) === null) return `the manifest's *mutation tool* runs Stryker from \`${folder}\`, which holds no lock file to install it from, so no job installs it and the check says it did not measure`;
   if (text === null) return `the measure waits for \`${at}\`, the shape check's config, whose files it measures`;
-  if (config && !measuredCode(config, root, lsFiles).length) return `\`${at}\` names under "code" no file it measures: none that is no test, in a language the core knows by its ending`;
+  if (config && !measuredCode(config, root).length) return `\`${at}\` names under "code" no file it measures: none that is no test, in a language the core knows by its ending`;
   return null;
 }
 

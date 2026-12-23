@@ -26,17 +26,17 @@ export const git = (args, opts) => gitExec([...SAFE, ...args], {
   encoding: "utf8", maxBuffer: 1 << 28, stdio: [opts?.input === undefined ? "ignore" : "pipe", "pipe", "ignore"], ...opts,
 });
 export const tolerant = read => { try { return read(); } catch { return null; } }; // (what the base cannot be read by holds nothing there)
-// Only selection and extra trials have the larger allowance here (SECURITY.inputs.md).
+// Selection, extra trials and setup keep their larger listing allowance.
 export const LARGE_LIST = 256 * MIB;
 export const listArgs = specs => ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...specs];
 export function lsFiles(specs, root, maxBuffer = BOUND) {
   if (!specs.length) return [];
-  if (specs.some(s => s.includes("\0"))) refuse("git ls-files cannot take a pathspec containing a NUL", "remove the NUL from the shape config's code or tests and rerun the check");
   return gitPaths(listArgs(specs), root, maxBuffer);
 }
 // The configured files and the working copy's lists all use Git's NUL-terminated paths.
 // Git can omit an unreadable folder and still succeed. Its diagnostic may contain private paths.
 export function gitPaths(args, root, maxBuffer = BOUND) {
+  if (args.some(s => s.includes("\0"))) refuse("git ls-files cannot take a pathspec containing a NUL", "remove the NUL from the shape config's code or tests and rerun the check");
   const result = gitSync([...SAFE, ...args],
     { cwd: root, encoding: "utf8", maxBuffer, stdio: ["ignore", "pipe", "pipe"] });
   const diff = args[0] === "diff", command = diff ? "git diff" : "git ls-files";
