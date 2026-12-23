@@ -58,6 +58,9 @@ try {
     assert.match(instruction, /all arguments/i);
     assert.match(instruction, /missing from context/);
     assert.ok(![base, args[3], code, test].some(value => plan.includes(value)));
+    const start = plan.match(/^Start: (.+)$/m)[1].split(" ");
+    const task = plan.match(/^Task: (.+)$/m)[1].split(" ");
+    assert.deepEqual(start.filter(file => task.includes(file)), [], "Keep even conditional task files out of Start");
     // The guide and floor are already in context. Request just two missing readings together.
     assert.deepEqual(cli([...args, "--read", "AGENTS.md", "--read", "tasks/bugs.md"]),
       { status: 0, out: read(args, "AGENTS.md") + "\n" + source("tasks/bugs.md") });
