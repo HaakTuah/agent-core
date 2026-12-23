@@ -215,7 +215,7 @@ function walk(dir, rel) {
     if (kind !== "folder" || part === "..") return { kind: null, at };
     at = path.join(at, part);
     let s;
-    try { s = fs.lstatSync(at); } catch { return { kind: null, at }; }
+    try { s = fs.lstatSync(at); } catch (error) { return { kind: null, at, error }; }
     if (s.isSymbolicLink()) return { kind: "link", at };
     kind = s.isDirectory() ? "folder" : s.isFile() ? "file" : null;
   }
@@ -244,28 +244,43 @@ export function whole(r, what = "git's answer") {
   if (r.error || r.status === null) throw new Error(ownMend`FAIL: ${what} could not be read whole (${r.error?.code ?? r.signal ?? "unfinished"}), so it is read neither as there nor as not. Mend: make what it reads smaller (split the pull request, or take out a file past its bound), and run the check again`);
   return r.status === 0 ? r.stdout : null;
 }
-// The Markdown files of a real folder of the checkout, by their paths under `dir`; each link met, in the folder or on the
-// way to it, goes into `links` and is listed as no file.
-export function realFiles(dir, folder, links) {
-  const kind = real(dir, folder);
+function unlisted(group) {
+  throw new UnreadPaths(ownMend`FAIL: cannot list the core's ${group}/. Mend: restore read access to that folder and run again`);
+}
+// Only the library supplies a public rule group. Its listing must distinguish absence from failure.
+export function realFiles(dir, folder, links, group) {
+  const { kind, at, error } = walk(dir, folder);
+  if (group && error && error.code !== "ENOENT") unlisted(group);
   if (kind === "link") links.add(folder);
   if (kind !== "folder") return [];
   let entries;
-  try { entries = fs.readdirSync(walk(dir, folder).at, { withFileTypes: true }); } catch { return []; }
+  try { entries = fs.readdirSync(at, { withFileTypes: true }); }
+  catch { if (group) unlisted(group); return []; }
   for (const e of entries) if (e.isSymbolicLink()) links.add(path.posix.join(folder, e.name));
   return entries.filter(e => e.isFile() && e.name.endsWith(".md")).map(e => e.name).sort();
 }
 // The core's roles and modules under `dir` and `prefix`, and `links`: each symbolic link met where they stand, by its
 // path under `dir`, read as nothing and refused by the reader (main, below).
 export function library(dir, prefix) {
-  const links = new Set();
-  const read = f => regular(dir, `${prefix}${f}`);
-  const list = folder => realFiles(dir, `${prefix}${folder}`, links).map(f => `${folder}/${f}`);
+  const links = new Set(), unread = [];
+  const read = f => {
+    const text = regular(dir, `${prefix}${f}`);
+    if (text === null) unread.push(f);
+    return text;
+  };
+  const list = folder => realFiles(dir, `${prefix}${folder}`, links, folder).map(f => `${folder}/${f}`);
   const lib = gather(read, list);
   // (the floor's own folder and the core's AGENTS.md hold rules too, which rules.mjs reads: a link there is refused as well)
-  realFiles(dir, `${prefix}floor`, links);
+  realFiles(dir, `${prefix}floor`, links, "floor");
   if (real(dir, `${prefix}AGENTS.md`) === "link") links.add(`${prefix}AGENTS.md`);
-  return { ...lib, links: [...links].sort() };
+  return { ...lib, links: [...links].sort(), ...(unread.length && { unread }) };
+}
+
+// The checkout and its base can leave out different modules. Check each selection independently.
+function readable(lib, modules = lib.modules) {
+  const file = lib.unread?.find(f => Object.hasOwn(lib.roles, f) || Object.hasOwn(modules, f));
+  if (file) throw new UnreadPaths(ownMend`FAIL: cannot read a Markdown file in the core's ${path.posix.dirname(file)}/. Mend: restore readable regular files of at most 64 MiB each and run again`);
+  return { roles: lib.roles, modules };
 }
 
 // How a manifest's lines "Kinds:", "Modules:" and "Not taken:" are read, here because this script stands alone (it imports no
@@ -368,7 +383,10 @@ export const bareModules = manifest => (({ line, kinds }) => kinds !== undefined
 // The core's roles and units without the modules a project leaves out; a topic of the floor is never left out. In a
 // project (`prefix`, the path of its copy), the core's own rules (HERE) are left out too, and in the core a project's
 // (THERE).
-export const taken = (lib, out, prefix = "") => ({ roles: lib.roles, modules: Object.fromEntries(Object.entries(lib.modules).filter(([f]) => !f.startsWith(`${prefix ? HERE : THERE}/`) && (f.startsWith("floor/") || f.startsWith(`${HERE}/`) || !out.has(path.posix.basename(f))))) });
+export function taken(lib, out, prefix = "") {
+  const entries = Object.entries(lib.modules).filter(([f]) => !f.startsWith(`${prefix ? HERE : THERE}/`) && (f.startsWith("floor/") || f.startsWith(`${HERE}/`) || !out.has(path.posix.basename(f))));
+  return readable(lib, Object.fromEntries(entries));
+}
 
 // The kinds a project gives its own paths, [{ path, kind }], from its config's text ({ "paths": { "<path>": "<kind>" } }).
 export const OWN = ["checks/reading.json", ".github/reading.json"];
@@ -486,6 +504,7 @@ export function testsByPath(paths, specs, list) {
 
 // Every kind the modules name, each with the files it calls for.
 export function kindsOf(lib) {
+  readable(lib);
   const out = new Map();
   const put = (kind, file) => out.set(kind, [...(out.get(kind) ?? []), file]);
   for (const [f, w] of Object.entries(FLOOR_WHEN)) for (const k of w.kinds) put(k, f);
@@ -512,6 +531,7 @@ export function calledByPaths(lib, paths, own = [], within = budget(), isTest = 
 // Keep the matched kinds for the scope decision even when several select the same
 // module or the project has left it out. Spend the path budget only once.
 function pathReading(lib, paths, own, within, isTest) {
+  readable(lib);
   const out = new Map(), kinds = new Map(), ready = paths.map(pathOf);
   // (the first path some of the patterns match: each kind's patterns, and each module's, are tried together, so that
   // past the budget, where every try matches, each answers at once, with the first path)
@@ -670,6 +690,7 @@ function moduleFaults(file, w, named) {
   return found;
 }
 export function faults(lib, exists) {
+  readable(lib);
   const named = new Set(Object.values(lib.roles).flatMap(r => r.start ?? []));
   return [...Object.entries(lib.roles).flatMap(([f, r]) => roleFaults(f, r, exists)), ...Object.entries(lib.modules).flatMap(([f, w]) => moduleFaults(f, w, named.has(f)))];
 }
@@ -850,7 +871,7 @@ export function hookLine(dir, ms = 8000) {
 // The check, run in the core alone, reads both places, the project's (THERE) among them, which taken() leaves out here.
 function alone(argv, dir, prefix, lib, all) {
   if (argv.includes("--check")) {
-    const checked = prefix ? lib : { roles: all.roles, modules: all.modules };
+    const checked = prefix ? lib : all;
     const found = faults(checked, f => real(dir, `${prefix}${f}`) === "file");
     failed(found.map(f => `FAIL: ${f}`));
     if (!found.length) console.log(`each of the ${Object.keys(checked.modules).length} modules and ${Object.keys(checked.roles).length} roles says when it is read, in words the reading script matches`);

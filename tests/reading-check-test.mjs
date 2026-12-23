@@ -6,12 +6,43 @@
 import { mended } from "../scripts/mend.mjs";
 import fs from "node:fs";
 import path from "node:path";
-import { FLOOR, START, THERE, coreAt, faults, gather, leftOut, library, reading, taken, whenOf } from "../scripts/reading.mjs";
+import { mock } from "node:test";
+import { FLOOR, START, THERE, calledByPaths, coreAt, faults, gather, kindsOf, knownOf, leftOut, library, reading, taken, whenOf } from "../scripts/reading.mjs";
 import { rulesOf } from "../scripts/rules.mjs";
 import { eq, run, texts } from "../scripts/reading-scratch.mjs";
 import { root, scratchDir, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
+
+// A sparse copy can lack a folder. Losing access to one, or to a listed file, is different.
+const sparse = scratchDir("reading-sparse-"), prefix = "private-copy/", module = "tasks/private.md";
+const copy = () => library(sparse, prefix);
+fs.mkdirSync(path.join(sparse, prefix, "tasks"), { recursive: true });
+fs.writeFileSync(path.join(sparse, prefix, module), "# M\n\nRead for the kind `test`.\n");
+ok(eq(kindsOf(copy()).get("test"), [module]), "absent optional folders leave the test guidance intact");
+for (const [method, target, why] of [
+  ["lstatSync", "tasks", "list"], ["readdirSync", "tasks", "list"], ["openSync", module, "read"],
+]) {
+  const original = fs[method], at = path.join(sparse, prefix, target);
+  const stub = mock.method(fs, method, (file, ...args) => {
+    if (file === at) throw Object.assign(new Error(at), { code: "EACCES" });
+    return original(file, ...args);
+  });
+  const refused = action => {
+    try { action(); return false; }
+    catch ({ message }) { return mended(message) && message.includes(`cannot ${why}`) && message.includes("tasks/") && !message.includes(sparse) && !message.includes("private"); }
+  };
+  try {
+    ok(refused(() => faults(copy(), () => true)), `the check reports ${method} failure without naming private files`);
+    ok(refused(() => taken(copy(), new Set())), `${method} failure cannot shorten the required reading`);
+    if (target === module) {
+      const all = copy(), select = text => taken(all, leftOut(text, knownOf(all)), prefix);
+      ok(refused(() => kindsOf(all)) && refused(() => calledByPaths(all, ["tests/a.js"])), "raw lists of kinds and paths also refuse an unread module");
+      ok(eq(select("Modules: `tests.md`.\nNot taken: `private.md`.").modules, {}) && refused(() => select("Modules: all.")),
+        "the checkout can omit an unread module without losing the base's requirement");
+    }
+  } finally { stub.mock.restore(); }
+}
 
 // the check that every module and role says when
 const fault = change => { const t = { ...texts, ...change }; return faults(gather(f => t[f] ?? null, folder => Object.keys(t).filter(f => f.startsWith(`${folder}/`) && !f.slice(folder.length + 1).includes("/"))), f => f in t || f === FLOOR); };
