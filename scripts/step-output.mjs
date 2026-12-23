@@ -8,14 +8,21 @@ import { isUtf8 } from "node:buffer";
 import { READ_MOST } from "./own-files.mjs";
 
 export const PROPOSE = "--conditions=core-step-output";
-export const proposal = (root, send) => ({
-  mkdirSync() {}, // The parent makes any missing directory.
-  writeFileSync: (file, text) => {
-    const name = path.relative(root, file).split(path.sep).join("/");
-    if (Buffer.byteLength(text) > READ_MOST) throw new Error("step output too large");
-    send(Buffer.from(name + "\0" + text));
-  },
-});
+export function proposal(root, send) {
+  // Git and the type checker can expand a short Windows root. Capture both
+  // spellings before a check changes directory. Never follow the destination.
+  const real = fs.realpathSync.native(root);
+  return {
+    mkdirSync() {}, // The parent makes any missing directory.
+    writeFileSync(file, text) {
+      const at = path.resolve(file);
+      const base = at.startsWith(root + path.sep) ? root : real;
+      const name = path.relative(base, at).split(path.sep).join("/");
+      if (Buffer.byteLength(text) > READ_MOST) throw new Error("step output too large");
+      send(Buffer.from(name + "\0" + text));
+    },
+  };
+}
 
 // Explicit Node argument, never an inherited environment option. No fallback to disk.
 export const stepOutput = process.execArgv.includes(PROPOSE) ? proposal(process.cwd(), bytes => {
