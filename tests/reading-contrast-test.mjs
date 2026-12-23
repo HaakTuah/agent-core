@@ -1,6 +1,6 @@
 // #692. A rule can leave required reading without leaving the lookup or failure message.
 import assert from "node:assert/strict";
-import { unlinkSync, writeFileSync } from "node:fs";
+import fs, { lstatSync, openSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { gitExec } from "../scripts/git-entry.mjs";
@@ -8,6 +8,7 @@ import { named } from "../scripts/holders.mjs";
 import { projectIn } from "../scripts/holders-scratch.mjs";
 import { CORE_ROOT, coreText } from "../scripts/own-read.mjs";
 import { contrast, inputEvidence } from "../scripts/reading-contrast.mjs";
+import { TEST_CONFIG_BYTES } from "../scripts/reading.mjs";
 import { sha256 } from "../scripts/replay-record.mjs";
 import { rulesOf } from "../scripts/rules.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -18,6 +19,7 @@ const opening = "# Example\n\nRead for the kind `sample` or the path `src/`.\n\n
 const check = "scripts/check.mjs", holder = "check: " + check;
 const task = { tool: "codex", kinds: ["sample"], applicable: [key] };
 const project = projectIn(scratchDir("contrast-"));
+const init = cwd => gitExec(["init", "-q", "-b", "main"], { cwd, stdio: ["ignore", "pipe", "pipe"] });
 function setup(files = {}, holds = { [key]: holder }) {
   return project({ [start + ": Always"]: "check: GitHub's ruleset on the default branch", ...holds }, {
     "AGENTS.md": "# Core", [start]: "# Floor\n\n**Always.** Take care.",
@@ -126,7 +128,7 @@ test("explicit path spellings select the same configured test and expose the hid
   const read = opening.replace("`sample`", "`test`"), config = { "checks/shape.json": '{"tests":["tests/*-test.mjs"]}' };
   const A = setup({ ...config, [module]: read + note });
   const R = setup({ ...config, [module]: read, ["hidden/" + module]: note });
-  for (const cwd of [A, R]) gitExec(["init", "-q", "-b", "main"], { cwd });
+  for (const cwd of [A, R]) init(cwd);
   const result = file => contrast(A, R, { ...task, kinds: [], paths: [file] });
   const wanted = result("tests/new-test.mjs");
   assert.equal(wanted.contrast, "changed");
@@ -137,6 +139,57 @@ test("explicit path spellings select the same configured test and expose the hid
   assert.equal(contrast(A, R, { ...task, kinds: [], paths: null }).contrast, "unknown");
   for (const path of ["../tests/new-test.mjs", "/tests/new-test.mjs", ".git/index", ""])
     assert.equal(result(path).contrast, "unknown");
+});
+
+test("#3243: a failed suite read leaves path selection unknown until access returns", t => {
+  const config = ".github/shape.json", agents = "AGENTS.md";
+  const suite = '{"tests":["tests/*-test.mjs"]}';
+  const core = setup({ [agents]: "*shape check* `.github/shape.json`", [config]: suite,
+    [module]: opening.replace("`sample`", "`test`") + note });
+  init(core);
+  const compare = (paths = ["tests/fixture.mjs"]) => contrast(core, core, { ...task, kinds: [], paths });
+  const clean = compare();
+  assert.equal(clean.contrast, "unchanged");
+  assert.equal(clean.planned.A.rules[0].advance, null);
+  for (const file of [config, agents]) {
+    let attempts = 0;
+    const blocked = t.mock.method(fs, "openSync", (at, ...rest) => {
+      if (at === path.join(core, file) && ++attempts === 1) throw new Error("read failed");
+      return openSync(at, ...rest);
+    });
+    const failed = compare();
+    assert.equal(failed.contrast, "unknown");
+    assert.ok(failed.planned.A.missing);
+    assert.deepEqual(failed.planned.R, clean.planned.R);
+    assert.equal(failed.planned.delta, null);
+    assert.deepEqual(failed.rows, [{ ask: key, change: "unknown", advanceDelta: null, onDemandDelta: null }]);
+    if (file === config) {
+      attempts = 0;
+      assert.equal(compare([]).contrast, "unchanged");
+      assert.equal(attempts, 0);
+    }
+    blocked.mock.restore();
+  }
+  assert.deepEqual(compare(), clean);
+  const at = path.join(core, config);
+  for (const entry of [".github", "core-manifest.md"]) {
+    const denied = t.mock.method(fs, "lstatSync", (name, ...rest) => {
+      if (name === path.join(core, entry)) throw new Error("lookup failed");
+      return lstatSync(name, ...rest);
+    });
+    assert.equal(compare().contrast, "unknown", entry);
+    denied.mock.restore();
+    assert.deepEqual(compare(), clean);
+  }
+  writeFileSync(at, suite.padEnd(TEST_CONFIG_BYTES));
+  assert.deepEqual(compare(), clean);
+  writeFileSync(at, suite.padEnd(TEST_CONFIG_BYTES + 1));
+  assert.equal(compare().contrast, "unknown");
+  unlinkSync(at);
+  assert.equal(compare().planned.A.rules[0].advance, "task");
+  fs.rmdirSync(path.dirname(at));
+  writeFileSync(path.dirname(at), "not a folder");
+  assert.equal(compare().contrast, "unknown");
 });
 
 test("only an absent holder field on a valid entry means no check, and check order has no effect", () => {

@@ -17,7 +17,7 @@ import { MANIFEST } from "./core-path.mjs";
 import { counted } from "./file-size.mjs";
 import { entryFile, FILE, holderOf, hook, PATHS } from "./holder-form.mjs";
 import { named } from "./holders.mjs";
-import { budget, FLOOR_WHEN, importedBy, kindsOf, library, outSet, reading, real, regular, taken, testsByPath, testSpecs } from "./reading.mjs";
+import { budget, checkoutEntry, checkoutSpecs, FLOOR_WHEN, importedBy, kindsOf, library, outSet, reading, real, regular, taken, testsByPath } from "./reading.mjs";
 import { matchTestPaths, validName } from "./reading-pathspec.mjs";
 import { sha256 } from "./replay-record.mjs";
 import { context, find, ofCheck, whole } from "./rule.mjs";
@@ -28,13 +28,16 @@ const lf = text => text.replaceAll("\r\n", "\n");
 
 function planned(root, { tool, kinds = [], paths, named = [] }) {
   const source = library(root, ""), lib = taken(source, outSet());
-  if (source.links.length || real(root, MANIFEST)) return { missing: "plain core files" };
+  if (source.links.length || checkoutEntry(root, MANIFEST)) return { missing: "plain core files" };
   if (!Object.values(lib.modules).some(m => m?.tools.includes(tool))) return { missing: "tool" };
   const known = kindsOf(lib);
   if (kinds.some(k => !known.has(k))) return { missing: "task kind" };
   if (named.some(f => ![lib.roles, lib.modules, FLOOR_WHEN].some(group => Object.hasOwn(group, f)))) return { missing: "named file" };
-  const read = file => regular(root, file), within = budget();
-  const isTest = testsByPath(paths, testSpecs(null, read), specs => matchTestPaths(root, paths, specs));
+  const agents = regular(root, "AGENTS.md"), within = budget();
+  if (agents === null) return { missing: "AGENTS.md" };
+  const read = file => file === "AGENTS.md" ? agents : regular(root, file);
+  const specs = paths.length ? checkoutSpecs(root, agents) : null;
+  const isTest = testsByPath(paths, specs, wanted => matchTestPaths(root, paths, wanted));
   const builder = { role: "builder", tools: [tool] };
   const toolOnly = reading(lib, builder);
   const got = reading(lib, { ...builder, kinds, paths, named, within, isTest });
@@ -42,8 +45,12 @@ function planned(root, { tool, kinds = [], paths, named = [] }) {
   const entry = ENTRY_FILES[tool];
   const imports = tool === "claude" ? importedBy(read, entry) : [];
   const start = new Set(["AGENTS.md", ...(entry ? [entry] : []), ...imports, ...got.start, ...toolOnly.task.map(c => c.file)]);
+  return measure(read, start, got.task);
+}
+
+function measure(read, start, task) {
   const files = [], visible = new Map();
-  for (const file of new Set([...start, ...got.task.map(c => c.file)])) {
+  for (const file of new Set([...start, ...task.map(c => c.file)])) {
     const text = read(file);
     if (text === null) return { missing: file };
     const when = start.has(file) ? "start" : "task";

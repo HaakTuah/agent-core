@@ -7,6 +7,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { copied } from "../scripts/core-path-scratch.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { READ_LINE, coreAt, knownOf, leftOut, library, lineMend, listed, reading, taken } from "../scripts/reading.mjs";
 import { eq, file, run, scratchProject } from "../scripts/reading-scratch.mjs";
@@ -275,9 +276,40 @@ for (const [method, args] of [["lstatSync", ["builder", "--changed", "HEAD", "--
     mended(failed.stderr) && !failed.stderr.includes("private-sample"),
     `a failed ${method} on the shape configuration stops the reading with a remedy`, failed.stdout + failed.stderr);
 }
-const restored = withFault({ file: "core-manifest.md", method: "openSync", allow: 1 }, ...readingArgs, "--line");
+// A project's own roles and floor must not take over when its copy cannot be identified.
+for (const dir of ["roles", "floor"]) fs.mkdirSync(path.join(project, dir));
+fs.writeFileSync(path.join(project, "floor/security.md"), "# Floor\n");
+fs.writeFileSync(path.join(project, "roles/builder.md"), "# Builder\n\nRead at the start by the role `builder`.\n");
+const manifest = "core-manifest.md";
+for (const [file, method] of [[manifest, "openSync"], [manifest, "lstatSync"], ["core", "lstatSync"],
+  ["core/roles", "lstatSync"], ["core/floor/security.md", "lstatSync"]]) {
+  const failed = withFault({ file, method }, ...readingArgs, "--line");
+  ok(failed.status === 1 && failed.stdout === "" && /core-manifest\.md.*Mend:.*read access/u.test(failed.stderr) &&
+    mended(failed.stderr) && !failed.stderr.includes("private-sample"),
+    `a failed ${method} on ${file} stops project selection before the reading line`, failed.stdout + failed.stderr);
+}
+const restored = withFault({ file: manifest, method: "openSync", allow: 1 }, ...readingArgs, "--line");
 ok(restored.status === 0 && listed(restored.stdout)?.includes("core/tasks/tests.md"),
   "restoring the suite restores its reading even if the project manifest can be opened only once", restored.stdout + restored.stderr);
+// At the outer root there is no default copy. A Core: line makes its named copy required.
+for (const dir of ["roles", "floor"]) fs.renameSync(path.join(project, dir), path.join(tmp, dir));
+const outer = path.join(tmp, manifest);
+fs.writeFileSync(outer, "# Core manifest\n");
+const bare = run(tmp, "builder");
+ok(bare.status === 0 && /^  roles\/builder\.md$/mu.test(bare.out), "a manifest with no Core: line still permits the core's own root", bare.out);
+fs.writeFileSync(outer, copied("project/core/"));
+const declared = () => run(tmp, "builder", "--path", "tests/example.js", "--line");
+const complete = declared();
+ok(complete.status === 0 && listed(complete.out)?.includes("project/core/tasks/tests.md"), "a declared nested copy supplies its test guidance", complete.out);
+for (const marker of ["roles", "floor/security.md"]) {
+  const source = path.join(project, "core", marker), away = path.join(tmp, "held");
+  fs.renameSync(source, away);
+  const absent = declared();
+  ok(coreAt(tmp) === "" && absent.status === 1 && listed(absent.out) === null && mended(absent.out),
+    `without ${marker} the installed lookup still finds the root but a plan needs the declared copy`, absent.out);
+  fs.renameSync(away, source);
+}
+ok(eq(declared(), complete), "restoring the declared copy restores the original plan");
 // #3242: only absence lets a lower-priority project configuration supply path kinds.
 const primary = "checks/reading.json", alternate = ".github/reading.json";
 const first = path.join(project, primary), second = path.join(project, alternate), saved = fs.readFileSync(first);
