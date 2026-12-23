@@ -36,6 +36,25 @@ const ok = (cond, what) => { count++; if (cond) console.log(`ok   ${what}`); els
     "a path the line tests for first, a placeholder, a sentence's full stop and a line that is no failure are not read as a path not there");
   const install = "core/scripts/install.mjs";
   const accepts = command => mended(`FAIL: a. Mend: run ${command}.`, { from: at });
+  const and = "[ -f absent.mjs ] && node absent.mjs";
+  const shell = `if [ -f ${install} ]; then node ${install}; fi`;
+  const powershell = `if (Test-Path ${install}) { node ${install} }`;
+  for (const prefix of ["!", "echo"]) {
+    const line = `FAIL: test. Mend: run ${prefix} ${and}.`;
+    ok(missing(line, at).join() === `absent.mjs (in: ${line})`, `${prefix} changes the file test before && (#3251)`);
+  }
+  for (const command of [and, shell, powershell]) {
+    ok(accepts(command) && mended(`FAIL: a. Mend: ${command}.`, { from: at }), `a positive test guards the run in ${command}`);
+    ok(!accepts(`echo ${command}`) && !accepts(`\`! ${command}\``), `the guard must open the command in ${command}`);
+  }
+  for (const file of ["./absent.js", "../absent.cjs", "/no/such/x.sh", "C:/no/such/x.mjs"]) {
+    const from = path.join(at, "scripts"), command = `[ -f '${file}' ] && node "${file}"`;
+    const line = `::error::FAIL: a. Mend: run ! ${command}.`;
+    ok(mended(`Waiting: a. Mend: run ${command}.`, { from }) && missing(line, from).join() === `${file} (in: ${line})`,
+      `only a positive guard excuses the missing ${file} (#1488, #1515, #3251)`);
+  }
+  ok(accepts(`\`${shell}\` (in PowerShell, \`${powershell}\`)`) && mended(`FAIL: a. Mend: install them: ${shell}.`, { from: at })
+    && mended(`FAIL: a. Mend: to install them now, run ${shell}.`, { from: at }), "the core's paired and bare install instructions guard both runs");
   ok(accepts(`[ -f "${install}" ] && node "${install}"`) && accepts(`if [ -f '${install}' ]; then node ${install}; fi`),
     "a shell guard may quote the same file before running it (#1515)");
   for (const arg of [install, `'${install}'`, `"${install}"`]) {
@@ -64,7 +83,11 @@ const ok = (cond, what) => { count++; if (cond) console.log(`ok   ${what}`); els
   // words its failure; one that names none is read as it stands, the folder never asked, #1546)
   // (a folder in use cannot be removed on Windows, so the case is for the others, and says it was skipped there)
   if (process.platform !== "win32") {
-    const at = scratchDir("mend-unknown-"), was = process.cwd(), runs = "FAIL: b. Mend: run node scripts/x.mjs.", plain = "FAIL: b. Mend: do this here.";
+    const at = scratchDir("mend-unknown-"), was = process.cwd(), plain = "FAIL: b. Mend: do this here.";
+    // A fallback folder would accept this existing absolute file. The optional run still needs a
+    // readable folder even where the checkout path has spaces and RUN cannot read it (#1560).
+    const runs = `FAIL: b. Mend: run [ -f optional.mjs ] && node optional.mjs, then node ${fileURLToPath(import.meta.url)}.`;
+    ok(mended(runs), "the same advice works in a readable folder");
     let named = "", said = "", read = false;
     try {
       process.chdir(at);
