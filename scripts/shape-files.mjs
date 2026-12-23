@@ -29,19 +29,27 @@ export const tolerant = read => { try { return read(); } catch { return null; } 
 // Only selection and extra trials have the larger allowance here (SECURITY.inputs.md).
 export const LARGE_LIST = 256 * MIB;
 export const listArgs = specs => ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...specs];
-// Git can omit an unreadable folder and still succeed. Its diagnostic may contain private paths.
 export function lsFiles(specs, root, maxBuffer = BOUND) {
   if (!specs.length) return [];
   if (specs.some(s => s.includes("\0"))) refuse("git ls-files cannot take a pathspec containing a NUL", "remove the NUL from the shape config's code or tests and rerun the check");
-  const result = gitSync([...SAFE, ...listArgs(specs)],
+  return gitPaths(listArgs(specs), root, maxBuffer);
+}
+// The configured files and the working copy's lists all use Git's NUL-terminated paths.
+// Git can omit an unreadable folder and still succeed. Its diagnostic may contain private paths.
+export function gitPaths(args, root, maxBuffer = BOUND) {
+  const result = gitSync([...SAFE, ...args],
     { cwd: root, encoding: "utf8", maxBuffer, stdio: ["ignore", "pipe", "pipe"] });
-  if (result.error?.code === "ENOBUFS") refuse(`git ls-files exceeded ${maxBuffer / MIB} MB`,
-    "check the shape pathspecs and leave generated files out of the project listing, then rerun the check");
-  if (result.error || result.status !== 0 || result.stderr?.length !== 0) {
-    refuse("git ls-files may have returned an incomplete project file list",
-      "run git ls-files --cached --others --exclude-standard locally, fix any access warnings or invalid shape pathspecs, then rerun the check");
+  const diff = args[0] === "diff", command = diff ? "git diff" : "git ls-files";
+  if (result.error?.code === "ENOBUFS") refuse(`${command} exceeded ${maxBuffer / MIB} MB`,
+    "check the changed files and leave generated files out of the project listing, then rerun the check");
+  const out = result.stdout;
+  const complete = out === "" || (typeof out === "string" && out.endsWith("\0") && !out.startsWith("\0") && !out.includes("\0\0"));
+  if (result.error || result.status !== 0 || result.stderr !== "" || !complete) {
+    refuse(`${command} may have returned an incomplete project file list`, diff
+      ? "run git diff --name-only --no-renames HEAD locally, fix any access warnings, then rerun the check"
+      : "run git ls-files --cached --others --exclude-standard locally, fix any access warnings or invalid shape pathspecs, then rerun the check");
   }
-  return result.stdout.split("\0").filter(Boolean);
+  return out.split("\0").slice(0, -1);
 }
 // The files of the config's "code" and "tests" are the project's own alone: none in the copy of the core at `root`, which
 // is never its code nor its tests (tasks/code-shape.md), whatever the config's pathspecs reach (#2310). Left out of what

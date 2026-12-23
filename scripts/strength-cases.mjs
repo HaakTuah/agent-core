@@ -12,6 +12,7 @@ import { LONGEST, copyOf, limitOf, run, stopAll, takeAway, testsOf } from "./mut
 import { MIB, ownText } from "./own-read.mjs";
 import { WORKFLOW } from "./power.mjs";
 import { LARGE_LIST, notLinked, testsListed } from "./shape-files.mjs";
+import { Refused as ShapeRefused } from "./shape-config.mjs";
 import { branches } from "./strength-branches.mjs";
 import { CAUGHT, SURVIVED, counted } from "./strength-report.mjs";
 import { WORKFLOW as MATRIX } from "./tests-parts.mjs";
@@ -143,7 +144,7 @@ async function tryInCopy(jobs, until) {
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stop);
   let result, cleanupStatus;
   try {
-    const dir = copyOf(path.join(scratch, "copy"), copies);
+    const dir = copyOf(path.join(scratch, "copy"), copies, LARGE_LIST);
     result = await judge(jobs, dir, until);
   } finally {
     for (const signal of ["SIGINT", "SIGTERM"]) process.off(signal, stop);
@@ -177,7 +178,8 @@ export async function examples(config, code, changed, base) {
     if (left.length) lines.push(`Extra trials: ${left.length} tests left out, failing or past their limit as they stand.`);
     if (jobs.length) lines.push(summary(jobs));
     return [...lines, ...details(jobs, empty)];
-  } catch {
+  } catch (e) {
+    if (e instanceof ShapeRefused) return [`Extra trials in the core could not be measured. ${logged(e.message)}`];
     return ["Extra trials in the core could not be measured. Check the parser install and the temporary working copy."];
   }
 }
