@@ -182,6 +182,7 @@ export const HARDENING_SINCE = "2026-12-17T00:00:00Z";
 // Only the merge's first parent supplies the project's path and module choices (#455). The event base
 // identifies the history read through the API, never a local revision to try when the parent is missing (#1231).
 const ROOT_COPY = "scripts/pr-description.mjs";
+const fixedRoot = (repo, file) => repo === CORE && file === ROOT_COPY;
 function baseCopy(dir, base = "", repo = "") {
   const read = (...args) => {
     const r = gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: MANIFEST_MAX });
@@ -199,12 +200,13 @@ function baseCopy(dir, base = "", repo = "") {
   if (manifest !== null && readCore(manifest).path !== prefix) problem = "The base manifest gives no single valid path";
   else if (!regular(entry(file))) problem = "The first parent does not show a tracked script here, as when a submodule carries it";
   // The core itself has a fixed root path. A project's copy can move between the two revisions.
-  else if ((repo !== CORE || prefix !== "") && read("rev-parse", "--verify", "HEAD^1")?.trim() !== base) problem = "The first parent could not be matched to the event base";
+  else if (!fixedRoot(repo, file) && read("rev-parse", "--verify", "HEAD^1")?.trim() !== base) problem = "The first parent could not be matched to the event base";
   return { manifest, file, problem };
 }
 export const copyAtBase = dir => baseCopy(dir).file;
 
-// A short page can establish that there was no copy yet. A full page of later changes cannot.
+// A short page without an earlier change establishes absence only at the core's fixed root.
+// A project may have moved its copy or imported a library from a submodule after opening.
 function openingCopy(repo, base, file, created, gh) {
   const page = parseBounded(gh(`repos/${repo}/commits?path=${file}&sha=${base}&per_page=100`));
   if (!Array.isArray(page) || page.length > 100) return null;
@@ -216,7 +218,7 @@ function openingCopy(repo, base, file, created, gh) {
     if (typeof row.sha !== "string" || !BASE_FORM.test(row.sha)) return null;
     return openingText(parseBounded(gh(`repos/${repo}/contents/${file}?ref=${row.sha}`)));
   }
-  return page.length < 100 ? "" : null;
+  return page.length < 100 && fixedRoot(repo, file) ? "" : null;
 }
 
 function openingText({ content, encoding, size }) {
@@ -439,7 +441,7 @@ if (guard(import.meta.url)) {
     if (problem) console.log(opener("warning") + logged(ownMend`Not verified because the location of the copy at the base is uncertain. ${problem}. Check ${[...unverified, ...uncompared].join(", ") || "which checks applied at opening"}. Mend: check out the merge commit with its first parent and run the check again. If still uncertain, verify the path and rules at opening in the project or the library that carries them`));
     else {
       if (uncompared.length) console.log(opener("warning") + logged(ownMend`Not verified because the description check could not compare the change with its base: ${uncompared.join(", ")}. Mend: check out the merge commit with its first parent, verify the base's shape config and test paths and run the check again. Review any remaining gaps against the diff`));
-      if (unverified.length) console.log(opener("warning") + logged(ownMend`Not verified because the description check could not read the base copy as it stood when the pull request opened: ${unverified.join(", ")}. Mend: verify on GitHub which checks applied then and review the description against them`));
+      if (unverified.length) console.log(opener("warning") + logged(ownMend`Not verified because the description check could not read the base copy as it stood when the pull request opened: ${unverified.join(", ")}. Mend: verify on GitHub where the copy stood at opening, including any library that carried it, and review the description against its rules`));
     }
   // (a time, base or repository out of the form the host gives it is said, never skipped in silence: #1855)
   } else {

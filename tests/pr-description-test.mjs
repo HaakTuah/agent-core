@@ -145,6 +145,7 @@ ok(Date.now() - slow < 2000, "a long description of signs and spaces is read in 
 }
 // the copy whose history says which lines are asked: where the base's manifest puts the core, never the head's (#455)
 const adopted = scratchDir("pr-description-copy-");
+const unresolved = r => r.status === 0 && /::warning::Not verified.*Waits on:.*Mend: verify/u.test(r.stdout) && !r.stdout.includes("did not hold it");
 let tip, parent, earlier, removeConfigAndFloor, checkLocations;
 {
   const tmp = adopted;
@@ -182,7 +183,7 @@ let tip, parent, earlier, removeConfigAndFloor, checkLocations;
     commit(project);
     parent = shaOf("HEAD^1");
   };
-  checkLocations = run => {
+  checkLocations = (run, empty, imported) => {
     const usual = manifest("core/"), carried = lib => `Core: ${CORE}, carried by ${lib}/ under ${lib}/core/\n`;
     const compare = (base, head = base) => {
       commit(base);
@@ -191,14 +192,16 @@ let tip, parent, earlier, removeConfigAndFloor, checkLocations;
     };
     const known = r => r.status === 0 && r.stdout.includes("did not hold it") && !r.stdout.includes("Not verified");
     const unknown = r => r.status === 0 && /::warning::Not verified.*location.*Waits on:.*Mend:/u.test(r.stdout) && !r.stdout.includes("did not hold it");
-    ok(known(compare(usual)), "an explicit default path with a tracked script can establish an empty opening history");
+    ok(known(compare(usual)), "a readable earlier copy at the declared default path keeps its exemption");
     const library = shaOf("HEAD");
     ok(unknown(compare(manifest("absent/"), usual)), "a path without a tracked script cannot prove the absence of earlier rules");
     ok(unknown(compare("Modules: all.\n", usual)) && unknown(compare(usual + manifest("vendor/core/"), usual)),
       "a default guessed from a missing or ambiguous declaration cannot excuse checks even with a script there");
     fs.cpSync(path.join(tmp, "core"), path.join(tmp, "lib/core"), { recursive: true });
     fs.writeFileSync(path.join(tmp, "lib/core-manifest.md"), usual);
-    ok(known(compare(carried("lib"))), "a library committed with its files can establish an empty opening history");
+    ok(known(compare(carried("lib"))), "a library committed with its files keeps its readable earlier copy's exemption");
+    empty();
+    ok(unresolved(run(undefined, shaOf("HEAD^1"))), "even a tracked library now cannot establish absence at opening from an empty answer");
     fs.writeFileSync(path.join(tmp, "core-manifest.md"), carried("sub"));
     fs.writeFileSync(path.join(tmp, ".gitmodules"), '[submodule "sub"]\n  path = sub\n  url = https://example.invalid/library.git\n');
     git("add", "core-manifest.md", ".gitmodules");
@@ -208,6 +211,10 @@ let tip, parent, earlier, removeConfigAndFloor, checkLocations;
     fs.cpSync(path.join(tmp, "lib"), path.join(tmp, "sub"), { recursive: true });
     ok(unknown(run(undefined, shaOf("HEAD^1"))),
       "a checked out library behind a gitlink has its own history, so the project's empty answer cannot excuse checks");
+    git("update-index", "--force-remove", "sub");
+    fs.unlinkSync(path.join(tmp, ".gitmodules"));
+    imported();
+    ok(unresolved(compare(carried("sub"))), "importing the library at the same path after opening cannot excuse its earlier requirements");
   };
 }
 // Without the schema checker, the shape reader defaults malformed lists to [].
@@ -290,7 +297,7 @@ ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon"
     "a complete answer at the page boundary still enforces the opening copy");
   answer(newer.slice(1));
   const absent = printed(whole, then);
-  ok(absent.status === 0 && !absent.stdout.includes("Not verified"), "a short page of later changes establishes no opening copy");
+  ok(absent.status === 0 && absent.stdout.includes("did not hold it") && !absent.stdout.includes("Not verified"), "a short page of later changes establishes no opening copy at the core's fixed root");
   for (const [commits, file] of [[newer], [{ wrong: true }], [[{ sha }]], [[past], {}], [[past], { content: "!" }],
     [[past], { content: "eA==", size: 9 }], [[past], { content: "eA==", encoding: "none" }]]) {
     answer(commits, file);
@@ -345,6 +352,16 @@ ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon"
     "/contents/vendor/core/scripts/pr-description[.]mjs[?]": { content: Buffer.from(text).toString("base64") },
     "/issues/8$": { labels: [{ name: "bug" }], body: "" }, "/issues/8/comments": []
   }));
+  answer([newer[0]]);
+  const moved = inProject();
+  ok(unresolved(moved) && !moved.stdout.includes("milestones"), "a later move to a new path cannot excuse earlier rules or undo a real module exclusion");
+  const removed = { ...change(then), sha: "b".repeat(40) };
+  fs.writeFileSync(ghData, JSON.stringify({ "/commits": [newer[0], removed, past], [`/contents/.*[?]ref=${sha}$`]: fileAtOpening }));
+  ok(unresolved(inProject()), "an intervening removal at opening cannot fall back to an older script at the same path");
+  answer([newer[0], past], fileAtOpening);
+  const required = inProject();
+  ok(required.status === 1 && required.stdout.includes('has no line "Waits on:"') && !required.stdout.includes("Not verified"),
+    "a readable earlier requirement still fails a description that omits it even with a later change");
   projectCopy("an older copy");
   const oldProject = inProject();
   ok(oldProject.status === 0 && oldProject.stdout.includes("did not hold it") && !oldProject.stdout.includes("Not verified"),
@@ -393,8 +410,8 @@ ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon"
     && explained.status === 0 && /Not verified.*tests this pull request edits/u.test(explained.stdout)
     && !explained.stdout.includes("test for the bug"),
     "a missing config leaves both test decisions open unless a bug's description supplies its own answer");
-  answer([]);
-  checkLocations(inProject);
+  baseWith("an older copy");
+  checkLocations(inProject, () => answer([]), () => answer([newer[0]]));
   baseWith(held);
   const heading = printed("");
   ok(only(heading, "Each PR has the headings") && heading.stdout.includes('has no heading "Readings taken". Mend:'),
