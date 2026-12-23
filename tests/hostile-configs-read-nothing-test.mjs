@@ -5,6 +5,11 @@
 //   node tests/hostile-configs-read-nothing-test.mjs
 import fs from "node:fs";
 import path from "node:path";
+import { gitSync } from "../scripts/git-entry.mjs";
+import { SAFE } from "../scripts/revision.mjs";
+import { Refused } from "../scripts/shape-config.mjs";
+import { listArgs } from "../scripts/shape-files.mjs";
+import { mended } from "../scripts/mend.mjs";
 import { ownFiles } from "../scripts/own-files.mjs";
 import { readNothing } from "../scripts/read-nothing.mjs";
 import { BIG, SHAPE, configProject, timed } from "../scripts/hostile.mjs";
@@ -29,8 +34,23 @@ let said, ms;
     try { said = named(c); } catch (e) { thrownBy = e; }
     ok(thrownBy === null && !(shapeSaid(said)?.why ?? "").includes("outside"), `read-nothing.mjs: a shape config with ${what} is read as the check reads it, no file outside the project listed and nothing thrown`);
   }
-  [said, ms] = timed(() => named({ ...SHAPE, code: Array.from({ length: BIG }, (_, i) => `src/d${i}/`) }));
-  ok(ms < 5000, `read-nothing.mjs: a shape config of ${BIG} pathspecs is read in ${ms} ms`);
+  // #3237: probe the same Git command independently. Require a usable answer wherever
+  // the command fits, and a specific refusal only when the system cannot launch it.
+  const tooLong = result => result instanceof Refused && mended(`FAIL: ${result.message}`) &&
+    /git ls-files.*command line.*Mend: .*shorten.*pathspecs/u.test(result.message) && !/private-|src\/d/u.test(result.message);
+  const noCode = result => Array.isArray(result) && /no file the check's readers know/u.test(shapeSaid(result)?.why ?? "");
+  let paths;
+  [said, ms] = timed(() => {
+    paths = Array.from({ length: BIG }, (_, i) => `src/d${i}/`);
+    try { return named({ ...SHAPE, code: paths }); }
+    catch (e) { if (e instanceof Refused) return e; throw e; }
+  });
+  const probe = gitSync([...SAFE, ...listArgs(paths)], { cwd: p, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const limit = probe.error?.code === "E2BIG" || probe.error?.code === "ENAMETOOLONG";
+  ok(ms < 5000 && (limit ? tooLong(said) : !probe.error && probe.status === 0 && probe.stderr === "" && probe.stdout === "" && noCode(said)),
+    `read-nothing.mjs: ${BIG} pathspecs give ${limit ? "a command length mend" : "a verified empty list"} in ${ms} ms`);
+  write("src/demo/index.js", "export const x = 1;\n");
+  ok(noCode(named({ ...SHAPE, code: ["src/demo/*.py"] })) && !shapeSaid(named(SHAPE)), "a short listing distinguishes absent and present code");
   ok(/holds no `checks\/shape\.json`/u.test(shapeSaid(named(null))?.why ?? ""), "read-nothing.mjs: a project with no shape config is said to have none, never to name nothing");
   // (a config outside the project, which would change the verdict were it read: the manifest that names it gets the
   // verdict of no config at all)

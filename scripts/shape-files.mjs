@@ -33,6 +33,11 @@ export function lsFiles(specs, root, maxBuffer = BOUND) {
   if (!specs.length) return [];
   return gitPaths(listArgs(specs), root, maxBuffer);
 }
+function pathspecLimit(args, code) {
+  if (code !== "E2BIG" && code !== "ENAMETOOLONG") return false;
+  const separator = args.indexOf("--");
+  return args[0] === "ls-files" && separator >= 0 && separator + 1 < args.length;
+}
 // The configured files and the working copy's lists all use Git's NUL-terminated paths.
 // Git can omit an unreadable folder and still succeed. Its diagnostic may contain private paths.
 export function gitPaths(args, root, maxBuffer = BOUND) {
@@ -46,6 +51,10 @@ export function gitPaths(args, root, maxBuffer = BOUND) {
     refuse("Git could not verify the project file list", "check the repository's Git settings locally and rerun the check");
   }
   const diff = args[0] === "diff", command = diff ? "git diff" : "git ls-files";
+  if (pathspecLimit(args, result.error?.code)) {
+    refuse("git ls-files could not start within the system's command line or path limits",
+      "shorten the shape config's pathspecs using equivalent folder or glob patterns, check the environment size and rerun the check");
+  }
   if (result.error?.code === "ENOBUFS") refuse(`${command} exceeded ${maxBuffer / MIB} MB`,
     "check the changed files and leave generated files out of the project listing, then rerun the check");
   const out = result.stdout;
