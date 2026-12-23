@@ -1,9 +1,14 @@
 // The writer lists and their checks for #1108, run by tests/round-trip-test.mjs.
+// Last line: yes
+// Done: reject unreadable inputs, stale or missing entries for recognized writes and missing round-trip labels in named tests.
+// Running this file directly checks the list. Only running the round trips exercises the writers and readers.
 import fs from "node:fs";
 import path from "node:path";
 import { tokens } from "../scripts/code-shape-lexer.mjs";
+import { asShown, guard } from "../scripts/mend.mjs";
+import { own } from "../scripts/own-mend.mjs";
+import { ownText } from "../scripts/own-read.mjs";
 import { root, tally } from "../scripts/scratch-core.mjs";
-import { started } from "../scripts/started.mjs";
 
 // ---- the list: each script that writes a file, and where its round trip stands ----
 // `here`: tests/round-trip-test.mjs; else the test with the assertion labeled "round trip for <writer>: ".
@@ -70,12 +75,21 @@ const scripts = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: tru
   .flatMap(e => e.isDirectory() ? scripts(path.posix.join(dir, e.name)) : e.name.endsWith(".mjs") ? [path.posix.join(dir, e.name)] : []);
 
 export function assertWriterList(ok) {
-  const writing = scripts("scripts").filter(f => WRITES.test(fs.readFileSync(path.join(root, f), "utf8"))).map(f => f.slice("scripts/".length));
+  const read = file => ownText(path.join(root, file), { root, linked: false });
+  const unreadable = file => ok(false, "the writer list can read its inputs",
+    own`${asShown(file)} is missing or unsafe. Mend: restore the original file or folder inside the core without links, with each file at most 1 MiB`);
+  if (!fs.lstatSync(path.join(root, "scripts"), { throwIfNoEntry: false })?.isDirectory()) return unreadable("scripts");
+  const writing = [];
+  for (const file of scripts("scripts")) {
+    const text = read(file);
+    if (text === null) return unreadable(file);
+    if (WRITES.test(text)) writing.push(file.slice("scripts/".length));
+  }
   const unlisted = writing.filter(f => !(f in WRITERS) && !(f in ELSEWHERE) && !f.startsWith(STAGED));
   ok(unlisted.length === 0, "each script that writes a file is a writer with its round trip, or named with why it writes nothing a reader of the core reads in a project",
-    unlisted.map(f => `scripts/${f} writes a file and stands in neither list of tests/round-trip-writers.mjs. Mend: add its round trip in tests/round-trip-test.mjs or the writer's own test, a project of the upgrade test's kinds written and read back by each reader of the core's that reads it, and list it in WRITERS; or name it in ELSEWHERE with why no reader of a project reads it`).join("\n"));
+    unlisted.map(f => own`scripts/${asShown(f)} writes a file and stands in neither list of tests/round-trip-writers.mjs. Mend: add its round trip in tests/round-trip-test.mjs or the writer's own test, a project of the upgrade test's kinds written and read back by each reader of the core's that reads it, and list it in WRITERS; or name it in ELSEWHERE with why no reader of a project reads it`).join("\n"));
   const gone = [...Object.keys(WRITERS), ...Object.keys(ELSEWHERE)].filter(f => !writing.includes(f));
-  ok(gone.length === 0, "each script the lists name still writes a file", gone.map(f => `tests/round-trip-writers.mjs names scripts/${f}, which writes no file now. Mend: take it out of the list`).join("\n"));
+  ok(gone.length === 0, "each script the lists name still writes a file", gone.map(f => own`tests/round-trip-writers.mjs names scripts/${asShown(f)}, which writes no file now. Mend: take it out of the list`).join("\n"));
   const hasRoundTrip = (text, writer) => tokens(text).some(token =>
     token.t === "str" && token.v.startsWith(`round trip for ${writer}: `));
   const example = 'ok(actual === expected,\r\n  "round trip for example.mjs: the reader returns what was written");';
@@ -84,8 +98,9 @@ export function assertWriterList(ok) {
   ok(!hasRoundTrip(`/* ${example} */`, "example.mjs") && !hasRoundTrip(JSON.stringify(example), "example.mjs"), "a commented or quoted call is no round-trip assertion");
   ok(!hasRoundTrip(example, "exam.mjs"), "a round-trip assertion for a different writer is no match");
   for (const [f, [at]] of Object.entries({ ...WRITERS, ...THROUGH_TARGETS }).filter(([, [at]]) => at !== "here")) {
-    const text = fs.existsSync(path.join(root, at)) ? fs.readFileSync(path.join(root, at), "utf8") : "";
-    ok(hasRoundTrip(text, f), `  ${f}: its round trip stands in ${at}`, `${at} has no round-trip assertion for ${f}. Mend: give the write-and-read assertion there a label starting with "round trip for ${f}: " or put the round trip in tests/round-trip-test.mjs and mark it "here" in tests/round-trip-writers.mjs`);
+    const text = read(at);
+    if (text === null) { unreadable(at); continue; }
+    ok(hasRoundTrip(text, f), `  ${f}: its round-trip label appears in ${at}`, own`${at} has no round-trip label for ${f}. Mend: give the write-and-read assertion there a label starting with "round trip for ${f}: " or put the round trip in tests/round-trip-test.mjs and mark it "here" in tests/round-trip-writers.mjs`);
   }
 }
 
@@ -94,9 +109,9 @@ export function assertLocalRoundTrips(ok, ran) {
   ok(notRun.length === 0, "each writer marked here had its round trip run", notRun.map(f => `${f} is marked "here" in tests/round-trip-writers.mjs but no round trip of it ran. Mend: write its round trip in tests/round-trip-test.mjs`).join("\n"));
 }
 
-// A direct run checks the list alone. The round-trip test also checks its actual runs.
-if (started(import.meta.url)) {
+if (guard(import.meta.url)) {
   const { ok, done } = tally();
-  assertWriterList(ok);
+  // Before ready each FAIL must carry its own remedy on that line, without truncating the list.
+  assertWriterList((passed, what, detail) => ok(passed, passed ? what : detail || own`${what}. Mend: repair the round-trip assertion reader`));
   done("the list of the core's writers");
 }

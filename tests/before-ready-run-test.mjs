@@ -216,6 +216,7 @@ ok(ranFor("main") && !ranFor("trial/692-B"),
     write(dir, `scripts/${file}`, fs.readFileSync(path.join(path.dirname(script), file)));
   const sample = "scripts/sample.mjs";
   write(dir, sample, "// safe");
+  write(dir, "tests/round-trip-writers.mjs", 'console.log("ok   2 assertions on the list of the core\'s writers");');
   write(dir, ".claude/settings.json", fs.readFileSync(new URL("../.claude/settings.json", import.meta.url)));
   const config = ".github/copies.json", phrase = "one two three four five six seven eight nine ten eleven twelve";
   write(dir, config, JSON.stringify({ baseline: "list.json", prose: ["old", "base-only"] }));
