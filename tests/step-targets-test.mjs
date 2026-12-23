@@ -14,7 +14,11 @@ const { ok, done } = tally();
 const at = f => path.join(root, f), put = (f, t) => fs.writeFileSync(at(f), t), read = f => fs.readFileSync(at(f), "utf8");
 const rule = "AGENTS.md", old = "# Project\n@core/modules/how-to-work.md\n";
 const manifest = pin => `Core: ${CORE} at ${pin.repeat(40)}, copied whole under core/\nPaths: roles/, tasks/, tools/, scripts/\n`;
-const crlf = t => t.replaceAll("\n", "\r\n"), mixed = t => t.replace("\n", "\r\n");
+const crlf = t => t.replaceAll("\n", "\r\n");
+function mixed(text) {
+  const [first, ...rest] = text.split("\n");
+  return `${first}\r\n${rest.join("\n")}`;
+}
 const fail = () => { throw new Error("no stash"); };
 function refused(action) {
   try { action(); } catch (e) { return e instanceof Unwritten && !e.message.includes(root); }
