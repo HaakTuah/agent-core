@@ -3,9 +3,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { guide } from "../core-changes/offline-fix.mjs";
+import * as trial from "../core-changes/offline-fix.mjs";
 import { removeScratch, root, scratchRepositories } from "../scripts/scratch-core.mjs";
 
+const { guide } = trial;
 const { tmp, env, git, run, fresh } = scratchRepositories("offline-fix-");
 try {
   const dir = fresh("base");
@@ -91,7 +92,7 @@ try {
   const guidance = read(report, design);
   assert.match(guidance, /Never worse\.\*\*/);
   const search = guidance.replace(/\s+/g, " ").split(". ").find(line => /\b50 lines\b/i.test(line) && /registry/i.test(line));
-  assert.match(search, /before [^.]*\b50 lines\b/i);
+  assert.match(search, /\bbefore (?:writing|starting to write)\b/i);
   assert.match(search, /search [^.]*\bweb\b/i);
   assert.match(guidance, /Looked for:/);
   assert.equal(read(report, licence), source(licence));
@@ -139,6 +140,11 @@ try {
   assert.match(pending.out, /do not commit|cannot commit|not ready to commit/i);
   assert.match(pending.out, /test.*fail/i);
   assert.match(pending.out, /fix.*--check/i);
+  // Compare real staged paths with an earlier status, without racing Git.
+  const indexAfter = (...paths) => trial.checkIndex(change, [code, test, other], base, paths.map(file => "M  " + file));
+  assert.deepEqual(indexAfter(test), [test]);
+  assert.throws(() => indexAfter(test, other), /staged paths disagree/);
+  assert.throws(() => indexAfter(other), /staged paths disagree/);
   assert.equal(read(builder, "tools/codex.md"), restored);
   warned(check);
   rejected([...check, "scripts/reading.mjs"], /own dependencies/);

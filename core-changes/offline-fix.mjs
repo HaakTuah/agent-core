@@ -77,7 +77,7 @@ const inputs = new Set(["reading", "git-entry", "started", "revision", "tool-hoo
 const script = file => /^scripts\/[a-z0-9-]+\.mjs$/u.test(file);
 const test = file => /^tests\/[a-z0-9-]+-test\.mjs$/u.test(file) && !file.includes("network");
 
-function checkIndex(git, planned, base, changes) {
+export function checkIndex(git, planned, base, changes) {
   const files = git("diff", "--cached", "--no-renames", "--name-only", "-z", base, "--").split("\0").filter(Boolean);
   if (files.length !== changes.length || files.some(file => !changes.includes("M  " + file)))
     fail("Git status and the staged paths disagree. Recheck the checkout.");
