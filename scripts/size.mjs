@@ -268,7 +268,7 @@ function raise(baseFile, commentsFile, rightsFile, headFile) {
   return 0;
 }
 // One role's start against its cap: { total, wrong }, wrong the failure with its mend where the start cannot be counted.
-function startOf(role, roles) {
+function startOf(role, roles, previousTotal, previousCap) {
   const files = roles.includes(role) ? counted(role) : null, cap = capOf(role, files?.includes(AGENTS.file));
   if (files === null) return { key: ROLE, wrong: own`scripts/size.mjs gives the role ${role} a cap, and roles/ holds no file for it. Mend: take its line out of CAPS, or put its file back` };
   if (cap === undefined) return { key: ROLE, wrong: own`the role ${role} has no cap. Mend: give it a line in CAPS of scripts/size.mjs, the whole KB next above what it reads at its start, and say so in the pull request` };
@@ -278,7 +278,9 @@ function startOf(role, roles) {
   const odd = files.filter(f => real(".", f) !== "file");
   if (odd.length) return { wrong: notFile(odd, `what the role ${role} reads at its start`) };
   const total = files.reduce((sum, f) => sum + sizeOf(f), 0);
-  console.log(asText(`what the role ${role} reads at its start (${files.join(", ")}): ${total} bytes of ${cap}${files.includes(AGENTS.file) ? ` (${CAPS[role]} its own, ${AGENTS.mark} ${AGENTS.file}'s share)` : ""}`));
+  if (total !== previousTotal || cap !== previousCap || total > cap) {
+    console.log(asText(`what the role ${role} reads at its start (${files.join(", ")}): ${total} bytes of ${cap}${files.includes(AGENTS.file) ? ` (${CAPS[role]} its own, ${AGENTS.mark} ${AGENTS.file}'s share)` : ""}`));
+  }
   return { total, cap };
 }
 
@@ -295,10 +297,11 @@ const TRIM = {
 };
 
 // What is past its cap, each { what, total, cap, kind }: kind "role", "queue" or "project", a project builder's start. `wrong` gathers what cannot be counted.
-function measured(roles, wrong, keys = []) {
+function measured(roles, wrong, keys = [], base, caps) {
   const out = [];
+  if (base) console.log("When role byte counts and caps match the base, only overages are shown. Run node scripts/size.mjs for all roles.");
   for (const role of [...new Set([...roles, ...Object.keys(CAPS)])]) {
-    const got = startOf(role, roles);
+    const got = startOf(role, roles, base?.[role], caps?.[role]);
     if (got.key) keys.push(got.key);
     if (got.wrong) wrong.push(got.wrong);
     else out.push({ what: role, total: got.total, cap: got.cap, kind: "role", said: `what the role ${role} reads at its start` });
@@ -351,8 +354,8 @@ async function main([flag, baseFile, commentsFile, rightsFile, headFile]) {
   if (flag !== undefined && flag !== "--base") { reportRules([]); console.error(own`FAIL: ${flag} is no option of this check. Mend: run node scripts/size.mjs, with --base <the pull request's base> on a pull request, or --raise <base> <comments> [<rights> [<head>]]`); return 1; }
   const base = flag === "--base" ? await sizesAt(baseFile) : null;
   if (flag === "--base" && base === null) { reportRules([]); console.error(own`FAIL: git cannot read the base ${baseFile ?? "(none named)"}. Mend: name a revision git holds here (the workflow fetches the merge commit's parents: HEAD^1)`); return 1; }
-  const wrong = [], keys = [];
-  const result = judged(measured(roles, wrong, keys), base, base ? capsAt(baseFile) : {});
+  const wrong = [], keys = [], caps = base ? capsAt(baseFile) : {};
+  const result = judged(measured(roles, wrong, keys, base, caps), base, caps);
   return report(result, wrong, keys);
 }
 
