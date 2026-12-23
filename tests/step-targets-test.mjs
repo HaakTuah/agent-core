@@ -48,7 +48,7 @@ put(MANIFEST, manifest("b").replace("under core/", "under other/"));
 ok(held(root).has(MANIFEST), "the copy's path is not part of the pin");
 reset();
 if (git(root, "config", "--bool", "core.filemode") === "true") {
-  const mode = () => fs.statSync(at(rule)).mode & 0o777;
+  const mode = () => fs.statSync(at(rule)).mode & 0o777, normal = mode();
   const permit = held(root);
   fs.chmodSync(at(rule), 0o444);
   ok(refused(() => move(permit)) && read(rule) === old && mode() === 0o444, "a replacement respects a read-only destination");
@@ -70,8 +70,10 @@ if (git(root, "config", "--bool", "core.filemode") === "true") {
   const ignored = held(root);
   fs.chmodSync(at(rule), 0o750);
   ok(move(ignored).includes(rule) && mode() === 0o750, "a repository ignoring executable changes keeps the file's permissions");
+  ok(!setAside(root, [rule], undefined, ignored) && mode() === 0o750 && read(rule) === old && !git(root, "stash", "list"),
+    "where Git would lose the executable permissions, the step is put back directly");
   git(root, "config", "core.filemode", "true");
-  fs.chmodSync(at(rule), 0o644);
+  fs.chmodSync(at(rule), normal);
   reset();
 }
 for (const conversion of ["attribute", "autocrlf"]) {
@@ -102,6 +104,22 @@ const prepare = () => {
   kinds.write(project(root), busy);
   return busy;
 };
+if (git(root, "config", "--bool", "core.filemode") === "true") {
+  const mode = () => fs.statSync(at(MANIFEST)).mode & 0o777, normal = mode();
+  for (const pinned of [false, true]) {
+    fs.chmodSync(at(MANIFEST), 0o600);
+    const busy = pinned ? prepare() : held(root);
+    if (!pinned) kinds.write(project(root), busy);
+    move(busy);
+    const index = git(root, "ls-files", "--stage");
+    const pushed = setAside(root, [rule, MANIFEST], undefined, busy);
+    ok((normal === 0o600 || (!pushed && !git(root, "stash", "list"))) && mode() === 0o600 && read(rule) === old
+      && read(MANIFEST) === manifest(pinned ? "c" : "a") && git(root, "ls-files", "--stage") === index,
+      "the whole batch preserves a private manifest and its index " + (pinned ? "with distinct pins" : "without pins"));
+    reset();
+    fs.chmodSync(at(MANIFEST), normal);
+  }
+}
 const pins = prepare();
 move(pins);
 const stop = () => { put(rule, "later"); fail(); };

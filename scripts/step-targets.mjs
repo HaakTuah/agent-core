@@ -118,10 +118,12 @@ function unchanged(root, f, target) {
   if ((!target.index && ignored(root, f)) || !same(target, indexAt(root, f), disk(root, f))) changed();
 }
 
+const sibling = at => path.join(path.dirname(at), ".step-" + randomUUID());
+
 // Finish and close a private sibling first. Publishing a new name must never
 // replace a file that has appeared meanwhile. Record publication before cleanup.
 function publish(at, bytes, target, verify) {
-  const tmp = path.join(path.dirname(at), ".step-" + randomUUID());
+  const tmp = sibling(at);
   const fd = fs.openSync(tmp, "wx", 0o600);
   let renamed = false;
   try {
@@ -211,15 +213,31 @@ function putBack(root, f, target) {
   } catch { changed(); }
 }
 
+// Git recreates a tracked file from its one execute bit, even where core.filemode
+// ignores local changes. Let an empty sibling measure the directory's defaults
+// and the current mask, without changing either or exposing any project text.
+function checkoutMode(root, f, head) {
+  const tmp = sibling(path.join(root, f));
+  try {
+    const fd = fs.openSync(tmp, "wx", head.startsWith("100755 ") ? 0o777 : 0o666);
+    try {
+      fs.unlinkSync(tmp);
+      return fs.fstatSync(fd).mode & 0o7777;
+    } finally { fs.closeSync(fd); }
+  } catch { changed(); }
+}
+
 export function recovery(root, files, busy) {
   const run = runs.get(busy), before = new Map();
+  let canStash = true;
   for (const f of files) {
     const index = indexAt(root, f), file = disk(root, f), prior = run?.get(f), head = headAt(root, f);
     if (!file.bytes || (run ? !prior || prior.source.base !== head || !same(prior, index, file) : index !== head)) changed();
+    if (head && checkoutMode(root, f, head) !== file.mode) canStash = false;
     before.set(f, { index, head, digest: file.digest, mode: file.mode, source: prior?.source });
   }
   for (const [f, target] of before) unchanged(root, f, target);
-  return pushed => {
+  const restore = pushed => {
     for (const [f, target] of before) {
       if (!pushed) { putBack(root, f, target); continue; }
       const { head, index } = target;
@@ -234,4 +252,5 @@ export function recovery(root, files, busy) {
       unchanged(root, f, target);
     };
   };
+  return { canStash, restore };
 }

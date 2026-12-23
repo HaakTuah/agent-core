@@ -38,7 +38,7 @@ ok(!raw(manifest).includes(old) && allCrlf(raw(manifest)), "writeMoved keeps the
 // Use the same kit for a check that writes through the copy. A later save, with its own
 // line endings, must survive both the child and the parent.
 const packet = text => Buffer.from(marks + "\0" + text);
-ok(proposed(packet("{}\r\n"), marks) === "{}\r\n" && [null, packet("{"), packet("[]"), packet("{}\0"), Buffer.from([255])].every(b => proposed(b, marks) === null),
+ok(proposed(packet("{}\r\n"), marks) === "{}\r\n" && [null, packet("null"), packet("{"), packet("[]"), packet("{}\0"), Buffer.from([255])].every(b => proposed(b, marks) === null),
   "only one complete JSON file survives the transfer with its original bytes");
 const list = "checks/holders.json", command = ["--own", "--write"];
 const delegate = (args, target = list) => runCopy(dir, "core/", "holders.mjs", args, {}, target);

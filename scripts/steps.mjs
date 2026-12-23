@@ -200,21 +200,21 @@ export function writeReport(done, how = null, name = ASIDE) {
     ...done.map(d => d.busy ? `- ${d.lead}: to write once this sync merges, since \`${shown(d.busy)}\` has changes not yet committed.` : d.why ? `- ${d.lead}: wrote nothing, since ${d.why}.` : `- ${d.lead}: to write once this sync merges (\`core/scripts/steps.mjs --write\` wrote ${d.wrote.map(f => `\`${shown(f)}\``).join(", ")}, and it was put back).`)].join("\n");
   const head = !wrote ? "The steps' writers wrote nothing (`core/scripts/steps.mjs --write`)."
     : how === "aside" ? `Written by the steps' writers (\`core/scripts/steps.mjs --write\`), then set aside in the stash "${name}", so this sync stays a pure one: ${later} run \`git stash list\` and \`git stash pop stash@{N}\`, N the number it gives the stash "${name}", never another of the writers' from an earlier run (or \`node core/scripts/steps.mjs --write\` again, with the same \`--writers <n>\` if the sync had one) and commit them in a pull request of its own, with the usual reviews.${kept}`
-    : how === "put back" ? `Written by the steps' writers (\`core/scripts/steps.mjs --write\`), and put back as they stood, since git could not set them aside, so this sync stays a pure one: ${later} run \`node core/scripts/steps.mjs --write\` and commit what it writes in a pull request of its own, with the usual reviews.${kept}`
+    : how === "put back" ? `Written by the steps' writers (\`core/scripts/steps.mjs --write\`), and put back as they stood, since git could not safely set them aside, so this sync stays a pure one: ${later} run \`node core/scripts/steps.mjs --write\` and commit what it writes in a pull request of its own, with the usual reviews.${kept}`
     : `Written by the steps' writers (\`core/scripts/steps.mjs --write\`): commit them in a pull request of their own, with the usual reviews.${kept}`;
   return [head, ...done.map(d => d.why ? `- ${d.lead}: wrote nothing, since ${d.why}.` : `- ${d.lead}: wrote ${d.wrote.map(f => `\`${shown(f)}\``).join(", ")}${d.mend ? `; still to do: ${d.mend}` : "; the step is done"}${d.left ? `; left to the project: ${d.left}` : ""}.`)].join("\n");
 }
 // What the writers wrote set aside in a stash, so the tree stands as it stood before them; where git cannot make one (no
-// name to make it under, a file it refuses), return false after putting back each verified original directly and
-// removing the new files. A failure to finish recovery must reach the caller, never a report of success.
+// name to make it under, a file it refuses or permissions it would lose), return false after putting back each
+// verified original directly and removing the new files. Any failure to finish recovery must reach the caller.
 // Paths are literal. After a successful stash restore the pins so the sync's move stays in its pull request.
 export function setAside(root, files, push = stashed(root, files, ASIDE), busy = undefined) {
   const pins = pinsOf(root, files), back = verify => {
     for (const f of pinsBack(root, pins, verify)) console.log(ownMend`note ${f}: the sync's pins in it were not put back, since the writers changed how many it holds. Mend: set its \`Core:\` line and each call to the core's workflows to the commit the sync moved the core's copy to, before the sync's pull request is committed`);
   };
-  const restore = recovery(root, files, busy);
-  let pushed = true;
-  try { push(); } catch { pushed = false; }
+  const { canStash, restore } = recovery(root, files, busy);
+  let pushed = canStash;
+  try { if (canStash) push(); } catch { pushed = false; }
   try {
     const verify = restore(pushed);
     if (pushed) back(verify);
