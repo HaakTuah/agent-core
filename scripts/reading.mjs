@@ -926,7 +926,7 @@ async function reportSystems(dir, { manifest, prefix }, diff, target, issues) {
 }
 
 function changedNotes(argv, { diff, prefix, config, self }, notes) {
-  if (argv.includes("--changed") && diff === null) notes.push("the changed paths could not be read from git: give each with --path");
+  if (argv.includes("--changed") && diff === null) notes.push("the changed paths could not be read from git: give each with --path for current rules only. Resolve any Git warnings and rerun --changed to include rules from the base.");
   if (prefix && argv.includes("--changed") && !config) notes.push(`no path of this project's own has a kind: to have a changed screen or the like call its module, name each folder in ${OWN[0]} as { "paths": { "<folder>/": "<kind>" } } (${self} --kinds lists the kinds)`);
   return notes;
 }
