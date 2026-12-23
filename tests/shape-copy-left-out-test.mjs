@@ -16,7 +16,8 @@ import { codeListed, git as shapeGit, standing, standingAt, testsListed } from "
 import { measuredCode } from "../scripts/strength.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
-import { root, scratchDir, tally, withoutGitVars } from "../scripts/scratch-core.mjs";
+import { mended } from "../scripts/mend.mjs";
+import { root, scratchDir, scratchRepositories, tally, withoutGitVars } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
 const env = withoutGitVars();
@@ -107,6 +108,30 @@ const inCopy = (files, copy) => [...files].filter(f => f.startsWith(copy));
 {
   const listed = codeListed(config(["scripts/shape-files.mjs", "scripts/core-path.mjs"]), root);
   ok(listed.length === 2, "the core's own files are all read", listed);
+}
+
+// Git can omit an unreadable folder with only a warning. Make Git itself warn even
+// where permissions cannot hide a folder. No caller may use the list or repeat the diagnostic.
+{
+  const { fresh, run, env: local } = scratchRepositories("shape-list-");
+  const dir = fresh("private-project");
+  const configure = (spec, baseline = "baseline.json") => fs.writeFileSync(path.join(dir, "shape.json"), JSON.stringify({ baseline, code: [spec] }));
+  const check = (name, ...args) => run(dir, path.join(root, "scripts", name + ".mjs"), "shape.json", ...args);
+  const rejected = ({ status, out }) => status === 1 && mended(out) && /git ls-files.*Mend: .*rerun/iu.test(out) &&
+    !/private-|\n\s+at |file:\/\//u.test(out);
+  Object.assign(local, { GIT_TRACE: "private-diagnostic", SHAPE_BASE: "", SELECT_BASE: "", GITHUB_STEP_SUMMARY: "" });
+  fs.writeFileSync(path.join(dir, "private-input.txt"), "sample");
+  configure("private-input.txt");
+  ok(rejected(check("shape", "--first")) && !fs.existsSync(path.join(dir, "baseline.json")), "a warning alone stops the first baseline with a private mend");
+  ok(rejected(check("select", "--first", "off")), "selection refuses the uncertain listing without a trace");
+  ok(rejected(check("test-record")), "the test record also refuses it without a trace");
+  delete local.GIT_TRACE;
+  configure("private-input/", "clean.json");
+  ok(check("shape", "--first").status === 0, "an empty listing without diagnostics is valid");
+  configure(":(private-magic)folder", "clean.json");
+  ok(rejected(check("shape")), "a failing Git command also gives a private mend");
+  configure("private-argument\0", "clean.json");
+  ok(rejected(check("test-record")), "a pathspec Git cannot receive stays private");
 }
 
 done("the copy left out of what the shape config's code and tests list");

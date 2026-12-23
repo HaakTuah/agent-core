@@ -5,6 +5,8 @@
 // read, no base is told (on main, on a schedule, before a release) or the files the change holds, or the project's files
 // all together, are more than the readers take in time (hurry.mjs), the whole suite runs. A pull request needs a
 // complete checkout even on a rerun (GITHUB_EVENT_NAME identifies it when SELECT_BASE is empty).
+// Last line: yes
+// Done: Refuse a selection based on a failed or uncertain working tree listing or a known incomplete pull request checkout.
 //
 // A tree that passed is not run again (tasks/test-runs.md; #457): on a push, given --passed and the name of the check that
 // gates the tests, where HEAD merges a pull request's head whose tree it holds (the head was up to date), the change it
@@ -40,12 +42,10 @@ import { pinMovesOnly } from "./select-copy.mjs";
 import { git, passedWhole } from "./select-passed.mjs";
 import { REVISION } from "./revision.mjs";
 import { guard } from "./mend.mjs";
-import { own } from "./own-mend.mjs";
+import { refuse, Refused } from "./shape-config.mjs";
 import { HIDDEN, andHidden } from "./hidden.mjs";
 import { regular } from "./reading.mjs";
 
-class Refused extends Error {}
-const refuse = (what, mend) => { throw new Refused(own`${what}. Mend: ${mend}`); };
 const PLAIN = /^[\w@+.,=-][\w@+./,=-]*$/u;
 
 // The conftest.py files git holds that the config's pathspecs leave out: pytest runs them all the same.

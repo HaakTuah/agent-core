@@ -1,4 +1,6 @@
 // The shape check's reading of the project's files: what git lists, what it holds, read through no link, and the manifest's word on the check (shape.mjs, beside this file; #884).
+// Last line: yes
+// Done: Refuse a failed or uncertain working tree listing before using any of its paths.
 // Moved word for word out of shape.mjs, with nothing changed (#884); its other parts are shape-config.mjs, shape-baseline.mjs,
 // shape-survey.mjs, shape-files.mjs and shape-verdict.mjs.
 
@@ -12,7 +14,7 @@ import { MIB, ownText } from "./own-read.mjs";
 import { refuse } from "./shape-config.mjs";
 export { offBy, rowNames, where } from "./reading.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
-import { gitExec } from "./git-entry.mjs";
+import { gitExec, gitSync } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
 import { copyAside, underCopy } from "./core-path.mjs";
 guardProcess();
@@ -24,7 +26,18 @@ export const git = (args, opts) => gitExec([...SAFE, ...args], {
   encoding: "utf8", maxBuffer: 1 << 28, stdio: [opts?.input === undefined ? "ignore" : "pipe", "pipe", "ignore"], ...opts,
 });
 export const tolerant = read => { try { return read(); } catch { return null; } }; // (what the base cannot be read by holds nothing there)
-const lsFiles = (specs, root) => (specs.length ? git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...specs], { cwd: root }).split("\0").filter(Boolean) : []);
+// Git can omit an unreadable folder and still succeed. Its diagnostic may contain private paths.
+function lsFiles(specs, root) {
+  if (!specs.length) return [];
+  if (specs.some(s => s.includes("\0"))) refuse("git ls-files cannot take a pathspec containing a NUL", "remove the NUL from the shape config's code or tests and rerun the check");
+  const result = gitSync([...SAFE, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...specs],
+    { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
+  if (result.error || result.status !== 0 || result.stderr?.length !== 0) {
+    refuse("git ls-files may have returned an incomplete project file list",
+      "run git ls-files --cached --others --exclude-standard locally, fix any access warnings or invalid shape pathspecs, then rerun the check");
+  }
+  return result.stdout.split("\0").filter(Boolean);
+}
 // The files of the config's "code" and "tests" are the project's own alone: none in the copy of the core at `root`, which
 // is never its code nor its tests (tasks/code-shape.md), whatever the config's pathspecs reach (#2310). Left out of what
 // git lists, not added to the pathspecs as ":!core/": git 2.43 lists nothing for an exclusion beside pathspecs that
