@@ -37,6 +37,8 @@ try {
     assert.equal(status, 1, out);
     assert.match(out, mend);
     assert.match(out, /return to AGENTS.md and scripts\/reading.mjs/i);
+    assert.match(out, /full files before acting/);
+    assert.doesNotMatch(out, /retry.*or return/i);
     assert.doesNotMatch(out, /private|case contents/);
   };
   const warned = args => {
@@ -50,10 +52,22 @@ try {
     }
   };
   const read = (args, ...files) => guide(dir, [...args, ...files.flatMap(f => ["--read", f])]);
+  const firstRead = (args, plan) => {
+    const instruction = plan.split("\n")[0];
+    assert.match(instruction, /append --read FILE.*original command/i);
+    assert.match(instruction, /all arguments/i);
+    assert.match(instruction, /missing from context/);
+    assert.ok(![base, args[3], code, test].some(value => plan.includes(value)));
+    // The guide and floor are already in context. Request just two missing readings together.
+    assert.deepEqual(cli([...args, "--read", "AGENTS.md", "--read", "tasks/bugs.md"]),
+      { status: 0, out: read(args, "AGENTS.md") + "\n" + source("tasks/bugs.md") });
+  };
   rejected(builder, /assigned task branch/);
   change("switch", "-c", "repair");
   warned(builder);
   const plan = guide(dir, builder);
+  firstRead(builder, plan);
+  rejected(["--read", "AGENTS.md"], /Only assigned offline/);
   assert.match(plan, /Start: .*AGENTS.md.*floor\/security.md.*roles\/builder.md.*tools\/codex.md/);
   assert.match(plan, /Task: .*tasks\/bugs.md.*tasks\/code-shape.md.*floor\/topics\/licences.md/);
   const design = "tasks/code-shape.md", licence = "floor/topics/licences.md";
@@ -137,6 +151,7 @@ try {
   warned(reviewer);
   warned([...reviewer, "--read", "tools/codex.md"]);
   const review = guide(dir, reviewer);
+  firstRead(reviewer, review);
   assert.match(read(reviewer, "AGENTS.md"), /Every file here is protected/);
   assert.match(read(reviewer, "AGENTS.md"), /This repository uses direct reviews/);
   assert.match(review, /Start: .*review-guidelines.md.*SECURITY.md/);
