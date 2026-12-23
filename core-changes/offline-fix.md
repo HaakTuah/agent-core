@@ -33,10 +33,12 @@ review and handle merge.
    errors or wider work first resume whole files by issue, paths, kinds and floor topics.
    Check network effects including test subprocesses and restores. Before possible access
    read `tasks/tests.md` and `tasks/test-runs.md` whole. No live tests.
-4. Builder runs usual local checks before review. After every change stage fix and test,
-   then rerun the original command with `--check`. Commit only that index (no paths or `-a`)
-   with a separate `Next:` line.
+4. After every change the builder stages all edits and reruns the original command with
+   `--check`. “Only tests staged” blocks commit but lets you run the regression against
+   the original script. Confirm it fails for the reported reason before fixing the bug.
+   Run usual local checks before review. Commit only the index that passed `--check`
+   with both fix and test (no paths or `-a`). Include a separate `Next:` line.
    Hand off SHA, results, limits and next step. Report excerpts with `Read for it:`.
 
-Reason: a staged check comes too late for a package search.
+Reason: a staged check comes too late for a package search and cannot prove a test failed.
 Held in part by `tests/offline-fix-test.mjs` for delivery. Judgment, reading and timing unverified.
