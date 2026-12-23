@@ -202,9 +202,12 @@ export function gather(read, list) {
 export const pathIn = manifest => /^Core: \S+(?: at [0-9a-f]{40}, copied whole|, carried by (?:[A-Za-z0-9_][A-Za-z0-9._-]*\/)+) under ((?:[A-Za-z0-9_][A-Za-z0-9._-]*\/)+)(?= |$)/mu.exec(String(manifest ?? ""))?.[1] ?? "core/";
 // Where the core lies under `dir`: the manifest's path in a project (core/ as a rule), "" in the core's own repository,
 // null where neither holds its roles and floor.
-export function coreAt(dir) {
-  const manifest = regular(dir, "core-manifest.md"); // (null: the core's own root, or no project)
-  return [...(manifest === null ? [] : [pathIn(manifest)]), ""].find(prefix => real(dir, `${prefix}roles`) === "folder" && real(dir, `${prefix}${FLOOR}`) === "file") ?? null;
+export const coreAt = dir => coreLocation(dir).prefix;
+// Use the same manifest for discovery and path selection. Only a copy takes project settings.
+function coreLocation(dir) {
+  const manifest = regular(dir, "core-manifest.md");
+  const prefix = [...(manifest === null ? [] : [pathIn(manifest)]), ""].find(p => real(dir, `${p}roles`) === "folder" && real(dir, `${p}${FLOOR}`) === "file") ?? null;
+  return { prefix, manifest: prefix ? manifest : null };
 }
 // What stands at the path `rel` under `dir`: "file" or "folder" where it and each folder on the way to it is a real one,
 // "link" where any of them is a symbolic link, null where one is missing, a pipe or a device. Each part is read with
@@ -237,7 +240,8 @@ const { own: ownMend } = import.meta.url.endsWith("/reading.mjs") ? await import
 // an endless device or to a file outside the checkout), at its own place or on the way to it, a device, a pipe, a
 // folder or a file past 64 mebibytes reads as no file (#848): so a manifest is read whole where pr-reads.mjs holds its
 // lines to core.yml's reading of them.
-export const regular = (dir, rel) => { const w = walk(dir, rel); return w.kind === "file" ? own?.ownText(w.at, { root: dir, linked: false, bound: 64 << 20 }) ?? null : null; };
+const regularAt = (dir, { kind, at }, bound = 64 << 20) => kind === "file" ? own?.ownText(at, { root: dir, linked: false, bound }) ?? null : null;
+export const regular = (dir, rel) => regularAt(dir, walk(dir, rel));
 // git's answer to a read, `r` as spawnSync gives it: its output where git ended well, null where git ended saying it
 // holds no such thing. A read that did not finish (past its buffer, past its time, stopped by a signal, never started)
 // is neither, and is thrown as a failure with its mend, which a check's guard (mend.mjs) prints as it stands, so that
@@ -792,6 +796,15 @@ function taskOf(argv, dir, lib, self) {
   return { kinds: given, named, notes, issues };
 }
 
+// Only a missing entry permits the checkout to fall back. A file lost after lookup was not read.
+function suiteFile(dir, file) {
+  const entry = walk(dir, file);
+  if (entry.error?.code === "ENOENT") return null;
+  const text = regularAt(dir, entry, file === "AGENTS.md" ? undefined : TEST_CONFIG_BYTES);
+  if (text !== null) return text;
+  throw new UnreadPaths(ownMend`FAIL: the configured test suite could not be read, so its reading is unknown. Mend: restore read access to the rules and shape configuration, use regular files without links, keep the configuration within ${TEST_CONFIG_BYTES / (1 << 20)} MiB and run again`);
+}
+
 // Read hand-given paths and Git's path list separately. An explicit path may not exist yet. Changed paths also
 // keep any obligations from the base, even when a suite or its last test is removed by this branch.
 async function taskPaths(argv, dir, prefix, manifest, all) {
@@ -802,7 +815,7 @@ async function taskPaths(argv, dir, prefix, manifest, all) {
   if (diff === null && argv.includes("--changed") && argv.includes("--line")) {
     throw new UnreadPaths(ownMend`FAIL: Git could not list the changed paths, so the required reading is unknown. Mend: check the checkout and rerun --changed with a readable base`);
   }
-  const specs = explicit.length || paths.length ? testSpecs(manifest, f => regular(dir, f)) : null;
+  const specs = explicit.length || paths.length ? testSpecs(manifest, f => suiteFile(dir, f)) : null;
   const nowTest = testsByPath(paths, specs, wanted => changed(dir, base, wanted));
   const virtual = explicit.length && Array.isArray(specs) ? (await import("./reading-pathspec.mjs")).matchTestPaths : null;
   const handTest = testsByPath(explicit, specs, wanted => virtual?.(dir, explicit, wanted) ?? null);
@@ -893,9 +906,8 @@ const failed = lines => lines.length && import("./guards.mjs").then(g => lines.f
 // Where the core lies under `dir`, its roles and modules, and the project's manifest; the exit code, said, where the
 // core is not there or a link stands where its rules do.
 function located(dir) {
-  const prefix = coreAt(dir);
+  const { prefix, manifest } = coreLocation(dir);
   if (prefix === null) { console.error(ownMend`FAIL: the core's roles/ and floor/ are not here as a real folder and file, none of them or the folders above them a link. Mend: run it from the project's root, where core-manifest.md names the core's path, or from the core's own root; where the core's copy is a link, put the copy itself in its place`); return 1; }
-  const manifest = prefix ? regular(dir, "core-manifest.md") : null; // (leftOut reads none as no line)
   const all = library(dir, prefix);
   failed(all.links.map(l => ownMend`FAIL: ${displayedPath(l)} is a symbolic link where the core's rules stand, and is read as nothing. Mend: put the file or folder itself in its place, or take the link out`));
   if (all.links.length) return 1;

@@ -166,6 +166,8 @@ config(["core/tests"]);
 const copyPaths = ["core/tests/ex.mjs", "./core/tests/ex.mjs", ".\\core\\tests\\ex.mjs"];
 ok(copyPaths.every(file => !testLine(file).includes("core/tasks/tests.md")), "explicit spellings of paths in the copy are excluded even when the suite matches them");
 fs.rmSync(shape);
+ok(testLine("tests/x-test.mjs").includes("core/tasks/tests.md") && !testLine("qa/run.js").includes("core/tasks/tests.md"),
+  "a genuinely absent configuration restores only the usual test names");
 ok(copyPaths.every(file => !testLine(file).includes("core/tasks/tests.md")), "explicit paths in the copy are excluded with the fallback forms too");
 for (const [name, text] of Object.entries({ empty: '{"tests":[]}', malformed: "{", mixed: '{"tests":["other",1]}', string: '{"tests":"other"}' })) {
   fs.writeFileSync(shape, text);
@@ -230,9 +232,20 @@ config(["qa"]);
 fs.writeFileSync(path.join(project, "pipe.mjs"), `
   import child from "node:child_process";
   import fs from "node:fs";
+  import path from "node:path";
   import { syncBuiltinESMExports } from "node:module";
   const run = child.spawnSync;
   const fault = JSON.parse(fs.readFileSync("fault.json", "utf8"));
+  if (fault?.file) {
+    const read = fs[fault.method];
+    let attempts = 0;
+    fs[fault.method] = (file, ...args) => {
+      if (file === path.resolve(fault.file) && ++attempts > (fault.allow ?? 0)) {
+        throw Object.assign(new Error("private-sample"), { code: "EACCES" });
+      }
+      return read(file, ...args);
+    };
+  }
   if (fault?.elapsed !== undefined) Date.now = () => 0;
   let updates = 0;
   child.spawnSync = (cmd, args, opts) => {
@@ -254,6 +267,17 @@ const withFault = (fault, ...args) => {
   fs.writeFileSync(path.join(project, "fault.json"), JSON.stringify(fault));
   return invoke(["--import", "./pipe.mjs", reader], ...args);
 };
+// #3236: a missing configuration permits fallback names. A failed lookup or read cannot.
+const settings = "checks/custom.json";
+for (const [method, args] of [["lstatSync", ["builder", "--changed", "HEAD", "--line"]], ["openSync", readingArgs]]) {
+  const failed = withFault({ file: settings, method }, ...args);
+  ok(failed.status === 1 && failed.stdout === "" && /test suite.*unknown.*Mend:.*read access/u.test(failed.stderr) &&
+    mended(failed.stderr) && !failed.stderr.includes("private-sample"),
+    `a failed ${method} on the shape configuration stops the reading with a remedy`, failed.stdout + failed.stderr);
+}
+const restored = withFault({ file: "core-manifest.md", method: "openSync", allow: 1 }, ...readingArgs, "--line");
+ok(restored.status === 0 && listed(restored.stdout)?.includes("core/tasks/tests.md"),
+  "restoring the suite restores its reading even if the project manifest can be opened only once", restored.stdout + restored.stderr);
 const planned = withFault(null, "builder", "--path", "outside.js", "--path", "qa/run.js", "--path", "qa");
 ok(planned.status === 0 && planned.stderr === "" && /core\/tasks\/tests\.md +the path qa\/run\.js/u.test(planned.stdout),
   "a stalled input pipe cannot hide a planned test even with a file of its parent directory's name", planned.stdout + planned.stderr);
