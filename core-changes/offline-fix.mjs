@@ -4,8 +4,8 @@
 // below are a trial for one operation, never a filter installed in a project's copy.
 import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
-import { gitExec } from "../scripts/git-entry.mjs";
-import { library, opening, reading, real, regular, taken, outSet } from "../scripts/reading.mjs";
+import { gitExec, gitSync } from "../scripts/git-entry.mjs";
+import { library, opening, reading, real, regular, taken, outSet, whole } from "../scripts/reading.mjs";
 import { started } from "../scripts/started.mjs";
 
 // Half-open spans between actual source lines. Any edit restores the whole file until
@@ -90,10 +90,10 @@ function checkIndex(git, planned, base) {
   }
 }
 
-function localEdits(git, planned, base, check, recovering) {
+function localEdits(git, status, planned, base, check, recovering) {
   const branch = git("branch", "--show-current").trim();
   if (!branch || branch === "main") fail("Switch to the assigned task branch at the verified base.");
-  const changes = git("status", "--porcelain=v1", "-z", "--untracked-files=all").split("\0").filter(Boolean);
+  const changes = status().split("\0").filter(Boolean);
   if (changes.length && !check && !recovering) fail("Start in a clean checkout at the assigned base.");
   if (changes.some(row => !/^( M|M |MM) /u.test(row) || !planned.includes(row.slice(3))))
     fail("Unassigned or unsupported edits. Recheck scope and changed paths with the assigner.");
@@ -105,17 +105,26 @@ function localEdits(git, planned, base, check, recovering) {
 }
 
 function pathsFor(dir, role, base, head, planned, options) {
-  const git = (...args) => gitExec(["--no-optional-locks", "--no-replace-objects", ...args], {
-    cwd: dir, timeout: 10000, maxBuffer: 1 << 20, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"]
-  });
+  const flags = ["--no-optional-locks", "--no-replace-objects"];
+  const limits = { cwd: dir, timeout: 10000, maxBuffer: 1 << 20, encoding: "utf8" };
+  const git = (...args) => gitExec([...flags, ...args], { ...limits, stdio: ["ignore", "pipe", "ignore"] });
+  const status = () => {
+    const result = gitSync([...flags, "status", "--porcelain=v1", "-z", "--untracked-files=all"],
+      { ...limits, stdio: ["ignore", "pipe", "pipe"] });
+    const listing = whole(result);
+    if (result.signal || typeof listing !== "string") throw new Error("Git status failed");
+    // Git can omit paths and still succeed. Its diagnostics may contain private names.
+    if (result.stderr?.length !== 0) fail("Git status may be incomplete. Resolve its diagnostics in the checkout.");
+    return listing;
+  };
   if (!sha(base) || !sha(head)) fail("Supply full verified base and head SHAs.");
   const expected = [base, base, head];
   const actual = git("rev-parse", "HEAD", "refs/remotes/origin/main", head + "^{commit}").trim().split("\n");
   if (actual.join() !== expected.join()) fail("Use a trusted checkout at the assigned origin/main with the exact head available.");
-  if (role === "builder" && base === head) return localEdits(git, planned, base, options.check, options.read);
+  if (role === "builder" && base === head) return localEdits(git, status, planned, base, options.check, options.read);
   if (role !== "reviewer" || options.check || planned.length || git("merge-base", base, head).trim() !== base)
     fail("Start the builder at base or review a head on that base without hand-picked paths.");
-  if (git("status", "--porcelain", "--untracked-files=all")) fail("Review from a clean main checkout.");
+  if (status()) fail("Review from a clean main checkout.");
   const diff = (...flags) => git("diff", "--no-renames", "--name-only", "-z", ...flags, base, head, "--");
   if (diff("--diff-filter=m")) fail("Only edits to existing files fit this trial.");
   return diff().split("\0").filter(Boolean);
