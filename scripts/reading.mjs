@@ -595,7 +595,7 @@ function toolParts(lib, tools) {
   return { start, task };
 }
 
-// What a session reads: { start: [file], task: [{ file, why }] }, or { error } where the role has no file. `tools`,
+// What a session reads: { start: [file], task: [{ file, why }] }, or { error, invalidRole } where the role has no file. `tools`,
 // `kinds` ([{ kind, why }] or names), `paths` and `named` (files an issue names) are the task; `within`, the budget its
 // paths' tries spend, a fresh one where none is given.
 // (only a session of Claude alone expands CLAUDE.md's imports: another tool beside it does not)
@@ -603,7 +603,7 @@ const lone = tools => tools.length === 1 && tools[0] === "claude";
 // `loaded`: files the tool's session already holds (Claude's imports, `importedBy`); the start leaves them out and names them.
 export function reading(lib, { role, tools = [], kinds = [], paths = [], named = [], own = [], within = budget(), isTest = usualTest, loaded = [], keepGuides = false }) {
   const file = Object.keys(lib.roles).find(f => lib.roles[f].name === role);
-  if (!file) return { error: ownMend`"${role}" is no role the core has a file for. Mend: give one of ${Object.values(lib.roles).map(r => writtenOut(r.name)).join(", ")} (the builder, where your brief names none)` };
+  if (!file) return { invalidRole: true, error: ownMend`"${role}" is no role the core has a file for. Mend: give one of ${Object.values(lib.roles).map(r => writtenOut(r.name)).join(", ")} (the builder, where your brief names none)` };
   const start = [FLOOR], task = new Map(), parts = toolParts(lib, tools);
   // (a role's file named on another's line brings what it names too)
   const take = f => { if (start.includes(f)) return; start.push(f); for (const g of lib.roles[f]?.start ?? []) take(g); };
@@ -921,6 +921,8 @@ async function main(argv) {
   const loaded = lone(tools) ? importedBy(f => regular(dir, f), "CLAUDE.md", prefix) : [];
   const got = reading(lib, { role, tools, kinds: task.kinds, paths, named: task.named, own, isTest, loaded,
     keepGuides: baseSetup || missingContext(argv, task, diff) });
+  // An invalid role argument stops the plan before a rule can fire.
+  if (got.invalidRole) await noRuleFired();
   if (got.error) { console.error(`FAIL: ${got.error}`); return 1; }
   const held = new Set([...got.start, ...(got.loaded ?? []), ...got.task.map(c => c.file)]);
   got.task.push(...required.filter(c => !held.has(c.file)));
@@ -969,14 +971,17 @@ function print(role, got, at, tool, notes) {
 // (started by its own file, as started.mjs beside it tells, or handed to node on its input, as the start hook hands it:
 // node then names it "[eval1]" and its first argument is "-"; imported, or named in a `node -e`, it runs nothing)
 const direct = () => { try { return process.argv[1] === "-" ? import.meta.url.endsWith("/[eval1]") : Boolean(process.argv[1]) && [process.argv[1], fs.realpathSync(process.argv[1])].some(p => import.meta.url === pathToFileURL(p).href); } catch { return false; } };
+const fromFile = process.argv[1] !== "-";
+async function noRuleFired() {
+  if (fromFile) (await import("./guards.mjs")).reportRules([]);
+}
 if (direct()) {
   // (an error it does not catch fails with its mend, mend.mjs imported late as guards.mjs is: from stdin, as the start
   // hook runs it, nothing stands beside it)
-  const fromFile = process.argv[1] !== "-";
   if (fromFile) (await import("./mend.mjs")).guard(import.meta.url);
   // The optional report loads the shape reader, which imports this module. Let this module finish loading first.
   main(process.argv.slice(2)).then(code => { process.exitCode = code; }, async error => {
-    if (fromFile && error instanceof UnreadPaths) (await import("./guards.mjs")).reportRules([]);
+    if (error instanceof UnreadPaths) await noRuleFired();
     throw error;
   });
 }
