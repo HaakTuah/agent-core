@@ -19,6 +19,7 @@ import { asLog } from "../scripts/printer.mjs";
 import { context, find, fired, whole as ruleText } from "../scripts/rule.mjs";
 import { ghStandIn, projectOf, root, scratchDir } from "../scripts/scratch-core.mjs";
 import { config } from "../scripts/shape-scratch.mjs";
+import { testConfig } from "../scripts/weakened.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
@@ -143,7 +144,7 @@ ok(Date.now() - slow < 2000, "a long description of signs and spaces is read in 
 }
 // the copy whose history says which lines are asked: where the base's manifest puts the core, never the head's (#455)
 const adopted = scratchDir("pr-description-copy-");
-let tip;
+let tip, parent, removeConfigAndFloor;
 {
   const tmp = adopted;
   const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
@@ -151,7 +152,10 @@ let tip;
   const manifest = under => `# Core manifest\n\nCore: ${CORE} at ${"a".repeat(40)}, copied whole under ${under} (never edited here).\n`;
   const commit = text => { if (text === null) fs.rmSync(path.join(tmp, "core-manifest.md"), { force: true }); else fs.writeFileSync(path.join(tmp, "core-manifest.md"), text); git("add", "-A"); git("commit", "-q", "--allow-empty", "-m", "x"); };
   git("init", "-q");
-  commit(manifest("vendor/core/")); commit(manifest("elsewhere/"));
+  commit(manifest("core/"));
+  commit(manifest("vendor/core/"));
+  ok(copyAtBase(tmp) === "core/scripts/pr-description.mjs", "a base using the usual copy path keeps it when the head moves the copy");
+  commit(manifest("elsewhere/"));
   ok(copyAtBase(tmp) === "vendor/core/scripts/pr-description.mjs", "the copy is read where the base's manifest puts it, under another path than core/, whatever the head's manifest says");
   const project = manifest("vendor/core/") + "Modules: `tests.md`.\nNot taken: `planning.md` (no milestones).\n";
   commit(null);
@@ -163,6 +167,21 @@ let tip;
   ok(copyAtBase(tmp) === "scripts/pr-description.mjs", "where the base holds no manifest, the core's own scripts/ are read, though the head adds one");
   commit(manifest("vendor/core/"));
   tip = git("rev-parse", "HEAD");
+  parent = git("rev-parse", "HEAD^1").toString().trim();
+  removeConfigAndFloor = () => {
+    fs.unlinkSync(path.join(tmp, "checks/shape.json"));
+    fs.unlinkSync(path.join(tmp, "vendor/core/floor/security.md"));
+    commit(project);
+    commit(project);
+  };
+}
+// Without the schema checker, the shape reader defaults malformed lists to [].
+{
+  const empty = () => ({ tests: [] });
+  const parsed = tests => testConfig(config({ tests }), "checks/shape.json", empty);
+  ok([null, "test/", ["x", 0], {}].every(t => parsed(t) === null)
+    && [undefined, []].every(t => parsed(t)?.tests.length === 0),
+    "a default after an unreadable test declaration cannot prove a valid empty or omitted list");
 }
 // an item the run could not read, as on a private repository every issue to a token that reads contents alone, is said
 // as a warning, never passed in silence (#2275, #2289); one read, or rate-limited, which fails on its own, is not named
@@ -265,33 +284,60 @@ ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon"
     && broken.stdout.includes('Mend: add "## Readings taken"') && broken.stdout.includes("Mend: link, on each such line"),
     "conditional checks stay visible alongside the separate heading and obvious-answer failures and remedies");
   delete env.PR_HARDENING;
-  const inProject = (body = whole + "## What holds it\nNone") => spawnSync(process.execPath, [path.join(root, "scripts/pr-description.mjs"), "+What holds it"],
-    { cwd: adopted, encoding: "utf8", env: { ...env, PR_BODY: body, PR_CREATED: facade.FOLLOW_UP_SINCE } });
+  const inProject = (body = whole + "## What holds it\nNone", base = sha) => spawnSync(process.execPath, [path.join(root, "scripts/pr-description.mjs"), "+What holds it"],
+    { cwd: adopted, encoding: "utf8", env: { ...env, BASE_SHA: base, PR_BODY: body, PR_CREATED: facade.FOLLOW_UP_SINCE } });
   const copy = inProject();
   ok(copy.status === 0 && /Not verified.*Waits on:.*number under/u.test(copy.stdout)
     && !/Number:|Reading only:|Reads from:|byte counts|owner's yes|milestones|outline|line's issue/u.test(copy.stdout),
     "a project retains its heading's number check without core-only checks or planning excluded at the base");
-  fs.writeFileSync(ghData, JSON.stringify({ "/commits[?]path=vendor/core/scripts/pr-description[.]mjs&": [past],
-    "/contents/vendor/core/scripts/pr-description[.]mjs[?]": { content: Buffer.from("an older copy").toString("base64") } }));
+  const projectCopy = text => fs.writeFileSync(ghData, JSON.stringify({
+    "/commits[?]path=scripts/pr-description[.]mjs&": [],
+    "/commits[?]path=vendor/core/scripts/pr-description[.]mjs&": [past],
+    "/contents/vendor/core/scripts/pr-description[.]mjs[?]": { content: Buffer.from(text).toString("base64") },
+    "/issues/8$": { labels: [{ name: "bug" }], body: "" }, "/issues/8/comments": []
+  }));
+  projectCopy("an older copy");
   const oldProject = inProject();
   ok(oldProject.status === 0 && oldProject.stdout.includes("did not hold it") && !oldProject.stdout.includes("Not verified"),
     "a project with a known older copy at the base's path keeps its exemption");
   // An opening copy alone cannot establish what changed in the checkout (#2965).
-  baseWith(["READS", "DONE", "PLAN", "OUTLINE", "BUGS", "LINE", "SPEED", "CHANGED", "REASONS", "YES"].map(k => `export const ${k}_SINCE`).join("\n"));
+  const checks = ["READS", "DONE", "PLAN", "OUTLINE", "BUGS", "LINE", "SPEED", "CHANGED", "REASONS", "YES"].map(k => `export const ${k}_SINCE`).join("\n");
+  projectCopy(checks);
   const compared = inProject();
   ok(compared.status === 0 && !compared.stdout.includes("Not verified") && compared.stdout.includes("changed paths call for")
     && compared.stdout.includes("leaves planning.md out") && compared.stdout.includes("names no tests"),
     "a readable comparison keeps actual answers and genuine exclusions for planning and tests");
   fs.writeFileSync(path.join(adopted, ".git", "shallow"), tip);
+  const unknownPath = inProject();
+  ok(unknownPath.status === 0 && /::warning::Not verified.*location.*Waits on:.*owner's guide.*Mend:.*first parent/u.test(unknownPath.stdout)
+    && !/did not hold it|could not read the base copy/u.test(unknownPath.stdout),
+    "an empty root history cannot establish an exemption when the base copy may be elsewhere");
+  const located = inProject(undefined, parent);
+  ok(located.status === 0 && /Not verified.*changed paths.*owner's guide.*owner's yes/u.test(located.stdout)
+    && !/Not verified.*(?:location|Waits on:|milestones|outline|line's issue)/u.test(located.stdout),
+    "a locally available event base locates the project copy and proves module exclusions without a usable comparison");
+  baseWith(checks);
   const shallow = inProject(), notices = shallow.stdout.split("\n").filter(l => l.startsWith("::warning::Not verified"));
   ok(shallow.status === 0 && notices.length === 1 && /base.*Mend:.*first parent/u.test(notices[0])
-    && ["changed paths", "done", "milestones", "outline", "bug", "line's issue", "speed", "tests", "Reasons read:", "owner's yes"].every(n => notices[0].includes(n))
+    && ["changed paths", "done", "milestones", "outline", "bug", "line's issue", "speed", "tests", "Reasons read:", "owner's yes", "owner's guide"].every(n => notices[0].includes(n))
     && !/not asked here: the change|could not read the base copy/u.test(shallow.stdout),
     "without the local parent, one warning names the unverified comparisons and how to restore them");
   const partial = inProject("Taken as obvious: https://github.com/a/b/issues/1#issuecomment-2\nprivate-example");
   ok(partial.status === 1 && mended(partial.stdout) && /Not verified.*Taken as obvious:/u.test(partial.stdout)
     && partial.stdout.includes("links a comment") && !/takes no yes|private-example/u.test(partial.stdout),
     "heading failures and verified links stand while approval remains unresolved");
+  fs.unlinkSync(path.join(adopted, ".git", "shallow"));
+  removeConfigAndFloor();
+  projectCopy("export const CHANGED_SINCE; export const BUGS_SINCE; export const YES_SINCE");
+  const bug = whole + "## What holds it\nNone\nFixes #8\nCause: x\nSiblings: y\n## What let it through\n";
+  const noConfig = inProject(bug), explained = inProject(bug + "No test: recorded manually\n");
+  ok(/Not verified.*owner's guide.*owner's yes/u.test(noConfig.stdout),
+    "a declared project copy without the floor there or at the root cannot exempt the guide or approval");
+  ok(noConfig.status === 0 && /Not verified.*test for the bug.*tests this pull request edits.*Mend:.*shape config/u.test(noConfig.stdout)
+    && !/names no tests|a test is not asked|the lines of tasks\/bugs.md are there/u.test(noConfig.stdout)
+    && explained.status === 0 && /Not verified.*tests this pull request edits/u.test(explained.stdout)
+    && !explained.stdout.includes("test for the bug"),
+    "a missing config leaves both test decisions open unless a bug's description supplies its own answer");
   baseWith(held);
   const heading = printed("");
   ok(only(heading, "Each PR has the headings") && heading.stdout.includes('has no heading "Readings taken". Mend:'),
