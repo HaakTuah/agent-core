@@ -11,11 +11,14 @@ clone separate from your project. Check the Git minimum in the kit and the Node 
 Inspect the staged diff. The kit names the files it left alone and the lines you need to fill in.
 Read the settings [only the owner gives](reference-settings.md).
 
-`attached: yes` means the completed checks found no blocker. The kit's full report lists missing
-comparisons under `Not read` and checks with no input under `Read nothing here`. Neither counts
-toward the verdict. To see the full report after a one-line sync verdict, run
-`node core/scripts/attached.mjs` from the project root. If you need a missing comparison,
-run it again when the information is available.
+`attached: yes` means the completed checks found no blocker. In the kit's full report, `Not read`
+lists missing comparisons. `Read nothing here` shows what each check couldn't cover, even if it
+read other inputs. Neither gap counts toward the verdict.
+
+For a fresh report after a sync, run `node core/scripts/attached.mjs` from the root of the repository
+you synced (the library if it carries the copy). In place of the default `core/`, use the path on
+the `Core:` line in that repository's `core-manifest.md`. Each run checks current inputs, so you can
+retry a missing comparison when the information becomes available.
 
 For an existing project, the first task is still
 [reading the project against the core](../tasks/core-reading.md). The kit records that reading
