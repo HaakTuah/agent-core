@@ -68,6 +68,7 @@ function excerpt(file, text, role) {
 }
 
 class Refusal extends Error {}
+class TestFirst extends Error {}
 const fail = message => { throw new Refusal(message); };
 const sha = value => /^[a-f0-9]{40}$/u.test(value);
 // Never assign edits to this reader's own imports, even as part of an ordinary repair.
@@ -76,9 +77,11 @@ const inputs = new Set(["reading", "git-entry", "started", "revision", "tool-hoo
 const script = file => /^scripts\/[a-z0-9-]+\.mjs$/u.test(file);
 const test = file => /^tests\/[a-z0-9-]+-test\.mjs$/u.test(file) && !file.includes("network");
 
-function checkIndex(git, planned, base) {
-  const files = git("diff", "--cached", "--no-renames", "--name-only", "-z", base, "--").split("\0");
-  if (!files.some(script) || !files.some(test)) fail("Stage both the fix and its regression test.");
+function checkIndex(git, planned, base, changes) {
+  const files = git("diff", "--cached", "--no-renames", "--name-only", "-z", base, "--").split("\0").filter(Boolean);
+  if (files.length !== changes.length || files.some(file => !changes.includes("M  " + file)))
+    fail("Git status and the staged paths disagree. Recheck the checkout.");
+  if (!files.some(test)) fail("Stage both the fix and its regression test.");
   try { git("diff", "--cached", "--check", base, "--"); }
   catch (error) {
     // The next line of Git's diagnostic can contain sensitive source. Give locations only.
@@ -88,6 +91,7 @@ function checkIndex(git, planned, base) {
     if (!where?.length) throw error;
     fail("Fix git diff --cached --check whitespace or conflict markers at " + where.join(", ") + ". Stage again.");
   }
+  return files;
 }
 
 function localEdits(git, status, planned, base, check, recovering) {
@@ -99,9 +103,9 @@ function localEdits(git, status, planned, base, check, recovering) {
     fail("Unassigned or unsupported edits. Recheck scope and changed paths with the assigner.");
   if (check) {
     if (changes.some(row => !row.startsWith("M  "))) fail("Stage all intended edits. Leave no unstaged changes.");
-    checkIndex(git, planned, base);
+    return { paths: planned, staged: checkIndex(git, planned, base, changes) };
   }
-  return planned;
+  return { paths: planned };
 }
 
 function pathsFor(dir, role, base, head, planned, options) {
@@ -127,7 +131,7 @@ function pathsFor(dir, role, base, head, planned, options) {
   if (status()) fail("Review from a clean main checkout.");
   const diff = (...flags) => git("diff", "--no-renames", "--name-only", "-z", ...flags, base, head, "--");
   if (diff("--diff-filter=m")) fail("Only edits to existing files fit this trial.");
-  return diff().split("\0").filter(Boolean);
+  return { paths: diff().split("\0").filter(Boolean) };
 }
 
 function selection(lib, role, paths) {
@@ -180,9 +184,13 @@ export function guide(dir, args) {
   if (!["builder", "reviewer"].includes(role) || operation !== "offline")
     fail("Only assigned offline builders and reviewers. Before possible network use read tasks/tests.md and tasks/test-runs.md.");
   if (values.check && values.read) fail("Run --check separately after reading.");
-  const paths = pathsFor(dir, role, base, head, planned, values);
+  const { paths, staged } = pathsFor(dir, role, base, head, planned, values);
   const docs = documents(dir, role, paths);
-  if (values.check) return "";
+  if (values.check) {
+    if (!staged.some(script)) throw new TestFirst("Only tests staged. Do not commit. " +
+      "Run the test and confirm it fails for the reported reason. Then stage the fix and rerun --check.");
+    return "";
+  }
   if (values.read) return [...new Set(values.read)].map(file =>
     docs.find(d => d.file === file)?.text ?? fail("Choose a listed file for --read.")).join("\n");
   const files = list => list.map(d => d.file).join(" ");
@@ -197,8 +205,11 @@ export function guide(dir, args) {
 if (started(import.meta.url)) {
   try { process.stdout.write(guide(process.cwd(), process.argv.slice(2))); }
   catch (e) {
-    const reason = e instanceof Refusal ? e.message : "Check arguments, Git access, output limits and the assigned revisions.";
-    console.error("Stop the trial.", reason, "Return to AGENTS.md and scripts/reading.mjs with full files before acting.");
+    if (e instanceof TestFirst) console.error(e.message);
+    else {
+      const reason = e instanceof Refusal ? e.message : "Check arguments, Git access, output limits and the assigned revisions.";
+      console.error("Stop the trial.", reason, "Return to AGENTS.md and scripts/reading.mjs with full files before acting.");
+    }
     process.exitCode = 1;
   }
 }
