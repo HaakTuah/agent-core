@@ -12,11 +12,17 @@ guardProcess();
 // The most a file read so may hold: past any rule file, config, workflow, audit or baseline a project writes.
 export const READ_MOST = 64 << 20;
 
+// Reports normally allow an unchecked-out submodule. Setup supplies the same checked reader for both lists.
+function libraryFiles(args, root, maxBuffer) {
+  try { return gitExec([...SAFE, ...args], { cwd: root, encoding: "utf8", maxBuffer, stdio: ["ignore", "pipe", "ignore"] }).split("\0"); }
+  catch { return []; }
+}
+
 // The project at `root`: `listed`, its files as git lists them (committed or not, ignored ones left out); `read(f)`, a
 // file's text, or null where it is not one of its own (`read(f, true)` keeps its line ends); `safe(f)`, whether another
 // script may be given the path; and `unread`, the files left unread for their size. Git runs with core.fsmonitor off,
 // so that no command a repository's own config names runs when its files are listed.
-export function ownFiles(root, paths) {
+export function ownFiles(root, paths, listLibrary = libraryFiles) {
   const listed = (paths ?? gitExec([...SAFE, "ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 })
     .split("\0")).filter(f => f && fs.existsSync(path.join(root, f)));
   // (the files of the library that carries the core, where the manifest's line says it is a submodule, at their paths from
@@ -24,11 +30,9 @@ export function ownFiles(root, paths) {
   // the copy (core-path.mjs), and without this git lists it by its commit only. No submodule outside that library is read; #628)
   const text = manifestText(path.join(root, MANIFEST)), core = text === null ? null : readCore(text);
   if (core?.form === "carried" && fs.existsSync(path.join(root, ".gitmodules"))) {
-    try {
-      const have = new Set(listed);
-      for (const f of gitExec([...SAFE, "ls-files", "--cached", "--recurse-submodules", "-z", "--", core.library], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).split("\0"))
-        if (f && !have.has(f) && fs.existsSync(path.join(root, f))) listed.push(f);
-    } catch { /* (a submodule that is not checked out is listed by its commit alone) */ }
+    const have = new Set(listed);
+    for (const f of listLibrary(["ls-files", "--cached", "--recurse-submodules", "-z", "--", core.library], root, 1 << 28))
+      if (f && !have.has(f) && fs.existsSync(path.join(root, f))) listed.push(f);
   }
   // (what is read is a regular file of the project's own, at most READ_MOST bytes, by a path that, every link on it
   // followed, ends inside the project (#362, #423): a path or link that leads out, a device, a pipe or a folder reads as

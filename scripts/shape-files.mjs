@@ -37,8 +37,14 @@ export function lsFiles(specs, root, maxBuffer = BOUND) {
 // Git can omit an unreadable folder and still succeed. Its diagnostic may contain private paths.
 export function gitPaths(args, root, maxBuffer = BOUND) {
   if (args.some(s => s.includes("\0"))) refuse("git ls-files cannot take a pathspec containing a NUL", "remove the NUL from the shape config's code or tests and rerun the check");
-  const result = gitSync([...SAFE, ...args],
-    { cwd: root, encoding: "utf8", maxBuffer, stdio: ["ignore", "pipe", "pipe"] });
+  let result;
+  try {
+    result = gitSync([...SAFE, ...args],
+      { cwd: root, encoding: "utf8", maxBuffer, caught: true, stdio: ["ignore", "pipe", "pipe"] });
+  } catch (e) {
+    if (!e.refused) throw e;
+    refuse("Git could not verify the project file list", "check the repository's Git settings locally and rerun the check");
+  }
   const diff = args[0] === "diff", command = diff ? "git diff" : "git ls-files";
   if (result.error?.code === "ENOBUFS") refuse(`${command} exceeded ${maxBuffer / MIB} MB`,
     "check the changed files and leave generated files out of the project listing, then rerun the check");

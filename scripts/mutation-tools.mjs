@@ -28,7 +28,8 @@
 // Done: refuse an uncertain Git listing or a changed or linked manifest before writing the row.
 import fs from "node:fs";
 import path from "node:path";
-import { copyOf } from "./core-path.mjs";
+import { atCopy, copyOf, readCore } from "./core-path.mjs";
+import { SHAPE_KIT } from "./reading.mjs";
 import { READ_MOST, ownFiles } from "./own-files.mjs";
 import { coreText } from "./own-read.mjs";
 import { notLinked, parseConfig, where } from "./shape.mjs";
@@ -140,7 +141,8 @@ export function fillable(manifest) {
   if (now.none === undefined) return false;
   if (!now.none) return true;
   const ours = [NO_TESTS, NO_CODE, OLD_KIT, ...Object.values(LIST.tools).map(t => t.none).filter(Boolean)];
-  return ours.includes(now.none) || GIVEN.some(r => r.test(now.none));
+  const copy = readCore(manifest).path;
+  return ours.some(reason => reason === now.none || (copy && atCopy(reason, copy) === now.none)) || GIVEN.some(r => r.test(now.none));
 }
 
 // The package list of the folder a tool is installed in, as the core's own (tests/mutation/package.json), or null for
@@ -224,13 +226,20 @@ export function written(manifest, row) {
   return lines.join(end);
 }
 
-// What the project at `root` holds that the row is read from, its manifest's text `manifest`; its files read by `read`,
-// own-files.mjs's reader by default, which reads only a regular file of the project's own of a bounded size, so that
-// no pipe, device or link out of the project that a project holds stops the steps or the sync (floor topic 5).
+// Only an absent starter config uses the template. A custom path or a file we cannot read needs attention.
+export const SHAPE_UNREAD = ownMend`the shape check's config cannot be read. Mend: check its path in the manifest, make it a plain project file with valid settings, then run this again`;
+export function setupConfig(root, manifest, read) {
+  const at = where(manifest), text = read(at);
+  try {
+    if (text === null && (at !== SHAPE_KIT || fs.lstatSync(notLinked(at, root), { throwIfNoEntry: false }))) return null;
+    return parseConfig(text ?? coreText("setup/template/shape.json.tmpl"), at);
+  } catch { return null; }
+}
+
+// Inputs for rowFor, using the bounded project reader (floor topic 5). A config we cannot assess gives null.
 export function readProject(root, manifest, read = setupFiles(root).read) {
-  const at = where(manifest), text = read(at) ?? coreText("setup/template/shape.json.tmpl");
-  let config;
-  try { config = parseConfig(text, at); } catch { return null; }
+  const config = setupConfig(root, manifest, read);
+  if (!config) return null;
   const copy = copyOf(root), own = f => !f.startsWith(copy);
   const files = measuredFiles(config, root, LARGE_LIST);
   const code = files.code.filter(own), tests = [...files.tests].some(own);
@@ -241,19 +250,17 @@ export function readProject(root, manifest, read = setupFiles(root).read) {
 // A partial inventory could hide the manifest or config before the configured paths are even read.
 export function setupFiles(root) {
   const paths = gitPaths(listArgs([]), root, LARGE_LIST);
-  return { ...ownFiles(root, paths), paths };
+  return { ...ownFiles(root, paths, gitPaths), paths };
 }
 
-// The step of the sync notes that asks for the row (steps.mjs; the project `p` as it reads it): null where the row is
-// the project's own, or what the list gives with its tool's package list standing at the list's version, the reasons of
-// nothing to measure yet (no tests, no code) read as one; null too where there is no row, which step 420 asks for, or
-// the shape check's config cannot be read, which step 370's does; else the mend.
+// Step 810 leaves missing rows to 420 and respects project choices. It checks generated rows and package
+// versions even with the shape check off. No tests and no code both mean there is nothing to measure yet.
 export function named(p) {
   const now = toolOf(p.manifest), line = p.manifest.split(/\r?\n/u).find(l => l.includes(ROW));
   if (!now || (!fillable(p.manifest) && !(now.command && line?.includes(SOURCE)))) return null;
   const read = p.read ?? setupFiles(p.root).read;
   const project = readProject(p.root, p.manifest, read);
-  if (!project) return null;
+  if (!project) throw new Refused(SHAPE_UNREAD);
   const row = rowFor(project), yet = reason => /^no (?:tests|code) yet/u.test(reason ?? "");
   const name = "tool" in row ? row.tool : undefined, tool = LIST.tools[name], list = tool?.folder && `${tool.folder}/package.json`, write = `node ${project.copy}scripts/mutation-tools.mjs --write`;
   if (line === lineOf(row)) return list ? listNamed(read(list), list, name, write) : null;
@@ -276,27 +283,24 @@ function manifestAt() {
   try { return { at: notLinked(MANIFEST) }; } catch (e) { return { fail: String(e.message) }; }
 }
 
-// The manifest's text, with its line ends, the project's reader, and what the project holds that the row is read from;
-// or the failure, with its mend: `fail` where the command is wrong or the manifest is reached through a link, `advice`
-// where what the row is read from cannot be read yet, which writes nothing and fails nothing (#1361, point 6). The
-// manifest is read through own-files.mjs's reader, as a regular file of the project's own of a bounded size.
+// Keep the manifest's line ends and the verified inventory for --write. Bad arguments or an unsafe target
+// fail. Unreadable inputs give advice without a recommendation or a write (#1361, point 6).
 function readHere(argv) {
   if (argv.length > 1 || (argv.length && argv[0] !== "--write")) return { fail: ownMend`the script does not know that. Mend: run node core/scripts/mutation-tools.mjs, or with --write` };
   const { at, fail } = manifestAt();
   if (fail) return { fail };
   if (!fs.lstatSync(at, { throwIfNoEntry: false })) return { fail: ownMend`there is no ${MANIFEST} here. Mend: run it from the project's root, beside its manifest` };
-  const { read } = setupFiles("."), manifest = read(MANIFEST, true);
+  const files = setupFiles("."), manifest = files.read(MANIFEST, true);
   if (manifest === null) return { advice: ownMend`${MANIFEST} cannot be read as a file of the project's own: it is no regular file, is past ${READ_MOST} bytes, or git does not list it in this repository. Mend: make it a plain file of the project's own, in the project's git repository, then run this again` };
-  const project = readProject(".", manifest, read);
-  if (!project) return { advice: ownMend`the shape check's config (${where(manifest)}) cannot be read, and the code and tests are read from it. Mend: mend it as node ${copyOf(".")}scripts/shape.mjs says, then run this again` };
-  return { manifest, read, project };
+  const project = readProject(".", manifest, files.read);
+  if (!project) return { advice: SHAPE_UNREAD };
+  return { manifest, files, project };
 }
 
-// The licence check's config as the project's licence check is given it (check-configs.mjs), { at, config }: `at` null
-// where its path cannot be read, `config` null where it cannot be read as JSON. The steps' reader of the project is
-// loaded once the row is to be written, since the steps load this script.
-async function licencesOf() {
-  const [{ project }, { licenceConfig }] = await Promise.all([import("./steps.mjs"), import("./check-configs.mjs")]), p = project(".");
+// Load steps late since it loads this script. The verified reader sees the updated manifest, and new packages
+// are checked on disk. A missing licence path or unreadable JSON leaves its part null for leftFor.
+async function licencesOf(files) {
+  const [{ project }, { licenceConfig }] = await Promise.all([import("./steps.mjs"), import("./check-configs.mjs")]), p = project(".", files);
   let at = null, config = null;
   try { at = licenceConfig(p); config = JSON.parse(p.read(at) ?? "null"); } catch { /* (said in what is left: the config the check is given) */ }
   return { p, at, config };
@@ -305,7 +309,7 @@ async function licencesOf() {
 // The row and the tool's folder written, each through no link, and what is left said. Refuse if the manifest
 // cannot safely be updated in place. The tool's lock file, which a package manager writes and only a script reads, is named under
 // "skip" in the size marks where they can be written (step-writers.mjs, `skipWritten`; #1247, point 2).
-async function writeRow(manifest, row, busy) {
+async function writeRow(manifest, row, busy, files) {
   const now = written(manifest, row);
   if (now !== manifest) {
     const { replaceText } = await import("./step-targets.mjs");
@@ -315,7 +319,7 @@ async function writeRow(manifest, row, busy) {
     }
   }
   console.log(now === manifest ? `${MANIFEST} holds that row already.` : `${MANIFEST}: the row written.`);
-  const { written: made, blocked } = setUp(".", row), tool = LIST.tools[row.tool], { p, at, config } = await licencesOf();
+  const { written: made, blocked } = setUp(".", row), tool = LIST.tools[row.tool], { p, at, config } = await licencesOf(files);
   for (const f of made) console.log(f.endsWith("package.json") ? `${f}: written, ${tool.package} at ${tool.version}.` : `${f}: written, no install script and no release under a week old.`);
   if (tool?.folder) {
     const { skipWritten } = await import("./step-writers.mjs");
@@ -355,7 +359,7 @@ async function main(argv) {
   console.log(`The list gives: ${lineOf(row)}`);
   const line = manifest.split(/\r?\n/u).find(l => l.includes(ROW));
   if (!fillable(manifest) && line !== lineOf(row)) console.log(`${MANIFEST}'s row is the project's own, and stays: ${line}`);
-  else if (argv[0] === "--write") return writeRow(manifest, row, busy);
+  else if (argv[0] === "--write") return writeRow(manifest, row, busy, result.files);
   return 0;
 }
 

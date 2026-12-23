@@ -39,7 +39,7 @@ import { differencesOf } from "./manifest-reads.mjs";
 import { FOLDER as NOTES_FOLDER, NOTES } from "./sync-notes.mjs";
 import { READ_MOST, ownFiles } from "./own-files.mjs";
 import { named, setupFiles } from "./mutation-tools.mjs";
-import { strengthNamed } from "./step-checks-tests.mjs";
+import { selectionRuns, strengthNamed } from "./step-checks-tests.mjs";
 import { readNothing, saidOf } from "./read-nothing.mjs";
 import { started } from "./started.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
@@ -96,8 +96,8 @@ export const declared = (p, step) => p.differences.some(l => l.includes(`"${step
 // A step's check run where the session fetched its tools ("fetched"), or null where one is not there.
 export const fetched = (step, env = process.env) => step.fetched?.tools.every(t => env[t]) ? step.fetched.check : null;
 
-// The mutation steps depend on the inventory even to identify the project's own choices.
-const forSteps = (root, steps) => project(root, steps.some(s => s.check === named || s.check === strengthNamed) ? setupFiles(root) : undefined);
+// These checks depend on the inventory even to identify the project's own choices.
+const forSteps = (root, steps) => project(root, steps.some(s => [named, strengthNamed, selectionRuns].includes(s.check)) ? setupFiles(root) : undefined);
 
 // The steps not done in the project at `root`: each { lead, owner, work, cost, mend }. A check that throws is not read as
 // done: it is reported, with what went wrong. `host`, what GitHub answered (host.mjs's readHost), runs the steps read on

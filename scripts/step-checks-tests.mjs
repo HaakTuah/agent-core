@@ -4,29 +4,12 @@
 // a step names the ones it needs, none runs by itself. It reads only.
 import { locatedCommands } from "./bash-commands.mjs";
 import { inCopy } from "./core-path.mjs";
-import { parseConfig } from "./shape.mjs";
-import { fillable, folderOf } from "./mutation-tools.mjs";
+import { fillable, folderOf, setupConfig, SHAPE_UNREAD } from "./mutation-tools.mjs";
 import { gitPaths, LARGE_LIST } from "./shape-files.mjs";
 import { toolOf } from "./strength.mjs";
 import { installIn } from "./stryker.mjs";
-import { copyAt, readable } from "./workflow-calls.mjs";
+import { copyAt, readable, Unread } from "./workflow-calls.mjs";
 import { onPullRequests } from "./step-checks.mjs";
-import { where as shapeAt } from "./shape.mjs";
-import { parseBounded } from "./guards.mjs";
-import { coreText } from "./own-read.mjs";
-import { guardProcess } from "./revision.mjs";
-import { gitExec } from "./git-entry.mjs";
-guardProcess();
-
-// Whether a test of the project's own lies under its shape check's config's "tests", wherever they stand beside its code:
-// a file of the copy of the core (core/) is none.
-function testsStand(p) {
-  let config;
-  try { config = parseConfig(p.read(shapeAt(p.manifest)) ?? "", shapeAt(p.manifest)); } catch { return false; }
-  if (!config.tests.length) return false;
-  const copy = copyAt(p); // (once: it reads the manifest, which a file at a time would read for each tracked file)
-  return gitPaths(["ls-files", "-z", "--", ...config.tests], p.root, LARGE_LIST).some(f => !f.startsWith(copy));
-}
 
 // The pull request step must run the check at the manifest's copy path with a base from env or its own script.
 const based = (...envs) => envs.some(e => typeof e?.STRENGTH_BASE === "string" && e.STRENGTH_BASE.trim() !== "");
@@ -71,21 +54,20 @@ export function strengthNamed(p) {
   const row = `run \`node ${copy}scripts/mutation-tools.mjs --write\`, which writes the row the core's list gives the project (\`${copy}scripts/mutation-tools.json\`): its tool's command, or \`none\` with the reason where the list has no tool for its code or it has no tests yet; then do what it prints as left to do; or write in the row the command of a mutation tool of the project's own, which stays (\`${copy}scripts/strength-report.mjs\` sets out the report it writes)`;
   if (!tool) return `The manifest has no row *mutation tool*: ${row}. Until then the measure does not run, and nothing fails for it.`;
   if (tool.none !== undefined && !tool.none) return `The manifest's row *mutation tool* says \`none\` with no reason: ${row}; where the owner turns the measure off, the owner gives the reason after \`none\` instead.`;
-  if (tool.none !== undefined) return tool.none.startsWith("no tests yet") && fillable(p.manifest) && testsStand(p) ? `The manifest's row *mutation tool* says \`none\`: no tests yet, and the project has tests now: ${row}.` : null;
+  if (tool.none !== undefined) return tool.none.startsWith("no tests yet") && fillable(p.manifest) && testFiles(p).length ? `The manifest's row *mutation tool* says \`none\`: no tests yet, and the project has tests now: ${row}.` : null;
   const check = `node ${copy}scripts/strength.mjs`;
   if (strengthRuns(p, check)) return null;
   const folder = folderOf(tool.command), install = folder ? `the install of the tool, \`${installIn(folder)}\`, then ` : "";
   return `The manifest names a mutation tool and no workflow runs it: in the job that runs the tests on a pull request, after them, add ${install}a step \`${check}\` with \`STRENGTH_BASE\` set to the pull request's base (\`origin/<its base branch>\`, fetched first). A change to a workflow, it passes two security reviews (floor rule 3).`;
 }
 
-// The project's tracked test files, as the shape check's config names them, else as the starter kit's does, so that a
-// config taken out leaves the tests counted; the copy of the core aside.
+// Both checks count only tracked tests outside the core copy. An uncertain list establishes neither answer.
 function testFiles(p) {
-  let specs;
-  try { specs = parseConfig(p.read(shapeAt(p.manifest)) ?? "", shapeAt(p.manifest)).tests; } catch { specs = parseBounded(coreText("setup/template/shape.json.tmpl")).tests; }
-  if (!specs.length) return [];
-  const copy = copyAt(p); // (once, as in testsStand)
-  return gitExec(["ls-files", "-z", "--", ...specs], { cwd: p.root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(f => f && !f.startsWith(copy));
+  const config = setupConfig(p.root, p.manifest, p.read);
+  if (!config) throw new Unread(SHAPE_UNREAD);
+  if (!config.tests.length) return [];
+  const copy = copyAt(p);
+  return gitPaths(["ls-files", "-z", "--", ...config.tests], p.root, LARGE_LIST).filter(f => !f.startsWith(copy));
 }
 
 // Whether each job on pull requests that names a test of the project's own selects in that job, since the RUN its step
