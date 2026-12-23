@@ -210,18 +210,21 @@ function coreLocation(dir, { plan = false } = {}) {
   const entry = checkoutEntry(dir, "core-manifest.md");
   const manifest = entry && regularAt(dir, entry);
   let uncertain = entry !== null && manifest === null;
+  // A link or wrong file type is a finding, even when it also prevents selection.
+  let wrongType = entry !== null && !entry.error && entry.kind !== "file";
   const holds = (file, kind) => {
     const found = checkoutEntry(dir, file);
     if (!found) return false;
     if (found.kind === kind) return true;
     uncertain = true;
+    if (!found.error) wrongType = true;
     return false;
   };
   // Installed description checks also inspect the root. A plan needs the copy a project names.
   const candidates = manifest === null ? [] : [pathIn(manifest)];
   if (!plan || !declaresCopy(manifest)) candidates.push("");
   const prefix = candidates.find(p => holds(`${p}roles`, "folder") && holds(`${p}${FLOOR}`, "file")) ?? null;
-  return { prefix, manifest: prefix ? manifest : null, uncertain };
+  return { prefix, manifest: prefix ? manifest : null, uncertain, wrongType };
 }
 // What stands at the path `rel` under `dir`: "file" or "folder" where it and each folder on the way to it is a real one,
 // "link" where any of them is a symbolic link, null where one is missing, a pipe or a device. Each part is read with
@@ -929,8 +932,9 @@ const failed = lines => lines.length && import("./guards.mjs").then(g => lines.f
 
 // Where the core lies under `dir`, its roles and modules, and the project's manifest; the exit code, said, where the
 // core is not there or a link stands where its rules do.
-function located(dir, check) {
-  const { prefix, manifest, uncertain } = coreLocation(dir, { plan: true });
+async function located(dir, check) {
+  const { prefix, manifest, uncertain, wrongType } = coreLocation(dir, { plan: true });
+  if (!check && !wrongType && (uncertain || prefix === null)) await noRuleFired();
   if (uncertain) {
     console.error(ownMend`FAIL: cannot determine the core's location from core-manifest.md, roles/ and floor/security.md. Mend: restore read access to the manifest (at most 64 MiB) and the core's folders and files, without links, and run again`);
     // --check also reports links wherever it finds the rules.
@@ -950,7 +954,7 @@ function missingContext(argv, task, diff) {
 async function main(argv) {
   const dir = process.cwd();
   if (argv.includes("--hook")) { const line = hookLine(dir); if (line) console.log(line); return 0; }
-  const core = located(dir, argv.includes("--check"));
+  const core = await located(dir, argv.includes("--check"));
   if (typeof core === "number") return core;
   const { prefix, all, manifest } = core;
   const lib = taken(all, leftOut(manifest, knownOf(all)), prefix), at = f => `${prefix}${f}`, self = `node ${prefix}scripts/reading.mjs`;

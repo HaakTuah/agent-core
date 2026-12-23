@@ -242,6 +242,7 @@ fs.writeFileSync(path.join(project, "pipe.mjs"), `
     let attempts = 0;
     fs[fault.method] = (file, ...args) => {
       if (file === path.resolve(fault.file) && ++attempts > (fault.allow ?? 0)) {
+        if (fault.link) return { isSymbolicLink: () => true };
         throw Object.assign(new Error("private-sample"), { code: "EACCES" });
       }
       return read(file, ...args);
@@ -264,10 +265,12 @@ fs.writeFileSync(path.join(project, "pipe.mjs"), `
   };
   syncBuiltinESMExports();
 `);
-const withFault = (fault, ...args) => {
+const runWithFault = (command, fault, ...args) => {
   fs.writeFileSync(path.join(project, "fault.json"), JSON.stringify(fault));
-  return invoke(["--import", "./pipe.mjs", reader], ...args);
+  // The printer identifies the check by the first script name. Keep the preload out of that lookup.
+  return invoke([...command.slice(0, -1), "--import", "./pipe.mjs?fault", reader], ...args);
 };
+const withFault = (...args) => runWithFault([reader], ...args);
 // #3236: a missing configuration permits fallback names. A failed lookup or read cannot.
 const settings = "checks/custom.json";
 for (const [method, args] of [["lstatSync", ["builder", "--changed", "HEAD", "--line"]], ["openSync", readingArgs]]) {
@@ -285,8 +288,20 @@ for (const [file, method] of [[manifest, "openSync"], [manifest, "lstatSync"], [
   ["core/roles", "lstatSync"], ["core/floor/security.md", "lstatSync"]]) {
   const failed = withFault({ file, method }, ...readingArgs, "--line");
   ok(failed.status === 1 && failed.stdout === "" && /core-manifest\.md.*Mend:.*read access/u.test(failed.stderr) &&
-    mended(failed.stderr) && !failed.stderr.includes("private-sample"),
-    `a failed ${method} on ${file} stops project selection before the reading line`, failed.stdout + failed.stderr);
+    mended(failed.stderr) && !failed.stderr.includes("private-sample") && /^[^\n]+\n$/u.test(failed.stderr),
+    `a failed ${method} on ${file} gives only the location remedy before the reading line`, failed.stdout + failed.stderr);
+}
+for (const command of commands) {
+  const fail = (fault, ...args) => runWithFault(command, fault, ...args);
+  const missing = fail({ file: manifest, method: "openSync" }, "reviewer", "--tool", "codex", "--path", "lab/sample.js", "--line");
+  ok(missing.status === 1 && missing.stdout === "" && /^FAIL: cannot determine .*core-manifest\.md.*Mend: restore read access .*without links, and run again\n$/u.test(missing.stderr),
+    `${command[0]} gives only the remedy for an unreadable manifest`, missing.stderr);
+  for (const [file, arg] of [["core/roles", "builder"], ["core/AGENTS.md", "--check"]]) {
+    const linked = fail({ file, method: "lstatSync", link: true }, arg);
+    ok(linked.status === 1 && linked.stdout === "" && mended(linked.stderr) &&
+      linked.stderr.includes(`The check ${reader} holds `) && linked.stderr.includes(`What the session ${reader} stopped does`),
+      `${command[0]} still gives rule guidance for a link at ${file}`, linked.stderr);
+  }
 }
 const restored = withFault({ file: manifest, method: "openSync", allow: 1 }, ...readingArgs, "--line");
 ok(restored.status === 0 && listed(restored.stdout)?.includes("core/tasks/tests.md"),
@@ -307,6 +322,11 @@ for (const marker of ["roles", "floor/security.md"]) {
   const absent = declared();
   ok(coreAt(tmp) === "" && absent.status === 1 && listed(absent.out) === null && mended(absent.out),
     `without ${marker} the installed lookup still finds the root but a plan needs the declared copy`, absent.out);
+  for (const command of commands) {
+    const missing = invoke(command, "builder", "--line");
+    ok(missing.status === 1 && missing.stdout === "" && /^FAIL: cannot find the core's .*Mend: .*without links\n$/u.test(missing.stderr),
+      `${command[0]} gives only the missing core remedy without ${marker}`, missing.stderr);
+  }
   fs.renameSync(away, source);
 }
 ok(eq(declared(), complete), "restoring the declared copy restores the original plan");
