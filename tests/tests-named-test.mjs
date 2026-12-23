@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
 import { report, runsRunner, unnamed } from "../scripts/tests-named.mjs";
-import { read, runIn } from "../scripts/tests-run.mjs";
+import { partsCarried, read, runIn } from "../scripts/tests-run.mjs";
 import { LONGEST } from "../scripts/yaml-keys.mjs";
 import { root, scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -30,8 +30,11 @@ const mentions = workflow(
   { run: "echo node tests/c-test.mjs\nprintf ' node tests/d-test.mjs '" },
   { run: "node other.mjs -- node tests/e-test.mjs" },
   { run: "node --check tests/f-test.mjs" },
-  { run: "node --require tests/g-test.mjs other.mjs" });
-ok(!runIn(mentions).size, "titles, trailing comments, printed names, arguments and syntax checks run no test");
+  { run: "node --require tests/g-test.mjs other.mjs" },
+  { run: "node scripts/shape.mjs --suite upgrade --since 1 -- node tests/h-test.mjs" },
+  { run: "node scripts/printer.mjs echo node tests/i-test.mjs" },
+  { run: "node tests/control-test.mjs" });
+ok([...runIn(mentions)].join() === "tests/control-test.mjs", "only the control runs, ignoring titles, comments, printed names, arguments, timers and syntax checks");
 const actual = workflow(
   { run: "node --require x './tests/a-test.mjs' tests/arg-test.mjs" },
   { run: "node --require=before --test --import setup tests/b-test.mjs ./tests/c-test.mjs # node tests/no-test.mjs" },
@@ -75,9 +78,58 @@ try {
       matrix:
         include: \${{ fromJSON(${pull} && '[{"os":"ubuntu-latest","parts":"rest third"}]' || github.event_name == 'schedule' && '[{"os":"windows-latest","parts":"faults"}]' || '[{"os":"ubuntu-latest","parts":"rest third"},{"os":"windows-latest","parts":"faults"}]') }}
 `;
-  fs.writeFileSync(path.join(made, ".github/workflows/tests.yml"), `${matrix}    steps:\n      - run: node scripts/printer.mjs node scripts/tests-run.mjs "$PARTS"\n`);
+  const suites = matrix + "    steps:\n";
+  const command = 'node scripts/printer.mjs node scripts/tests-run.mjs "$PARTS"';
+  const file = path.join(made, ".github/workflows/tests.yml");
+  const saved = suites + `      - run: ${command}\n        env:\n          PARTS: \${{ matrix.parts }}\n`;
   fs.writeFileSync(path.join(made, "tests/parts.json"), JSON.stringify({ default: "third", linux: [], parts: { "tests/a-test.mjs": "rest" } }));
-  const file = path.join(made, ".github/workflows/tests.yml"), saved = fs.readFileSync(file, "utf8");
+  const planned = parts => read(made, parts, {}).tests?.map(t => t.file).join();
+  const rejects = (text, why) => {
+    fs.writeFileSync(file, text);
+    const check = report(made), got = read(made, "rest third", {});
+    ok(check.status === 1 && !check.out.length && mended(check.err.join("\n"), { from: made })
+      && got.refused && !got.tests && mended(`FAIL: ${got.refused}`, { from: made }), why);
+  };
+  for (const part of ["rest", "third"]) {
+    const one = suites + `      - run: node ./scripts/tests-run.mjs ${part}\n`;
+    rejects(one, `a runner asking for ${part} alone leaves a test uncovered`);
+    ok([...(partsCarried(one) ?? [])].join() === part && planned(part) === undefined,
+      "the hostile-input check sees only the requested part and the runner refuses incomplete coverage");
+  }
+  rejects(saved.replace("${{ matrix.parts }}", "rest"),
+    "a fixed environment value does not cover the matrix");
+  const followed = saved.replace(command, `|\n          ${command}\n          echo done`);
+  fs.writeFileSync(file, followed);
+  ok(report(made).status === 0 && planned("rest third") === "tests/a-test.mjs,tests/b-test.mjs",
+    "a quoted list reaches the runner even with a later command in the same step");
+  rejects(followed.replace('"$PARTS"', "$PARTS").replace("echo done", 'echo "$PARTS"'),
+    "a later command cannot supply the runner's missing quotes");
+  for (const arg of ["'$PARTS'", '"$UNKNOWN"', "../rest", "$PARTS", "rest third"])
+    rejects(suites + `      - run: node scripts/tests-run.mjs ${arg}\n`, "ambiguous or invalid parts cannot earn coverage");
+  const printer = "node ./scripts/printer.mjs --read-status --outside";
+  const shape = "node scripts/shape.mjs --suite upgrade --";
+  for (const run of [`${printer} node ./scripts/tests-run.mjs "rest third"`, `${shape} node scripts/tests-run.mjs "third rest"`,
+    batch + "\n      - run: node scripts/tests-run.mjs third"]) {
+    fs.writeFileSync(file, suites + `      - run: ${run}\n`);
+    ok(report(made).status === 0 && planned("rest") === "tests/a-test.mjs" && planned("third") === "tests/b-test.mjs",
+      "forwarded and separate batches together cover the requested parts");
+  }
+  for (const run of [`${printer} node ./tests/b-test.mjs`, `${shape} node tests/b-test.mjs`]) {
+    fs.writeFileSync(file, saved + `      - run: ${run}\n`);
+    ok(report(made).status === 0 && planned("third") === "" && planned("rest") === "tests/a-test.mjs",
+      "a dedicated test forwarded by a wrapper stays out of its default batch");
+  }
+  for (const expression of ["false", "null", "''", "0", "-0", "0.0", "0e3", "(false)", "!true"]) {
+    for (const condition of [expression, `\${{ ${expression} }}`]) {
+      const guard = `if: ${JSON.stringify(condition)}`;
+      rejects(saved + `      - ${guard}\n        run: node ./tests/b-test.mjs\n`, `${guard} disables the dedicated test`);
+      rejects(saved.replace("  suites:\n", `  suites:\n    ${guard}\n`), `${guard} disables the job with the runner`);
+    }
+  }
+  for (const condition of ["true", "'false'", "'0'", "${{ 'null' }}", "1", "0.1", "success()"]) {
+    fs.writeFileSync(file, saved + `      - if: ${JSON.stringify(condition)}\n        run: node ./tests/b-test.mjs\n`);
+    ok(report(made).status === 0 && planned("third") === "", `a step guarded by ${condition} keeps its own test`);
+  }
   fs.writeFileSync(file, saved + "      - run: echo node tests/b-test.mjs\n");
   ok(read(made, "third", {}).tests?.map(t => t.file).join() === "tests/b-test.mjs" && !report(made).status,
     "a printed test stays in the default batch even when the workflow passes the name check");
@@ -90,19 +142,19 @@ try {
       "a network test without its dedicated network step cannot fall into the ordinary batch");
   }
   fs.writeFileSync(file, saved + `      - if: contains(matrix.parts, 'network')\n        run: node ${net}\n`);
+  ok(report(made).status === 0 && planned("rest third network") === "tests/a-test.mjs,tests/b-test.mjs",
+    "even a request for every part keeps the network test separate");
   const mapping = path.join(made, "tests/parts.json"), original = fs.readFileSync(mapping, "utf8");
   fs.writeFileSync(mapping, JSON.stringify({ default: "third", linux: [], parts: { [net]: "rest" } }));
   ok(report(made).status === 1 && read(made, "rest", {}).refused?.includes(net),
     "even beside a dedicated step, an ordinary map assignment cannot start a network test");
   fs.writeFileSync(mapping, original);
   fs.rmSync(path.join(made, net));
-  for (const text of [workflow({ if: false, run: "node tests/b-test.mjs" }),
+  for (const text of [workflow({ if: false, run: "node tests/b-test.mjs" }), workflow({ if: null, run: "node tests/b-test.mjs" }),
+    workflow({ if: ["true"], run: "node tests/b-test.mjs" }), workflow({ if: "", run: "node tests/b-test.mjs" }),
     "jobs:\n  sample:\n    if: ${{ false }}\n    steps:\n      - run: node tests/b-test.mjs",
     "jobs: [<invented>", "#".repeat(LONGEST + 1), workflow({ run: ["node tests/b-test.mjs"] })]) {
-    fs.writeFileSync(file, text);
-    const check = report(made), refused = read(made, "third", {}).refused;
-    ok(check.status === 1 && mended(check.err.join("\n"), { from: made }) && refused && mended(`FAIL: ${refused}`, { from: made }),
-      "unreadable or disabled dedicated steps fail with a mend instead of moving tests into the default batch");
+    rejects(text, "unreadable or disabled dedicated steps fail with a mend instead of moving tests into the default batch");
   }
   fs.writeFileSync(file, saved);
   fs.writeFileSync(path.join(made, "tests/a+b-test.mjs"), "");
@@ -116,11 +168,11 @@ try {
   const hourly = report(made);
   ok(hourly.status === 1 && hourly.err.length === 1 && hourly.err[0].includes("tests/a-test.mjs is given the part faults, which no job of a pull request's run carries") && mended(hourly.err.join("\n"), { from: made }),
     `a map line for a part only the hourly run carries, which would take the test off every pull request's run, fails, saying its mend: ${hourly.err}`);
-  fs.writeFileSync(path.join(made, ".github/workflows/tests.yml"), `${matrix.replace(pull, "github.event_name == 'push'")}    steps:\n      - run: node scripts/printer.mjs node scripts/tests-run.mjs "$PARTS"\n`);
+  fs.writeFileSync(file, saved.replace(pull, "github.event_name == 'push'"));
   const unread = report(made);
   ok(unread.status === 1 && unread.err.length === 1 && /carry on a pull request could not be read/u.test(unread.err[0]) && mended(unread.err.join("\n"), { from: made }),
     `a workflow whose matrix gives a pull request's run no list of its own fails, saying its mend: ${unread.err}`);
-  fs.writeFileSync(path.join(made, ".github/workflows/tests.yml"), `${matrix}    steps:\n      - run: node scripts/printer.mjs node scripts/tests-run.mjs "$PARTS"\n`);
+  fs.writeFileSync(file, saved);
   fs.writeFileSync(path.join(made, "tests/parts.json"), JSON.stringify({ default: "third", linux: [], parts: { "tests/gone-test.mjs": "rest" } }));
   const stale = report(made);
   ok(stale.status === 1 && stale.err.length === 1 && stale.err[0].includes("tests/gone-test.mjs is no test") && mended(stale.err.join("\n"), { from: made }), `a map line for a file not there fails, saying its mend: ${stale.err}`);

@@ -1,23 +1,13 @@
-// The core's tests of one job of its tests workflow, each file a run of its own (#1133): each file tests/*-test.mjs
-// runs here in the part tests/parts.json gives it under "parts", and each it names not there runs in the part it gives
-// under "default", except for the writes files listed under "windowsStarter" (in starter on Windows)
-// and those a line of .github/workflows/tests.yml runs itself, so that a test added or renamed changes
-// no file under .github/. A file it lists under "linux" runs on Linux alone. The workflow keeps the steps that are no
-// plain test (an install, the network part, a platform's own set-up) and the runs of a test that take more than its
-// path (an argument, a part of their own), each a line of its own; a file the map names runs in its part beside such a
-// line (stryker-test.mjs, without Stryker and with it). tests-named.mjs fails a map that names a file not there or a
-// part no job of a pull request's run carries (a part of the hourly run alone, faults or places, would take a test off
-// every pull request), and the part network, whose tests reach the network and need their own steps; this
-// refuses that part itself too, and runs nothing where the map gives it.
+// Run the requested parts of the core's tests (#1133). tests/parts.json assigns each tests/*-test.mjs
+// a part, or its default unless the workflow runs it directly. A mapped test keeps both runs.
+// "linux" files run on Linux alone, "windowsStarter" moves writes files to starter on Windows.
+// Network tests need separate steps. tests-named.mjs also checks the map against the pull request jobs.
+// For coverage count literal part lists or the suites job's matrix parts passed through "$PARTS".
 //
-// Of those, it runs the files whose part is one of the words it is given (the job's "parts"), and of them those RUN
-// names, as select.mjs writes it (" <test> <test> ", "all" or "none"; unset, all), in the map's order, then the files
-// it does not name, in order of their names. Each runs with Node, from the repository's root, with the environment
-// this was given but the printer's mark (a test's output is text, as a step's was), though another failed; each is
-// said before it runs, with its seconds after; one that exits 0 having printed a line that opens "not run:" is said and
-// counted not run whole, never passed (#457, point 3). It fails where one failed, naming each and its mend, and where
-// the map or workflow cannot be read or the map gives the part network. This repository only. Uses the core's YAML
-// and bash readers (node scripts/install.mjs all).
+// Run selected files (RUN from select.mjs) in map order then name order. Each gets Node at the
+// repository root without the printer's mark. Continue after failures, report times and mends,
+// and count a successful test printing "not run:" separately (#457). This repository only.
+// Uses the core's YAML and bash readers (node scripts/install.mjs all).
 //
 // Last line: yes
 // Done: refuse unreadable routing and network assignments, fail a selected test that cannot start or fails.
@@ -32,7 +22,8 @@ import { asText, opener, parseBounded, withoutMark } from "./guards.mjs";
 import { guard, unreadWhy } from "./mend.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { locatedCommands } from "./bash-commands.mjs";
-import { nodeEntry } from "./step-commands.mjs";
+import { nodeEntry, uncommented } from "./step-commands.mjs";
+import { holds } from "./workflow-expressions.mjs";
 import { readOwn } from "./own-read.mjs";
 import { WINDOWS_SPLIT, WORKFLOW, pullLists } from "./tests-parts.mjs";
 import { NOT_RUN } from "./not-run.mjs";
@@ -54,8 +45,17 @@ const online = name => ONLINE.has(TEST.exec(name)?.[1]);
 const testPath = file => file?.startsWith(`${TESTS}/`) && TEST.test(file.slice(TESTS.length + 1));
 const relative = file => file?.replace(/^\.\//u, "");
 
-// Follow only commands that forward their arguments as a program. In particular, a '--' in
-// an arbitrary script's arguments starts nothing. --test alone takes several entry paths.
+// Only the printer and the suite timer forward a program. A '--' in other data starts nothing.
+function forwarded(file, args, i) {
+  if (file === "scripts/printer.mjs") {
+    while (["--outside", "--read-status", "--report"].includes(args[i])) i++;
+    return i;
+  }
+  if (file !== "scripts/shape.mjs") return null;
+  if (args[i] && !args[i].startsWith("--")) i++;
+  return args[i] === "--suite" && args[i + 2] === "--" ? i + 3 : null;
+}
+
 function entries({ words, prefix = 0 }) {
   const args = words.map(w => w.text);
   let i = prefix;
@@ -64,11 +64,13 @@ function entries({ words, prefix = 0 }) {
     if (at === undefined) return testEntries(args.slice(i + 1));
     if (at === null || words.slice(i, at + 1).some(w => w.dynamic)) break;
     const file = relative(args[at]);
-    if (file === "scripts/printer.mjs") i = at + 1;
-    else if (file === "scripts/shape.mjs" && args[at + 2] === "--suite" && args[at + 4] === "--") i = at + 5;
-    else if (file === "scripts/tests-run.mjs" && args.length === at + 2 && args[at + 1].trim() && args[at + 1] !== "--list")
-      return { runner: true, tests: [] };
-    else return { tests: testPath(file) ? [file] : [] };
+    if (file === "scripts/tests-run.mjs") {
+      if (args.includes("--list", at + 1)) break;
+      if (args.length !== at + 2) throw new Error("expected a single list of parts");
+      return { batch: words[at + 1], tests: [] };
+    }
+    i = forwarded(file, args, at + 1);
+    if (i === null) return { tests: testPath(file) ? [file] : [] };
   }
   return { tests: [] };
 }
@@ -87,17 +89,53 @@ function testEntries(args) {
 
 // This is static coverage, including loop and case bodies. It cannot prove an arbitrary
 // expression true, a loop nonempty or a command reached. Refuse explicitly disabled tests.
-const off = value => /^(?:false|0|\$\{\{\s*(?:false|0|null|'')\s*\}\})$/iu.test(String(value).trim());
-function scanStep(job, step, runs) {
+function off(value) {
+  if (value === undefined) return false;
+  if (typeof value === "number") return !Number.isFinite(value) || value === 0;
+  if (typeof value !== "string") return value !== true;
+  const expr = value.trim().replace(/^\$\{\{([\s\S]*)\}\}$/u, "$1").trim().toLowerCase();
+  if (Number(expr) === 0) return true;
+  // Only literal guards with grouping or negation. Never call a workflow function or guess a context.
+  const atom = expr.replace(/[!()]/gu, "").trim();
+  if (!["null", "true", "false", "''"].includes(atom) && Number(atom) !== 0) return false;
+  return !holds(expr, {}, { failed: false });
+}
+
+// The parser removes quotes and gives a starting row, no end for an argument. Only accept a
+// single command on that row with the quoted argument directly after the runner.
+function quotedParts(lines, commands, index) {
+  const { row } = commands[index];
+  if (commands[index - 1]?.row === row || commands[index + 1]?.row === row) return false;
+  const line = uncommented(lines[row] ?? "").trimEnd();
+  return /\s["']?(?:\.\/)?scripts\/tests-run\.mjs["']?\s+"\$(?:PARTS|\{PARTS\})"$/u.test(line);
+}
+
+function batchParts(word, source, suites, runs, quoted) {
+  if (word.dynamic && ["$PARTS", "${PARTS}"].includes(word.text)) {
+    if (suites !== undefined && (!suites || typeof source !== "string" || !/^\$\{\{\s*matrix\.parts\s*\}\}$/u.test(source)
+      || !quoted)) throw new Error("expected the job's matrix parts");
+    runs.matrix = true;
+  } else {
+    for (const part of word.text.trim().split(/\s+/u)) {
+      if (!/^[a-z]+$/u.test(part)) throw new Error("expected literal part names");
+      runs.parts.add(part);
+    }
+  }
+  runs.runner = true;
+}
+
+function scanStep(disabled, step, runs, suites) {
   if (step?.run === undefined) return;
   if (typeof step.run !== "string") throw new Error("expected a step's run to be text");
   if (!step.run.includes(".mjs")) return;
-  const network = /contains\(\s*matrix\.parts\s*,\s*'network'\s*\)/iu.test(step.if);
-  for (const command of locatedCommands(step.run)) {
+  const inactive = disabled || off(step.if);
+  const network = typeof step.if === "string" && /contains\(\s*matrix\.parts\s*,\s*'network'\s*\)/iu.test(step.if);
+  const commands = locatedCommands(step.run), lines = step.run.split("\n");
+  for (const [index, command] of commands.entries()) {
     const found = entries(command);
-    if (!found.runner && !found.tests.length) continue;
-    if (off(job.if) || off(step.if)) throw new Error("disabled test step");
-    runs.runner ||= !!found.runner;
+    if (!found.batch && !found.tests.length) continue;
+    if (inactive) throw new Error("disabled test step");
+    if (found.batch) batchParts(found.batch, step.env?.PARTS, suites, runs, quotedParts(lines, commands, index));
     for (const file of found.tests) {
       if (online(file.slice(TESTS.length + 1)) && !network) throw new Error(`${file} needs its network condition`);
       runs.tests.add(file);
@@ -107,13 +145,14 @@ function scanStep(job, step, runs) {
 
 const mapping = value => value && typeof value === "object" && !Array.isArray(value);
 function scan(text) {
-  const yaml = parseYaml(text, { strict: true }), runs = { tests: new Set(), runner: false };
+  const yaml = parseYaml(text, { strict: true }), runs = { tests: new Set(), runner: false, matrix: false, parts: new Set() };
   if (!mapping(yaml) || ("jobs" in yaml && !mapping(yaml.jobs))) throw new Error("expected a workflow with named jobs");
   // Unit callers also pass one step or the steps of one job.
   const jobs = yaml.jobs ? Object.values(yaml.jobs) : [yaml.steps ? yaml : { steps: [yaml] }];
   for (const job of jobs) {
     if (!Array.isArray(job?.steps)) throw new Error("expected a list of job steps");
-    for (const step of job.steps) scanStep(job, step, runs);
+    const disabled = off(job.if);
+    for (const step of job.steps) scanStep(disabled, step, runs, yaml.jobs && job === yaml.jobs.suites);
   }
   return runs;
 }
@@ -133,6 +172,10 @@ export const runIn = text => workflowRuns(text).tests ?? new Set();
 
 export function routingError(runs, files, map) {
   if (runs.refused) return runs.refused;
+  if (runs.runner && !runs.matrix && map?.parts) {
+    const missing = [map.default, ...Object.values(map.parts)].find(part => !runs.parts.has(part));
+    if (missing) return ownMend`${WORKFLOW}: no batch requests the part ${missing} of ${MAP}. Mend: pass the job's matrix parts to scripts/tests-run.mjs as on main`;
+  }
   for (const name of files) {
     if (!online(name)) continue;
     const file = `${TESTS}/${name}`;
@@ -141,11 +184,13 @@ export function routingError(runs, files, map) {
   }
 }
 
-// The parts the suites' jobs of a pull request's run carry, from the workflow's text (tests-parts.mjs);
-// null where unread.
+// Only parts both carried on a pull request and requested by a batch count for own-inputs.
 export function partsCarried(text) {
   const lists = pullLists(text);
-  return lists ? new Set(lists.suites.flatMap(x => String(x.parts ?? "").split(" ").filter(Boolean))) : null;
+  if (!lists || !lists.suites.every(x => typeof x?.parts === "string")) return null;
+  const runs = workflowRuns(text);
+  const carried = lists.suites.flatMap(x => x.parts.split(" ").filter(Boolean));
+  return new Set(carried.filter(part => runs.matrix || runs.parts?.has(part)));
 }
 
 // The map's text read: { default, linux, parts, windowsStarter }, or { refused } with what is wrong and its mend.

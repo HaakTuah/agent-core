@@ -33,8 +33,15 @@ const named = `steps:
     run: node tests/c-test.mjsx
   - run: node tests/d-test.mjs.bak
   - run: echo tests/e-test.mjs
-  - run: nodex tests/f-test.mjs`;
-ok(runIn(named).size === 0, "a test named only in a comment, a step's condition, as part of a longer name or after another program is not read as run");
+  - run: nodex tests/f-test.mjs
+  - run: node tests/control-test.mjs`;
+ok([...runIn(named)].join() === "tests/control-test.mjs", "only the control runs, ignoring comments, conditions, longer names and other programs");
+const forwarded = `steps:
+  - run: node scripts/printer.mjs --outside --read-status node ./tests/a-test.mjs
+  - run: node ./scripts/shape.mjs --suite upgrade -- node tests/b-test.mjs
+  - run: node scripts/printer.mjs --report node tests/c-test.mjs`;
+ok([...runIn(forwarded)].sort().join() === "tests/a-test.mjs,tests/b-test.mjs,tests/c-test.mjs",
+  "printer flags and a suite with the default config forward the program");
 
 // ---- the plan ----
 const map = { default: "third", linux: new Set(["tests/l-test.mjs"]), parts: { "tests/z-test.mjs": "rest", "tests/o-test.mjs": "rest", "tests/l-test.mjs": "rest", "tests/k-test.mjs": "core", "tests/gone-test.mjs": "rest" } };
