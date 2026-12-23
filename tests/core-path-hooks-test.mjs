@@ -12,7 +12,7 @@ import { hookCommands, readCore, projectAt } from "../scripts/core-path.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { runWorkflow } from "../scripts/workflow-run.mjs";
 import { copied, tmp, carried, A, CALLED } from "../scripts/core-path-scratch.mjs";
-import { tally } from "../scripts/scratch-core.mjs";
+import { loadedBy, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
 
@@ -67,7 +67,7 @@ ok(usual["tool-edit"] === kit.PreToolUse[1].hooks[0].command && usual["tool-comm
   // that carries its scripts)
   {
     const lib2 = path.join(tmp, "a-library-with-scripts"), consumer = path.join(tmp, "a-consumer");
-    for (const f of ["pointers.mjs", "hidden.mjs", "reading.mjs", "names.mjs", "links.mjs", "markdown.mjs", "packages.mjs", "rule-files.mjs", "runs-by-itself.mjs", "guards.mjs", "own-mend.mjs", "core-path.mjs", "own-read.mjs", "removal-retries.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "moved.mjs", "moved.json"]) put(lib2, `core/scripts/${f}`, fs.readFileSync(fileURLToPath(new URL(`./${f}`, new URL("../scripts/", import.meta.url))), "utf8"));
+    for (const f of [...loadedBy("pointers.mjs", { staticOnly: true }), "moved.json"]) put(lib2, `core/scripts/${f}`, fs.readFileSync(fileURLToPath(new URL(`./${f}`, new URL("../scripts/", import.meta.url))), "utf8"));
     // (and the package the check reads Markdown with, as the core's install leaves it: the lock file, npm's record of
     // the install and the package)
     for (const f of ["package.json", "package-lock.json", ".npmrc", "node_modules/.package-lock.json", "node_modules/marked"]) fs.cpSync(fileURLToPath(new URL(`../.packages/${f}`, import.meta.url)), path.join(lib2, "core/.packages", f), { recursive: true });

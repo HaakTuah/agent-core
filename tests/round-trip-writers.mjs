@@ -22,10 +22,14 @@ const WRITERS = {
   "queue.mjs": ["tests/queue-test.mjs", "the progress file --clear rewrites, read by its reader"],
   "screens.mjs": ["tests/screens-test.mjs", "the screens' baseline --write rewrites, read by readBaseline"],
   "strength.mjs": ["tests/strength-test.mjs", "the strength baseline --whole and --lower write, read by the check"],
-  "step-writers.mjs": ["tests/steps-write-test.mjs", "read by each step's check"],
-  "sync-pins.mjs": ["tests/steps-write-test.mjs", "the pins put back"],
+  "step-targets.mjs": ["tests/step-targets-test.mjs", "the step writers' common destination"],
   "reading-size.mjs": ["tests/reading-size-reports-test.mjs", "the reports' baseline --write-reports writes, read by the check itself"],
   "twice.mjs": ["tests/twice-test.mjs", "the workflows and pointers --fix corrects, read again by its YAML reader: nothing exact left"],
+};
+// Keep the round trips for the callers that hand publication to step-targets.
+const THROUGH_TARGETS = {
+  "step-writers.mjs": ["tests/steps-write-test.mjs", "read by each step's check"],
+  "sync-pins.mjs": ["tests/steps-write-test.mjs", "the pins put back"],
 };
 // The scripts that write a file no reader of the core reads in a project, each with why.
 const ELSEWHERE = {
@@ -78,7 +82,7 @@ export function assertWriterList(ok) {
   ok(!hasRoundTrip('import "../scripts/example.mjs";', "example.mjs"), "a writer import alone is no round-trip assertion (#1177)");
   ok(!hasRoundTrip(`/* ${example} */`, "example.mjs") && !hasRoundTrip(JSON.stringify(example), "example.mjs"), "a commented or quoted call is no round-trip assertion");
   ok(!hasRoundTrip(example, "exam.mjs"), "a round-trip assertion for a different writer is no match");
-  for (const [f, [at]] of Object.entries(WRITERS).filter(([, [at]]) => at !== "here")) {
+  for (const [f, [at]] of Object.entries({ ...WRITERS, ...THROUGH_TARGETS }).filter(([, [at]]) => at !== "here")) {
     const text = fs.existsSync(path.join(root, at)) ? fs.readFileSync(path.join(root, at), "utf8") : "";
     ok(hasRoundTrip(text, f), `  ${f}: its round trip stands in ${at}`, `${at} has no round-trip assertion for ${f}. Mend: give the write-and-read assertion there a label starting with "round trip for ${f}: " or put the round trip in tests/round-trip-test.mjs and mark it "here" in tests/round-trip-writers.mjs`);
   }

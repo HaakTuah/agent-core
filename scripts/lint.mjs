@@ -200,9 +200,11 @@ function written(root, c, file, now, report) {
 
 /** Writes the counts `now` as the baseline `file`, named `name`, inside `root`; a Failed where its path leads out of the
  *  project: where none stands yet, a folder on its way may still be a link out of it, which nothing is written through. */
-export function writeInside(root, file, name, now) {
+export function writeInside(root, file, name, now, output = undefined) {
   if (leadsOut(root, file)) fail(ownMend`${name} is not written: its path leads out of the project. Mend: make each folder on its way a folder of the project's own, not a link`);
-  fs.writeFileSync(file, `${JSON.stringify(now, null, 2)}\n`);
+  const text = `${JSON.stringify(now, null, 2)}\n`;
+  if (output) output.writeFileSync(file, text);
+  else fs.writeFileSync(file, text);
 }
 
 // (oxlint's message names a file by its whole path, which on a person's machine names their home: shown from the root,

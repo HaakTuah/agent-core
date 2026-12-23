@@ -17,7 +17,7 @@ import { fingerprint, rules, rulesOf } from "../scripts/rules.mjs";
 import { installed } from "../scripts/packages.mjs";
 import { shapeFaults } from "../scripts/schemas.mjs";
 import { projectIn, text } from "../scripts/holders-scratch.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { loadedBy, scratchDir } from "../scripts/scratch-core.mjs";
 
 // (the file's form is read by ajv, which the core's install brings; without it the cases that read the form could only
 // fail on a message they never get, among the lines of the cases that ran, so the test stops and says what it lacks, #905)
@@ -144,7 +144,7 @@ ok(own.status === 0 && !own.stderr, "the core's own entries in scripts/holders/ 
 const failing = project({ "tasks/x.md: Gone": "audit" });
 fs.mkdirSync(path.join(failing, "scripts", "staged"));
 fs.mkdirSync(path.join(failing, "scripts", "schemas"));
-for (const f of ["archive.mjs", "core-address.mjs", "core-path.mjs", "guards.mjs", "own-mend.mjs", "holder-form.mjs", "hidden.mjs", "holders.mjs", "holders-own.mjs", "packages.mjs", "reading.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "rule-files.mjs", "runs-by-itself.mjs", "rules.mjs", "schemas.mjs", "schemas/holders.json", "started.mjs", "mend.mjs", "own-read.mjs"]) fs.copyFileSync(path.join(root, "scripts", f), path.join(failing, "scripts", f));
+for (const f of [...loadedBy("holders.mjs", { staticOnly: true, supplied: ["staged.mjs", "outcomes.mjs"] }), "schemas/holders.json"]) fs.copyFileSync(path.join(root, "scripts", f), path.join(failing, "scripts", f));
 fs.writeFileSync(path.join(failing, "scripts", "staged.mjs"), "export const CASES = [];\n");
 fs.writeFileSync(path.join(failing, "scripts", "outcomes.mjs"), "export const NUMBER = /^$/u;\n");
 const run = spawnSync(process.execPath, [path.join(failing, "scripts", "holders.mjs")], { encoding: "utf8" });

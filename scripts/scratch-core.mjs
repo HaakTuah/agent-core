@@ -125,17 +125,30 @@ export function linkedAway(dir, at) {
 
 /** The core's scripts `file` loads, it among them, by each `./x.mjs` it imports in turn (`from`, bare or `import()`,
  *  outside comments): what a test copies into a scratch copy of the core for that script to run there, so that a new
- *  import needs no list changed. */
-export function loadedBy(file) {
+ *  import needs no list changed. A fixture exercising only static imports can leave dynamic branches
+ *  out, and name the scripts it supplies itself instead of following their imports. */
+export function loadedBy(file, { staticOnly = false, supplied = [] } = {}) {
   const seen = new Set();
   const walk = f => {
-    if (seen.has(f)) return;
+    if (seen.has(f) || supplied.includes(f)) return;
     seen.add(f);
     const code = coreText(`scripts/${f}`).split("\n").filter(l => !/^\s*(\/\/|\/?\*)/u.test(l)).join("\n");
-    for (const m of code.matchAll(/(?:\bfrom|\bimport(?:\s*\()?)\s*"\.\/([\w.-]+\.mjs)"/gu)) walk(m[1]);
+    for (const [, dynamic, name] of code.matchAll(/(?:\bfrom|\bimport(\s*\()?)\s*"\.\/([\w.-]+\.mjs)"/gu)) {
+      if (!staticOnly || !dynamic) walk(name);
+    }
   };
   walk(file);
   return [...seen];
+}
+
+/** The copies check and its inputs in a scratch project, with the test's package filter. */
+export function copiesIn(dir, filter) {
+  const to = path.join(dir, "core");
+  fs.mkdirSync(path.join(to, "scripts"), { recursive: true });
+  for (const f of loadedBy("copies.mjs", { staticOnly: true })) fs.copyFileSync(path.join(root, "scripts", f), path.join(to, "scripts", f));
+  fs.cpSync(path.join(root, "scripts/schemas"), path.join(to, "scripts/schemas"), { recursive: true });
+  fs.cpSync(path.join(root, ".packages"), path.join(to, ".packages"), { recursive: true, filter });
+  fs.copyFileSync(path.join(root, ".gitignore"), path.join(to, ".gitignore"));
 }
 
 /** What the module code `code` prints, run in a process of its own from `cwd`, stopped past `seconds`; null where it

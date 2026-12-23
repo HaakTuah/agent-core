@@ -103,6 +103,7 @@ import { ParserFailed } from "./parser.mjs";
 import { fileURLToPath } from "node:url";
 import { guard, saysMend } from "./mend.mjs";
 import { isFile, markOf, own as ownMend, ownParts } from "./own-mend.mjs";
+import { stepOutput } from "./step-output.mjs";
 guardProcess();
 // (the manifest as the project's rules: none in the core's own repository, whatever manifest stands at its root, which reads AGENTS.md; #1842)
 const rulesManifest = () => coreItself() ? null : manifestText("core-manifest.md");
@@ -153,8 +154,8 @@ function suite(config, at, self, [name, ...rest]) {
 
 function first(config, at, self, numbers) {
   if (fs.existsSync(notLinked(config.baseline))) refuse(`${config.baseline} exists, and --first writes only a project's first baseline`, `run node ${self} ${at} to check, or with --write to lower the baseline`);
-  fs.mkdirSync(path.dirname(config.baseline), { recursive: true });
-  fs.writeFileSync(config.baseline, written(numbers, {}, null));
+  stepOutput.mkdirSync(path.dirname(config.baseline), { recursive: true });
+  stepOutput.writeFileSync(config.baseline, written(numbers, {}, null));
   console.log(`${config.baseline}: the first baseline, ${plural(numbers.size, "entry", "entries")} that stand today, to be cleaned over time`);
   noteScan(config.baseline);
   return 0;
@@ -176,7 +177,7 @@ function write(config, at, self, numbers, base, found, named) {
   joins = new Set(joins);
   const kept = new Map([...numbers].filter(([id]) => !joins.has(id) || said(old.grown, id)));
   const grown = Object.fromEntries(Object.entries(old.grown).filter(([id]) => kept.has(id) || id.startsWith("mark: ")));
-  fs.writeFileSync(config.baseline, written(kept, grown, old.audited));
+  stepOutput.writeFileSync(config.baseline, written(kept, grown, old.audited));
   console.log(`${config.baseline}: ${plural(kept.size, "entry", "entries")} listed, ${old.listed.size} before`);
   if ([...kept.keys()].some(id => !old.listed.has(id))) noteScan(config.baseline);
   return 0;

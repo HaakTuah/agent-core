@@ -8,11 +8,14 @@
 // the copy outside git, a change made between this reading and the run, a sync at the pin the copy already has, what
 // attached.mjs's own reading of a copy whole at its pin lets through, and a PATH the session's own environment gives
 // that holds no absolute folder.
+// Last line: yes
+// Done: run only the verified copy and accept a delegated write only after a complete successful check.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { PROPOSE, proposed } from "./step-output.mjs";
 import { shown } from "./step-checks.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
@@ -75,11 +78,18 @@ export function copyRefused(root, at, mend = `run the steps from the project's c
 // A script of the copy at `at` run from the project's root `root`, from where it resolves once checked, given ten
 // minutes so that none holds its caller:
 // { status, out, err, error }, or { refused } where the copy holds no such script or may not be run from here.
-export function runCopy(root, at, script, args, env = {}) {
+export function runCopy(root, at, script, args, env = {}, destination = undefined) {
   const file = path.join(root, at, "scripts", script);
   if (!fs.existsSync(file)) return { refused: `no copy of ${script} to run` };
   const refused = copyRefused(root, at);
   if (refused) return { refused };
-  const r = spawnSync(process.execPath, [real(file) ?? file, ...args], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, timeout: 600000, env: { ...process.env, ...env } });
-  return { status: r.status, out: `${r.stdout}`, err: `${r.stderr}`, error: r.error };
+  const writing = destination !== undefined;
+  const r = spawnSync(process.execPath, [...(writing ? [PROPOSE] : []), real(file) ?? file, ...args], {
+    cwd: root, stdio: writing ? ["ignore", "pipe", "pipe", "pipe"] : "pipe", maxBuffer: 1 << 28,
+    timeout: 600000, env: { ...process.env, ...env },
+  });
+  const result = { status: r.status, out: `${r.stdout}`, err: `${r.stderr}`, error: r.error };
+  if (!writing || r.status !== 0 || r.error || r.signal) return result;
+  const text = proposed(r.output?.[3], destination);
+  return text === null ? { refused: "the check returned no single complete file for this step. Check the configuration and run the check before retrying" } : { ...result, text };
 }
