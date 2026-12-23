@@ -177,9 +177,10 @@ for a private repository or a game.
 node ../agent-core/scripts/init.mjs --owner YOUR_LOGIN
 ```
 
-Inspect what it stages. It commits and pushes nothing. Look for `attached: yes` or follow the named
-remedies. Fill in what belongs to your project and review the first pull request. Then give an agent
-one small bug you can reproduce. Can a second session tell what remains to be done?
+Inspect what it stages. It commits and pushes nothing. Even with `attached: yes`,
+[some comparisons may be missing](setup/reference-adoption.md#starting-or-migrating).
+Follow any named remedies. Fill in what belongs to your project and review the first pull request.
+Then give an agent one small bug you can reproduce. Can a second session tell what remains to be done?
 
 ## Further reading
 
