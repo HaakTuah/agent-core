@@ -184,15 +184,34 @@ const standInStart = () => Number(new RegExp(`the role stand-in reads at its sta
 const standInFile = path.join(tmp, "roles", "stand-in.md");
 if (standInStart() > standInCap) fs.writeFileSync(standInFile, fs.readFileSync(standInFile).subarray(0, fs.statSync(standInFile).size - (standInStart() - standInCap)));
 git("init", "-q"); git("add", "-A"); git("commit", "-qm", "base");
+const originalRole = fs.readFileSync(standInFile, "utf8"), edited = originalRole.replace(/^# The /u, "# Our ");
+fs.writeFileSync(standInFile, edited);
+const quiet = at2("--base", "HEAD");
+ok(edited !== originalRole && quiet.status === 0 && !quiet.out.includes("roles/stand-in.md")
+  && quiet.out.includes("byte counts and caps") && quiet.out.includes("node scripts/size.mjs")
+  && quiet.out.includes(QUEUE.file) && quiet.out.includes(PROJECT.what),
+  "a same-size edit leaves the role list on request and keeps the queue and project measures", quiet.out);
+fs.writeFileSync(standInFile, originalRole.replace(/^# The /u, "# "));
+const fresh = path.join(tmp, "roles", "fresh.md");
+fs.writeFileSync(fresh, "# Fresh\n\nRead at its start by the role `fresh`.\n");
+fs.writeFileSync(copy, own.replace(/^  builder: \d+ \* 1024,$/mu, `  builder: ${kb.builder + 1} * 1024,\n  fresh: ${kb.builder} * 1024,`));
+const changed = at2("--base", "HEAD");
+ok(changed.status === 0 && changed.out.includes("what the role builder reads at its start (") && changed.out.includes("roles/fresh.md")
+  && changed.out.includes("roles/stand-in.md"), "a changed cap, a new role and a changed byte count each show their files", changed.out);
+fs.writeFileSync(standInFile, originalRole);
+fs.rmSync(fresh);
+fs.writeFileSync(copy, own);
 fs.appendFileSync(standInFile, "x".repeat(standInCap - standInStart()));
 ok(at2("--base", "HEAD").status === 0 && new RegExp(`stand-in reads at its start \\(.*\\): ${standInCap} bytes of`).test(at2().out) && !/::warning::what the role stand-in/.test(at2().out), "a start exactly at its cap is not past it", at2().out);
 git("checkout", "-q", "--", "roles/stand-in.md");
 fs.appendFileSync(path.join(tmp, "roles", "stand-in.md"), `\n${"x".repeat(CAPS["stand-in"])}\n`);
 let r = at2("--base", "HEAD");
+ok(r.out.includes("roles/stand-in.md"), "a start grown past its cap lists its files", r.out);
 ok(r.status === 1 && /what the role stand-in reads at its start is \d+ bytes over its cap\. Mend: say the rules/.test(r.out) && mended(r.out) && !/the role builder reads at its start is/.test(r.out), "a role whose start this change takes past its cap fails, it alone, saying the mend", r.out);
 ok(at2().status === 0 && /::warning::what the role stand-in reads at its start is \d+ bytes over its cap, which fails nothing/.test(at2().out), "with no base, as on the default branch, it is a warning and a task (#750, point 6)", at2().out);
 git("commit", "-qam", "past the cap");
 r = at2("--base", "HEAD");
+ok(r.out.includes("roles/stand-in.md"), "an unchanged start over its cap still lists the files to trim", r.out);
 ok(r.status === 0 && /::warning::what the role stand-in reads at its start is \d+ bytes over its cap, as it stood before this change, which does not grow it/.test(r.out), "past its cap at the base already, a change that does not grow it passes, with the warning", r.out);
 fs.appendFileSync(path.join(tmp, "roles", "stand-in.md"), "one line more\n");
 r = at2("--base", "HEAD");
@@ -203,6 +222,9 @@ fs.appendFileSync(path.join(tmp, "roles", "stand-in.md"), `\n${"x".repeat(CAPS["
 fs.writeFileSync(path.join(tmp, "roles", "planner.md"), "# The planner\n\nRead at its start by the role `planner`.\n\n**Reads at its start:** `roles/shared/git.md`.\n");
 ok(/the role planner has no cap\. Mend: give it a line in CAPS/.test(at2().out) && mended(at2().out), "a role with a file and no cap fails, saying the line to add", at2().out);
 fs.rmSync(path.join(tmp, "roles", "planner.md")); fs.rmSync(path.join(tmp, "roles", "reviewer.md"));
+const absent = at2("--base", "HEAD");
+ok(absent.status === 1 && absent.out.includes("gives the role reviewer a cap, and roles/ holds no file for it") && mended(absent.out),
+  "the comparison still names an unmeasurable role and its mend", absent.out);
 ok(/gives the role reviewer a cap, and roles\/ holds no file for it\. Mend:/.test(at2().out) && mended(at2().out), "a cap for a role with no file fails, saying the mend", at2().out);
 fs.writeFileSync(copy, own.replace(/^  builder: (\d+) \* 1024,$/m, (line, n) => `  builder: ${Number(n) + 8}*1024,`).replace(/^export const CAPS = \{$/m, m => `/*\n${caps(kb)}*/\n${m}`));
 const hidden = at2("--raise", same, one);
