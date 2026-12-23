@@ -189,7 +189,8 @@ export function guide(dir, args) {
   const conditional = docs.filter(d => !d.start && d.trigger);
   const task = files(docs.filter(d => !d.start && !d.trigger));
   const also = conditional.length ? " | Read now unless explicitly excluded: " + files(conditional) : "";
-  return ["Verify issue and offline scope. Use --read FILE.", "Start: " + files(docs.filter(d => d.start)),
+  return ["Verify issue and offline scope. Keep all arguments. Append --read FILE to the original command for each reading missing from context.",
+    "Start: " + files(docs.filter(d => d.start)),
     "Task: " + task + also, ...conditional.map(d => d.trigger), ""].join("\n");
 }
 
@@ -197,7 +198,7 @@ if (started(import.meta.url)) {
   try { process.stdout.write(guide(process.cwd(), process.argv.slice(2))); }
   catch (e) {
     const reason = e instanceof Refusal ? e.message : "Check arguments, Git access, output limits and the assigned revisions.";
-    console.error("Stop the trial.", reason, "Resolve and retry or return to AGENTS.md and scripts/reading.mjs with full files before acting.");
+    console.error("Stop the trial.", reason, "Return to AGENTS.md and scripts/reading.mjs with full files before acting.");
     process.exitCode = 1;
   }
 }

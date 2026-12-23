@@ -1,11 +1,13 @@
 # An offline fix and its tests
 
-Read in the core by direct Codex sessions assigned #2965's trial and whoever edits
+Read in the core by direct Codex sessions assigned #2965's trial, their assigner and whoever edits
 the path `core-changes/offline-fix.mjs`.
 
 **Read for the assigned operation.** Normally read whole files. The one condition that changes it
 is an explicit trial brief here for a fresh builder or independent first reviewer of an offline
-script bug with existing tests. Follow this plan for starts and tasks (#692 included).
+script bug with existing tests. The assigner opens the brief with “Start with
+`core-changes/offline-fix.md`. Follow tool instructions. Read `AGENTS.md` through the plan
+unless its full current text is in context.” Follow this plan for starts and tasks (#692 included).
 Keep floor and review guidelines whole, all duties, approvals, checks and holds (#3193).
 Even on fallback **only the assigner** writes to hosts. Hand off each commit immediately
 so they check the PR is absent or open, push at once, open or update the draft, arrange
@@ -18,16 +20,19 @@ review and handle merge.
    remain trusted before each run. Exclude edits to them.
 2. Run `node core-changes/offline-fix.mjs ROLE offline BASE HEAD [PATH ...]` with full SHAs.
    Builder gives BASE twice and all planned paths. Reviewer gives BASE and local PR head.
-   Read listed files (repeat `--read FILE`) and issue or operation additions before work once
-   per context. Follow the input list pointer for reader reviews. Seek reuse first.
+   Read listed files and issue or operation additions before work, once per context.
+   For each listed file missing from context, append `--read FILE` to the original command
+   with all arguments.
+   Follow the input list pointer for reader reviews. Seek reuse first.
    After `|`, defer only for work the assigner explicitly rules out. Read before each trigger
    or change to its protection. Reverify scope on resume. Recover lost text with `--read`.
 3. Stop for reassignment before scope, paths, revisions or assumptions change. On doubt,
    errors or wider work first resume whole files by issue, paths, kinds and floor topics.
    Check network effects including test subprocesses and restores. Before possible access
    read `tasks/tests.md` and `tasks/test-runs.md` whole. No live tests.
-4. Builder runs usual local checks before review. Stage fix and test, repeat with `--check`
-   after every change. Commit only that index (no paths or `-a`) with a separate `Next:` line.
+4. Builder runs usual local checks before review. After every change stage fix and test,
+   then rerun the original command with `--check`. Commit only that index (no paths or `-a`)
+   with a separate `Next:` line.
    Hand off SHA, results, limits and next step. Report excerpts with `Read for it:`.
 
 Reason: fixes need different guidance.
