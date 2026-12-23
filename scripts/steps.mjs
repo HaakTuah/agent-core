@@ -96,8 +96,9 @@ export const declared = (p, step) => p.differences.some(l => l.includes(`"${step
 // A step's check run where the session fetched its tools ("fetched"), or null where one is not there.
 export const fetched = (step, env = process.env) => step.fetched?.tools.every(t => env[t]) ? step.fetched.check : null;
 
-// These checks depend on the inventory even to identify the project's own choices.
-const forSteps = (root, steps) => project(root, steps.some(s => [named, strengthNamed, selectionRuns].includes(s.check)) ? setupFiles(root) : undefined);
+// These checks need the inventory to identify project choices and render their own commands at the declared copy.
+const testSetup = step => [named, strengthNamed, selectionRuns].includes(step.check);
+const forSteps = (root, steps) => project(root, steps.some(testSetup) ? setupFiles(root) : undefined);
 
 // The steps not done in the project at `root`: each { lead, owner, work, cost, mend }. A check that throws is not read as
 // done: it is reported, with what went wrong. `host`, what GitHub answered (host.mjs's readHost), runs the steps read on
@@ -122,7 +123,9 @@ function pending(p, steps, host) {
     }
     // (the entries and the checks say core/, the starter kit's path for the copy; a project that keeps it elsewhere is
     // told its own: #628. `unread`: its check could not read the project, which attached.mjs counts neither way)
-    if (mend) out.push({ lead: step.lead, owner: typeof step.owner === "function" ? !!step.owner(host) : !!step.owner, work: !!step.work, cost: step.cost, mend: mendAt(mend, copy, own), unread });
+    // Translating an already located command can double a path like core/scripts/.
+    const located = !unread && testSetup(step);
+    if (mend) out.push({ lead: step.lead, owner: typeof step.owner === "function" ? !!step.owner(host) : !!step.owner, work: !!step.work, cost: step.cost, mend: located ? mend : mendAt(mend, copy, own), unread });
   }
   out.unread = p.unread;
   out.hostUnread = hostUnread;

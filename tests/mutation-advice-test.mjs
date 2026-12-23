@@ -2,9 +2,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
-import { atCopy } from "../scripts/core-path.mjs";
 import { root as core, scratchRepositories, tally } from "../scripts/scratch-core.mjs";
-import { lineOf, named, NO_TESTS } from "../scripts/mutation-tools.mjs";
+import { fillable, lineOf, named, NO_TESTS, rowFor } from "../scripts/mutation-tools.mjs";
 import { selectionRuns, strengthNamed } from "../scripts/step-checks-tests.mjs";
 import { doneLeads, notDone, STEPS } from "../scripts/steps.mjs";
 
@@ -74,13 +73,44 @@ ok(recovered.length === 1 && !recovered[0].unread && recovered[0].mend.includes(
 git(dir, "add", "test.js");
 ok(strengthNamed(p)?.includes("has tests now") && fs.readFileSync(path.join(dir, manifest), "utf8") === original && !fs.existsSync(path.join(dir, "checks/mutation")),
   "a tracked test displaces the generated default without writing anything");
+// Spell out the expected row separately from the code that renders and recognises it.
+const header = copy => `Core: ${CORE} at ${"a".repeat(40)}, copied whole under ${copy} (never edited here).\n`;
+const starterRow = copy => `| *mutation tool* | \`none\`: no tests yet; the tool is named from the core's list once there are (\`node ${copy}scripts/mutation-tools.mjs --write\`) |`;
 for (const copy of ["vendor/core/", "kit/"]) {
-  const header = `Core: ${CORE} at ${"a".repeat(40)}, copied whole under ${copy} (never edited here).\n`;
-  const moved = { ...p, manifest: header + atCopy(original, copy) };
+  const moved = { ...p, manifest: header(copy) + starterRow(copy) };
   ok(strengthNamed(moved)?.includes("has tests now") && named(moved)?.includes("Stryker"), "both checks revisit a translated kit reason at " + copy);
-  const owner = { ...p, manifest: header + atCopy(original, "other/") };
+  const owner = { ...p, manifest: header(copy) + starterRow("other/") };
   ok(strengthNamed(owner) === null && named(owner) === null, "a different path in the owner's reason stays at " + copy);
+  const empty = rowFor({ code: [], tests: false, copy }), noCode = rowFor({ code: [], tests: true, copy });
+  ok(lineOf(empty) === starterRow(copy) && noCode.none?.endsWith(`(\`node ${copy}scripts/mutation-tools.mjs --write\`)`)
+    && fillable(header(copy) + lineOf(noCode)), "both empty choices keep the declared retry command at " + copy);
 }
+const old = { ...p, manifest: header("core/tasks/") + "| *mutation tool* | `none`: no tests yet; the builder who adds the first names the tool here (`core/tasks/tasks/code-shape.md`) |" };
+ok(strengthNamed(old)?.includes("has tests now") && named(old)?.includes("Stryker"), "a legacy kit path can overlap the beginning of its own instructions");
+
+const moved = fresh("moved"), at = path.join(moved, manifest);
+const expected = header("core/scripts/") + starterRow("core/scripts/") + "\n";
+fs.writeFileSync(at, expected);
+fs.writeFileSync(path.join(moved, "app.js"), "export {};");
+git(moved, "add", "-A");
+git(moved, "commit", "-qm", "starter");
+const retry = "node core/scripts/scripts/mutation-tools.mjs --write";
+for (const pass of ["first", "second"]) {
+  const r = run(moved, tool, "--write");
+  ok(r.status === 0 && r.out.includes(retry) && fs.readFileSync(at, "utf8") === expected, pass + " write leaves the empty project's command in place");
+}
+fs.writeFileSync(path.join(moved, "app.test.js"), "import './app.js';");
+git(moved, "add", "app.test.js");
+const pending = notDone(moved, all);
+ok(pending.length === 3 && pending.every(m => !m.unread) && pending.filter(m => m.mend.includes(retry)).length === 2,
+  "both mutation steps report the exact retry command when a tracked test arrives");
+const select = pending.find(m => m.lead === selection[0].lead);
+ok(select?.mend.includes("node core/scripts/scripts/select.mjs --env RUN") && select.mend.includes("node core/scripts/scripts/test-record.mjs"),
+  "the selection step also names the copy once");
+const upgrade = run(moved, tool, "--write");
+ok(suggested(upgrade) && upgrade.out.includes("node core/scripts/scripts/strength.mjs with STRENGTH_BASE")
+  && fs.readFileSync(at, "utf8").includes("node core/scripts/scripts/stryker.mjs --tool checks/mutation"),
+  "the tool row and workflow instructions use the same declared copy");
 
 // The configured tests matter even with the shape check itself turned off.
 const off = original + "\n| *shape check* | `none`: kept off";
@@ -133,7 +163,7 @@ function probe(which, ...args) {
 const blocked = probe("guard", tool, "--write");
 ok(unknown(probe("guard", tool)) && blocked.status === 1 && /FAIL: Git.*Mend:/u.test(blocked.out) && ![dir, "private-", "The list gives", "\n    at "].some(s => blocked.out.includes(s)) && unchanged(original),
   "a refusal before Git starts gives a private mend on both CLI paths");
-const carried = `Core: ${CORE}, carried by lib/ under lib/core/ (never edited here).\n${atCopy(off, "lib/core/")}; config \`lib/shape.json\` |\n| *size marks* | \`chosen.json\` |\n`;
+const carried = `Core: ${CORE}, carried by lib/ under lib/core/ (never edited here).\n${starterRow("lib/core/")}\n| *shape check* | \`none\`: kept off; config \`lib/shape.json\` |\n| *size marks* | \`chosen.json\` |\n`;
 put(manifest, carried);
 put(".gitmodules", "");
 fs.mkdirSync(path.join(dir, "lib"));
@@ -150,7 +180,8 @@ ok(step.status === 0 && privateMend(step.out), "a diagnosed library list cannot 
 const back = notDone(dir, steps);
 ok(suggested() && back.length === 2 && back.every(m => !m.unread), "the carried config and translated default recover together");
 const wrote = probe("writer", tool, "--write");
-ok(suggested(wrote) && !wrote.out.includes("private-") && fs.readFileSync(path.join(dir, manifest), "utf8").includes("Stryker")
+ok(suggested(wrote) && wrote.out.includes("node lib/core/scripts/strength.mjs with STRENGTH_BASE")
+  && !wrote.out.includes("private-") && fs.readFileSync(path.join(dir, manifest), "utf8").includes("Stryker")
   && fs.readFileSync(path.join(dir, "checks/sizes.json"), "utf8") === sizes
   && JSON.parse(fs.readFileSync(path.join(dir, "chosen.json"), "utf8")).skip.join() === "checks/mutation/package-lock.json",
   "the writer uses the verified manifest for size marks even if a second inventory would give a partial reply");
