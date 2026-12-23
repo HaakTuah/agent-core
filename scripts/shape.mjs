@@ -231,9 +231,13 @@ function failures(groups) {
   return 1;
 }
 
-// A load failure in the initial survey gives no verdict. A later comparison can have other findings.
+// A refused current-file read or an initial parser load failure gives no verdict. A later comparison can have other findings.
 function readCurrent(config) {
-  const now = standing(config);
+  let now;
+  try { now = standing(config); } catch (error) {
+    if (error instanceof Refused) reportRules([]);
+    throw error;
+  }
   try { return survey(now.texts, config, now.tests); } catch (error) {
     const cause = error?.cause;
     if (cause instanceof ParserFailed && cause.kind === "load") reportRules([]);

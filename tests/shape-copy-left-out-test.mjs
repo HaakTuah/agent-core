@@ -218,6 +218,24 @@ const inCopy = (files, copy) => [...files].filter(f => f.startsWith(copy));
     `import { heldHere } from ${JSON.stringify(new URL("../scripts/state-report.mjs", import.meta.url).href)};
      console.log(heldHere("") === null);`);
   ok(counts.status === 0 && counts.out.trim() === "true", "a warning alone while listing code with no tests leaves the count unknown");
+
+  fs.symlinkSync(root, path.join(dir, "core"), "junction");
+  write(dir, "core-manifest.md", `Core: ${CORE} at ${PIN}, copied whole under core/\n`);
+  const printed = (...args) => run(dir, script("printer"), process.execPath, "core/scripts/shape.mjs", "shape.json", ...args);
+  const rules = "From `core/tasks/code-shape.md`:";
+  configure("private-input.txt");
+  local.GIT_TRACE = "private-diagnostic";
+  const unread = printed("--first");
+  ok(rejected(unread) && !unread.out.includes("From `core/") && !fs.existsSync(path.join(dir, "baseline.json")),
+    "the printer keeps the private retry alone when the initial listing cannot be read", unread.out);
+  delete local.GIT_TRACE;
+  const missing = printed();
+  ok(missing.status === 1 && mended(missing.out, { from: dir }) && missing.out.includes("there is no baseline at baseline.json") && missing.out.includes(rules),
+    "a clean initial listing still gives baseline refusals their rules", missing.out);
+  write(dir, "shape.json", "{");
+  const invalid = printed();
+  ok(invalid.status === 1 && mended(invalid.out, { from: dir }) && invalid.out.includes("could not be read as JSON") && invalid.out.includes(rules),
+    "an invalid config still gives its rules", invalid.out);
 }
 
 // A failed list cannot tell the sync that no test could run on a bug's base.
