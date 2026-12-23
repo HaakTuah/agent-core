@@ -310,7 +310,7 @@ async function licencesOf(files) {
 // The row and the tool's folder written, each through no link, and what is left said. Refuse if the manifest
 // cannot safely be updated in place. The tool's lock file, which a package manager writes and only a script reads, is named under
 // "skip" in the size marks where they can be written (step-writers.mjs, `skipWritten`; #1247, point 2).
-async function writeRow({ manifest, files, project: { copy } }, row, busy) {
+async function writeRow({ manifest, files, copy }, row, busy) {
   const now = written(manifest, row);
   if (now !== manifest) {
     const { replaceText } = await import("./step-targets.mjs");
@@ -343,7 +343,7 @@ async function main(argv) {
   if (argv.length === 1 && argv[0] === "--write") {
     const { held } = await import("./step-writers.mjs");
     try { busy = held("."); } catch {
-      console.error(ownMend`FAIL: Git could not verify local work. Mend: check Git errors and warnings, then rerun this command with --write`);
+      console.error(ownMend`FAIL: Git could not verify local work. Mend: check Git errors and warnings, then run this command again with --write`);
       return 1;
     }
   }
@@ -352,7 +352,7 @@ async function main(argv) {
     if (!(e instanceof Refused)) throw e;
     result = { advice: e.message };
   }
-  const { fail, advice, manifest, project: p } = result;
+  const { fail, advice, manifest, files, project: p } = result;
   if (fail) { console.error(`FAIL: ${fail}`); return 1; }
   if (advice) { console.log(`Not read, so no row is given and nothing written: ${advice}`); return 0; }
   const row = rowFor(p);
@@ -360,7 +360,7 @@ async function main(argv) {
   console.log(`The list gives: ${lineOf(row)}`);
   const line = manifest.split(/\r?\n/u).find(l => l.includes(ROW));
   if (!fillable(manifest) && line !== lineOf(row)) console.log(`${MANIFEST}'s row is the project's own, and stays: ${line}`);
-  else if (argv[0] === "--write") return writeRow(result, row, busy);
+  else if (argv[0] === "--write") return writeRow({ manifest, files, copy: p.copy }, row, busy);
   return 0;
 }
 
