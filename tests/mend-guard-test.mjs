@@ -34,6 +34,20 @@ const ok = (cond, what) => { count++; if (cond) console.log(`ok   ${what}`); els
     && mended("FAIL: a. Mend: run node <the core's path>scripts/x.mjs, or node ${dir}scripts/y.mjs.", { from: at })
     && mended("FAIL: a. Mend: run node scripts/x.mjs.", { from: at }) && mended("note node core/scripts/gone.mjs\nFAIL: a. Mend: do it here.", { from: at }),
     "a path the line tests for first, a placeholder, a sentence's full stop and a line that is no failure are not read as a path not there");
+  const install = "core/scripts/install.mjs";
+  const accepts = command => mended(`FAIL: a. Mend: run ${command}.`, { from: at });
+  ok(accepts(`[ -f "${install}" ] && node "${install}"`) && accepts(`if [ -f '${install}' ]; then node ${install}; fi`),
+    "a shell guard may quote the same file before running it (#1515)");
+  for (const arg of [install, `'${install}'`, `"${install}"`]) {
+    ok(accepts(`\`if (Test-Path ${arg}) { node "${install}" all }\``), `PowerShell tests the same file with Test-Path ${arg}`);
+  }
+  for (const other of [`${install}.bak`, `"${install}.bak"`, "'elsewhere.mjs'", `"${install}'`, `'${install}`]) {
+    ok(!accepts(`[ -f ${other} ] && node ${install}`) && !accepts(`if (Test-Path ${other}) { node ${install} }`),
+      `a guard naming ${other} does not cover the missing ${install}`);
+  }
+  ok(!accepts(`-f ${install} or Test-Path ${install}, then node ${install}`) && !accepts(`[ -f ${install} ] && echo ok; node ${install}`)
+    && !accepts(`if (Test-Path ${install}) { node ${install} }; node ${install}`), "the guard must apply to this run");
+  ok(!accepts("node C:/no/such/x.mjs") && !accepts(`node \`${install}\``), "a drive letter or backticks do not hide an absent script (#1515)");
   fs.rmSync(at, { recursive: true, force: true });
 }
 
