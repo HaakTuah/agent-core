@@ -38,6 +38,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { differencesOf } from "./manifest-reads.mjs";
 import { FOLDER as NOTES_FOLDER, NOTES } from "./sync-notes.mjs";
 import { READ_MOST, ownFiles } from "./own-files.mjs";
+import { named, setupFiles } from "./mutation-tools.mjs";
+import { selectionRuns, strengthNamed } from "./step-checks-tests.mjs";
 import { readNothing, saidOf } from "./read-nothing.mjs";
 import { started } from "./started.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
@@ -94,11 +96,19 @@ export const declared = (p, step) => p.differences.some(l => l.includes(`"${step
 // A step's check run where the session fetched its tools ("fetched"), or null where one is not there.
 export const fetched = (step, env = process.env) => step.fetched?.tools.every(t => env[t]) ? step.fetched.check : null;
 
+// These checks need the inventory to identify project choices and render their own commands at the declared copy.
+const testSetup = step => [named, strengthNamed, selectionRuns].includes(step.check);
+const forSteps = (root, steps) => project(root, steps.some(testSetup) ? setupFiles(root) : undefined);
+
 // The steps not done in the project at `root`: each { lead, owner, work, cost, mend }. A check that throws is not read as
 // done: it is reported, with what went wrong. `host`, what GitHub answered (host.mjs's readHost), runs the steps read on
 // the host too; one of those that cannot read what it needs is listed in `hostUnread`, { lead, why }, and not reported.
 export function notDone(root, steps = STEPS, host = null) {
-  const p = project(root), copy = copyAt(p);
+  return pending(forSteps(root, steps), steps, host);
+}
+
+function pending(p, steps, host) {
+  const { root } = p, copy = copyAt(p);
   // (a path of the project's own files outside the copy, a file or a folder: what a mend names as the core's is the copy's
   // and never that)
   const mine = p.files.filter(f => !f.startsWith(copy)), own = at => mine.some(f => f === at || f.startsWith(`${at}/`));
@@ -113,7 +123,9 @@ export function notDone(root, steps = STEPS, host = null) {
     }
     // (the entries and the checks say core/, the starter kit's path for the copy; a project that keeps it elsewhere is
     // told its own: #628. `unread`: its check could not read the project, which attached.mjs counts neither way)
-    if (mend) out.push({ lead: step.lead, owner: typeof step.owner === "function" ? !!step.owner(host) : !!step.owner, work: !!step.work, cost: step.cost, mend: mendAt(mend, copy, own), unread });
+    // Translating an already located command can double a path like core/scripts/.
+    const located = !unread && testSetup(step);
+    if (mend) out.push({ lead: step.lead, owner: typeof step.owner === "function" ? !!step.owner(host) : !!step.owner, work: !!step.work, cost: step.cost, mend: located ? mend : mendAt(mend, copy, own), unread });
   }
   out.unread = p.unread;
   out.hostUnread = hostUnread;
@@ -126,7 +138,7 @@ export function notDone(root, steps = STEPS, host = null) {
 // by its lead alone (sync.mjs; #1264, point 2). A step read on the host alone, by no check, by one that leaves a part to
 // a review (`partly`), or that the manifest's "Differences" leaves undone, is none, and its entry is given in full.
 export function doneLeads(root, steps = STEPS) {
-  const p = project(root), missed = new Set(notDone(root, steps).map(m => m.lead));
+  const p = forSteps(root, steps), missed = new Set(pending(p, steps, null).map(m => m.lead));
   return steps.filter(s => !declared(p, s) && (s.check ?? fetched(s)) && !s.partly && !missed.has(s.lead)).map(s => s.lead);
 }
 

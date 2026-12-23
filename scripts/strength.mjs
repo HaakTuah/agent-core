@@ -54,7 +54,7 @@ import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { pathIn } from "./reading.mjs";
 import { notLinked, outsideCopy, parseBaseline, parseConfig, where } from "./shape.mjs";
 import { Refused as ShapeRefused } from "./shape-config.mjs";
-import { listArgs, lsFiles } from "./shape-files.mjs";
+import { lsFiles } from "./shape-files.mjs";
 import { guard } from "./mend.mjs";
 import { guardProcess, REVISION, SAFE as GIT_SAFE } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -162,15 +162,14 @@ const deletedTests = (base, tests) => (tests.length ? outsideCopy(git(["diff", "
 
 const summary = lines => { if (process.env.GITHUB_STEP_SUMMARY) tolerant(() => fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.map(l => `- ${l}`).join("\n")}\n`)); };
 
-// Setup still uses its own listing. A measure requires the shape check's refusal on any diagnostic.
-const forSetup = (specs, root) => specs.length ? git(listArgs(specs), root).split("\0").filter(Boolean) : [];
-// The code the measure reads under a config: each file of its "code" in a language the core knows by its ending,
-// JavaScript's, TypeScript's or another's, that is no test (read-nothing.mjs names the check where it is none; #459).
-export function measuredCode(config, root = ".", list = forSetup) {
-  const listed = specs => outsideCopy(list(specs, root).filter(f => !tolerant(() => fs.lstatSync(path.join(root, f)).isSymbolicLink())), root);
-  const tests = new Set(listed(config.tests));
-  return listed(config.code).filter(f => !tests.has(f) && [...CODE, ...OTHER].includes(path.posix.extname(f)));
+// Use the same test list to exclude tests from code and to decide whether setup has tests to measure.
+export function measuredFiles(config, root, maxBuffer) {
+  const listed = specs => outsideCopy(lsFiles(specs, root, maxBuffer).filter(f => !tolerant(() => fs.lstatSync(path.join(root, f)).isSymbolicLink())), root);
+  const known = f => [...CODE, ...OTHER].includes(path.posix.extname(f));
+  const tests = new Set(listed(config.tests).filter(known));
+  return { code: listed(config.code).filter(f => !tests.has(f) && known(f)), tests };
 }
+export const measuredCode = (config, root = ".") => measuredFiles(config, root).code;
 
 // The project as the check reads it: its tool, its config, its code (measuredCode) and the baseline's path. A
 // change "touches" the code or the tests where it changes any file their pathspecs read (data the code reads too),
@@ -180,7 +179,7 @@ function project(measuring) {
   const configAt = where(text);
   if (!fs.existsSync(unlinked(configAt))) return { tool, home, config: null };
   const config = parseConfig(readOwn(configAt), configAt);
-  const code = measuring && tool?.command ? measuredCode(config, ".", lsFiles) : [];
+  const code = measuring && tool?.command ? measuredCode(config) : [];
   return { tool, home, config, code, at: baselineOf(config) };
 }
 
