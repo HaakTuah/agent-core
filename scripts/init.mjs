@@ -313,13 +313,13 @@ function init(argv) {
   }
   // (the tools the project uses already, of those the kit has own parts for, as its own files say: #2370; one it takes
   // up later gets its parts at the next sync or run of the process, once its files or its manifest's "Tools" table say so)
-  const { paths: held, read: readFile } = setupFiles(here);
+  const { paths: held, read: readProjectText } = setupFiles(here);
   o.tools = toolsUsed({ files: held });
   o.kinds = kindsOfProject({ files: held, game: o.game, writers: o.writers });
   const pin = pinOf(o);
   const moduleNames = modulesAt(pin);
   // (the manifest's row *mutation tool*, from the core's list for the code and tests the project holds already; #1107)
-  const project = readProject(here, "", readFile);
+  const project = readProject(here, "", readProjectText);
   if (!project) fail(own`the starter kit cannot read the shape config to choose a mutation tool. Mend: correct checks/shape.json and rerun the starter kit`);
   o.mutation = rowFor(project);
 
