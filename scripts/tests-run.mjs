@@ -7,7 +7,7 @@
 // path (an argument, a part of their own), each a line of its own; a file the map names runs in its part beside such a
 // line (stryker-test.mjs, without Stryker and with it). tests-named.mjs fails a map that names a file not there or a
 // part no job of a pull request's run carries (a part of the hourly run alone, faults or places, would take a test off
-// every pull request), and the part network, whose tests reach the network and are named in the workflow alone; this
+// every pull request), and the part network, whose tests reach the network and need their own steps; this
 // refuses that part itself too, and runs nothing where the map gives it.
 //
 // Of those, it runs the files whose part is one of the words it is given (the job's "parts"), and of them those RUN
@@ -16,10 +16,11 @@
 // this was given but the printer's mark (a test's output is text, as a step's was), though another failed; each is
 // said before it runs, with its seconds after; one that exits 0 having printed a line that opens "not run:" is said and
 // counted not run whole, never passed (#457, point 3). It fails where one failed, naming each and its mend, and where
-// the map cannot be read or gives the part network. This repository only; no project runs it. Node's own modules.
+// the map or workflow cannot be read or the map gives the part network. This repository only. Uses the core's YAML
+// and bash readers (node scripts/install.mjs all).
 //
 // Last line: yes
-// Done: fail on an unreadable or malformed map, a network assignment or a selected test that cannot start or fails.
+// Done: refuse unreadable routing and network assignments, fail a selected test that cannot start or fails.
 //
 //   node scripts/tests-run.mjs "<parts>" [--list]
 //       --list prints the files it would run, one a line, and runs none.
@@ -28,7 +29,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { asText, opener, parseBounded, withoutMark } from "./guards.mjs";
-import { guard } from "./mend.mjs";
+import { guard, unreadWhy } from "./mend.mjs";
+import { parseYaml } from "./parse-yaml.mjs";
+import { locatedCommands } from "./bash-commands.mjs";
+import { nodeEntry } from "./step-commands.mjs";
 import { readOwn } from "./own-read.mjs";
 import { WINDOWS_SPLIT, WORKFLOW, pullLists } from "./tests-parts.mjs";
 import { NOT_RUN } from "./not-run.mjs";
@@ -42,17 +46,96 @@ export const TESTS = "tests";
 export const TEST = /^([\w.-]+)-test\.mjs$/u;
 // (the part whose tests reach the network: the workflow names each of its steps, never the map)
 export const NETWORK = "network";
-const RUN = /(?:^|[\s;&|(])node\s+(?:-[^\s;&|(]+\s+)*["']?(tests\/[\w.-]+-test\.mjs)(?=$|["'\s;&|)])/gu;
 
-// The tests the workflow's text runs itself, by a line that is no comment, as `node [<option> …] tests/<file>`,
-// wherever on the line (a run line, a loop, a command another script starts after `--`): the set of their paths.
-export function runIn(text) {
-  const run = new Set();
-  for (const line of String(text).split(/\r?\n/u)) {
-    if (/^\s*#/u.test(line)) continue;
-    for (const m of line.matchAll(RUN)) run.add(m[1]);
+// Keep these out of every batch even if an entire step disappears. tests/workflows-test.mjs
+// independently holds the workflow to the same network suite. A new network test needs both.
+const ONLINE = new Set(["nuget-fetch", "nuget-gate-network", "npm-mend", "init-dotnet"].map(n => `tests/${n}-test.mjs`));
+const testPath = file => file?.startsWith("tests/") && TEST.test(file.slice(6));
+const relative = file => file?.replace(/^\.\//u, "");
+
+// Follow only commands that forward their arguments as a program. In particular, a '--' in
+// an arbitrary script's arguments starts nothing. --test alone takes several entry paths.
+function entries({ words, prefix = 0 }) {
+  const args = words.map(w => w.text);
+  let i = prefix;
+  while (args[i] === "node") {
+    const at = nodeEntry(args, i + 1);
+    if (at === undefined) return testEntries(args.slice(i + 1));
+    if (at === null || words.slice(i, at + 1).some(w => w.dynamic)) break;
+    const file = relative(args[at]);
+    if (file === "scripts/printer.mjs") i = at + 1;
+    else if (file === "scripts/shape.mjs" && args[at + 2] === "--suite" && args[at + 4] === "--") i = at + 5;
+    else if (file === "scripts/tests-run.mjs" && args.length === at + 2 && args[at + 1].trim() && args[at + 1] !== "--list")
+      return { runner: true, tests: [] };
+    else return { tests: testPath(file) ? [file] : [] };
   }
-  return run;
+  return { tests: [] };
+}
+
+// nodeEntry stops at unknown flags. Remove only a --test reached as an option:
+// never mistake a script argument, an option value or a name after -- for one.
+function testEntries(args) {
+  const flag = args.indexOf("--test");
+  if (flag >= 0 && nodeEntry([...args.slice(0, flag), "entry"]) === flag) {
+    const at = nodeEntry(args, flag + 1);
+    if (typeof at === "number") return { tests: args.slice(at).map(relative).filter(testPath) };
+  }
+  if (args.some(a => testPath(relative(a)))) throw new Error("unrecognised Node test options");
+  return { tests: [] };
+}
+
+// This is static coverage, including loop and case bodies. It cannot prove an arbitrary
+// expression true, a loop nonempty or a command reached. Refuse explicitly disabled tests.
+const off = value => /^(?:false|0|\$\{\{\s*(?:false|0|null|'')\s*\}\})$/iu.test(String(value).trim());
+function scanStep(job, step, runs) {
+  if (step?.run === undefined) return;
+  if (typeof step.run !== "string") throw new Error("expected a step's run to be text");
+  if (!step.run.includes(".mjs")) return;
+  const network = /contains\(\s*matrix\.parts\s*,\s*'network'\s*\)/iu.test(step.if);
+  for (const command of locatedCommands(step.run)) {
+    const found = entries(command);
+    if (!found.runner && !found.tests.length) continue;
+    if (off(job.if) || off(step.if)) throw new Error("disabled test step");
+    runs.runner ||= !!found.runner;
+    for (const file of found.tests) {
+      if (ONLINE.has(file) && !network) throw new Error(`${file} needs its network condition`);
+      runs.tests.add(file);
+    }
+  }
+}
+
+const mapping = value => value && typeof value === "object" && !Array.isArray(value);
+function scan(text) {
+  const yaml = parseYaml(text, { strict: true }), runs = { tests: new Set(), runner: false };
+  if (!mapping(yaml) || ("jobs" in yaml && !mapping(yaml.jobs))) throw new Error("expected a workflow with named jobs");
+  // Unit callers also pass one step or the steps of one job.
+  const jobs = yaml.jobs ? Object.values(yaml.jobs) : [yaml.steps ? yaml : { steps: [yaml] }];
+  for (const job of jobs) {
+    if (!Array.isArray(job?.steps)) throw new Error("expected a list of job steps");
+    for (const step of job.steps) scanStep(job, step, runs);
+  }
+  return runs;
+}
+
+// own-inputs asks about each file in turn. Cache just the last successful workflow.
+let previous;
+export function workflowRuns(text) {
+  try {
+    if (previous?.text !== text) previous = { text, runs: scan(text) };
+    return structuredClone(previous.runs);
+  } catch (e) {
+    return { refused: ownMend`${WORKFLOW}: test commands could not be read (${unreadWhy(e)}). Mend: keep enabled test commands in plain bash run steps, with valid YAML and the core's packages installed` };
+  }
+}
+
+export const runIn = text => workflowRuns(text).tests ?? new Set();
+
+export function routingError(runs, files, map) {
+  if (runs.refused) return runs.refused;
+  for (const file of ONLINE) {
+    if (files.includes(file.slice(6)) && (!runs.tests.has(file) || file in (map?.parts ?? {})))
+      return ownMend`${WORKFLOW}: ${file} needs its own network step. Mend: keep it out of ${MAP} and run it in a step guarded by contains(matrix.parts, 'network')`;
+  }
 }
 
 // The parts the suites' jobs of a pull request's run carry, from the workflow's text (tests-parts.mjs);
@@ -127,7 +210,8 @@ export function read(root, parts, env = process.env) {
   if (map.refused) return map;
   const given = [...(map.default === NETWORK ? ['its "default"'] : []), ...Object.keys(map.parts).filter(f => map.parts[f] === NETWORK)];
   if (given.length) return { refused: ownMend`${MAP} gives the part ${NETWORK} to ${given.join(", ")}, whose tests reach the network and are each named in ${WORKFLOW}, so it runs none. Mend: give each a part a job of ${WORKFLOW}'s suites carries on a pull request, or a step of its own in the part ${NETWORK}` };
-  return { tests: plan({ map, files, own: runIn(text), parts, run: env.RUN }) };
+  const runs = workflowRuns(text), refused = routingError(runs, files, map);
+  return refused ? { refused } : { tests: plan({ map, files, own: runs.tests, parts, run: env.RUN }) };
 }
 
 const say = line => console.log(asText(line));
