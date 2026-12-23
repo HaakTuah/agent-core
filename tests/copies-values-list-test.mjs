@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { parserLeftOut } from "../scripts/packages.mjs";
-import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
+import { loadedBy, removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { keyOf } from "../scripts/copies-values.mjs";
 
 let failed = 0;
@@ -16,7 +16,7 @@ const ok = (cond, what, detail = "") => { console.log(`${cond ? "ok  " : "FAIL"}
 // (made-up values of each form: no real pin)
 const made = (seed, n) => Array.from({ length: n }, (_, i) => "0123456789abcdef"[(seed * 7 + i * 5) % 16]).join("");
 const [SHA, DIGEST, OTHER] = [made(1, 40), made(2, 64), made(3, 40)];
-const SCRIPTS = ["copies.mjs", "removal-retries.mjs", "copies-tests.mjs", "copies-values.mjs", "code-shape-lexer.mjs", "whole-output.mjs", "blobs.mjs", "guards.mjs", "own-mend.mjs", "rule-files.mjs", "runs-by-itself.mjs", "core-path.mjs", "own-read.mjs", "revision.mjs", "tool-hooks.mjs", "git-entry.mjs", "core-address.mjs", "started.mjs", "mend.mjs", "yaml-keys.mjs", "packages.mjs", "schemas.mjs", "core-owned.mjs"];
+const SCRIPTS = loadedBy("copies.mjs", { staticOnly: true });
 const core = fileURLToPath(new URL("../", import.meta.url));
 const dir = scratchDir("copies-values-list-test-");
 const BASELINE = "checks/copies-baseline.json";

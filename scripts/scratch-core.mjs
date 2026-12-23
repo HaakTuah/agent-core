@@ -125,14 +125,17 @@ export function linkedAway(dir, at) {
 
 /** The core's scripts `file` loads, it among them, by each `./x.mjs` it imports in turn (`from`, bare or `import()`,
  *  outside comments): what a test copies into a scratch copy of the core for that script to run there, so that a new
- *  import needs no list changed. */
-export function loadedBy(file) {
+ *  import needs no list changed. A fixture exercising only static imports can leave dynamic branches
+ *  out, and name the scripts it supplies itself instead of following their imports. */
+export function loadedBy(file, { staticOnly = false, supplied = [] } = {}) {
   const seen = new Set();
   const walk = f => {
-    if (seen.has(f)) return;
+    if (seen.has(f) || supplied.includes(f)) return;
     seen.add(f);
     const code = coreText(`scripts/${f}`).split("\n").filter(l => !/^\s*(\/\/|\/?\*)/u.test(l)).join("\n");
-    for (const m of code.matchAll(/(?:\bfrom|\bimport(?:\s*\()?)\s*"\.\/([\w.-]+\.mjs)"/gu)) walk(m[1]);
+    for (const [, dynamic, name] of code.matchAll(/(?:\bfrom|\bimport(\s*\()?)\s*"\.\/([\w.-]+\.mjs)"/gu)) {
+      if (!staticOnly || !dynamic) walk(name);
+    }
   };
   walk(file);
   return [...seen];
