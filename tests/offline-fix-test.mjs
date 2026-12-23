@@ -154,6 +154,8 @@ try {
   rejected(["reviewer", "offline", base, base], /existing local/);
 
   change("switch", "-c", "config");
+  assert.deepEqual(cli(builder), { status: 0, out: plan });
+  rejected(["builder", "offline", base, head, code, test], /Start the builder at base/);
   const config = [...builder.slice(0, 4), ...shape];
   const roundTrip = args => assert.match(read(args, "core-changes/projects.md"), /round trip in the same pull request/);
   roundTrip(config);
