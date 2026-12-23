@@ -24,7 +24,7 @@
 // run commands turned off, and what it reads of an issue is data: a label or a word there picks among the core's own
 // files and can name no other.
 // Last line: yes
-// Done: Reject invalid reading declarations and role starts in --check, and stop if a required module or role cannot be read from the checkout.
+// Done: Reject invalid reading declarations and role starts in --check. Refuse a checkout plan with unreadable required modules, roles, suite settings or path maps.
 //
 //   node core/scripts/reading.mjs <role> [--tool <t>]... [--kind <k>]... [--issue <n or an inbox file>] [--path <p>]...
 //   node core/scripts/reading.mjs <role> --changed [<base>]   for the paths changed since <base> (where the branch
@@ -397,9 +397,11 @@ export function taken(lib, out, prefix = "") {
 
 // The kinds a project gives its own paths, [{ path, kind }], from its config's text ({ "paths": { "<path>": "<kind>" } }).
 export const OWN = ["checks/reading.json", ".github/reading.json"];
+const pathConfig = read => OWN.reduce((text, file) => text ?? read(file), null);
 export function ownPaths(text) {
   let paths = null;
-  try { paths = JSON.parse(String(text ?? "")).paths; } catch { /* (no config, or none that reads: no path of its own has a kind) */ }
+  if (!text) return [];
+  try { paths = JSON.parse(String(text)).paths; } catch { /* (no valid map: no path of its own has a kind) */ }
   return Object.entries(paths !== null && typeof paths === "object" && !Array.isArray(paths) ? paths : {}).filter(([p, k]) => p && typeof k === "string" && WORD.test(k)).map(([p, kind]) => ({ path: p, kind }));
 }
 
@@ -797,11 +799,12 @@ function taskOf(argv, dir, lib, self) {
 }
 
 // Only a missing entry permits the checkout to fall back. A file lost after lookup was not read.
-function suiteFile(dir, file) {
+function checkoutSetting(dir, file, { suite = false } = {}) {
   const entry = walk(dir, file);
   if (entry.error?.code === "ENOENT") return null;
-  const text = regularAt(dir, entry, file === "AGENTS.md" ? undefined : TEST_CONFIG_BYTES);
+  const text = regularAt(dir, entry, suite && file !== "AGENTS.md" ? TEST_CONFIG_BYTES : undefined);
   if (text !== null) return text;
+  if (!suite) throw new UnreadPaths(ownMend`FAIL: the project's path kinds are unknown. Mend: restore read access to ${file} as a regular file within 64 MiB, without links, and run again`);
   throw new UnreadPaths(ownMend`FAIL: the configured test suite could not be read, so its reading is unknown. Mend: restore read access to the rules and shape configuration, use regular files without links, keep the configuration within ${TEST_CONFIG_BYTES / (1 << 20)} MiB and run again`);
 }
 
@@ -815,7 +818,7 @@ async function taskPaths(argv, dir, prefix, manifest, all) {
   if (diff === null && argv.includes("--changed") && argv.includes("--line")) {
     throw new UnreadPaths(ownMend`FAIL: Git could not list the changed paths, so the required reading is unknown. Mend: check the checkout and rerun --changed with a readable base`);
   }
-  const specs = explicit.length || paths.length ? testSpecs(manifest, f => suiteFile(dir, f)) : null;
+  const specs = explicit.length || paths.length ? testSpecs(manifest, f => checkoutSetting(dir, f, { suite: true })) : null;
   const nowTest = testsByPath(paths, specs, wanted => changed(dir, base, wanted));
   const virtual = explicit.length && Array.isArray(specs) ? (await import("./reading-pathspec.mjs")).matchTestPaths : null;
   const handTest = testsByPath(explicit, specs, wanted => virtual?.(dir, explicit, wanted) ?? null);
@@ -843,7 +846,7 @@ function baseRequired(dir, { base, paths, prefix, all, specs, nowTest }) {
   const attrs = attributeArgs(baseSpecs, base);
   const isTest = !attrs.length && JSON.stringify(baseSpecs) === JSON.stringify(specs) ? nowTest : testsByPath(paths, baseSpecs, wanted => changed(dir, base, wanted, attrs));
   const lib = taken(all, leftOut(manifest, knownOf(all)), prefix);
-  const own = prefix ? ownPaths(OWN.reduce((text, file) => text ?? from(file), null)) : [];
+  const own = prefix ? ownPaths(pathConfig(from)) : [];
   return pathReading(lib, paths, own, budget(), isTest);
 }
 // The start hook's line: what the paths changed on the checked-out branch call for, by the roles, modules and config
@@ -928,8 +931,9 @@ async function main(argv) {
   const mode = alone(argv, dir, prefix, lib, all);
   if (mode !== null) return mode;
   const role = argv[0] && !argv[0].startsWith("--") ? argv[0] : "", tools = many(argv, "--tool"), task = taskOf(argv, dir, lib, self);
-  const config = prefix ? OWN.find(f => real(dir, f) === "file") : undefined, own = config ? ownPaths(regular(dir, config)) : [];
   const { paths, isTest, required, diff, target, baseSetup } = await taskPaths(argv, dir, prefix, manifest, all);
+  const config = prefix && paths.length ? pathConfig(f => checkoutSetting(dir, f)) : undefined;
+  const own = ownPaths(config);
   if (argv.includes("--line")) {
     line([...calledByPaths(lib, paths, own, budget(), isTest), ...required], at);
     return 0;
@@ -942,7 +946,7 @@ async function main(argv) {
   if (got.error) { console.error(`FAIL: ${got.error}`); return 1; }
   const held = new Set([...got.start, ...(got.loaded ?? []), ...got.task.map(c => c.file)]);
   got.task.push(...required.filter(c => !held.has(c.file)));
-  print(role, got, f => displayedPath(at(f)), tools.length > 0, changedNotes(argv, { diff, prefix, config, self }, task.notes));
+  print(role, got, f => displayedPath(at(f)), tools.length > 0, changedNotes(argv, { diff, config, self }, task.notes));
   if (argv.includes("--changed")) await reportSystems(dir, core, diff, target, task.issues);
   return 0;
 }
@@ -964,9 +968,9 @@ async function reportSystems(dir, { manifest, prefix }, diff, target, issues) {
   } catch { console.log("Changed systems: report unavailable. Review the shape config, changed paths and issue together."); }
 }
 
-function changedNotes(argv, { diff, prefix, config, self }, notes) {
+function changedNotes(argv, { diff, config, self }, notes) {
   if (argv.includes("--changed") && diff === null) notes.push("the changed paths could not be read from git: give each with --path for current rules only. Resolve any Git warnings and rerun --changed to include rules from the base.");
-  if (prefix && argv.includes("--changed") && !config) notes.push(`no path of this project's own has a kind: to have a changed screen or the like call its module, name each folder in ${OWN[0]} as { "paths": { "<folder>/": "<kind>" } } (${self} --kinds lists the kinds)`);
+  if (argv.includes("--changed") && config === null) notes.push(`no path of this project's own has a kind: to have a changed screen or the like call its module, name each folder in ${OWN[0]} as { "paths": { "<folder>/": "<kind>" } } (${self} --kinds lists the kinds)`);
   return notes;
 }
 function line(called, at) {

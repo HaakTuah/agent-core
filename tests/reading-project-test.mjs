@@ -278,6 +278,39 @@ for (const [method, args] of [["lstatSync", ["builder", "--changed", "HEAD", "--
 const restored = withFault({ file: "core-manifest.md", method: "openSync", allow: 1 }, ...readingArgs, "--line");
 ok(restored.status === 0 && listed(restored.stdout)?.includes("core/tasks/tests.md"),
   "restoring the suite restores its reading even if the project manifest can be opened only once", restored.stdout + restored.stderr);
+// #3242: only absence lets a lower-priority project configuration supply path kinds.
+const primary = "checks/reading.json", alternate = ".github/reading.json";
+const first = path.join(project, primary), second = path.join(project, alternate), saved = fs.readFileSync(first);
+const mapped = ["builder", "--path", "lab/sample.js", "--line"];
+fs.writeFileSync(first, '{"paths":{"lab/":"test"}}');
+fs.writeFileSync(second, '{"paths":{"lab/":"update"}}');
+const shadowed = withFault({ file: alternate, method: "openSync" }, ...mapped);
+ok(shadowed.status === 0 && eq(listed(shadowed.stdout)?.sort(), ["core/tasks/test-writing.md", "core/tasks/tests.md"]),
+  "the primary map selects only the test guides taken, without reading the alternate");
+const denied = { file: primary, method: "openSync" };
+const changedMap = withFault(denied, "builder", "--changed", "HEAD", "--line");
+ok(changedMap.status === 1 && changedMap.stdout === "" && mended(changedMap.stderr), "changed paths need the project map too");
+for (const args of [[], ["--path", "core/lab/sample.js"]]) {
+  const role = withFault(denied, "builder", ...args);
+  ok(role.status === 0 && role.stdout.includes("core/roles/builder.md"), "a reading without project paths needs no map");
+}
+for (const file of [primary, alternate]) {
+  for (const method of ["openSync", "lstatSync"]) {
+    const failed = withFault({ file, method }, ...mapped);
+    ok(failed.status === 1 && failed.stdout === "" && failed.stderr.includes(file) && mended(failed.stderr) &&
+      !failed.stderr.includes("private-sample"), `a failed ${method} on ${file} supplies no partial or alternate plan`, failed.stdout + failed.stderr);
+  }
+  ok(testLine("lab/sample.js").includes(file === primary ? "core/tasks/tests.md" : "core/tasks/updates.md"),
+    `path guidance returns when ${file} is readable`);
+  if (file === primary) {
+    fs.writeFileSync(first, '{"paths":[]}');
+    ok(eq(testLine("lab/sample.js"), []), "an invalid paths object gives no kinds and still shadows the alternate");
+  }
+  fs.rmSync(path.join(project, file));
+}
+ok(eq(testLine("lab/sample.js"), []), "a project without either map gives the path no kind");
+fs.writeFileSync(first, saved);
+
 const planned = withFault(null, "builder", "--path", "outside.js", "--path", "qa/run.js", "--path", "qa");
 ok(planned.status === 0 && planned.stderr === "" && /core\/tasks\/tests\.md +the path qa\/run\.js/u.test(planned.stdout),
   "a stalled input pipe cannot hide a planned test even with a file of its parent directory's name", planned.stdout + planned.stderr);
