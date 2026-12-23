@@ -160,6 +160,7 @@
     "process: tests/parse-errors-test.mjs -> node:child_process": "Guards the exit code and mend that the json-keys CLI itself gives outside a repository, with and without a named file (#1418).",
     "process: tests/own-mend-test.mjs -> node:child_process": "What it guards is the printer as a step runs it (#1825): that the check's own mend leaves the program's errors as a field, a notice and a line of the file CORE_MENDS names, that no mark reaches the log, and that a stream the printer hands to the program as a file is written as with no printer, which only the printer's own process and the program it starts show.",
     "not run: tests/before-ready-run-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; its stand-ins for gh are shell scripts, so where gh answers or cannot is not run on Windows (a platform).",
+    "not run: tests/before-ready-test.mjs -> not run:": "#2965: the linked script, named test and writer check each require a file symlink. Windows can deny creation. A directory junction cannot supply a linked regular file.",
     "not run: tests/code-scan-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; the code scan's engine is a package installed from a registry, so its own cases do not run where the install cannot be made (a package, a host).",
     "not run: tests/core-moved-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; its stand-ins for git and gh are shell scripts, so the program whole is not run on Windows (a platform).",
     "not run: tests/helper-call-test.mjs -> not run:": "#457, point 3: it stood before printing `skip`, read by no reader, and says `not run:` now; a pipe planted at a mark's name needs a pipe that stands at a file's name, which Windows has none of (a platform).",
@@ -198,6 +199,7 @@
   },
   "listed": {
     "not run: tests/before-ready-run-test.mjs -> not run:": true,
+    "not run: tests/before-ready-test.mjs -> not run:": true,
     "not run: tests/code-scan-test.mjs -> not run:": true,
     "not run: tests/core-moved-test.mjs -> not run:": true,
     "not run: tests/git-guard-test.mjs -> not run:": true,

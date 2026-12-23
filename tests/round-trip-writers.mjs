@@ -1,6 +1,7 @@
 // The writer lists and their checks for #1108, run by tests/round-trip-test.mjs.
 // Last line: yes
-// Done: fail an unreadable or inconsistent writer list or missing round-trip assertion.
+// Done: reject unreadable inputs, stale or missing entries for recognized writes and missing round-trip labels in named tests.
+// Running this file directly checks the list. Only running the round trips exercises the writers and readers.
 import fs from "node:fs";
 import path from "node:path";
 import { tokens } from "../scripts/code-shape-lexer.mjs";
@@ -99,7 +100,7 @@ export function assertWriterList(ok) {
   for (const [f, [at]] of Object.entries({ ...WRITERS, ...THROUGH_TARGETS }).filter(([, [at]]) => at !== "here")) {
     const text = read(at);
     if (text === null) { unreadable(at); continue; }
-    ok(hasRoundTrip(text, f), `  ${f}: its round trip stands in ${at}`, own`${at} has no round-trip assertion for ${f}. Mend: give the write-and-read assertion there a label starting with "round trip for ${f}: " or put the round trip in tests/round-trip-test.mjs and mark it "here" in tests/round-trip-writers.mjs`);
+    ok(hasRoundTrip(text, f), `  ${f}: its round-trip label appears in ${at}`, own`${at} has no round-trip label for ${f}. Mend: give the write-and-read assertion there a label starting with "round trip for ${f}: " or put the round trip in tests/round-trip-test.mjs and mark it "here" in tests/round-trip-writers.mjs`);
   }
 }
 
@@ -108,7 +109,6 @@ export function assertLocalRoundTrips(ok, ran) {
   ok(notRun.length === 0, "each writer marked here had its round trip run", notRun.map(f => `${f} is marked "here" in tests/round-trip-writers.mjs but no round trip of it ran. Mend: write its round trip in tests/round-trip-test.mjs`).join("\n"));
 }
 
-// A direct run checks the list alone. The round-trip test also checks its actual runs.
 if (guard(import.meta.url)) {
   const { ok, done } = tally();
   // Before ready each FAIL must carry its own remedy on that line, without truncating the list.

@@ -8,7 +8,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { EXPRESSIONS, JOBS, stepsOf } from "../scripts/before-ready.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { loadedBy, scratch, scratchDir, scratchRepositories } from "../scripts/scratch-core.mjs";
+import { scriptsOf } from "../scripts/one-reader.mjs";
+import { coreText } from "../scripts/own-read.mjs";
+import { loadedBy, scratchDir, scratchRepositories } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -77,15 +79,55 @@ const root = path.dirname(path.dirname(fileURLToPath(new URL("../scripts/before-
   ok(unsafe.status === 1 && unsafe.out.includes("missing or unsafe") && mended(unsafe.out), "a directory cannot stand in for the checker", unsafe.out);
 }
 
-// The writer check needs the actual scripts and their tests, including round trips outside its own file.
+function createFixtureFile(file, contents) {
+  fs.writeFileSync(file, contents, { flag: "wx" });
+}
+
+// Exercise the fixture's first write with two names for the same disposable file.
 {
-  const { core, env, git, run, tmp } = scratch("ready-writers-");
+  const dir = scratchDir("ready-existing-"), saved = path.join(dir, "saved"), sample = path.join(dir, "sample.mjs");
+  fs.writeFileSync(saved, "existing work");
+  fs.linkSync(saved, sample);
+  let refused = false;
+  try { createFixtureFile(sample, "// no writes"); } catch (error) { refused = error.code === "EEXIST"; }
+  ok(refused && fs.readFileSync(saved, "utf8") === "existing work" && fs.statSync(saved).nlink === 2,
+    "writer setup refuses an occupied sample and leaves the existing file and its links intact");
+}
+
+// A file link needs a privilege some Windows installations withhold. Report each case affected.
+function linkForCase(target, file, proof) {
+  try { fs.symlinkSync(target, file); return true; }
+  catch (error) {
+    if (process.platform !== "win32" || !["EPERM", "EACCES"].includes(error.code)) throw error;
+    console.log(`not run: linked ${proof} because Windows denied file link creation (${error.code})`);
+    return false;
+  }
+}
+
+// Start empty. The two checks need the actual scripts, hook settings and tests, never checkout links.
+{
+  const { fresh, env, git, run, tmp } = scratchRepositories("ready-writers-");
+  const core = fresh("core");
   const writers = "tests/round-trip-writers.mjs", file = path.join(core, writers);
+  const copy = name => {
+    const bytes = coreText(name, { bytes: true, linked: false, single: true });
+    fs.mkdirSync(path.dirname(path.join(core, name)), { recursive: true });
+    createFixtureFile(path.join(core, name), bytes);
+  };
+  copy(writers);
+  copy(".claude/settings.json");
+  for (const name of scriptsOf(path.join(root, "scripts"))) {
+    if (name.endsWith(".mjs") && name !== "sample.mjs") copy(`scripts/${name}`);
+  }
+  for (const name of fs.readdirSync(path.join(root, "tests"))) {
+    if (name.endsWith("-test.mjs") && name !== "mend-test.mjs") copy(`tests/${name}`);
+  }
   const commit = () => { git(core, "add", "-A"); git(core, "commit", "-qm", "change"); return git(core, "rev-parse", "HEAD"); };
-  const check = base => { env.BASE_SHA = base; return run(core, "core-changes/ready-inventory.mjs"); };
+  const check = base => { env.BASE_SHA = base; return run(core, path.join(root, "core-changes/ready-inventory.mjs")); };
   const sample = path.join(core, "scripts/sample.mjs");
-  fs.writeFileSync(sample, "// no writes");
-  fs.writeFileSync(path.join(core, "tests/mend-test.mjs"), "// inventory");
+  createFixtureFile(sample, "// no writes");
+  createFixtureFile(path.join(core, "tests/mend-test.mjs"), "// inventory");
+  createFixtureFile(path.join(core, "README.md"), "note");
   const base = commit();
   fs.writeFileSync(sample, 'import fs from "node:fs"; fs.writeFileSync("scratch", "test");');
   const changed = commit();
@@ -96,17 +138,15 @@ const root = path.dirname(path.dirname(fileURLToPath(new URL("../scripts/before-
   const listed = commit();
   const clean = check(changed);
   ok(clean.status === 0 && clean.out === "", "listing the scratch writer restores readiness quietly", clean.out);
-  if (process.platform !== "win32") {
-    for (const proof of ["tests/queue-test.mjs", "scripts/sample.mjs"]) {
-      const local = path.join(core, proof), outside = path.join(tmp, path.basename(proof));
-      fs.renameSync(local, outside);
-      fs.symlinkSync(outside, local);
-      commit();
-      const linked = check(listed);
-      ok(linked.status === 1 && linked.out.includes(`${proof} is missing or unsafe`) && mended(linked.out),
-        `a link outside the committed core cannot supply ${proof} to the writer list`, linked.out);
-      git(core, "restore", "--source", listed, "--", proof);
-    }
+  for (const proof of ["tests/queue-test.mjs", "scripts/sample.mjs"]) {
+    const local = path.join(core, proof), outside = path.join(tmp, path.basename(proof));
+    fs.renameSync(local, outside);
+    if (!linkForCase(outside, local, proof)) { fs.renameSync(outside, local); continue; }
+    commit();
+    const linked = check(listed);
+    ok(linked.status === 1 && linked.out.includes(`${proof} is missing or unsafe`) && mended(linked.out),
+      `a link outside the committed core cannot supply ${proof} to the writer list`, linked.out);
+    git(core, "restore", "--source", listed, "--", proof);
   }
   for (const text of ["// silent", 'console.log("ok   partial");', 'console.log("ok   0 assertions on the list of the core\'s writers");',
     'console.log("ok   1 assertions on the list of the core\'s writers"); process.exitCode = 2;']) {
@@ -125,8 +165,7 @@ const root = path.dirname(path.dirname(fileURLToPath(new URL("../scripts/before-
   commit();
   const note = check(removed);
   ok(note.status === 0 && note.out === "", "an unrelated edit skips the writer check", note.out);
-  if (process.platform !== "win32") {
-    fs.symlinkSync("mend-test.mjs", file);
+  if (linkForCase("mend-test.mjs", file, writers)) {
     commit();
     const linked = check(removed);
     ok(linked.status === 1 && linked.out.includes(writers) && linked.out.includes("missing or unsafe"), "a link cannot stand in for the writer check", linked.out);
