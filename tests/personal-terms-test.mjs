@@ -126,7 +126,7 @@ function pull(commits, onMain = []) {
 // The check's verdict, with the pull request checked out as GitHub merges it into the base's tip; the event names
 // `eventBase`, the tip itself unless an older base is given, or a newer one (`newBase`, a commit of the branch's); `atHead`, the branch's own head checked out, with no merge.
 function check({ dir, first }, { terms = TERMS, title = "A change", body = "Words.", branch = "change", stale = false, newBase = null, key = keyFile, isPrivate = false, opener = null, locale = null, store = null, fetchFails = false, more = null, push = false, atHead = false, branchPush = null, called = false } = {}) {
-  const tip = git(dir, ["rev-parse", "main"]);
+  const tip = push || branchPush ? null : git(dir, ["rev-parse", "main"]);
   git(dir, ["checkout", "-q", "--detach", atHead || branchPush ? "change" : "main"]);
   if (!atHead && !branchPush) git(dir, ["merge", "-q", "--no-ff", "--no-edit", "change"], { ...GITHUB, ...(opener ? { GIT_AUTHOR_NAME: opener } : {}) });
   // (on a push, the merge stands in for the branch's newest commit, and the event names no pull request)
@@ -154,8 +154,8 @@ function check({ dir, first }, { terms = TERMS, title = "A change", body = "Word
   const PATH = env.PATH ?? env.Path ?? "";
   const base = { ...env, ...ME, ...(locale ? { LC_ALL: locale } : {}), ...(store ? { TMPDIR: store } : {}), ...(fetchFails ? { FETCH_FAILS: "1" } : {}), ...answers, STAND_IN_KEY: key, PATH: `${more ? `${more}${path.delimiter}` : ""}${stubs}${path.delimiter}${PATH}` };
   // (`called`: true for a project's call; false for this repository's own run, whose inputs GitHub leaves empty)
-  const [job] = runWorkflow(workflow, { github, inputs: { called }, secrets: { PERSONAL_TERMS: terms }, base, workspace: () => dir, uses: { "actions/checkout": () => {} }, temp: tmp });
-  return { passed: job.passed, out: job.steps.map(s => s.out).join(""), outputs: job.outputs };
+  const [[job], workflowMs] = timed(() => runWorkflow(workflow, { github, inputs: { called }, secrets: { PERSONAL_TERMS: terms }, base, workspace: () => dir, uses: { "actions/checkout": () => {} }, temp: tmp }), performance);
+  return { passed: job.passed, out: job.steps.map(s => s.out).join(""), outputs: job.outputs, workflowMs };
 }
 const TOKEN = ["tok", "en", "-stand-in"].join("");
 // (never printed in any case: GitHub's masking of the secret matches its case exactly)
@@ -432,22 +432,23 @@ pushed("one GitHub stays unsure of is read once the tries run out", pull([[{ "b.
   // The whole check must finish in under five seconds even if the civil clock changes (#3028).
   const measure = run => {
     const [result, ms] = timed(run, performance);
-    return [result, ms < 5000];
+    return [result, ms < 5000, ms];
   };
   let wall = 10000, elapsed = 0;
   try {
     mock.method(Date, "now", () => wall);
     mock.method(performance, "now", () => elapsed);
     for (const [ms, jump, expected] of [[4999, 6000, true], [5000, 0, false], [5001, -6000, false]]) {
-      const [result, quick] = measure(() => { wall += ms + jump; elapsed += ms; return "checked"; });
-      ok(result === "checked" && quick === expected, `the hostile check uses elapsed time at ${ms} ms despite a clock change of ${jump} ms`);
+      const [result, quick, took] = measure(() => { wall += ms + jump; elapsed += ms; return "checked"; });
+      ok(result === "checked" && quick === expected && took === ms, `the hostile check uses elapsed time at ${ms} ms despite a clock change of ${jump} ms`);
     }
   } finally { mock.restoreAll(); }
   const hostile = (what, raw, said) => {
-    const repo = pull([[{ "b.md": `x ${term}\n` }]]), [r, quick] = measure(() => check(repo, { branchPush: { pull: [true, true, true], raw }, more: nap }));
+    const repo = pull([[{ "b.md": `x ${term}\n` }]]), [r, quick, ms] = measure(() => check(repo, { branchPush: { pull: [true, true, true], raw }, more: nap }));
     const refused = failsHere(r) && r.out.includes(said), redacted = quiet(r);
     const checks = (quick ? 0 : TERMS_CHECKS["5 s limit"]) | (refused ? 0 : TERMS_CHECKS["malformed answer refusal"]) | (redacted ? 0 : TERMS_CHECKS["malformed answer redaction"]);
-    ok(refused && quick && redacted, `a push whose ${what} is read here, never left to the pull request, within 5 s`, "", checks);
+    ok(refused && quick && redacted, `a push whose ${what} is read here, never left to the pull request, within 5 s`,
+      () => `${Math.floor(ms)} ms total, including ${Math.floor(r.workflowMs)} ms running the workflow`, checks);
   };
   const deep = depth => `${"[".repeat(depth)}${"]".repeat(depth)}`, big = "x".repeat(1100000);
   pushed("GitHub's answers laid out otherwise, as valid JSON, still leave the push to its pull request", pull([[{ "b.md": `x ${term}\n` }]]), { branchPush: { pull: [true, true, true], raw: { pulls: l => JSON.stringify(l, null, 2), pull: o => `\n${JSON.stringify(o, null, 4)}\n` } } }, r => r.passed && r.out.includes(unread));
