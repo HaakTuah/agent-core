@@ -76,7 +76,8 @@
 //   PR_BODY="$(...)" PR_CREATED="..." node core/scripts/pr-description.mjs ["Part one|Part two"]
 //   PR_BODY="$(...)" node core/scripts/pr-description.mjs "+Part three"     the two, and that one as well
 import { spawnSync } from "node:child_process";
-import { corePath } from "./core-path.mjs";
+import { CORE } from "./core-address.mjs";
+import { corePath, readCore } from "./core-path.mjs";
 import { descriptionFailures, doneMends, ownerAt, queueAt, readItem, takesIt } from "./done-when.mjs";
 import { isPart, milestoneMends } from "./milestones.mjs";
 import { asking, coreAtBase, issuesOf, textsOf, yesOf } from "./owner-yes.mjs";
@@ -178,27 +179,28 @@ export const FOLLOW_UP_SINCE = "2026-12-20T00:00:00Z";
 // Only the event's hardening label asks for the kind of weakness (floor rule 9, #1527).
 export const HARDENING_SINCE = "2026-12-17T00:00:00Z";
 
-// The path of the copy whose history says which lines a pull request is asked, in the checkout at `dir`, the merge commit
-// against its first parent, the base: where the base's manifest puts the core (its "Core:" line, read by pathIn), or the
-// core's own scripts/ where the base holds no manifest; never the head's, so that a pull request cannot move the path to
-// skip the lines (#455).
+// Only the merge's first parent supplies the project's path and module choices (#455). The event base
+// identifies the history read through the API, never a local revision to try when the parent is missing (#1231).
 const ROOT_COPY = "scripts/pr-description.mjs";
-function baseCopy(dir, base = "") {
+function baseCopy(dir, base = "", repo = "") {
   const read = (...args) => {
     const r = gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: MANIFEST_MAX });
     return r.status === 0 && !r.error ? r.stdout : null;
   };
-  // A shallow boundary can hide HEAD^1 even if the event's exact base is available locally.
-  for (const ref of base ? ["HEAD^1", base] : ["HEAD^1"]) {
-    const entry = read("ls-tree", "-z", ref, "--", "core-manifest.md");
-    if (entry === null) continue;
-    if (entry === "") return { manifest: null, file: ROOT_COPY };
-    if (!/^100(?:644|755) blob /u.test(entry)) break;
-    const manifest = read("show", `${ref}:core-manifest.md`);
-    if (manifest !== null) return { manifest, file: pathIn(manifest) + ROOT_COPY };
-    break;
-  }
-  return { manifest: null, file: null };
+  const entry = path => read("ls-tree", "-z", "HEAD^1", "--", path);
+  const regular = row => /^100(?:644|755) blob /u.test(row ?? "");
+  const held = entry("core-manifest.md");
+  const manifest = regular(held) ? read("show", "HEAD^1:core-manifest.md") : null;
+  if (held !== "" && manifest === null) return { manifest, file: null, problem: "The first parent or its manifest could not be read" };
+  const prefix = manifest === null ? "" : pathIn(manifest), file = prefix + ROOT_COPY;
+  // Keep the candidate for positive checks. A guessed default or a file in another repository's
+  // submodule cannot establish that this repository's history excuses a line.
+  let problem = null;
+  if (manifest !== null && readCore(manifest).path !== prefix) problem = "The base manifest gives no single valid path";
+  else if (!regular(entry(file))) problem = "The first parent does not show a tracked script here, as when a submodule carries it";
+  // The core itself has a fixed root path. A project's copy can move between the two revisions.
+  else if ((repo !== CORE || prefix !== "") && read("rev-parse", "--verify", "HEAD^1")?.trim() !== base) problem = "The first parent could not be matched to the event base";
+  return { manifest, file, problem };
 }
 export const copyAtBase = dir => baseCopy(dir).file;
 
@@ -262,7 +264,7 @@ if (guard(import.meta.url)) {
   const description = "roles/shared/how-to-work.md: No description left untrue";
   const append = group => { mends.push(...group.mends); keys.push(...group.keys); };
   if (HOST_TIME.test(created) && created >= WAITS_SINCE && BASE_FORM.test(base) && repoInForm(repo)) {
-    const { file, manifest } = baseCopy(".", base);
+    const { file, manifest, problem } = baseCopy(".", base, repo);
     const gh = (...a) => { const r = spawnSync("gh", ["api", ...a], { encoding: "utf8", maxBuffer: 1 << 24 }); if (r.status !== 0) throw new Error("no answer"); return r.stdout; };
     // the copy as it stood when the pull request opened, read once
     let then = null;
@@ -275,7 +277,7 @@ if (guard(import.meta.url)) {
       if (created < since) return;
       if (missingChange && omitted?.has(module)) return;
       if (missingChange) uncompared.push(name);
-      else if (then !== null && file !== null) console.log(line);
+      else if (then !== null && !problem) console.log(line);
       else if (!module || !omitted?.has(module)) unverified.push(name);
     };
     const skip = (since, name, status = "is not asked", module) => report(since, name, `ok   ${name} ${status} here: ${why}`, module);
@@ -432,9 +434,9 @@ if (guard(import.meta.url)) {
       console.log(`ok   each line "${OBVIOUS}" links a comment`);
       const approval = `whether "${OBVIOUS}" replaces a required owner approval`;
       if (askYes && !baseAt) uncompared.push(approval);
-      else if ((then === null || file === null) && created >= YES_SINCE && !baseAt && paths?.length !== 0) unverified.push(approval);
+      else if ((then === null || problem) && created >= YES_SINCE && !baseAt && paths?.length !== 0) unverified.push(approval);
     } else console.log(`ok   each line "${OBVIOUS}" links a comment and takes no yes of the floor's`);
-    if (file === null) console.log(opener("warning") + logged(ownMend`Not verified because the location of the copy at the base is unknown. The root history alone cannot establish exemptions. Check ${[...unverified, ...uncompared].join(", ") || "which checks applied at opening"}. Mend: check out the merge commit with its first parent, verify the base manifest and run the check again`));
+    if (problem) console.log(opener("warning") + logged(ownMend`Not verified because the location of the copy at the base is uncertain. ${problem}. Check ${[...unverified, ...uncompared].join(", ") || "which checks applied at opening"}. Mend: check out the merge commit with its first parent and run the check again. If still uncertain, verify the path and rules at opening in the project or the library that carries them`));
     else {
       if (uncompared.length) console.log(opener("warning") + logged(ownMend`Not verified because the description check could not compare the change with its base: ${uncompared.join(", ")}. Mend: check out the merge commit with its first parent, verify the base's shape config and test paths and run the check again. Review any remaining gaps against the diff`));
       if (unverified.length) console.log(opener("warning") + logged(ownMend`Not verified because the description check could not read the base copy as it stood when the pull request opened: ${unverified.join(", ")}. Mend: verify on GitHub which checks applied then and review the description against them`));
