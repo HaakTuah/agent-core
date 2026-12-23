@@ -18,6 +18,7 @@ import * as facade from "../scripts/pr-description.mjs";
 import { asLog } from "../scripts/printer.mjs";
 import { context, find, fired, whole as ruleText } from "../scripts/rule.mjs";
 import { ghStandIn, projectOf, root, scratchDir } from "../scripts/scratch-core.mjs";
+import { config } from "../scripts/shape-scratch.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
@@ -142,6 +143,7 @@ ok(Date.now() - slow < 2000, "a long description of signs and spaces is read in 
 }
 // the copy whose history says which lines are asked: where the base's manifest puts the core, never the head's (#455)
 const adopted = scratchDir("pr-description-copy-");
+let tip;
 {
   const tmp = adopted;
   const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
@@ -155,9 +157,12 @@ const adopted = scratchDir("pr-description-copy-");
   commit(null);
   for (const file of ["floor/security.md", "roles/builder.md", "scripts/pr-description.mjs"])
     fs.cpSync(path.join(root, file), path.join(tmp, "vendor/core", file));
+  fs.mkdirSync(path.join(tmp, "checks"));
+  fs.writeFileSync(path.join(tmp, "checks/shape.json"), config({ tests: [] }));
   commit(project);
   ok(copyAtBase(tmp) === "scripts/pr-description.mjs", "where the base holds no manifest, the core's own scripts/ are read, though the head adds one");
   commit(manifest("vendor/core/"));
+  tip = git("rev-parse", "HEAD");
 }
 // an item the run could not read, as on a private repository every issue to a token that reads contents alone, is said
 // as a warning, never passed in silence (#2275, #2289); one read, or rate-limited, which fails on its own, is not named
@@ -260,8 +265,8 @@ ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon"
     && broken.stdout.includes('Mend: add "## Readings taken"') && broken.stdout.includes("Mend: link, on each such line"),
     "conditional checks stay visible alongside the separate heading and obvious-answer failures and remedies");
   delete env.PR_HARDENING;
-  const inProject = () => spawnSync(process.execPath, [path.join(root, "scripts/pr-description.mjs"), "+What holds it"],
-    { cwd: adopted, encoding: "utf8", env: { ...env, PR_BODY: whole + "## What holds it\nNone", PR_CREATED: facade.FOLLOW_UP_SINCE } });
+  const inProject = (body = whole + "## What holds it\nNone") => spawnSync(process.execPath, [path.join(root, "scripts/pr-description.mjs"), "+What holds it"],
+    { cwd: adopted, encoding: "utf8", env: { ...env, PR_BODY: body, PR_CREATED: facade.FOLLOW_UP_SINCE } });
   const copy = inProject();
   ok(copy.status === 0 && /Not verified.*Waits on:.*number under/u.test(copy.stdout)
     && !/Number:|Reading only:|Reads from:|byte counts|owner's yes|milestones|outline|line's issue/u.test(copy.stdout),
@@ -271,6 +276,22 @@ ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon"
   const oldProject = inProject();
   ok(oldProject.status === 0 && oldProject.stdout.includes("did not hold it") && !oldProject.stdout.includes("Not verified"),
     "a project with a known older copy at the base's path keeps its exemption");
+  // An opening copy alone cannot establish what changed in the checkout (#2965).
+  baseWith(["READS", "DONE", "PLAN", "OUTLINE", "BUGS", "LINE", "SPEED", "CHANGED", "REASONS", "YES"].map(k => `export const ${k}_SINCE`).join("\n"));
+  const compared = inProject();
+  ok(compared.status === 0 && !compared.stdout.includes("Not verified") && compared.stdout.includes("changed paths call for")
+    && compared.stdout.includes("leaves planning.md out") && compared.stdout.includes("names no tests"),
+    "a readable comparison keeps actual answers and genuine exclusions for planning and tests");
+  fs.writeFileSync(path.join(adopted, ".git", "shallow"), tip);
+  const shallow = inProject(), notices = shallow.stdout.split("\n").filter(l => l.startsWith("::warning::Not verified"));
+  ok(shallow.status === 0 && notices.length === 1 && /base.*Mend:.*first parent/u.test(notices[0])
+    && ["changed paths", "done", "milestones", "outline", "bug", "line's issue", "speed", "tests", "Reasons read:", "owner's yes"].every(n => notices[0].includes(n))
+    && !/not asked here: the change|could not read the base copy/u.test(shallow.stdout),
+    "without the local parent, one warning names the unverified comparisons and how to restore them");
+  const partial = inProject("Taken as obvious: https://github.com/a/b/issues/1#issuecomment-2\nprivate-example");
+  ok(partial.status === 1 && mended(partial.stdout) && /Not verified.*Taken as obvious:/u.test(partial.stdout)
+    && partial.stdout.includes("links a comment") && !/takes no yes|private-example/u.test(partial.stdout),
+    "heading failures and verified links stand while approval remains unresolved");
   baseWith(held);
   const heading = printed("");
   ok(only(heading, "Each PR has the headings") && heading.stdout.includes('has no heading "Readings taken". Mend:'),
