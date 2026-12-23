@@ -10,6 +10,8 @@ import { COST, shown } from "../step-checks.mjs";
 import { leftOut } from "../reading.mjs";
 import { copyRefused, runCopy } from "../copy-runs.mjs";
 import { Unwritten, put, skipWritten, writable } from "../step-writers.mjs";
+import { removeCreated } from "../step-targets.mjs";
+import { proposal, proposed } from "../step-output.mjs";
 import { copyAt } from "../workflow-calls.mjs";
 import { CODE, DEFAULT, types } from "../types.mjs";
 import { gitExec } from "../git-entry.mjs";
@@ -67,20 +69,24 @@ export function typesStep(l) {
     }
   };
   // The first baseline, written by the copy's type check, its checkers installed first where they are not.
-  const baselineWritten = (root, copy, view) => {
+  const baselineWritten = (root, copy, view, baseline) => {
     install(root, copy);
     const args = [l.config, "--write"], env = { TYPES_BASE: "" };
     if (view) {
       // Use the same verifier and guarded install, with only the compiler's source tree changed.
       const refused = copyRefused(root, copy);
       if (refused) throw new Unwritten(refused);
-      const r = types(args, { root, view, env, own: false, install: path.join(root, copy, ".packages/types") });
+      const files = [], output = proposal(fs.realpathSync.native(root), bytes => files.push(bytes));
+      const r = types(args, { root, view: { ...view, output }, env, own: false, install: path.join(root, copy, ".packages/types") });
       if (r.code || r.out.some(line => line.includes("did not run"))) throw new Unwritten(r.err[0] ?? r.out[0]);
-      return;
+      const text = files.length === 1 ? proposed(files[0], baseline) : null;
+      if (text === null) throw new Unwritten("check the type configuration and try again");
+      return text;
     }
-    const r = runCopy(root, copy, "types.mjs", args, env);
+    const r = runCopy(root, copy, "types.mjs", args, env, baseline);
     if (r.refused || r.error) throw new Unwritten(r.refused ?? `types.mjs could not run (${r.error.message})`);
     if (r.status !== 0 || /did not run/u.test(r.out)) throw new Unwritten(`the type check wrote no baseline: ${said(r)}`);
+    return r.text;
   };
   const write = (p, busy, { first = false, view = undefined } = {}) => {
     const copy = copyAt(p), stood = first ? null : p.read(l.config);
@@ -92,9 +98,9 @@ export function typesStep(l) {
     const wrote = [];
     if (stood === null) { put(p, l.config, `${JSON.stringify(config, null, 2)}\n`); wrote.push(l.config); }
     try {
-      baselineWritten(p.root, copy, view);
+      put(p, config.baseline, baselineWritten(p.root, copy, view, config.baseline));
     } catch (e) {
-      for (const f of wrote) fs.rmSync(path.join(p.root, f)); // (the config it wrote for the run taken out again: it wrote nothing)
+      for (const f of wrote) removeCreated(p, f); // (the config it wrote for the run taken out again: it wrote nothing)
       throw e;
     }
     // The starter includes new baselines when it writes its size marks, leaving existing marks alone.

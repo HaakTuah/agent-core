@@ -1,5 +1,7 @@
 // The starter takes just the two type steps. It owns neither a config nor a baseline the project held,
 // even if ignored or deleted. Only a new pair measured on the proposed code may be staged with the kit.
+// Last line: yes
+// Done: keep staged work intact and leave type setup pending when local files cannot be verified.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -181,11 +183,20 @@ function writeFirst(p, busy, step, index, sources, code, result, marks) {
   }
 }
 
+// An earlier pin has no kit writer. Its own verdict says what it needs.
+function hasTypeStep(root, files) {
+  return fs.existsSync(path.join(root, "core/scripts/kit-types.mjs")) && languages.some(l => files.some(f => l.code.test(f)));
+}
+
 export function firstTypes(root, files, marks) {
   const result = { staged: [], unstaged: [], pending: false };
-  // An earlier pin has no kit writer. Its own verdict says what it needs.
-  if (!fs.existsSync(path.join(root, "core/scripts/kit-types.mjs")) || !languages.some(l => files.some(f => l.code.test(f)))) return result;
-  const { listed, read } = ownFiles(root), busy = held(root), { index, links } = indexOf(root), reserved = claimed(root, index);
+  if (!hasTypeStep(root, files)) return result;
+  let busy;
+  try { busy = held(root); } catch {
+    console.log("note type setup pending. Keep the staged kit, check Git warnings and errors, then run node core/scripts/steps.mjs --write again.");
+    return { ...result, pending: true };
+  }
+  const { listed, read } = ownFiles(root), { index, links } = indexOf(root), reserved = claimed(root, index);
   const p = { root, links, files: listed, read, manifest: read("core-manifest.md"), copyPath: "core/" };
   for (const { step, config, baseline, code } of languages) {
     const sources = files.filter(f => code.test(f));

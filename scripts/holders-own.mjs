@@ -21,6 +21,7 @@ import { ownText, readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
+import { stepOutput } from "./step-output.mjs";
 guardProcess();
 
 export const OWN = "checks/holders.json";
@@ -116,8 +117,8 @@ export function writeOwn(root = process.cwd()) {
   if (fs.existsSync(at)) { try { j = parseBounded(readOwn(at, { root })); } catch (e) { throw new Error(own`${OWN} cannot be read (${span(String(e.message).split("\n")[0])}). Mend: write it as JSON, or take it out and run this again`); } }
   const named = j.holders && typeof j.holders === "object" && !Array.isArray(j.holders) ? j.holders : {};
   for (const r of h.rules) named[r.key] ??= "none";
-  fs.mkdirSync(path.dirname(at), { recursive: true });
-  fs.writeFileSync(at, `${JSON.stringify({ ...j, holders: named }, null, 2)}\n`);
+  stepOutput.mkdirSync(path.dirname(at), { recursive: true });
+  stepOutput.writeFileSync(at, `${JSON.stringify({ ...j, holders: named }, null, 2)}\n`);
 }
 
 // The CLI of --own: its counts and each rule with no holder; with --write, OWN written first.

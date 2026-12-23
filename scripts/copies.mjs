@@ -60,6 +60,7 @@ import { guard } from "./mend.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
+import { stepOutput } from "./step-output.mjs";
 guardProcess();
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
@@ -423,10 +424,10 @@ if (process.argv.includes("--first")) {
   if (fs.existsSync(BASELINE) && !(had && typeof had === "object" && !Array.isArray(had) && !("values" in had))) fail(own`${BASELINE} exists${had && "values" in had ? ` and lists its "values"` : ""}, and --first writes only a project's first baseline, or the first list of values where one holds none yet. Mend: run the check without --first, or --write to lower the baseline`);
   const list = listNow(RUN);
   if (had) {
-    fs.writeFileSync(BASELINE, JSON.stringify({ ...had, values: list }, null, 2) + "\n");
+    stepOutput.writeFileSync(BASELINE, JSON.stringify({ ...had, values: list }, null, 2) + "\n");
     console.log(`${BASELINE}: the first list of values, ${Object.keys(list).length} written twice, to be read from one file over time`);
   } else {
-    fs.writeFileSync(BASELINE, JSON.stringify({ windows: Object.fromEntries([...places].sort()), values: list }, null, 2) + "\n");
+    stepOutput.writeFileSync(BASELINE, JSON.stringify({ windows: Object.fromEntries([...places].sort()), values: list }, null, 2) + "\n");
     console.log(`${BASELINE}: the first baseline, ${found.length} old copies in ${places.size} windows and ${Object.keys(list).length} values written twice, to be removed over time`);
   }
   process.exit(0);
@@ -579,7 +580,7 @@ if (WRITE) {
   base.windows = Object.fromEntries(Object.entries(base.windows).filter(([h]) => places.has(h)).map(([h, n]) => [h, Math.min(n, heldWith(h))]));
   // (the list of values lowered the same way, never added to: one that holds none yet is written by --first)
   if (listed) { const now = listNow(RUN); base.values = Object.fromEntries(Object.entries(listed).filter(([h]) => h in now).map(([h, n]) => [h, Math.min(n, now[h])])); }
-  fs.writeFileSync(BASELINE, JSON.stringify(base, null, 2) + '\n');
+  stepOutput.writeFileSync(BASELINE, JSON.stringify(base, null, 2) + '\n');
   console.log(`${logged(BASELINE)}: ${Object.keys(base.windows).length} windows kept, ${shrunk.length} lowered or dropped${TOOLS ? `, the copies in an agent tool's files listed` : ""}`);
   if (fresh.length) process.exit(1);
 } else {

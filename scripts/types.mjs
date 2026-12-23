@@ -45,6 +45,7 @@ import { installStep } from "./packages.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { guardProcess, SAFE } from "./revision.mjs";
 import { started } from "./started.mjs";
+import { stepOutput } from "./step-output.mjs";
 guardProcess();
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
@@ -214,13 +215,13 @@ function unhidden(real, { files, hits }, { bare, listed }, language) {
   if (hits.length) fail(ownMend`${hits.length} ${language.off(hits.length)} the type checker off, which keeps errors out of its count: ${hits.map(h => `${h.file}:${h.line}`).join(", ")}. Mend: take each out and mend the error it hid, in a pull request of its own`);
 }
 
-function written(real, c, by, then) {
+function written(real, c, by, then, output = stepOutput) {
   const now = keyed(counted(by)), worse = then ? above(now, keyed(then)).map(w => named(by, w)) : [];
   if (worse.length) fail(ownMend`${c.baseline} is not written: ${worse.length} counts stand above it. Mend: mend those errors first (run without --write), since the baseline only shrinks`, ...lines(by, worse));
   // (its folder made where none stands, as for a project's first in checks/, once its way is read as the project's own)
   const file = path.resolve(real, c.baseline);
-  if (!leadsOut(real, file)) fs.mkdirSync(path.dirname(file), { recursive: true });
-  writeInside(real, file, c.baseline, now);
+  if (!leadsOut(real, file)) output.mkdirSync(path.dirname(file), { recursive: true });
+  writeInside(real, file, c.baseline, now, output);
   return [`${c.baseline} written: ${total(now)} errors in ${Object.keys(now).length} files`];
 }
 const total = now => Object.values(now).reduce((s, codes) => s + Object.values(codes).reduce((a, n) => a + n, 0), 0);
@@ -267,7 +268,7 @@ export function check(root, c, { write = false, from = "", at = baselineAt, conf
   view?.discard?.(); // A disk-only preview must be gone before we read the project's baseline.
   if (measured.none) return readNothing(own, measured);
   const { by, walked } = measured, then = baselineOf(real, path.resolve(real, c.baseline));
-  if (write) return written(real, c, by, then);
+  if (write) return written(real, c, by, then, view?.output);
   const now = keyed(counted(by));
   if (!then) fail(ownMend`${c.baseline} ${then === null ? "is not there" : "is no object of files to codes to whole counts of one or more"}. Mend: ${then === null ? "write it" : `take it back as main holds it (git checkout origin/main -- ${c.baseline}), or write it`} with node scripts/types.mjs ${config} --write`);
   const worse = above(now, keyed(then)).map(w => named(by, w));

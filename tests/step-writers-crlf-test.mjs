@@ -6,8 +6,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { kitIn } from "../scripts/steps-kit.mjs";
+import { proposed } from "../scripts/step-output.mjs";
+import { runCopy } from "../scripts/copy-runs.mjs";
 import { project } from "../scripts/steps.mjs";
-import { eolOf, inEnds, marksWritten, writeMoved } from "../scripts/step-writers.mjs";
+import { Unwritten, eolOf, inEnds, marksWritten, put, writable, writeMoved } from "../scripts/step-writers.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -32,4 +34,26 @@ fs.writeFileSync(path.join(dir, manifest), crlf(raw(manifest).replace(/^Paths: .
 p = project(dir);
 writeMoved(p, new Set());
 ok(!raw(manifest).includes(old) && allCrlf(raw(manifest)), "writeMoved keeps the manifest's Windows line ends", JSON.stringify(raw(manifest).slice(0, 80)));
-done();
+
+// Use the same kit for a check that writes through the copy. A later save, with its own
+// line endings, must survive both the child and the parent.
+const packet = text => Buffer.from(marks + "\0" + text);
+ok(proposed(packet("{}\r\n"), marks) === "{}\r\n" && [null, packet("{"), packet("[]"), packet("{}\0"), Buffer.from([255])].every(b => proposed(b, marks) === null),
+  "only one complete JSON file survives the transfer with its original bytes");
+const list = "checks/holders.json", command = ["--own", "--write"];
+const delegate = (args, target = list) => runCopy(dir, "core/", "holders.mjs", args, {}, target);
+const original = raw(list);
+ok(!!delegate(["--own"]).refused, "a successful check without a file gives no permission to write");
+ok(!!delegate(command, "another.json").refused && raw(list) === original, "a different proposed destination is refused");
+fs.unlinkSync(path.join(dir, list));
+writable(p, list, new Set());
+const result = delegate(command);
+ok(result.status === 0 && typeof JSON.parse(result.text).holders === "object" && !fs.existsSync(path.join(dir, list)), "the delegated writer gives the parent the file without writing it");
+const saved = crlf("{\n  \"draft\": true\n}\n");
+fs.writeFileSync(path.join(dir, list), saved);
+let stopped = false;
+try { put(p, list, result.text); } catch (e) { stopped = e instanceof Unwritten; }
+ok(stopped && raw(list) === saved, "the parent keeps the later save intact");
+const failed = runCopy(dir, "core/", "copies.mjs", ["checks/copies.json", "--first"], { COPIES_BASE: "" }, "checks/copies-baseline.json");
+ok(failed.status === 1 && !failed.text, "a failed check offers no file");
+done("step writer line ends and delegated writes");

@@ -2,7 +2,7 @@
 // path, or the manifest's module lines placed from what is read (#1094), its `write` does it, as `node
 // core/scripts/steps.mjs --write` runs it (steps.mjs, beside this file). Each writer takes the project as steps.mjs's
 // `project` reads it and returns the files it wrote; where it cannot run (a package missing, a file it cannot read, a
-// check that did not run to its end), it throws `Unwritten` before it writes anything. It never writes a word of a
+// check that did not run to its end), it throws `Unwritten`, reporting any writes already made. It never writes a word of a
 // project's rule text but a pointer's path and the manifest's module lines, nor a file with changes not yet committed
 // (`held`), nor through a link. The writers that run a check's own writer run the project's copy of it, as the steps
 // read them. Git, Node and the installed Markdown reader for headings and code blocks.
@@ -10,7 +10,7 @@
 // Done: stop step writers from overwriting local changes or ignored files, including when Git cannot verify them.
 import fs from "node:fs";
 import path from "node:path";
-import { leadsOut } from "./guards.mjs";
+import { firstLink, leadsOut } from "./guards.mjs";
 import { leadsAlone, splitReferences } from "./leads-alone.mjs";
 import { OWN as OWN_HOLDERS } from "./holders-own.mjs";
 import { READ_MOST } from "./own-files.mjs";
@@ -24,28 +24,16 @@ import { movedMap, movedFiles, splitMove } from "./moved.mjs";
 import { rewritten } from "./step-checks-modules.mjs";
 import { MANIFEST, pinsOnly } from "./sync-pins.mjs";
 import { plain, shown } from "./step-checks.mjs";
-import { Unread, copyAt } from "./workflow-calls.mjs";
+import { copyAt } from "./workflow-calls.mjs";
 import { guardedStep, installed } from "./packages.mjs";
 import { asLF, asMended, reads as workflowsRead } from "./workflows.mjs";
 import { coreText } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
-import { gitSync } from "./git-entry.mjs";
+import { Unwritten, checked, id, ignored, plan, rememberPin, removeCreated, start, verify } from "./step-targets.mjs";
 guardProcess();
-
-/** A writer that could not run: it wrote nothing, and its message says why; a check that reads with a writer's pieces
- * throws it as workflow-calls.mjs's `Unread`, which it is. */
-export class Unwritten extends Unread {}
+export { Unwritten };
 /** A writer kept from a file with changes not yet committed (`held`): at a sync, its own (#1259, point 2). */
 export class Busy extends Unwritten { constructor(message, file) { super(message); this.file = file; } }
-
-// Even a successful Git command can warn that it could not read everything. Keep diagnostics local.
-function checked(root, args, maxBuffer, complete) {
-  let r;
-  try { r = gitSync(args, { cwd: root, encoding: "utf8", maxBuffer, caught: true }); }
-  catch { /* Report a refused command just like an incomplete answer. */ }
-  if (r && !r.error && !r.signal && r.stderr === "" && typeof r.stdout === "string" && complete(r)) return r;
-  throw new Unwritten(`git ${args[0]} could not verify local work. Check that Git can read the working tree and resolve any warnings before trying again`);
-}
 
 // The files of the project at `root` with changes not yet committed, new ones among them, as git lists them: none is
 // written, so that what a writer writes stays apart from a session's own changes and from a sync's (#1091). Left out:
@@ -55,7 +43,8 @@ export function held(root) {
   const out = checked(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], 1 << 28,
     r => r.status === 0 && (r.stdout === "" || r.stdout.endsWith("\0")));
   const busy = new Set(out.stdout.split("\0").filter(Boolean).map(l => l.slice(3)));
-  for (const f of busy) if (pinsOnly(root, f)) busy.delete(f);
+  start(busy);
+  for (const f of busy) if (pinsOnly(root, f, (tree, staged) => rememberPin(root, busy, f, tree, staged))) busy.delete(f);
   return busy;
 }
 export { MANIFEST };
@@ -69,9 +58,8 @@ export function writable(p, f, busy) {
   if (st && !st.isFile()) throw new Unwritten(`\`${shown(f)}\` is no regular file`);
   // (the manifest's, beyond its `Core:` line, which a sync's move alone `held` lets through: #1248, point 2)
   if (busy.has(f)) throw new Busy(`\`${shown(f)}\` has changes not yet committed${f === MANIFEST ? " beyond its `Core:` line, whose move by the sync alone is let through" : ""}: commit them or set them aside, then run it again`, f);
-  const ignore = checked(p.root, ["check-ignore", "-q", "--", f], 1 << 20,
-    r => (r.status === 0 || r.status === 1) && r.stdout === "");
-  if (ignore.status === 0) throw new Unwritten(`git ignores \`${shown(f)}\`: take it out of the ignore list and commit it, then run it again`);
+  if (ignored(p.root, f)) throw new Unwritten(`git ignores \`${shown(f)}\`: take it out of the ignore list and commit it, then run it again`);
+  plan(p, f, busy);
 }
 
 // A file's own line ends (#1238), from its raw text (`p.read` turns CRLF into LF): CRLF where every line ends so, else
@@ -79,16 +67,29 @@ export function writable(p, f, busy) {
 export const eolOf = (p, f) => { const raw = p.read(f, true) ?? ""; return /\r\n/u.test(raw) && !/(^|[^\r])\n/u.test(raw) ? "\r\n" : "\n"; };
 export const inEnds = (p, f, text) => eolOf(p, f) === "\r\n" ? text.replace(/\r?\n/gu, "\r\n") : text;
 
-// A file written, its folders made, once `writable` passed.
+// Keep the original approval only until the write. The next writer must match our exact output.
 export function put(p, f, text) {
-  fs.mkdirSync(path.dirname(path.join(p.root, f)), { recursive: true });
-  fs.writeFileSync(path.join(p.root, f), text);
+  const at = path.join(p.root, f), bytes = Buffer.from(text);
+  if (bytes.length > READ_MOST) throw new Unwritten("the proposed file is too large for the step readers");
+  try {
+    if (firstLink(at) || leadsOut(p.root, at)) throw new Unwritten("check the destination for links before running again");
+    fs.mkdirSync(path.dirname(at), { recursive: true });
+    const target = verify(p, f);
+    fs.writeFileSync(at, bytes, { flag: target.digest === null ? "wx" : "w" });
+    target.digest = id(bytes);
+    target.wrote = true;
+    target.run?.set(f, target);
+  } catch (e) {
+    if (e instanceof Unwritten) throw e;
+    throw new Unwritten("a step could not write its file. Check the working tree and permissions before running again");
+  }
 }
 
 // A script of the project's copy run from its root (copy-runs.mjs): { status, out, err }; Unwritten where it cannot run.
-function run(p, script, args, env = {}) {
-  const r = runCopy(p.root, copyAt(p), script, args, env);
+function run(p, script, args, env = {}, destination = undefined) {
+  const r = runCopy(p.root, copyAt(p), script, args, env, destination);
   if (r.refused || r.error) throw new Unwritten(r.refused ?? `${script} could not run (${plain(r.error.message, p.root)})`);
+  if (destination !== undefined && r.status === 0) put(p, destination, r.text);
   return r;
 }
 // (a run's own first failure, its mend with it, where it refused before it wrote)
@@ -177,10 +178,10 @@ export function writeShape(p, busy) {
   writable(p, config.baseline, busy);
   if (p.read(at) === null) { put(p, at, text); wrote.push(at); }
   try {
-    const r = run(p, "shape.mjs", [at, p.read(config.baseline) === null ? "--first" : "--write"], { SHAPE_BASE: "" });
+    const r = run(p, "shape.mjs", [at, p.read(config.baseline) === null ? "--first" : "--write"], { SHAPE_BASE: "" }, config.baseline);
     if (r.status !== 0) throw new Unwritten(`the shape check wrote no baseline: ${refusal(r)}`);
   } catch (e) {
-    for (const f of wrote) fs.rmSync(path.join(p.root, f)); // (the config it wrote for the run taken out again: it wrote nothing)
+    for (const f of wrote) removeCreated(p, f); // (the config it wrote for the run taken out again: it wrote nothing)
     throw e;
   }
   return [...wrote, config.baseline, ...skipWritten(p, [config.baseline], busy)];
@@ -199,7 +200,7 @@ const copiesWriter = (noted, flag, wrote) => (p, busy) => {
   const seen = run(p, "copies.mjs", [config], { COPIES_BASE: "" });
   if (!noted.test(seen.out)) return [];
   writable(p, baseline, busy);
-  const r = run(p, "copies.mjs", [config, flag], { COPIES_BASE: "" });
+  const r = run(p, "copies.mjs", [config, flag], { COPIES_BASE: "" }, baseline);
   if (r.status !== 0) throw new Unwritten(`the copies check ${wrote}: ${refusal(r)}`);
   return [baseline];
 };
@@ -209,7 +210,7 @@ export const writePartsWindows = copiesWriter(NOTED, "--write", "lowered nothing
 // 19 November 2026: the list of what holds the project's own rules, by holders.mjs's own --own --write.
 export function writeHolders(p, busy) {
   writable(p, OWN_HOLDERS, busy);
-  const r = run(p, "holders.mjs", ["--own", "--write"]);
+  const r = run(p, "holders.mjs", ["--own", "--write"], {}, OWN_HOLDERS);
   if (r.status !== 0) throw new Unwritten(`holders.mjs wrote no list: ${refusal(r)}`);
   return [OWN_HOLDERS];
 }

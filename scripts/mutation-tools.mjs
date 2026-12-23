@@ -24,6 +24,8 @@
 // It fails (exit 1) only on an argument it does not know, away from the project's manifest, or with the manifest reached
 // through a link; a manifest or a shape check's config it cannot read yet it says, with the mend, and exits 0 (#1361, point 6).
 // git and Node's own modules.
+// Last line: yes
+// Done: refuse a write before changing the project when Git cannot verify local work.
 import fs from "node:fs";
 import path from "node:path";
 import { copyOf } from "./core-path.mjs";
@@ -302,7 +304,7 @@ async function licencesOf() {
 // The row and the tool's folder written, each through no link, and what is left said; 1 where the manifest is reached
 // through a link by now. The tool's lock file, which a package manager writes and only a script reads, is named under
 // "skip" in the size marks where they can be written (step-writers.mjs, `skipWritten`; #1247, point 2).
-async function writeRow(manifest, row) {
+async function writeRow(manifest, row, busy) {
   const now = written(manifest, row);
   if (now !== manifest) {
     const { at, fail } = manifestAt();
@@ -313,8 +315,8 @@ async function writeRow(manifest, row) {
   const { written: made, blocked } = setUp(".", row), tool = LIST.tools[row.tool], { p, at, config } = await licencesOf();
   for (const f of made) console.log(f.endsWith("package.json") ? `${f}: written, ${tool.package} at ${tool.version}.` : `${f}: written, no install script and no release under a week old.`);
   if (tool?.folder) {
-    const { held, skipWritten } = await import("./step-writers.mjs");
-    for (const f of skipWritten(p, [`${tool.folder}/package-lock.json`], held("."))) console.log(`${f}: ${tool.folder}/package-lock.json named under "skip", a lock file no split lets anyone read less.`);
+    const { skipWritten } = await import("./step-writers.mjs");
+    for (const f of skipWritten(p, [`${tool.folder}/package-lock.json`], busy)) console.log(`${f}: ${tool.folder}/package-lock.json named under "skip", a lock file no split lets anyone read less.`);
   }
   for (const l of [blocked, ...leftFor(tool, f => fs.existsSync(path.join(".", f)), config, at)].filter(Boolean)) console.log(`Left to do: ${l}.`);
   return 0;
@@ -329,6 +331,14 @@ export function readOf(p) {
 }
 
 async function main(argv) {
+  let busy;
+  if (argv.length === 1 && argv[0] === "--write") {
+    const { held } = await import("./step-writers.mjs");
+    try { busy = held("."); } catch {
+      console.error(ownMend`FAIL: Git could not verify local work. Mend: check Git errors and warnings, then run node core/scripts/mutation-tools.mjs --write again`);
+      return 1;
+    }
+  }
   const { fail, advice, manifest, project: p } = readHere(argv);
   if (fail) { console.error(`FAIL: ${fail}`); return 1; }
   if (advice) { console.log(`Not read, so no row is given and nothing written: ${advice}`); return 0; }
@@ -337,7 +347,7 @@ async function main(argv) {
   console.log(`The list gives: ${lineOf(row)}`);
   const line = manifest.split(/\r?\n/u).find(l => l.includes(ROW));
   if (!fillable(manifest) && line !== lineOf(row)) console.log(`${MANIFEST}'s row is the project's own, and stays: ${line}`);
-  else if (argv[0] === "--write") return writeRow(manifest, row);
+  else if (argv[0] === "--write") return writeRow(manifest, row, busy);
   return 0;
 }
 

@@ -5,7 +5,7 @@ import { listForm } from "../copies-values.mjs";
 import { READ_MOST } from "../own-files.mjs";
 import { COST, shown } from "../step-checks.mjs";
 import { runCopy } from "../copy-runs.mjs";
-import { Unwritten, writable } from "../step-writers.mjs";
+import { Unwritten, put, writable } from "../step-writers.mjs";
 import { Unread, copyAt } from "../workflow-calls.mjs";
 
 // (the copies check's config and the baseline it names, read as the check reads them)
@@ -34,8 +34,9 @@ export default { lead: "26 November 2026, the copies check lists the values writ
     const { config, baseline } = baselineOf(p);
     writable(p, baseline, busy);
     // (only where copy-runs.mjs lets the copy run)
-    const r = runCopy(p.root, copyAt(p), "copies.mjs", [config, "--first"], { COPIES_BASE: "" });
+    const r = runCopy(p.root, copyAt(p), "copies.mjs", [config, "--first"], { COPIES_BASE: "" }, baseline);
     if (r.refused) throw new Unwritten(r.refused);
     if (r.error || r.status !== 0) throw new Unwritten(`copies.mjs wrote no list: ${shown((r.err || "").split(/\r?\n/u).find(l => l.startsWith("FAIL")) ?? `it ended with status ${r.status}`)}`);
+    put(p, baseline, r.text);
     return [baseline];
   } };

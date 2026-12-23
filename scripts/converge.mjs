@@ -56,7 +56,7 @@ import { EVERY_TOOL, TOOL_PARTS } from "./kit-tool-parts.mjs";
 import { gone } from "./kit-skills.mjs";
 import { configs, plain, project } from "./steps.mjs";
 import { where as shapeAt } from "./shape.mjs";
-import { Unwritten, writable } from "./step-writers.mjs";
+import { Unwritten, put, writable } from "./step-writers.mjs";
 import { inside } from "./step-paths.mjs";
 import { asText } from "./guards.mjs";
 import { started } from "./started.mjs";
@@ -236,8 +236,7 @@ export function merged(root, busy) {
     const r = keysMerged(now, want, asksOf(which.get(to)));
     if (r.left) { out.push({ lead: MERGED, why: `\`${to}\` ${r.left}` }); continue; }
     if (!r.text) continue;
-    try { writable(p, to, busy); } catch (e) { if (!(e instanceof Unwritten)) throw e; out.push({ lead: MERGED, why: plain(e.message, root), ...(e.file ? { busy: e.file } : {}) }); continue; }
-    fs.writeFileSync(path.join(root, to), r.text);
+    try { writable(p, to, busy); put(p, to, r.text); } catch (e) { if (!(e instanceof Unwritten)) throw e; out.push({ lead: MERGED, why: plain(e.message, root), ...(e.file ? { busy: e.file } : {}) }); continue; }
     wrote.push(to);
   }
   return wrote.length ? [{ lead: MERGED, wrote, mend: null }, ...out] : out;

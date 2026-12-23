@@ -57,6 +57,7 @@ import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 import { leadsFrom, movedMap } from "./moved.mjs";
+import { stepOutput } from "./step-output.mjs";
 guardProcess();
 
 guard(import.meta.url); // (an error it does not catch fails with its mend: mend.mjs)
@@ -346,8 +347,8 @@ if (process.argv.includes("--write-names")) {
   const there = fs.existsSync(LIST), had = there ? listOf(text(LIST)) : null;
   if (there && !had) { console.error(ownMend`FAIL: ${LIST} cannot be read as { "names": [{ "file", "name" }] }. Mend: delete it and run this again, which writes it anew`); process.exit(1); }
   const keep = [...new Map(names.found.filter(x => !had || had.has(nameKey(x))).map(x => [nameKey(x), { file: x.file, name: x.name }])).values()];
-  fs.mkdirSync("checks", { recursive: true });
-  fs.writeFileSync(LIST, `${JSON.stringify({ names: keep }, null, 2)}\n`);
+  stepOutput.mkdirSync("checks", { recursive: true });
+  stepOutput.writeFileSync(LIST, `${JSON.stringify({ names: keep }, null, 2)}\n`);
   console.log(`wrote ${LIST}: ${keep.length} names in the descriptions that stand nowhere`);
   process.exit(0);
 }

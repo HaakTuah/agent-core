@@ -3,6 +3,8 @@
 // those alone is let through to the writers (step-writers.mjs, `held`; #1094 for the manifest, #1248, point 4 for a
 // workflow), and its pins, read before the writers' writes are set aside (steps.mjs, `setAside`), are put back after,
 // so the sync's own move stays in its pull request.
+// Last line: yes
+// Done: put pins back only into the unchanged, ordinary destination restored by the steps.
 import fs from "node:fs";
 import path from "node:path";
 import { CORE_SOURCE as A } from "./core-address.mjs";
@@ -11,6 +13,7 @@ import { ownText, readOwn } from "./own-read.mjs";
 import { onlyWorkflowPins, rewritePins, workflowPins } from "./workflow-pins.mjs";
 import { WORKFLOW } from "./power.mjs";
 import { guardProcess } from "./revision.mjs";
+import { checked } from "./step-targets.mjs";
 import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
@@ -25,13 +28,14 @@ const lf = t => t.replace(/\r\n/gu, "\n"), all = (t, re) => re.global ? [...t.ma
 
 // Whether `f`, in the project at `root`, differs from its last commit, in the index and in the tree, in its pins alone
 // (line ends read as one, as git with core.autocrlf writes a tree the blob holds with LF alone).
-export function pinsOnly(root, f) {
+export function pinsOnly(root, f, accept = undefined) {
   const re = pinsIn(f);
   if (!re) return false;
-  const at = rev => { try { return gitExec(["show", `${rev}:${f}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; } };
+  const at = rev => { try { return checked(root, ["show", `${rev}:${f}`]).stdout; } catch { return null; } };
   const tree = ownText(path.join(root, f), { root }); // (gone or no file of the project's: not its pins alone)
-  const head = at("HEAD"), but = t => lf(t).replace(PIN_LINE, "");
-  return head !== null && [at(""), tree].every(t => t !== null && (f === MANIFEST ? but(t) === but(head) : onlyWorkflowPins(lf(head), lf(t))));
+  const head = at("HEAD"), staged = at(""), but = t => lf(t).replace(PIN_LINE, "");
+  return head !== null && [staged, tree].every(t => t !== null && (f === MANIFEST ? but(t) === but(head) : onlyWorkflowPins(lf(head), lf(t))))
+    && (!accept || accept(tree, staged));
 }
 
 // Save the manifest line or the identity and pin of each job call before setting the writes aside.
@@ -48,12 +52,12 @@ export function pinsOf(root, files) {
 
 // Each file's pins put back where `pinsOf` read them, in their order, once its writes were set aside; a file whose
 // count of pins changed meanwhile is left as it stands, since which pin is which can no longer be told, and returned.
-export function pinsBack(root, pins) {
+export function pinsBack(root, pins, verify = undefined) {
   const left = [];
   for (const [f, list] of Object.entries(pins)) {
     const at = path.join(root, f);
     if (!fs.existsSync(at)) continue;
-    const text = readOwn(at, { root });
+    const text = readOwn(at, { root, single: true, linked: false });
     let next;
     if (f === MANIFEST) {
       if (all(text, PIN_LINE).length !== list.length) { left.push(f); continue; }
@@ -67,7 +71,10 @@ export function pinsBack(root, pins) {
       }
       next = rewritePins(text, pins, (_, i) => list.calls[i].sha);
     }
-    if (next !== text) fs.writeFileSync(at, next);
+    if (next !== text) {
+      verify?.(f, text);
+      fs.writeFileSync(at, next);
+    }
   }
   return left;
 }
