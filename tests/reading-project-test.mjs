@@ -244,6 +244,7 @@ fs.writeFileSync(path.join(project, "pipe.mjs"), `
     if (cmd === "git" && fault && (args.includes(fault.arg) || args.includes(fault.blob)) && (!fault.update || fault.update === updates)) {
       if (fault.elapsed !== undefined) Date.now = () => fault.elapsed;
       Object.assign(result, fault.change);
+      if (fault.warning && result.stderr !== null) result.stderr = "private-sample";
     }
     return result;
   };
@@ -323,6 +324,25 @@ for (const fault of [
 const interrupted = withFault({ arg, blob, change: { signal: "SIGTERM" } }, ...retired);
 ok(interrupted.status === 1 && interrupted.stdout === "" && interrupted.stderr === baseFailure,
   "interactive reading reports an interrupted base lookup with its remedy", interrupted.stdout + interrupted.stderr);
+// Git can skip an unreadable directory and still return success, even alongside a known test.
+const skipped = { arg: "--others", warning: true };
+for (const stdout of ["", ".github/workflows/ci.yml\0"]) {
+  const result = withFault({ ...skipped, change: { stdout } }, ...retired, "--line");
+  ok(result.status === 1 && result.stdout === "" && result.stderr === unavailable,
+    `a diagnostic with ${stdout ? "partial" : "empty"} untracked output supplies no reading line`);
+}
+const unsure = withFault(skipped, ...retired);
+ok(unsure.status === 0 && unsure.stderr === "" && /changed paths could not be read.*--path/u.test(unsure.stdout) &&
+  !/private-sample|qa\/run\.js/u.test(unsure.stdout), "interactive reading gives recovery without private diagnostics or partial paths");
+git("update-ref", "refs/remotes/origin/main", "HEAD");
+const quiet = withFault(skipped, "--hook");
+ok(quiet.status === 0 && quiet.stdout === "" && quiet.stderr === "", "the hook withholds even the known test on an incomplete listing");
+const warned = withFault({ arg: "diff", warning: true }, ...retired, "--line");
+ok(warned.status === 0 && warned.stderr === "" && listed(warned.stdout)?.includes("core/tasks/tests.md"),
+  "a diff warning such as line-ending conversion still permits the retired test's reading");
+const suite = withFault({ arg: "elsewhere", warning: true }, ...retired, "--line");
+ok(suite.status === 1 && suite.stdout === "" && suite.stderr === diagnostic,
+  "a warning only while listing the configured suite gives its own remedy");
 fs.writeFileSync(path.join(project, "core/tasks/test-writing.md"), "# Test writing\n");
 for (const command of commands) {
   const finding = invoke(command, "--check");
