@@ -20,8 +20,16 @@ const copy = () => library(sparse, prefix);
 fs.mkdirSync(path.join(sparse, prefix, "tasks"), { recursive: true });
 fs.writeFileSync(path.join(sparse, prefix, module), "# M\n\nRead for the kind `test`.\n");
 ok(eq(kindsOf(copy()).get("test"), [module]), "absent optional folders leave the test guidance intact");
+const shared = "roles/shared/git.md";
+for (const [file, text] of Object.entries(texts)) {
+  fs.mkdirSync(path.join(sparse, prefix, path.dirname(file)), { recursive: true });
+  fs.writeFileSync(path.join(sparse, prefix, file), text);
+}
+const selected = (all, text) => taken(all, leftOut(text, knownOf(all)), prefix);
+const omit = "Modules: `work.md`.\nNot taken: `git.md`.";
+ok(reading(selected(copy(), omit), { role: "design" }).start.includes(shared), "a role still brings its shared guide through another role");
 for (const [method, target, why] of [
-  ["lstatSync", "tasks", "list"], ["readdirSync", "tasks", "list"], ["openSync", module, "read"],
+  ["lstatSync", "tasks", "list"], ["readdirSync", "tasks", "list"], ["openSync", module, "read"], ["openSync", shared, "read"],
 ]) {
   const original = fs[method], at = path.join(sparse, prefix, target);
   const stub = mock.method(fs, method, (file, ...args) => {
@@ -30,16 +38,26 @@ for (const [method, target, why] of [
   });
   const refused = action => {
     try { action(); return false; }
-    catch ({ message }) { return mended(message) && message.includes(`cannot ${why}`) && message.includes("tasks/") && !message.includes(sparse) && !message.includes("private"); }
+    catch ({ message }) {
+      return mended(message) && message.includes(`cannot ${why}`) && message.includes(target === shared ? "roles/shared/" : "tasks/") &&
+        !message.includes(sparse) && !message.includes("private") && !message.includes("git.md");
+    }
   };
   try {
     ok(refused(() => faults(copy(), () => true)), `the check reports ${method} failure without naming private files`);
     ok(refused(() => taken(copy(), new Set())), `${method} failure cannot shorten the required reading`);
     if (target === module) {
-      const all = copy(), select = text => taken(all, leftOut(text, knownOf(all)), prefix);
+      const all = copy(), excluded = selected(all, "Modules: `tests.md`.\nNot taken: `private.md`.");
       ok(refused(() => kindsOf(all)) && refused(() => calledByPaths(all, ["tests/a.js"])), "raw lists of kinds and paths also refuse an unread module");
-      ok(eq(select("Modules: `tests.md`.\nNot taken: `private.md`.").modules, {}) && refused(() => select("Modules: all.")),
+      ok(eq(Object.keys(excluded.modules), Object.keys(all.modules).filter(f => f !== module)) && refused(() => selected(all, "Modules: all.")),
         "the checkout can omit an unread module without losing the base's requirement");
+    }
+    if (target === shared) {
+      const lib = selected(copy(), omit);
+      for (const role of ["builder", "design"]) ok(refused(() => reading(lib, { role })), `the ${role} requires a readable start`);
+      ok(refused(() => faults(lib, () => true)), "the check needs every role's start even when the guide exists");
+      ok(eq(reading(lib, { role: "reviewer" }).start, [FLOOR, "roles/reviewer.md", "tasks/guidelines.md", "tasks/work.md"]) &&
+        eq(calledByPaths(lib, []), []), "an unrelated role and the path list keep the exclusion");
     }
   } finally { stub.mock.restore(); }
 }

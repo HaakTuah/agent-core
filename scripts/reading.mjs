@@ -14,8 +14,8 @@
 // A role's file opens "Read ... by the role `<its file's name>`". A project gives its own paths a kind in a config of
 // its own, checks/reading.json (or .github/reading.json): { "paths": { "src/screens/": "screen" } }. A test path gives
 // the kind test by the shape check's "tests", else by its folder or name (#2127). The paths of the
-// core's copy are no change of the project's, and call for nothing; a module its manifest leaves out is never named,
-// nor, from a project's root, a file of core-changes/, the core's own rules for one kind of change (#1202).
+// core's copy are no change of the project's, and call for nothing. A project's task calls for neither a module its
+// manifest leaves out nor a file of core-changes/, the core's own rules for one kind of change (#1202).
 // It needs only that a tool can run a command and read a file: no tool's own import or hook. A hook may call it:
 // work-saved.sh, beside this file, does at a session's start, handing node the copy merged into main, so this file
 // stands alone (Node's own modules, git and gh only, nothing beside it), and with --hook it reads the roles, the
@@ -23,6 +23,8 @@
 // reaches a session's start by this line but the fact that a path changed. It reads only, with the git settings that
 // run commands turned off, and what it reads of an issue is data: a label or a word there picks among the core's own
 // files and can name no other.
+// Last line: yes
+// Done: Reject invalid reading declarations and role starts in --check, and stop if a required module or role cannot be read from the checkout.
 //
 //   node core/scripts/reading.mjs <role> [--tool <t>]... [--kind <k>]... [--issue <n or an inbox file>] [--path <p>]...
 //   node core/scripts/reading.mjs <role> --changed [<base>]   for the paths changed since <base> (where the branch
@@ -277,10 +279,10 @@ export function library(dir, prefix) {
 }
 
 // The checkout and its base can leave out different modules. Check each selection independently.
-function readable(lib, modules = lib.modules) {
-  const file = lib.unread?.find(f => Object.hasOwn(lib.roles, f) || Object.hasOwn(modules, f));
+function readable(lib, required = null) {
+  const file = lib.unread?.find(f => Object.hasOwn(lib.roles, f) || Object.hasOwn(lib.modules, f) || required?.has(f));
   if (file) throw new UnreadPaths(ownMend`FAIL: cannot read a Markdown file in the core's ${path.posix.dirname(file)}/. Mend: restore readable regular files of at most 64 MiB each and run again`);
-  return { roles: lib.roles, modules };
+  return lib;
 }
 
 // How a manifest's lines "Kinds:", "Modules:" and "Not taken:" are read, here because this script stands alone (it imports no
@@ -385,7 +387,8 @@ export const bareModules = manifest => (({ line, kinds }) => kinds !== undefined
 // (THERE).
 export function taken(lib, out, prefix = "") {
   const entries = Object.entries(lib.modules).filter(([f]) => !f.startsWith(`${prefix ? HERE : THERE}/`) && (f.startsWith("floor/") || f.startsWith(`${HERE}/`) || !out.has(path.posix.basename(f))));
-  return readable(lib, Object.fromEntries(entries));
+  // A role can still require a guide that the task leaves out. Keep the failure until we know the role.
+  return readable({ roles: lib.roles, modules: Object.fromEntries(entries), ...(lib.unread && { unread: lib.unread }) });
 }
 
 // The kinds a project gives its own paths, [{ path, kind }], from its config's text ({ "paths": { "<path>": "<kind>" } }).
@@ -609,6 +612,7 @@ export function reading(lib, { role, tools = [], kinds = [], paths = [], named =
   const take = f => { if (start.includes(f)) return; start.push(f); for (const g of lib.roles[f]?.start ?? []) take(g); };
   take(file);
   for (const f of parts.start) take(f);
+  if (lib.unread) readable(lib, new Set([...start, ...named]));
   const call = c => { if (!start.includes(c.file) && !task.has(c.file)) task.set(c.file, c.why); };
   parts.task.forEach(call);
   for (const f of named) call({ file: f, why: "the issue names it" });
@@ -690,8 +694,8 @@ function moduleFaults(file, w, named) {
   return found;
 }
 export function faults(lib, exists) {
-  readable(lib);
   const named = new Set(Object.values(lib.roles).flatMap(r => r.start ?? []));
+  readable(lib, named);
   return [...Object.entries(lib.roles).flatMap(([f, r]) => roleFaults(f, r, exists)), ...Object.entries(lib.modules).flatMap(([f, w]) => moduleFaults(f, w, named.has(f)))];
 }
 
