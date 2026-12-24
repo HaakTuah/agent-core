@@ -440,12 +440,13 @@ function pathMap(text, paths = [], within = null) {
   return { own, incomplete };
 }
 
-function pathConfig(read, paths, within) {
+export function pathConfig(read, paths, within) {
   for (const file of OWN) {
     const text = read(file);
     if (text === null) continue;
+    if (text === undefined) return { own: [], unread: file, damaged: null };
     const { own, incomplete } = pathMap(text, paths, within);
-    return { own, damaged: incomplete ? file : null };
+    return { own, unread: null, damaged: incomplete ? file : null };
   }
   return null;
 }
@@ -776,11 +777,7 @@ const git = (dir, ...args) => gitOutput(dir, args);
 function gitOutput(dir, args, { requireQuiet = false } = {}) {
   const left = until - Date.now();
   if (left <= 0) return null;
-  const env = { ...gitEnv, ...QUIET };
-  // Inherited pathspec modes conflict with literal lookups. Keep them for suite matching.
-  if (args[0] === "--literal-pathspecs") {
-    for (const key of Object.keys(env)) if (/^GIT_(?:GLOB|NOGLOB|ICASE)_PATHSPECS$/iu.test(key)) delete env[key];
-  }
+  const env = args[0] === "--literal-pathspecs" ? literalEnv(gitEnv) : { ...gitEnv, ...QUIET };
   const r = spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", ...args], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", requireQuiet ? "pipe" : "ignore"], timeout: Math.min(10000, left), env });
   if (requireQuiet && r.stderr !== "") return null;
   return r.status === 0 && !r.error && !r.signal ? r.stdout : null;
@@ -874,15 +871,29 @@ async function taskPaths(argv, dir, prefix, manifest, all) {
     previous, diff, target };
 }
 
-// Only a successful empty listing establishes absence. Read the exact blob the listing names.
-function baseFile(dir, base, file) {
-  const entry = git(dir, "--literal-pathspecs", "--no-replace-objects", "ls-tree", "-lz", "--full-tree", "--end-of-options", base, "--", file);
+// Inherited pathspec modes conflict with literal lookups. Keep them for suite matching.
+export function literalEnv(source) {
+  const env = { ...source, ...QUIET };
+  for (const key of Object.keys(env)) if (/^GIT_(?:GLOB|NOGLOB|ICASE)_PATHSPECS$/iu.test(key)) delete env[key];
+  return env;
+}
+
+// Only a successful empty listing establishes absence (null). Anything short of
+// the exact regular blob is unread (undefined). Each caller supplies its guarded Git.
+export function committedFile(query, base, file) {
+  const entry = query("--literal-pathspecs", "--no-replace-objects", "ls-tree", "-lz", "--full-tree", "--end-of-options", base, "--", file);
   if (entry === "") return null;
   const blob = /^100(?:644|755) blob ([0-9a-f]{40}|[0-9a-f]{64}) +(\d+)\t([^\0]+)\0$/u.exec(entry ?? "");
   if (blob && blob[3] === file) {
-    const text = git(dir, "--no-replace-objects", "cat-file", "blob", blob[1]);
+    const text = query("--no-replace-objects", "cat-file", "blob", blob[1]);
     if (text !== null && Buffer.byteLength(text) === Number(blob[2])) return text;
   }
+  return undefined;
+}
+
+function baseFile(dir, base, file) {
+  const text = committedFile((...args) => git(dir, ...args), base, file);
+  if (text !== undefined) return text;
   throw new UnreadPaths(ownMend`FAIL: the base reading configuration could not be read in full. Mend: check that Git can read the regular files on the base, then rerun --changed`);
 }
 

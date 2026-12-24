@@ -1,16 +1,17 @@
 // Checks the line "Read for it:" (scripts/pr-reads.mjs, run by scripts/pr-description.mjs): what the paths a pull request changes call for. Split from pr-description-test.mjs (#888); run by the core's tests workflow (.github/workflows/tests.yml).
 //
 //   node tests/pr-description-reads-test.mjs
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { calledFor, coreHere } from "../scripts/pr-reads.mjs";
+import { calledFor } from "../scripts/pr-description.mjs";
+import { coreHere } from "../scripts/pr-reads.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { lineMend } from "../scripts/reading.mjs";
-import { gitSupportsAttrs, run } from "../scripts/reading-scratch.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { gitSupportsAttrs, run, scratchProject } from "../scripts/reading-scratch.mjs";
+import { ghStandIn, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
 import { foregroundMaintenance } from "../scripts/scratch-git.mjs";
 
 let failed = 0;
@@ -160,5 +161,79 @@ const ok = (cond, what, got = "") => { console.log(`${cond ? "ok  " : "FAIL"} ${
   put("src/a.js", "1\n"); git("add", "-A"); git("commit", "-q", "-m", "a change");
   put("lib/core/roles/a.md", "a\n"); put("lib/core/floor/security.md", "f\n"); // (filled as a library's checkout fills it, in no commit)
   ok(JSON.stringify(coreHere(carried)) === JSON.stringify({ at: "lib/core/", mend: null }), "a project whose base holds rules at its root beside its manifest is not read as the core's own repository", JSON.stringify(coreHere(carried)));
+}
+// #3262: a successful check of known guides alone cannot establish a complete list.
+{
+  const primary = "checks/reading.json", alternate = ".github/reading.json";
+  const sample = "lab/sample.js", script = "core/scripts/pr-description.mjs";
+  const { tmp, project, git, at } = scratchProject("description-paths-", {
+    copy: ["scripts", "floor", "roles", "tasks", "tools", "kinds", "setup/rules"],
+    files: {
+      "core-manifest.md": `Core: ${CORE} at ${"a".repeat(40)}, copied whole under core/\nFloor: whole. Kinds: none.\n`,
+      [primary]: '{"paths":{"lab/":"test","lab/*.js":"New Kind"}}',
+      [alternate]: '{"paths":{"lab/":"update"}}'
+    }
+  });
+  const { env, ghData } = ghStandIn(scratchEnv(tmp, tmp), tmp, tmp);
+  const write = (name, text) => fs.writeFileSync(path.join(project, name), text);
+  const commit = () => { git("add", "-A"); git("commit", "-q", "-m", "sample"); };
+  const edit = () => { write(sample, git("rev-parse", "HEAD")); commit(); };
+  const check = (line = "") => {
+    const base = git("rev-parse", "HEAD^1").trim(), date = "2026-11-16T00:00:00Z";
+    fs.writeFileSync(ghData, JSON.stringify({
+      "/commits": [{ sha: base, commit: { committer: { date } } }],
+      "/contents/": { content: fs.readFileSync(path.join(project, script), "base64") }
+    }));
+    const body = `## What the owner can try\n## Readings taken\n${line}\nWaits on: nothing`;
+    return spawnSync(process.execPath, [script], { cwd: project, encoding: "utf8",
+      env: { ...env, GITHUB_REPOSITORY: "someone/project", PR_CREATED: date, BASE_SHA: base, PR_BODY: body } });
+  };
+  const three = "Read for it: `core/tasks/tests.md`, `core/tasks/test-strength.md`, `core/tasks/test-writing.md`";
+  const complete = /ok +the description lists what its changed paths call for/u;
+  const verified = r => r.status === 0 && complete.test(r.stdout) && !r.stdout.includes("::warning::");
+  const incomplete = (r, file) => /::warning::.*Read for it:.*base.*Mend:/u.test(r.stdout) && r.stdout.includes(file)
+    && !complete.test(r.stdout) && !/New Kind|private-value/u.test(r.stdout + r.stderr);
+  const missing = (r, name) => r.status === 1 && r.stdout.includes(name) && mended(r.stdout, { from: project });
+
+  fs.mkdirSync(path.join(project, "lab"));
+  edit();
+  const mixed = check(three), omitted = check();
+  ok(mixed.status === 0 && incomplete(mixed, primary) && /Mend:.*JSON.*path/iu.test(mixed.stdout),
+    "known guides suffice but a matching bad kind prevents an all-clear and names the repair");
+  ok(missing(omitted, "core/tasks/tests.md") && incomplete(omitted, primary),
+    "the missing guides still fail alongside the warning");
+  write(primary, '{"paths":{"lab/":"test","lab/*.js":"update"}}');
+  edit();
+  const repair = check(three);
+  ok(repair.status === 0 && incomplete(repair, primary), "repairing the map in the PR leaves the base in force");
+  edit();
+  const repaired = at("builder", "--changed", "HEAD^1", "--line");
+  ok(missing(check(three), "core/tasks/updates.md") && repaired.status === 0 && verified(check(repaired.out)),
+    "after repair the new obligation applies and the generated line satisfies it");
+
+  write(primary, '{"paths":{"lab/":"test","lab/*.js":"local-kind","other/":"New Kind"}}');
+  commit(); edit();
+  ok(verified(check(three)), "a local kind and unrelated damage preserve a complete comparison and shadow the alternate");
+  write(primary, '{"paths":{"lab/":"<private-value>"}}');
+  commit(); edit();
+  const none = check();
+  ok(none.status === 0 && incomplete(none, primary), "no usable entry still leaves an explicit gap");
+  fs.unlinkSync(path.join(project, primary));
+  fs.mkdirSync(path.join(project, primary));
+  write(primary + "/private-value", "");
+  commit(); edit();
+  const unread = check();
+  ok(unread.status === 0 && incomplete(unread, primary) && /regular file/iu.test(unread.stdout),
+    "a non-file cannot establish absence or allow the alternate");
+  fs.rmSync(path.join(project, primary), { recursive: true });
+  commit(); edit();
+  ok(missing(check(), "core/tasks/updates.md"), "only absence admits the valid alternate");
+  write(alternate, '{"paths":private-value}');
+  commit(); edit();
+  const malformed = check();
+  ok(malformed.status === 0 && incomplete(malformed, alternate), "invalid JSON names the alternate without its contents");
+  fs.unlinkSync(path.join(project, alternate));
+  commit(); edit();
+  ok(verified(check()), "two absent settings need no repair");
 }
 process.exit(failed ? 1 : 0);

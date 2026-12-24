@@ -26,7 +26,8 @@
 // it:". A renamed file counts by both its names, and the paths of the core's copy, in a project, by neither: a sync
 // moves them, and the core's own pull request held them to their reading. A pull request whose paths call for nothing
 // needs no line, and where the change cannot be read (a checkout without the base) nothing is asked. The kinds a
-// project gives its own paths (its reading config) are read as the base holds them.
+// project gives its own paths (its reading config) are read as the base holds them. An incomplete
+// map warns without excusing known requirements or preventing a repair.
 // It asks in the same way, of a pull request opened since the copy on its base held DONE_SINCE, how done will be judged
 // (tasks/done-when.md; #305): a feature's issue it adds to the *progress file* has the heading "Done when", lines the
 // description holds are in the form, and one that closes a feature's issue says what it ran and saw for each line, as
@@ -93,7 +94,7 @@ import { outlineCheck } from "./pr-outline.mjs";
 import { NO_COST, costMend } from "./pr-cost.mjs";
 import { headMends, headOf } from "./pr-head.mjs";
 import { HEADING, HOLDS, entriesChanged, entriesMend, numberMend } from "./pr-number.mjs";
-import { calledFor, coreHere } from "./pr-reads.mjs";
+import { calledFor, coreHere, readingFor } from "./pr-reads.mjs";
 import { MANIFEST_MAX, REASONS, UNREADABLE, differencesAdded, reasonsMend } from "./pr-reasons.mjs";
 import { OBVIOUS, obviousLines, obviousMend } from "./pr-obvious.mjs";
 import { BASE_FORM, HOST_TIME, WAITS, heldAt, hostTime, outOfForm, repoInForm, waitsMend, waitsOn } from "./pr-waits.mjs";
@@ -298,12 +299,13 @@ if (guard(import.meta.url)) {
         ownMend`the description of this pull request labelled hardening lacks a kind of weakness. Mend: add a line "Hardens against: <kind>" in the same general words the pull request uses, never how to attack it`);
     }
     if (created >= READS_SINCE && then?.includes("export const READS_SINCE")) {
-      const called = calledFor(process.cwd());
+      const { called, warning } = readingFor(process.cwd());
+      if (warning) console.log(opener("warning") + logged(warning));
       if (called === null) uncompared.push("the line that lists what the changed paths call for");
       else {
         const mend = lineMend(process.env.PR_BODY, called, `node ${here.at ?? ""}scripts/reading.mjs builder --changed --line`);
         if (mend) fail("roles/builder.md: Read by task, twice", mend);
-        else console.log(`ok   the description lists what its changed paths call for (${called.length} file${called.length === 1 ? "" : "s"})`);
+        else if (!warning) console.log(`ok   the description lists what its changed paths call for (${called.length} file${called.length === 1 ? "" : "s"})`);
       }
     } else skip(READS_SINCE, "the line that lists what the changed paths call for");
     const bugs = bugsAsked(created, then), outlined = outlineAsked(created, then), lined = lineAsked(created, then), speed = speedAsked(created, then);
