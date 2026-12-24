@@ -10,6 +10,8 @@ import { started } from "../scripts/started.mjs";
 
 // Half-open spans between actual source lines. Any edit restores the whole file until
 // someone reviews the exclusions anew. No markers in the rules, no second text to update.
+const testSelection = ["- **A pull request", "- **A time mark"];
+const testFailures = ["- **A test that fails", "- **A long measurement"];
 const spans = {
   "AGENTS.md": ["f99360925cad1cda", ["The slots here", "## The queue"],
     ["- **Whose words", "- **Who builds"], ["  - To plan, delegate", "  - Apply \"Owner decisions"],
@@ -32,11 +34,10 @@ const spans = {
   "tasks/code-shape.md": ["ec38d01db9d309e4", ["- **Never worse", "- **Only the owner"],
     ["- **Between systems", "- **One program"], ["- **A boundary that crosses", "- **The build"],
     ["- **Adding a thing", "- **A port"], ["- **Near-copies", "**What has no mark"]],
-  "tasks/tests.md": ["c148c3fadd496d21", ["- **A pull request", "- **A time mark"],
-    ["- **A test that fails", "- **A long measurement"]],
+  "tasks/tests.md": ["c148c3fadd496d21", testSelection, testFailures],
   "tasks/reviews.md": ["3d0a658b2f0a0179", ["**Which:", "2. **No sign"], ["3. **Security", "   - In paired mode"],
     ["   - **A fix of a weakness", "   - **A fix is checked"],
-    ["   - **What a posted review declares", "4. **The design"],
+    ["   - **What a posted review declares", "5. **When a PR passes"],
     ["7. **The fallback", "9. The core tests"]],
 };
 
@@ -48,6 +49,7 @@ const reviewer = {
     ["- **Whose words", "- **Who builds"], ["  - To plan, delegate", "  - Favour blockers"],
     ["- **This repository uses direct", "- **Reports from projects"], ["## Review guidelines"]],
   "tools/other-builders.md": [["- Report anything missing"]],
+  "tasks/tests.md": [testSelection, ["- **A test that reaches the network", "- **A test that guards"], testFailures],
 };
 
 function excerpt(file, text, role) {

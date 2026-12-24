@@ -62,6 +62,19 @@ try {
     const start = plan.match(/^Start: (.+)$/m)[1].split(" ");
     const task = plan.match(/^Task: (.+)$/m)[1].split(" ");
     assert.deepEqual(start.filter(file => task.includes(file)), [], "Keep even conditional task files out of Start");
+    const required = task.includes("|") ? task.slice(0, task.indexOf("|")) : task;
+    const delivered = read(args, ...required);
+    for (const [file, lead] of [
+      ["tasks/reviews.md", "4. **The design check:"],
+      ["tasks/tests.md", "- **A test that reaches the network"],
+    ]) {
+      assert.ok(required.includes(file), file + " belongs in the initial task reading");
+      const whole = source(file);
+      const passage = whole.split(/(?=^(?:\d+\.|-) \*\*)/m).find(part => part.startsWith(lead));
+      assert.ok(passage, lead);
+      const copies = args[0] === "reviewer" || delivered.includes(whole) ? 1 : 0;
+      assert.equal(delivered.split(passage).length - 1, copies, lead);
+    }
     // The guide and floor are already in context. Request just two missing readings together.
     assert.deepEqual(cli([...args, "--read", "AGENTS.md", "--read", "tasks/bugs.md"]),
       { status: 0, out: read(args, "AGENTS.md") + "\n" + source("tasks/bugs.md") });
