@@ -39,7 +39,7 @@
 //   node core/scripts/reading.mjs --kinds                     each kind, with the files it calls for
 //   node scripts/reading.mjs --check                          in the core: every module and role says when it is read
 //   ... | node --input-type=module - --hook                   the start hook's line: what the branch's changed paths
-//                                                             call for, and nothing where they call for none
+//                                                             call for, noting an incomplete map on main
 // From a project's root (the core's copy under core/), or the core's own.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -897,8 +897,7 @@ function baseRequired(dir, { base, paths, prefix, all, specs, nowTest }) {
   return { ...pathReading(lib, paths, config?.own ?? [], within, isTest), damaged: config?.damaged };
 }
 // The start hook's line: what the paths changed on the checked-out branch call for, by the roles, modules and config
-// of main's own tree (the copy at the manifest's path where main holds one), named by main's files alone; null where
-// they call for nothing, or main cannot be read.
+// of main's own tree (the copy at the manifest's path where main holds one), named by main's files alone.
 // How the start hook reads a file or folder of the core: git's `command` ("show", or "ls-tree" with `flag`) on `f`, a
 // path within the core, from main's tree, or, where the manifest says a library carries the core and main holds it as
 // a submodule, from the library's commit main pins, in the submodule's own repository, both with no replaced objects.
@@ -912,6 +911,22 @@ function treeOf(dir, manifest, prefix) {
     pin ??= git(dir, "--no-replace-objects", "rev-parse", `${MAIN}:${library.slice(0, -1)}`)?.trim() ?? "";
     return /^[0-9a-f]{40}$/u.test(pin ?? "") ? ask(path.join(dir, library), pin, command, flag, `${prefix.slice(library.length)}${f}`) : null;
   };
+}
+function hookReading(dir, lib, paths, prefix, tests) {
+  if (!paths.length || !tests) return null;
+  const within = budget();
+  let config;
+  try {
+    config = prefix ? pathConfig(file => baseFile(dir, MAIN, file), paths, within) : null;
+  } catch (error) {
+    // A failed Git read cannot establish absence or justify using the alternate.
+    if (error instanceof UnreadPaths) return null;
+    throw error;
+  }
+  const called = calledByPaths(lib, paths, config?.own, within, file => tests.has(file));
+  const warning = config?.damaged ? `Reading list incomplete. Check \`${config.damaged}\` on main and propose a fix for its JSON or path kinds.` : null;
+  const said = called.length ? `What this branch has changed calls for ${called.map(c => `\`${prefix}${c.file}\``).join(", ")}: read each whole before going on (\`node ${prefix}scripts/reading.mjs <your role> --changed\` says why).` : null;
+  return [warning, said].filter(Boolean).join(" ");
 }
 export function hookLine(dir, ms = 8000) {
   until = Date.now() + ms;
@@ -927,12 +942,10 @@ export function hookLine(dir, ms = 8000) {
   const core = gather(f => inCore("show", null, f), list);
   const lib = taken(core, leftOut(manifest ?? "", knownOf(core)), prefix), paths = ownOf(changed(dir) ?? [], prefix);
   const tests = testCases(paths, paths.length ? testSpecs(manifest, read) : null, specs => changed(dir, undefined, specs, attributeArgs(specs, MAIN)));
-  const called = tests && calledByPaths(lib, paths, prefix ? ownPaths(OWN.map(read).find(text => text !== null)) : [], budget(), file => tests.has(file));
+  const said = hookReading(dir, lib, paths, prefix, tests);
   const late = Date.now() >= until;
   until = Infinity;
-  // A partial list would name too little when the suite is unread or the budget ran out.
-  const said = called?.length && !late ? `What this branch has changed calls for ${called.map(c => `\`${prefix}${c.file}\``).join(", ")}: read each whole before going on (\`node ${prefix}scripts/reading.mjs <your role> --changed\` says why).` : null;
-  return [both, said].filter(Boolean).join("\n") || null;
+  return [both, late ? null : said].filter(Boolean).join("\n") || null;
 }
 // The modes that print of the core alone: the check, the kinds. Null where the arguments ask neither.
 // The check, run in the core alone, reads both places, the project's (THERE) among them, which taken() leaves out here.

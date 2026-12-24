@@ -370,7 +370,8 @@ for (const file of [primary, alternate]) {
     `path guidance returns when ${file} is readable`);
   if (file === primary) {
     fs.writeFileSync(first, '{"paths":[]}');
-    ok(eq(testLine("lab/sample.js"), []), "an invalid paths object gives no kinds and still shadows the alternate");
+    const array = invoke([reader], ...mapped);
+    ok(incomplete(array, primary) && eq(listed(array.stdout), []), "an invalid paths object fails with a remedy and still shadows the alternate", array.stdout + array.stderr);
   }
   fs.rmSync(path.join(project, file));
 }
@@ -484,6 +485,17 @@ fs.writeFileSync(path.join(project, "lab/sample.js"), "x");
 const afterLab = changedPlan(), updates = "core/tasks/updates.md";
 ok(incomplete(afterLab, primary) && listed(afterLab.stdout)?.includes(updates),
   "the new path makes the plan incomplete without hiding its valid guide", afterLab.stdout + afterLab.stderr);
+git("update-ref", "refs/remotes/origin/main", "HEAD");
+const mapArg = `refs/remotes/origin/main:${primary}`, mapBlob = git("rev-parse", mapArg).trim();
+for (const [cause, fault] of Object.entries({
+  failed: { change: { error: { code: "ENOBUFS" } } },
+  truncated: { change: { stdout: "{}" } },
+  late: { elapsed: 8000 },
+})) {
+  const skippedMap = withFault({ arg: mapArg, blob: mapBlob, ...fault }, "--hook");
+  ok(skippedMap.status === 0 && skippedMap.stdout === "" && skippedMap.stderr === "",
+    `a ${cause} read of main's map withholds the whole reminder`, skippedMap.stdout + skippedMap.stderr);
+}
 fs.writeFileSync(first, '{"paths":{"lab/":"screen"}}');
 for (const repair of ["replace", "remove"]) {
   if (repair === "remove") fs.rmSync(first);
