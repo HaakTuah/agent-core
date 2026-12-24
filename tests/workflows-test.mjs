@@ -597,10 +597,8 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     return someSelection(allowed, enabled => enabled.some((on, i) => on && selected[i]) && check(enabled)
       && !check(enabled.map((on, i) => on && !selected[i])));
   };
-  const stepResult = ran => {
-    const outcome = ran ? "success" : "skipped";
-    return { outcome, conclusion: outcome };
-  };
+  const stepStatus = outcome => ({ outcome, conclusion: outcome });
+  const stepResult = ran => stepStatus(ran ? "success" : "skipped");
   const partCoverage = (steps, runs) => {
     const groups = runs.map(({ ctx, node, rows }) => ({
       ctx, node, jobs: rows.map(row => ({ row, actual: {}, fixed: {} })),
@@ -800,10 +798,16 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
       `Node setup in ${job} always uses its pinned version file, has a five-minute step limit and fails the job if setup fails (#3025)`, JSON.stringify(setups));
     afterNode[job] = jobSteps.slice(jobSteps.indexOf(setup) + 1).filter(s => s.id !== "job_timeout_warning");
   }
+  // Setup cannot continue on error. Only its status is known when predicting eligibility.
+  const successfulSetup = modeled({ node_setup: stepResult(true) }, "steps");
   const afterSetup = (step, { event_name, matrix, RUN }, outcome, state) => holds(step.if, {
     matrix, github: { event_name }, runner: { os: matrix.os === "windows-latest" ? "Windows" : "Linux", arch: "X64" }, env: { RUN },
-    steps: { node_setup: { outcome } },
+    steps: outcome === "success" ? successfulSetup : { node_setup: stepStatus(outcome) },
   }, state);
+  const onSuccess = condition => afterSetup({ if: condition }, { event_name: "schedule", matrix: suites[1][0], RUN: "all" }, "success", states[0]);
+  ok(onSuccess("steps.node_setup.conclusion == 'success'")
+    && !onSuccess("steps.node_setup.outcome == 'success' && steps.node_setup.conclusion != 'success'"),
+    "successful Node setup exposes matching outcome and conclusion to the network steps (#733)");
   const events = ["pull_request", "push", "schedule", "workflow_dispatch"];
   const suiteSteps = tests.jobs.suites.steps;
   // #733, point 9. tests-run.mjs needs the network marker to route these files. It cannot tell whether the step runs.
@@ -839,7 +843,9 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
       }
     }
   };
-  const mismatch = networkMismatch();
+  let mismatch;
+  try { mismatch = networkMismatch(); }
+  catch (error) { mismatch = `${error.message}. Mend: verify the prerequisite and model it before relying on it in tests.yml.`; }
   ok(!mismatch, "tests.yml enables each selected network test only in its dedicated jobs (#733)", mismatch);
   const ranWithoutNode = [];
   for (const [job, rows] of Object.entries({ suites, upgrade: upgrades })) {
@@ -956,7 +962,7 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     const windows = matrix.os === "windows-latest", pull = event === "pull_request" && !windows && matrix.node === ".node-version";
     const measures = pull && matrix.parts === "writes", verifies = measures || (pull && matrix.parts === "rest");
     const runs = (step, { RUN = "all", outcome = "success", cancelled = false, failed = false } = {}) => holds(step.if, {
-      matrix, github: { event_name: event }, runner: { os: windows ? "Windows" : "Linux" }, env: { RUN }, steps: { mutation: { outcome }, node_setup: { outcome: "success" } },
+      matrix, github: { event_name: event }, runner: { os: windows ? "Windows" : "Linux" }, env: { RUN }, steps: { mutation: { outcome }, node_setup: stepResult(true) },
     }, { failed, cancelled });
     const eligible = s => s === base ? verifies : measures;
     if ((measures && !runs(passedStep)) || mutation.some(s => runs(s) !== eligible(s) || runs(s, { failed: true }) !== eligible(s) || runs(s, { cancelled: true }))
