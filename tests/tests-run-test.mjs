@@ -1,7 +1,7 @@
 // Tests the runner of the core's tests in its tests workflow (scripts/tests-run.mjs; #1133): a test file added to
 // tests/ runs, in its part, with no change under .github/; each file runs in the part tests/parts.json gives it, or its
 // default there, on Linux alone where the map says so, of those the selection names; a failure names the file and its
-// mend; and what the map gets wrong is said with its mend. Node's own modules.
+// mend; and what the map gets wrong is said with its mend. Uses the core's YAML and bash readers.
 //
 //   node tests/tests-run-test.mjs
 import { spawnSync } from "node:child_process";
@@ -18,24 +18,30 @@ let failed = 0, count = 0;
 const ok = (cond, what) => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}`); } };
 
 // ---- the lines that run a test themselves ----
-const forms = [
-  "        run: node tests/a-test.mjs",
-  '        run: node tests/b-test.mjs --part "$PART"',
-  "        run: node scripts/shape.mjs .github/shape.json --suite upgrade -- node tests/c-test.mjs --part \"$PART\"",
-  '          for part in $STAGED; do node tests/d-test.mjs --part "$part" || failed=1; done',
-  "        run: node --no-warnings tests/e-test.mjs",
-].join("\n");
+const forms = `steps:
+  - run: node tests/a-test.mjs
+  - run: node tests/b-test.mjs --part "$PART"
+  - run: node scripts/shape.mjs .github/shape.json --suite upgrade -- node tests/c-test.mjs --part "$PART"
+  - run: |
+      for part in $STAGED; do node tests/d-test.mjs --part "$part" || failed=1; done
+  - run: node --no-warnings tests/e-test.mjs`;
 ok([..."abcde"].every(x => runIn(forms).has(`tests/${x}-test.mjs`)) && runIn(forms).size === 5,
   "a test run by a line, after node's options, another script's `--`, or in a loop, is read as run");
-const named = [
-  "# node tests/a-test.mjs, in a comment",
-  "        if: ${{ contains(env.RUN, ' tests/b-test.mjs ') }}",
-  "        run: node tests/c-test.mjsx",
-  "        run: node tests/d-test.mjs.bak",
-  "        run: echo tests/e-test.mjs",
-  "        run: nodex tests/f-test.mjs",
-].join("\n");
-ok(runIn(named).size === 0, "a test named only in a comment, a step's condition, as part of a longer name or after another program is not read as run");
+const named = `steps:
+  # node tests/a-test.mjs, in a comment
+  - if: \${{ contains(env.RUN, ' tests/b-test.mjs ') }}
+    run: node tests/c-test.mjsx
+  - run: node tests/d-test.mjs.bak
+  - run: echo tests/e-test.mjs
+  - run: nodex tests/f-test.mjs
+  - run: node tests/control-test.mjs`;
+ok([...runIn(named)].join() === "tests/control-test.mjs", "only the control runs, ignoring comments, conditions, longer names and other programs");
+const forwarded = `steps:
+  - run: node scripts/printer.mjs --outside --read-status node ./tests/a-test.mjs
+  - run: node ./scripts/shape.mjs --suite upgrade -- node tests/b-test.mjs
+  - run: node scripts/printer.mjs --report node tests/c-test.mjs`;
+ok([...runIn(forwarded)].sort().join() === "tests/a-test.mjs,tests/b-test.mjs,tests/c-test.mjs",
+  "printer flags and a suite with the default config forward the program");
 
 // ---- the plan ----
 const map = { default: "third", linux: new Set(["tests/l-test.mjs"]), parts: { "tests/z-test.mjs": "rest", "tests/o-test.mjs": "rest", "tests/l-test.mjs": "rest", "tests/k-test.mjs": "core", "tests/gone-test.mjs": "rest" } };
@@ -85,7 +91,9 @@ ok(freed.status === 0 && freed.stderr === "" && !fs.existsSync(slow) && !fs.exis
 // ---- what holds it: a test added runs, in its part, with no change under .github/ ----
 const made = scratchDir("tests-run-");
 try {
-  for (const f of ["scripts/tests-run.mjs", "scripts/not-run.mjs", "scripts/tests-named.mjs", "scripts/tests-parts.mjs", "scripts/guards.mjs", "scripts/own-mend.mjs", "scripts/mend.mjs", "scripts/own-read.mjs", "scripts/revision.mjs", "scripts/tool-hooks.mjs", "scripts/git-entry.mjs", "scripts/started.mjs", WORKFLOW, MAP]) {
+  // Keep the runner's root here and resolve its imports beside the core's locked packages.
+  fs.symlinkSync(path.join(root, "scripts"), path.join(made, "scripts"), "junction");
+  for (const f of [WORKFLOW, MAP]) {
     fs.mkdirSync(path.dirname(path.join(made, f)), { recursive: true });
     fs.copyFileSync(path.join(root, f), path.join(made, f));
   }
@@ -93,7 +101,7 @@ try {
   for (const f of fs.readdirSync(path.join(root, "tests")).filter(f => f.endsWith("-test.mjs"))) fs.writeFileSync(path.join(made, "tests", f), "");
   const defaultPart = JSON.parse(fs.readFileSync(path.join(root, MAP), "utf8")).default;
   fs.writeFileSync(path.join(made, "tests/zz-scratch-added-test.mjs"), "console.log('ok   the scratch test ran');\n");
-  const runner = (parts, env = {}, ...more) => spawnSync(process.execPath, ["scripts/tests-run.mjs", parts, ...more], { cwd: made, encoding: "utf8", env: { ...process.env, RUN: "", ...env } });
+  const runner = (parts, env = {}, ...more) => spawnSync(process.execPath, ["--preserve-symlinks-main", "scripts/tests-run.mjs", parts, ...more], { cwd: made, encoding: "utf8", env: { ...process.env, RUN: "", ...env } });
   const listed = runner(defaultPart, {}, "--list"), elsewhere = runner("rest", {}, "--list");
   ok(listed.status === 0 && listed.stdout.split("\n").includes("tests/zz-scratch-added-test.mjs") && !elsewhere.stdout.includes("zz-scratch-added"),
     `a test file added to tests/ runs in the default part, and in no other, with the workflow and the map as they stand`, listed.stderr);
@@ -102,6 +110,10 @@ try {
     "and it runs, its output passed on and its seconds said", ran.stdout + ran.stderr);
   ok(fs.readFileSync(path.join(made, WORKFLOW), "utf8") === fs.readFileSync(path.join(root, WORKFLOW), "utf8") && report(made).status === 0,
     "with no change under .github/, and the check that each test runs passes on it", report(made).err.join(" | "));
+  // Process and output cases need only the batch. Spare each child a parse of all the real steps.
+  const workflow = path.join(made, WORKFLOW), separate = runIn(fs.readFileSync(workflow, "utf8"));
+  for (const f of separate) fs.rmSync(path.join(made, f));
+  fs.writeFileSync(workflow, "");
   const dashed = "tests/-scratch-mapped-test.mjs", ordinary = "tests/zz-scratch-added-test.mjs";
   const mapped = fs.readFileSync(path.join(made, MAP), "utf8"), pair = JSON.parse(mapped);
   Object.assign(pair.parts, { [dashed]: "rest", [ordinary]: "rest" });
@@ -127,7 +139,7 @@ try {
     "a test that leaves a child holding its streams does not hold the runner, and its last lines, a \"not run:\" one among them, are still read where they come in the drain's time (#2019, point 2)", `${took} ms\n${left.stdout}${left.stderr}`);
   // (a spawn that fails emits "error" and "close" but never "exit": the runner fails it, never exits 0 having run nothing; #2019, point 2)
   fs.writeFileSync(path.join(made, "unspawnable.mjs"), "import cp from 'node:child_process';\nimport { syncBuiltinESMExports } from 'node:module';\nconst real = cp.spawn;\ncp.spawn = (cmd, ...rest) => real('/nonexistent-binary-for-the-test', ...rest);\nsyncBuiltinESMExports();\n");
-  const unspawned = spawnSync(process.execPath, ["--import", "./unspawnable.mjs", "scripts/tests-run.mjs", defaultPart], { cwd: made, encoding: "utf8", env: { ...process.env, RUN: " tests/zz-scratch-added-test.mjs " } });
+  const unspawned = spawnSync(process.execPath, ["--preserve-symlinks-main", "--import", "./unspawnable.mjs", "scripts/tests-run.mjs", defaultPart], { cwd: made, encoding: "utf8", env: { ...process.env, RUN: " tests/zz-scratch-added-test.mjs " } });
   ok(unspawned.status === 1 && /1 failed/u.test(unspawned.stdout) && /failed in [\d.]+ s \(spawn/u.test(unspawned.stdout),
     "a test whose spawn fails is counted failed and the runner exits 1, never 0 with nothing run (#2019, point 2)", unspawned.stdout + unspawned.stderr);
   fs.writeFileSync(path.join(made, "tests/zz-scratch-fails-test.mjs"), "console.error('FAIL one case');\nprocess.exit(1);\n");
@@ -164,6 +176,8 @@ try {
     "only the assigned part carries the report, regardless of the file name");
   fs.writeFileSync(path.join(made, MAP), mapped);
   // (a test renamed: it runs in the default part until its line moves, which the check asks, outside .github/ too)
+  for (const f of separate) fs.writeFileSync(path.join(made, f), "");
+  fs.copyFileSync(path.join(root, WORKFLOW), workflow);
   fs.renameSync(path.join(made, "tests/versions-test.mjs"), path.join(made, "tests/versions-renamed-test.mjs"));
   const renamed = report(made);
   ok(runner(defaultPart, {}, "--list").stdout.includes("tests/versions-renamed-test.mjs") && renamed.status === 1 && renamed.err.length === 1 && renamed.err[0].includes("tests/versions-test.mjs is no test") && mended(renamed.err.join("\n"), { from: made }),
