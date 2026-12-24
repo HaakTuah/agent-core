@@ -111,10 +111,32 @@ const upgrade = run(moved, tool, "--write");
 ok(suggested(upgrade) && upgrade.out.includes("node core/scripts/scripts/strength.mjs with STRENGTH_BASE")
   && fs.readFileSync(at, "utf8").includes("node core/scripts/scripts/stryker.mjs --tool checks/mutation"),
   "the tool row and workflow instructions use the same declared copy");
+const matching = run(moved, tool, "--write");
+ok(suggested(matching) && matching.out.startsWith("Read: ") && matching.out.includes(`${manifest} holds that row already.`)
+  && matching.out.includes("Left to do: "), "a matching tool row still gives the read summary and outstanding work", matching.out);
 
 // The configured tests matter even with the shape check itself turned off.
 const off = original + "\n| *shape check* | `none`: kept off";
 const unchanged = before => fs.readFileSync(path.join(dir, manifest), "utf8") === before && !fs.existsSync(path.join(dir, "checks/mutation"));
+const kept = /is the project's own.*\bstays\b/u;
+const localReason = "| *mutation tool* | `none`: local mutation testing is handled separately |";
+const localCommand = "| *mutation tool* | `node local-mutation.js {lines} {report}` |";
+for (const [kind, row, detail] of [
+  ["local reason", localReason, "local mutation testing is handled separately"],
+  ["custom command", localCommand, "local-mutation.js"],
+]) {
+  put(manifest, row);
+  const preview = advise();
+  const previewLines = preview.out.trimEnd().split(/\r?\n/u);
+  ok(suggested(preview) && previewLines.length === 3 && kept.test(previewLines[0])
+    && previewLines[1].startsWith("Read: ") && previewLines[2].startsWith("The list gives: ")
+    && !preview.out.includes(detail) && unchanged(row), `${kind} comes first in read-only advice without echoing its contents`, preview.out);
+  const write = run(dir, tool, "--write");
+  const writeLines = write.out.trimEnd().split(/\r?\n/u);
+  ok(write.status === 0 && writeLines.length === 2 && kept.test(writeLines[0]) && /^Nothing was written\.?$/iu.test(writeLines[1])
+    && !/Read:|The list gives:|Stryker|Left to do:/iu.test(write.out) && !write.out.includes(detail) && unchanged(row),
+    `${kind} makes --write report only the retained setting and that nothing was written`, write.out);
+}
 function unclear(before) {
   put(manifest, before);
   const r = run(dir, tool, "--write"), pending = notDone(dir, all);
@@ -123,6 +145,11 @@ function unclear(before) {
   return r.status === 0 && /^Not read.*shape check's config.*Mend:/mu.test(r.out) && !/private-|The list gives|Read:/u.test(r.out) && unchanged(before);
 }
 put("checks/shape.json", "private-invalid");
+put(manifest, localReason);
+const unreadLocal = run(dir, tool, "--write");
+ok(unreadLocal.status === 0 && /^Not read.*shape check's config.*Mend:/mu.test(unreadLocal.out)
+  && !/private-|The list gives|Read:/u.test(unreadLocal.out) && !kept.test(unreadLocal.out) && unchanged(localReason),
+  "unreadable configuration still takes precedence over a project choice", unreadLocal.out);
 ok(unclear(off + " |"), "malformed config gives no advice, write or step credit");
 fs.unlinkSync(path.join(dir, "checks/shape.json"));
 fs.mkdirSync(path.join(dir, "checks/shape.json"));

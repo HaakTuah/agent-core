@@ -356,11 +356,19 @@ async function main(argv) {
   if (fail) { console.error(`FAIL: ${fail}`); return 1; }
   if (advice) { console.log(`Not read, so no row is given and nothing written: ${advice}`); return 0; }
   const row = rowFor(p);
-  console.log(readOf(p));
-  console.log(`The list gives: ${lineOf(row)}`);
+  const listed = lineOf(row);
+  const write = argv[0] === "--write";
   const line = manifest.split(/\r?\n/u).find(l => l.includes(ROW));
-  if (!fillable(manifest) && line !== lineOf(row)) console.log(`${MANIFEST}'s row is the project's own, and stays: ${line}`);
-  else if (argv[0] === "--write") return writeRow({ manifest, files, copy: p.copy }, row, busy);
+  if (!fillable(manifest) && line !== listed) {
+    console.log(`This is the project's own mutation setting. It stays in ${MANIFEST}.`);
+    if (write) {
+      console.log("Nothing was written.");
+      return 0;
+    }
+  }
+  console.log(readOf(p));
+  console.log(`The list gives: ${listed}`);
+  if (write) return writeRow({ manifest, files, copy: p.copy }, row, busy);
   return 0;
 }
 
