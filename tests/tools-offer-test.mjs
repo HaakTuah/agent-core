@@ -3,28 +3,26 @@
 // column, a file no cell names, a map with no day, a session of its own whose file says no day (#492), a helper that reads a page for another session whose file says none (#2306) and a part that leaves out a way a review is asked, or names the ways
 // out of order (#397), fails, saying its mend; and so does a part of tasks/ways.md out of its form (#397); and the table
 // is read with its part in the hidden place (#692, point 13's plan, step 4). Its tests workflow runs it on every pull
-// request here. Node's own modules.
+// request here. Git and Node's own modules.
 //
 //   node tests/tools-offer-test.mjs
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { strongest } from "../scripts/staged/adviser-starts.mjs";
+import { gitExec } from "../scripts/git-entry.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { readWithHidden } from "../scripts/hidden.mjs";
 import { fired } from "../scripts/rule.mjs";
-import { scratch, scratchDir } from "../scripts/scratch-core.mjs";
-import { PLACE, TOOL_DIRS, WAYS, table, tableFiles, wrong } from "../scripts/tools-offer.mjs";
+import { scratchDir, scratchRepositories } from "../scripts/scratch-core.mjs";
+import { PLACE, WAYS, table, tableFiles, wrong } from "../scripts/tools-offer.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1200)}`}`); } };
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tools = JSON.parse(fs.readFileSync(path.join(root, "scripts/staged-tools.json"), "utf8")).tools;
-// (the files of a tool's own folders, of the folders the table may stand in and the root's Markdown files, read from the
-// checkout in place of the list of git's the script asks for; so a clean checkout, as CI's is: a file a tool wrote there
-// and git does not track fails the first case)
-const under = d => fs.readdirSync(path.join(root, d), { withFileTypes: true }).flatMap(e => (e.isDirectory() ? under(`${d}/${e.name}`) : [`${d}/${e.name}`]));
-const tracked = [...[...TOOL_DIRS, "tasks", "core-changes"].filter(d => fs.existsSync(path.join(root, d))).flatMap(under), ...fs.readdirSync(root).filter(f => /\.md$/u.test(f))];
+// Use the index for path names and the working tree for their contents, as the command does.
+const tracked = gitExec(["-C", root, "ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
 const disk = f => fs.readFileSync(path.join(root, f), "utf8");
 const [home] = tableFiles(tracked, disk), text = disk(home);
 // (the core's table with the cell of one row and one tool's column written anew)
@@ -51,7 +49,19 @@ const kiroNotYet = table(text).rows.filter(r => r.cells[table(text).tools.findIn
 ok(kiroNotYet > 0 && noIssue.wrong.length === kiroNotYet && noIssue.wrong.every(w => w.includes("names no issue") && mended(`FAIL ${w}`)), "a not yet whose column names no issue fails, each such cell; one that names its own (#400) passes", noIssue.wrong.join("\n"));
 ok(says(check(cell("The orchestrator", "Kiro", "not yet: soon")), "in none of the three forms"), "a not yet naming no issue number fails");
 {
-  const { core, run } = scratch("offer-rules-"), script = "scripts/tools-offer.mjs";
+  // A new repository loses the original's local ignore rules. Copy only indexed paths into it.
+  const { fresh, git, run } = scratchRepositories("offer-rules-"), core = fresh("the-core"), script = "scripts/tools-offer.mjs";
+  const included = new Set(["", ...tracked]);
+  for (const file of tracked) {
+    for (let dir = path.posix.dirname(file); dir !== "." && !included.has(dir); dir = path.posix.dirname(dir)) included.add(dir);
+  }
+  fs.cpSync(root, core, {
+    recursive: true,
+    verbatimSymlinks: true,
+    filter: from => included.has(path.relative(root, from).split(path.sep).join("/")),
+  });
+  git(core, "add", "-f", "-A");
+  git(core, "commit", "-q", "-m", "the core as it stands");
   const all = fired(script, root);
   ok(all && fired(script, root, "[]") === all, "an empty offer report keeps all rules");
   const bad = cell("The orchestrator", "Kiro", "not yet: soon");
@@ -163,7 +173,7 @@ ok(says(withWays(waysText.replace("- *Installs:* none: a terminal", "- *Installs
   // (a tool's part a setup moved there whole still stands for the column that names it and the cells that name it)
   const lost = w => w.some(l => l.includes("which is no file in the repository") || /names tools\/\S+, which is not there/u.test(l));
   ok(lost(wrong({ root: at, tools, tracked: [`hidden/${home}`] }).wrong), "a tool's part that stands nowhere fails");
-  for (const f of fs.readdirSync(path.join(root, "tools")).filter(f => f.endsWith(".md"))) put(`hidden/tools/${f}`, readWithHidden(root, `tools/${f}`));
+  for (const f of tracked.filter(f => /^tools\/[^/]+\.md$/u.test(f))) put(`hidden/${f}`, readWithHidden(root, f));
   ok(!lost(wrong({ root: at, tools, tracked: [`hidden/${home}`] }).wrong), "and one that stands in the hidden place alone is there");
   fs.rmSync(at, { recursive: true, force: true });
 }
