@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { DEFAULT, MANIFEST, OWN as CORE_OWN, readCore } from "./core-path.mjs";
 import { coreAtBase } from "./owner-yes.mjs";
-import { OWN, attributeArgs, attributeSourceAvailable, calledByPaths, coreAt, knownOf, leftOut, library, ownOf, ownPaths, pathIn, regular, shown, taken, testSpecs, testsByPath, whole } from "./reading.mjs";
+import { attributeArgs, attributeSourceAvailable, budget, calledByPaths, committedFile, coreAt, knownOf, leftOut, library, literalEnv, ownOf, pathConfig, pathIn, regular, shown, taken, testSpecs, testsByPath, whole } from "./reading.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -19,15 +19,19 @@ guardProcess();
 // modules' own lines are the copy's, which core.yml holds to the core's. Null where the change cannot be read; a git
 // read that did not finish throws, with its mend (whole(), reading.mjs).
 export function calledFor(dir) {
+  return readingFor(dir).called;
+}
+
+// Keep the state of the comparison separate from the guides a description must list.
+export function readingFor(dir) {
   const git = (...args) => whole(gitSync(args, { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26 }));
   const changed = (...specs) => {
     const attrs = attributeArgs(specs, "HEAD^1");
     return attributeSourceAvailable(dir, attrs) ? git(...attrs, "diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD", "--", ...specs) : null;
   };
   const prefix = coreAt(dir), diff = prefix === null ? null : changed();
-  if (diff === null) return null;
+  if (diff === null) return { called: null, warning: null };
   const read = f => git("show", `HEAD^1:${f}`);
-  const own = prefix ? ownPaths(OWN.map(read).find(text => text !== null)) : [];
   const all = library(dir, prefix);
   // (a link among the modules is read as no file: a failure with its mend, never a module that asks nothing; each
   // printed as shown() writes it, so that no name reads as a line of the script's own)
@@ -36,7 +40,22 @@ export function calledFor(dir) {
   const lib = taken(all, leftOut(manifest ?? "", knownOf(all)), prefix);
   const paths = ownOf(diff.split("\0").filter(Boolean), prefix);
   const isTest = testsByPath(paths, paths.length ? testSpecs(manifest, read) : null, specs => changed(...specs)?.split("\0"));
-  return calledByPaths(lib, paths, own, undefined, isTest).map(c => ({ ...c, file: `${prefix}${c.file}` }));
+  const within = budget();
+  const config = prefix && paths.length ? baseMap(dir, paths, within) : null;
+  const called = calledByPaths(lib, paths, config?.own, within, isTest).map(c => ({ ...c, file: `${prefix}${c.file}` }));
+  return { called, warning: mapWarning(config) };
+}
+
+function baseMap(dir, paths, within) {
+  const env = literalEnv(process.env);
+  const query = (...args) => whole(gitSync(args, { cwd: dir, env, encoding: "utf8", maxBuffer: 1 << 26 }));
+  return pathConfig(file => committedFile(query, "HEAD^1", file), paths, within);
+}
+
+function mapWarning(config) {
+  if (config?.unread) return ownMend`"Read for it:" is only partly verified. Git could not read ${config.unread} on the base in full. Mend: check the first parent and restore a readable regular file, then rerun the check. Review the changed paths for missing guides`;
+  if (config?.damaged) return ownMend`"Read for it:" is only partly verified. ${config.damaged} on the base cannot supply all path kinds. Mend: check the changed paths for missing guides and propose a fix to the JSON mapping from path patterns to kinds such as "test"`;
+  return null;
 }
 
 // Where the core lies at the head of the checkout at `dir`, as coreAt finds it, with the failure's mend where the
