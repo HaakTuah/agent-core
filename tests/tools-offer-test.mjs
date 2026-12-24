@@ -49,16 +49,21 @@ const kiroNotYet = table(text).rows.filter(r => r.cells[table(text).tools.findIn
 ok(kiroNotYet > 0 && noIssue.wrong.length === kiroNotYet && noIssue.wrong.every(w => w.includes("names no issue") && mended(`FAIL ${w}`)), "a not yet whose column names no issue fails, each such cell; one that names its own (#400) passes", noIssue.wrong.join("\n"));
 ok(says(check(cell("The orchestrator", "Kiro", "not yet: soon")), "in none of the three forms"), "a not yet naming no issue number fails");
 {
-  // A new repository loses the original's local ignore rules. Copy only indexed paths into it.
+  // A new repository loses the original's local ignore rules. Copy only regular files named by the index.
   const { fresh, git, run } = scratchRepositories("offer-rules-"), core = fresh("the-core"), script = "scripts/tools-offer.mjs";
-  const included = new Set(["", ...tracked]);
+  const files = new Set(tracked), directories = new Set([""]);
   for (const file of tracked) {
-    for (let dir = path.posix.dirname(file); dir !== "." && !included.has(dir); dir = path.posix.dirname(dir)) included.add(dir);
+    for (let dir = path.posix.dirname(file); dir !== "." && !directories.has(dir); dir = path.posix.dirname(dir)) directories.add(dir);
   }
   fs.cpSync(root, core, {
     recursive: true,
-    verbatimSymlinks: true,
-    filter: from => included.has(path.relative(root, from).split(path.sep).join("/")),
+    filter: from => {
+      const relative = path.relative(root, from).split(path.sep).join("/");
+      const file = files.has(relative), directory = directories.has(relative);
+      if (!file && !directory) return false;
+      const stat = fs.lstatSync(from, { throwIfNoEntry: false });
+      return stat !== undefined && ((file && stat.isFile()) || (directory && stat.isDirectory()));
+    },
   });
   git(core, "add", "-f", "-A");
   git(core, "commit", "-q", "-m", "the core as it stands");
