@@ -34,6 +34,8 @@
 //                                                             With --line, only the line
 //                                                             "Read for it:" for the pull request's description.
 //                                                             An unreadable comparison fails without a line.
+//                                                             A damaged map marks known choices incomplete.
+//                                                             Only damage still in the checkout fails the plan.
 //   node core/scripts/reading.mjs --kinds                     each kind, with the files it calls for
 //   node scripts/reading.mjs --check                          in the core: every module and role says when it is read
 //   ... | node --input-type=module - --hook                   the start hook's line: what the branch's changed paths
@@ -419,12 +421,33 @@ export function taken(lib, out, prefix = "") {
 
 // The kinds a project gives its own paths, [{ path, kind }], from its config's text ({ "paths": { "<path>": "<kind>" } }).
 export const OWN = ["checks/reading.json", ".github/reading.json"];
-const pathConfig = read => OWN.reduce((text, file) => text ?? read(file), null);
-export function ownPaths(text) {
-  let paths = null;
-  if (!text) return [];
-  try { paths = JSON.parse(String(text)).paths; } catch { /* (no valid map: no path of its own has a kind) */ }
-  return Object.entries(paths !== null && typeof paths === "object" && !Array.isArray(paths) ? paths : {}).filter(([p, k]) => p && typeof k === "string" && WORD.test(k)).map(([p, kind]) => ({ path: p, kind }));
+export function ownPaths(text) { return pathMap(text).own; }
+
+// Keep every usable entry, including project-defined kinds. A bad kind matters only
+// where its pattern matches. An unreadable map cannot narrow that uncertainty.
+function pathMap(text, paths = [], within = null) {
+  let config;
+  try { config = JSON.parse(String(text)); } catch { /* report the file, never the parser's excerpt */ }
+  const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
+  if (!object(config) || (config.paths !== undefined && !object(config.paths))) return { own: [], incomplete: true };
+  const own = [];
+  let incomplete = false;
+  for (const [path, kind] of Object.entries(config.paths ?? {})) {
+    if (!path) continue;
+    if (typeof kind === "string" && WORD.test(kind)) own.push({ path, kind });
+    else incomplete ||= paths.some(file => matches(path, file, within));
+  }
+  return { own, incomplete };
+}
+
+function pathConfig(read, paths, within) {
+  for (const file of OWN) {
+    const text = read(file);
+    if (text === null) continue;
+    const { own, incomplete } = pathMap(text, paths, within);
+    return { own, damaged: incomplete ? file : null };
+  }
+  return null;
 }
 
 // The shared shape manifest reader lives here so the start hook can use it on stdin.
@@ -846,9 +869,9 @@ async function taskPaths(argv, dir, prefix, manifest, all) {
   const nowTest = testsByPath(paths, specs, wanted => changed(dir, base, wanted));
   const virtual = explicit.length && Array.isArray(specs) ? (await import("./reading-pathspec.mjs")).matchTestPaths : null;
   const handTest = testsByPath(explicit, specs, wanted => virtual?.(dir, explicit, wanted) ?? null);
-  const previous = paths.length ? baseRequired(dir, { base, paths, prefix, all, specs, nowTest }) : { calls: [], setup: false };
+  const previous = paths.length ? baseRequired(dir, { base, paths, prefix, all, specs, nowTest }) : { calls: [], setup: false, damaged: null };
   return { paths: [...new Set([...explicit, ...paths])], isTest: file => handTest(file) || nowTest(file),
-    required: previous.calls, baseSetup: previous.setup, diff, target };
+    previous, diff, target };
 }
 
 // Only a successful empty listing establishes absence. Read the exact blob the listing names.
@@ -870,8 +893,8 @@ function baseRequired(dir, { base, paths, prefix, all, specs, nowTest }) {
   const attrs = attributeArgs(baseSpecs, base);
   const isTest = !attrs.length && JSON.stringify(baseSpecs) === JSON.stringify(specs) ? nowTest : testsByPath(paths, baseSpecs, wanted => changed(dir, base, wanted, attrs));
   const lib = taken(all, leftOut(manifest, knownOf(all)), prefix);
-  const own = prefix ? ownPaths(pathConfig(from)) : [];
-  return pathReading(lib, paths, own, budget(), isTest);
+  const within = budget(), config = prefix ? pathConfig(from, paths, within) : null;
+  return { ...pathReading(lib, paths, config?.own ?? [], within, isTest), damaged: config?.damaged };
 }
 // The start hook's line: what the paths changed on the checked-out branch call for, by the roles, modules and config
 // of main's own tree (the copy at the manifest's path where main holds one), named by main's files alone; null where
@@ -951,6 +974,14 @@ function missingContext(argv, task, diff) {
   return (argv.includes("--changed") && diff === null) || task.issues.some(body => typeof body !== "string");
 }
 
+function checkoutMap(dir, prefix, paths, within, baseDamage) {
+  const config = prefix && paths.length ? pathConfig(f => checkoutSetting(dir, f), paths, within) : undefined;
+  const damaged = config?.damaged;
+  const warning = damaged ? `incomplete mapping in ${damaged}`
+    : baseDamage ? `incomplete mapping in ${baseDamage} on the base` : "";
+  return { own: config?.own, damaged, warning, missingMap: config === null };
+}
+
 async function main(argv) {
   const dir = process.cwd();
   if (argv.includes("--hook")) { const line = hookLine(dir); if (line) console.log(line); return 0; }
@@ -961,23 +992,28 @@ async function main(argv) {
   const mode = alone(argv, dir, prefix, lib, all);
   if (mode !== null) return mode;
   const role = argv[0] && !argv[0].startsWith("--") ? argv[0] : "", tools = many(argv, "--tool"), task = taskOf(argv, dir, lib, self);
-  const { paths, isTest, required, diff, target, baseSetup } = await taskPaths(argv, dir, prefix, manifest, all);
-  const config = prefix && paths.length ? pathConfig(f => checkoutSetting(dir, f)) : undefined;
-  const own = ownPaths(config);
+  const { paths, isTest, previous, diff, target } = await taskPaths(argv, dir, prefix, manifest, all);
+  const within = budget();
+  const { own, damaged, warning, missingMap } = checkoutMap(dir, prefix, paths, within, previous.damaged);
   if (argv.includes("--line")) {
-    line([...calledByPaths(lib, paths, own, budget(), isTest), ...required], at);
-    return 0;
+    line([...calledByPaths(lib, paths, own, within, isTest), ...previous.calls], at, warning);
+    return mapStatus(damaged);
   }
   const loaded = lone(tools) ? importedBy(f => regular(dir, f), "CLAUDE.md", prefix) : [];
-  const got = reading(lib, { role, tools, kinds: task.kinds, paths, named: task.named, own, isTest, loaded,
-    keepGuides: baseSetup || missingContext(argv, task, diff) });
+  const got = reading(lib, { role, tools, kinds: task.kinds, paths, named: task.named, own, within, isTest, loaded,
+    keepGuides: Boolean(warning) || previous.setup || missingContext(argv, task, diff) });
   // An invalid role argument stops the plan before a rule can fire.
   if (got.invalidRole) await noRuleFired();
   if (got.error) { console.error(`FAIL: ${got.error}`); return 1; }
   const held = new Set([...got.start, ...(got.loaded ?? []), ...got.task.map(c => c.file)]);
-  got.task.push(...required.filter(c => !held.has(c.file)));
-  print(role, got, f => displayedPath(at(f)), tools.length > 0, changedNotes(argv, { diff, config, self }, task.notes));
+  got.task.push(...previous.calls.filter(c => !held.has(c.file)));
+  print(role, got, f => displayedPath(at(f)), tools.length > 0, changedNotes(argv, { diff, missingMap, self }, task.notes), warning);
   if (argv.includes("--changed")) await reportSystems(dir, core, diff, target, task.issues);
+  return mapStatus(damaged);
+}
+
+function mapStatus(file) {
+  if (file) throw new UnreadPaths(ownMend`FAIL: ${file} cannot supply all path kinds. Mend: use a JSON object with "paths" mapping patterns to kinds like "test" (a lowercase letter followed by up to 39 lowercase letters, digits or hyphens), then run again`);
   return 0;
 }
 // A missing report never blocks the reading or changes the machine-readable description line.
@@ -998,22 +1034,23 @@ async function reportSystems(dir, { manifest, prefix }, diff, target, issues) {
   } catch { console.log("Changed systems: report unavailable. Review the shape config, changed paths and issue together."); }
 }
 
-function changedNotes(argv, { diff, config, self }, notes) {
+function changedNotes(argv, { diff, missingMap, self }, notes) {
   if (argv.includes("--changed") && diff === null) notes.push("the changed paths could not be read from git: give each with --path for current rules only. Resolve any Git warnings and rerun --changed to include rules from the base.");
-  if (argv.includes("--changed") && config === null) notes.push(`no path of this project's own has a kind: to have a changed screen or the like call its module, name each folder in ${OWN[0]} as { "paths": { "<folder>/": "<kind>" } } (${self} --kinds lists the kinds)`);
+  if (argv.includes("--changed") && missingMap) notes.push(`no path of this project's own has a kind: to have a changed screen or the like call its module, name each folder in ${OWN[0]} as { "paths": { "<folder>/": "<kind>" } } (${self} --kinds lists the kinds)`);
   return notes;
 }
-function line(called, at) {
+function line(called, at, warning) {
   const files = [...new Set(called.map(c => c.file))];
-  console.log(`${READ_LINE} ${files.length ? files.map(f => `\`${at(f)}\``).join(", ") : "nothing its paths call for"}`);
+  const known = files.map(f => `\`${at(f)}\``).join(", ");
+  console.log(`${READ_LINE} ${[known, warning].filter(Boolean).join(" — ") || "nothing its paths call for"}`);
 }
 // What a session reads, printed: the start, then what the task calls for with why, then the notes.
-function print(role, got, at, tool, notes) {
+function print(role, got, at, tool, notes, warning) {
   console.log(`Read at the start, in the role ${role} (each whole):`);
   for (const f of got.start) console.log(`  ${at(f)}`);
   if (got.loaded?.length) console.log(`Already in your context, imported by CLAUDE.md (if your context holds them, do not read them again): ${got.loaded.map(at).join(", ")}`);
   if (!tool) console.log("  and your tool's part: give --tool <its name> (a module names its tool in its opening line)");
-  console.log(got.task.length ? "Read for this task:" : "Nothing more is called for by this task as given.");
+  console.log(warning ? `Read for this task (${warning}):` : got.task.length ? "Read for this task:" : "Nothing more is called for by this task as given.");
   for (const t of got.task) console.log(`  ${at(t.file).padEnd(34)} ${t.why}`);
   for (const n of notes) console.log(`note ${n}`);
 }

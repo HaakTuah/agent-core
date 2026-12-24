@@ -339,6 +339,20 @@ fs.writeFileSync(second, '{"paths":{"lab/":"update"}}');
 const shadowed = withFault({ file: alternate, method: "openSync" }, ...mapped);
 ok(shadowed.status === 0 && eq(listed(shadowed.stdout)?.sort(), ["core/tasks/test-writing.md", "core/tasks/tests.md"]),
   "the primary map selects only the test guides taken, without reading the alternate");
+// #3259: the same path with damaged settings must not get a successful empty plan.
+const incomplete = (result, file) => result.status === 1 && /incomplete/iu.test(result.stdout) &&
+  !/nothing/iu.test(result.stdout) && /^FAIL: .*Mend: .*paths.*\n$/u.test(result.stderr) &&
+  result.stderr.includes(file) && mended(result.stderr) && !/private-sample|New Kind/u.test(result.stdout + result.stderr);
+for (const [role, text] of [["builder", '{"paths":'], ["reviewer", '{"paths":{"lab/":"New Kind"}}']]) {
+  fs.writeFileSync(first, text);
+  const broken = invoke([reader], role, "--tool", "codex", ...mapped.slice(1));
+  ok(incomplete(broken, primary) && eq(listed(broken.stdout), []),
+    `${role} sees how to mend the selected map, without a fallback or a false all-clear`, broken.stdout + broken.stderr);
+}
+fs.writeFileSync(first, '{"paths":{"lab/":"test","elsewhere/":"New Kind"}}');
+const recovered = invoke([reader], ...mapped);
+ok(recovered.status === 0 && !recovered.stderr && recovered.stdout === shadowed.stdout,
+  "the original test guides return quietly even with an unrelated bad kind");
 const denied = { file: primary, method: "openSync" };
 const changedMap = withFault(denied, "builder", "--changed", "HEAD", "--line");
 ok(changedMap.status === 1 && changedMap.stdout === "" && mended(changedMap.stderr), "changed paths need the project map too");
@@ -361,6 +375,11 @@ for (const file of [primary, alternate]) {
   fs.rmSync(path.join(project, file));
 }
 ok(eq(testLine("lab/sample.js"), []), "a project without either map gives the path no kind");
+fs.writeFileSync(second, '{"paths":{"lab/":"<private-sample>"}}');
+const badAlternate = invoke([reader], "reviewer", "--path", "lab/sample.js");
+ok(incomplete(badAlternate, alternate), "an interactive plan names the damaged alternate and keeps its contents private",
+  badAlternate.stdout + badAlternate.stderr);
+fs.rmSync(second);
 fs.writeFileSync(first, saved);
 
 const planned = withFault(null, "builder", "--path", "outside.js", "--path", "qa/run.js", "--path", "qa");
@@ -452,6 +471,27 @@ ok(warned.status === 0 && warned.stderr === "" && listed(warned.stdout)?.include
 const suite = withFault({ arg: "elsewhere", warning: true }, ...retired, "--line");
 ok(suite.status === 1 && suite.stdout === "" && suite.stderr === diagnostic,
   "a warning only while listing the configured suite gives its own remedy");
+// A real change of scope now reaches a broken pattern alongside a valid one.
+fs.writeFileSync(first, '{"paths":{"lab/":"update","lab/*.js":5}}');
+git("add", primary);
+git("commit", "-q", "-m", "mixed path kinds");
+const changedPlan = () => invoke([reader], "builder", "--changed", "HEAD", "--line");
+const beforeLab = changedPlan();
+ok(beforeLab.status === 0 && !beforeLab.stderr && !/incomplete/iu.test(beforeLab.stdout),
+  "unrelated changes do not need the damaged mapping");
+fs.mkdirSync(path.join(project, "lab"));
+fs.writeFileSync(path.join(project, "lab/sample.js"), "x");
+const afterLab = changedPlan(), updates = "core/tasks/updates.md";
+ok(incomplete(afterLab, primary) && listed(afterLab.stdout)?.includes(updates),
+  "the new path makes the plan incomplete without hiding its valid guide", afterLab.stdout + afterLab.stderr);
+fs.writeFileSync(first, '{"paths":{"lab/":"screen"}}');
+for (const repair of ["replace", "remove"]) {
+  if (repair === "remove") fs.rmSync(first);
+  const fixed = changedPlan(), guides = listed(fixed.stdout);
+  ok(fixed.status === 0 && guides?.includes(updates) && guides.includes("core/kinds/screens.md") === (repair === "replace") &&
+    /base/iu.test(fixed.stdout) && fixed.stdout.includes(primary),
+    `${repair} the map: retain valid base guides and disclose old damage without blocking repair`, fixed.stdout + fixed.stderr);
+}
 fs.writeFileSync(path.join(project, "core/tasks/test-writing.md"), "# Test writing\n");
 for (const command of commands) {
   const finding = invoke(command, "--check");
