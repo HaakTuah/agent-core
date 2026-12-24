@@ -102,12 +102,16 @@ export function unmended(output) {
 // the folder `from`: "<path> (in: <the failure>)" each. RUN reads relative and absolute paths, including
 // quoted paths, with forward slashes. It does not support spaces, UNC paths or backslashes (#1488, #1515).
 const RUN = /\bnode\s+["'`]?((?:\/|[A-Za-z]:\/|\.{1,2}\/)?[\w.-]+(?:\/[\w.-]+)*\.(?:mjs|cjs|js|sh))(?=$|[\s`'"),;:]|\.(?:\s|$))/gu;
-// The guarded install may be absent by design. Match the test immediately guarding this run
-// and compare its whole argument, including any pair of quotes.
+// The guarded install may be absent by design. Read the command from the opening backtick
+// or the start of the mend (optional "run"). work-saved.sh also introduces a bare "if"
+// after ": " or ", run ". Match the whole prefix: even one word can change the test (#3251).
+// These are the core's guidance forms, not a shell parser.
 function guardedRun(before, file) {
-  const test = /(?:^|[\s`])\[\s+-f\s+(\S+)\s+\]\s*&&\s*$/u.exec(before)
-    ?? /(?:^|[\s`])if\s+\[\s+-f\s+(\S+)\s+\]\s*;\s*then\s+$/u.exec(before)
-    ?? /(?:^|[\s`])if\s*\(\s*Test-Path\s+(\S+)\s*\)\s*\{\s*$/u.exec(before);
+  const tick = before.lastIndexOf("`");
+  const command = tick < 0 ? before.replace(/^(?:run\s+|.*(?:,\s+run|:)\s+(?=if\s))/u, "") : before.slice(tick + 1);
+  const test = /^\[\s+-f\s+(\S+)\s+\]\s*&&\s*$/u.exec(command)
+    ?? /^if\s+\[\s+-f\s+(\S+)\s+\]\s*;\s*then\s+$/u.exec(command)
+    ?? /^if\s*\(\s*Test-Path\s+(\S+)\s*\)\s*\{\s*$/u.exec(command);
   if (!test) return false;
   const arg = test[1];
   return arg === file || arg === `"${file}"` || arg === `'${file}'`;
