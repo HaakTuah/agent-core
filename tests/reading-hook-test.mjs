@@ -50,6 +50,49 @@ git("add", "-A"); git("commit", "-q", "-m", "bare list, not taken"); git("update
 fs.writeFileSync(path.join(project, "src", "screens", "bare2.js"), "v\n");
 const excluded = hook();
 ok(excluded.status === 0 && excluded.stdout === "", "a bare list leaves out what \"Not taken:\" names, as one in backticks does", excluded.stdout + excluded.stderr);
+// #3261: only a change under lab/ needs the damaged entry. Keep the sample
+// untracked while main changes so each map sees the same new path.
+const primary = "checks/reading.json", alternate = ".github/reading.json";
+const first = path.join(project, primary), second = path.join(project, alternate);
+const saveMaps = () => {
+  git("add", "--", "checks", ".github");
+  git("commit", "-q", "-m", "project path kinds");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+};
+const quiet = r => r.status === 0 && r.stderr === "" && r.stdout === "";
+const warns = (r, name) => r.status === 0 && r.stderr === "" && r.stdout.includes(name) &&
+  /incomplete/iu.test(r.stdout) && /main/u.test(r.stdout) && /repair|fix|correct/iu.test(r.stdout) &&
+  !/New Kind|lab|sample|private-value/u.test(r.stdout);
+fs.mkdirSync(path.join(project, ".github"));
+fs.writeFileSync(second, '{"paths":{"lab/":"update"}}');
+fs.writeFileSync(first, '{"paths":{"lab/":"test","lab/*.js":"New Kind"}}');
+saveMaps();
+ok(quiet(hook()), "an unrelated change stays quiet despite damage in the preferred map");
+fs.mkdirSync(path.join(project, "lab"));
+fs.writeFileSync(path.join(project, "lab/sample.js"), "x");
+const partial = hook(), testGuide = "core/tasks/tests.md", updateGuide = "core/tasks/updates.md";
+ok(warns(partial, primary) && partial.stdout.includes(testGuide) && !partial.stdout.includes(updateGuide),
+  "the hook keeps known guides, explains the gap and ignores the alternate", partial.stdout + partial.stderr);
+fs.writeFileSync(first, '{"paths":{"lab/":"test","lab/*.js":"update"}}');
+const branch = hook();
+ok(warns(branch, primary) && branch.stdout === partial.stdout, "a branch-only repair cannot change main's advice", branch.stdout + branch.stderr);
+saveMaps();
+const fixed = hook();
+ok(fixed.status === 0 && !fixed.stderr && fixed.stdout.includes(testGuide) && fixed.stdout.includes(updateGuide) && !/incomplete/iu.test(fixed.stdout),
+  "the same change gets both kinds without a warning after main is repaired", fixed.stdout + fixed.stderr);
+fs.rmSync(first);
+saveMaps();
+const older = hook();
+ok(older.status === 0 && !older.stderr && older.stdout.includes(updateGuide) && !older.stdout.includes(testGuide) && !/incomplete/iu.test(older.stdout),
+  "the older location still works alone", older.stdout + older.stderr);
+fs.writeFileSync(second, '{"paths":private-value}');
+git("add", "-A");
+saveMaps();
+ok(quiet(hook()), "even unreadable JSON needs no reminder without a change");
+fs.writeFileSync(path.join(project, "lab/sample.js"), "y");
+const unknown = hook();
+ok(warns(unknown, alternate) && !unknown.stdout.includes("calls for"), "a broken alternate with no known guide gives repair advice alone", unknown.stdout + unknown.stderr);
+fs.rmSync(second);
 // #2127: the hook has only reading.mjs on its input. The project changes the suites on the branch.
 const shape = path.join(project, "checks", "shape.json");
 fs.writeFileSync(shape, JSON.stringify({ tests: ["qa"] }));
