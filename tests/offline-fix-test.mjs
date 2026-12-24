@@ -1,11 +1,17 @@
 // #2965. What a delegated builder and an independent reader actually get from the
 // trusted checkout, including missing proof, a changed operation and recovery.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import * as trial from "../core-changes/offline-fix.mjs";
 import { removeScratch, root, scratchRepositories } from "../scripts/scratch-core.mjs";
 
+// Source versions reviewed for excerpts. A new version must be delivered in full.
+const excerptSources = {
+  "tasks/tests.md": "c148c3fadd496d2183e18bcdf1967e24cd4a67762e6394efed0ba79a6cda7ec7",
+  "tasks/reviews.md": "3d0a658b2f0a017934cc8da2c233bcd4550ec04241261dd17e543cf9e8c1b580",
+};
 const { guide } = trial;
 const { tmp, env, git, run, fresh } = scratchRepositories("offline-fix-");
 try {
@@ -53,6 +59,25 @@ try {
     }
   };
   const read = (args, ...files) => guide(dir, [...args, ...files.flatMap(f => ["--read", f])]);
+  const checkPassages = (args, file, needed, omitted) => {
+    const whole = source(file);
+    const output = read(args, file);
+    if (createHash("sha256").update(whole).digest("hex") !== excerptSources[file]) {
+      assert.equal(output, whole, `${args[0]} reads all of changed ${file}`);
+      return;
+    }
+    const words = text => text.trim().replace(/\s+/g, " ");
+    const delivered = words(output);
+    const sections = whole.split(/(?=^(?:\d+\. |[ \t]*- \*\*))/m).map(words);
+    for (const heading of needed) {
+      const passage = sections.find(section => section.split("**")[1]?.startsWith(heading));
+      const label = `${args[0]} reading ${file} needs “${heading}”`;
+      assert.ok(passage && delivered.includes(passage), label + " in full");
+      assert.equal(delivered.split("**" + heading).length - 1, 1, label + " once");
+    }
+    for (const heading of omitted)
+      assert.ok(!delivered.includes("**" + heading), `${args[0]} reading ${file} omits “${heading}”`);
+  };
   const firstRead = (args, plan) => {
     const instruction = plan.split("\n")[0];
     assert.match(instruction, /append --read FILE.*original command/i);
@@ -74,6 +99,28 @@ try {
       assert.ok(passage, lead);
       const copies = args[0] === "reviewer" || delivered.includes(whole) ? 1 : 0;
       assert.equal(delivered.split(passage).length - 1, copies, lead);
+    }
+    // A combined read can hide a missing passage or give a whole file without failing.
+    const reviewing = args[0] === "reviewer";
+    const networkTest = "A test that reaches the network";
+    checkPassages(args, "tasks/tests.md", [
+      "A pull request runs the tests", "A test is seen to fail first", "A test keeps its place",
+      "A test that fails for no reason", "Tests are asked only where they can run", ...(reviewing ? [networkTest] : []),
+    ], [
+      "A time mark measures", "A test that guards only what a release brings", "A long measurement runs outside",
+      ...(reviewing ? [] : [networkTest]),
+    ]);
+    const localRun = "The session's own run comes first", designCheck = "The design check:";
+    if (reviewing) {
+      checkPassages(args, "tasks/reviews.md", [
+        "The revision's reviewer and the second", "A fix of a weakness is read for its root",
+        "What a posted review declares", designCheck, "It goes down the lines", "It asks whether the approach was known",
+        "The fallback reviewer's brief",
+      ], ["A review already running is waited for", "When a PR passes", localRun, "Review in the background"]);
+    } else {
+      checkPassages(args, "tasks/reviews.md", [localRun], [
+        designCheck, "Readiness starts verification", "Review in the background",
+      ]);
     }
     // The guide and floor are already in context. Request just two missing readings together.
     assert.deepEqual(cli([...args, "--read", "AGENTS.md", "--read", "tasks/bugs.md"]),
