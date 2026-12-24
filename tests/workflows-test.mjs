@@ -597,10 +597,8 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     return someSelection(allowed, enabled => enabled.some((on, i) => on && selected[i]) && check(enabled)
       && !check(enabled.map((on, i) => on && !selected[i])));
   };
-  const stepResult = ran => {
-    const outcome = ran ? "success" : "skipped";
-    return { outcome, conclusion: outcome };
-  };
+  const stepStatus = outcome => ({ outcome, conclusion: outcome });
+  const stepResult = ran => stepStatus(ran ? "success" : "skipped");
   const partCoverage = (steps, runs) => {
     const groups = runs.map(({ ctx, node, rows }) => ({
       ctx, node, jobs: rows.map(row => ({ row, actual: {}, fixed: {} })),
@@ -750,13 +748,6 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
   ok(passedStep?.env.GH_TOKEN === "${{ github.event_name == 'push' && github.run_attempt == 1 && matrix.node == '.node-version' && github.token || '' }}",
     "the selection's step holds the job's token only where SELECT_PASSED is set, on a push's first run on the pin, and nowhere else",
     String(passedStep?.env.GH_TOKEN).slice(0, 200));
-  // (the tests that reach the network, in the part of that name: in no pull request's run nor a push's, and once an hour
-  // and by hand on both systems and both Nodes; #733, point 9)
-  const steps = tests.jobs.suites.steps.filter(s => /contains\(matrix\.parts, 'network'\)/.test(String(s.if))).map(s => s.run).sort();
-  const nets = l => l.filter(x => x.parts.split(" ").includes("network"));
-  ok(suites && nets(suites[0]).length === 0 && nets(suites[1]).length === 4 && nets(suites[1]).every(x => x.suite === NETWORK && x.parts === "network") && ["ubuntu-latest", "windows-latest"].every(os => [".node-version", ".node-least"].every(n => nets(suites[1]).some(x => x.os === os && x.node === n))) && nets(suites[2]).length === 4
-    && steps.join() === ["node tests/init-dotnet-test.mjs", "node tests/npm-mend-test.mjs", "node tests/nuget-fetch-test.mjs", "node tests/nuget-gate-network-test.mjs"].join(),
-    "the tests that reach the network run in no pull request's run nor a push's, and once an hour and by hand in a job of their own on each system and Node (point 9)", steps.join(", "));
   // (#770: on Linux, but in the part network, each step runs with the network cut off, and those that must reach it
   // name their shell, bash, each listed here with why; #772 made the last tests self-contained)
   const ONLINE = {
@@ -807,13 +798,57 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
       `Node setup in ${job} always uses its pinned version file, has a five-minute step limit and fails the job if setup fails (#3025)`, JSON.stringify(setups));
     afterNode[job] = jobSteps.slice(jobSteps.indexOf(setup) + 1).filter(s => s.id !== "job_timeout_warning");
   }
+  // Setup cannot continue on error. Only its status is known when predicting eligibility.
+  const successfulSetup = modeled({ node_setup: stepResult(true) }, "steps");
   const afterSetup = (step, { event_name, matrix, RUN }, outcome, state) => holds(step.if, {
     matrix, github: { event_name }, runner: { os: matrix.os === "windows-latest" ? "Windows" : "Linux", arch: "X64" }, env: { RUN },
-    steps: { node_setup: { outcome } },
+    steps: outcome === "success" ? successfulSetup : { node_setup: stepStatus(outcome) },
   }, state);
+  const onSuccess = condition => afterSetup({ if: condition }, { event_name: "schedule", matrix: suites[1][0], RUN: "all" }, "success", states[0]);
+  ok(onSuccess("steps.node_setup.conclusion == 'success'")
+    && !onSuccess("steps.node_setup.outcome == 'success' && steps.node_setup.conclusion != 'success'"),
+    "successful Node setup exposes matching outcome and conclusion to the network steps (#733)");
+  const events = ["pull_request", "push", "schedule", "workflow_dispatch"];
+  const suiteSteps = tests.jobs.suites.steps;
+  // #733, point 9. tests-run.mjs needs the network marker to route these files. It cannot tell whether the step runs.
+  const networkFiles = ["tests/init-dotnet-test.mjs", "tests/npm-mend-test.mjs", "tests/nuget-fetch-test.mjs", "tests/nuget-gate-network-test.mjs"];
+  const networkRows = rows => rows.filter(x => x.suite === NETWORK || x.parts.split(" ").includes("network"));
+  ok(suites && !networkRows(suites.pull).length && !networkRows(suites[0]).length && suites.slice(1).every(rows => {
+    const jobs = networkRows(rows);
+    return jobs.length === 4 && jobs.every(x => x.suite === NETWORK && x.parts === "network")
+      && ["ubuntu-latest", "windows-latest"].every(os => [".node-version", ".node-least"].every(node => jobs.some(x => x.os === os && x.node === node)));
+  }), "tests.yml dedicates a network job to each system and Node only on schedule and manual runs (#733)",
+    "Mend: give each pair its own suites-network row with only the network part in both matrices.");
+  const networkMismatch = () => {
+    const marked = suiteSteps.filter(s => /contains\(\s*matrix\.parts\s*,\s*'network'\s*\)/iu.test(s.if));
+    const selection = afterNode.suites.indexOf(passedStep);
+    if (marked.length !== networkFiles.length || selection < 0)
+      return "Mend: keep the four network steps marked with contains(matrix.parts, 'network') and select tests after Node setup.";
+    const selections = ["none", ...networkFiles.map(file => ` ${file} `), ` ${networkFiles.join(" ")} `];
+    const cases = [...states.map(state => ({ RUN: "all", state })), ...selections.map(RUN => ({ RUN, state: states[0] }))];
+    for (const file of networkFiles) {
+      const steps = suiteSteps.filter(s => s.run === `node ${file}`);
+      if (steps.length !== 1 || !marked.includes(steps[0]) || afterNode.suites.indexOf(steps[0]) <= selection)
+        return `Mend: give ${file} one marked network step after test selection.`;
+      for (const [i, rows] of [suites.pull, ...suites].entries()) for (const matrix of rows) {
+        const event_name = events[i], dedicated = matrix.suite === NETWORK;
+        const where = `${event_name} ${matrix.os} ${matrix.node} ${matrix.parts}`;
+        if (dedicated && (!holds(tests.jobs.suites.if, context(event_name), states[0]) || !afterSetup(passedStep, { event_name, matrix }, "success", states[0])))
+          return `${where}: Mend: enable the suites job and its selection after Node setup.`;
+        for (const { RUN, state } of cases) {
+          const expected = dedicated && !state.cancelled && (RUN === "all" || RUN.split(" ").includes(file));
+          if (afterSetup(steps[0], { event_name, matrix, RUN }, "success", state) !== expected)
+            return `${where}, RUN=${RUN}, ${JSON.stringify(state)}: Mend: run ${file} only when selected in a network job, even after an earlier failure, unless cancelled.`;
+        }
+      }
+    }
+  };
+  let mismatch;
+  try { mismatch = networkMismatch(); }
+  catch (error) { mismatch = `${error.message}. Mend: verify the prerequisite and model it before relying on it in tests.yml.`; }
+  ok(!mismatch, "tests.yml enables each selected network test only in its dedicated jobs (#733)", mismatch);
   const ranWithoutNode = [];
   for (const [job, rows] of Object.entries({ suites, upgrade: upgrades })) {
-    const events = ["pull_request", "push", "schedule", "workflow_dispatch"];
     for (const [i, matrices] of [rows.pull, ...rows].entries()) for (const matrix of matrices) {
       for (const [outcome, state] of [["failure", { failed: true }], ["skipped", {}], ["cancelled", { cancelled: true }], [undefined, {}]]) {
         for (const step of afterNode[job]) {
@@ -883,7 +918,6 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
       JSON.stringify(runs.map(({ status, stdout, stderr }) => ({ status, stdout, stderr }))));
   }
   // #2948. A branch can move between checkout and the checks, including on a re-run.
-  const suiteSteps = tests.jobs.suites.steps;
   const checkout = suiteSteps.filter(s => s.uses?.startsWith("actions/checkout@"));
   const verified = suiteSteps.findIndex(s => s.id === "verify_merge");
   const comparisons = ["copies", "lint", "types", "unused", "choices"].filter(name => {
@@ -928,7 +962,7 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     const windows = matrix.os === "windows-latest", pull = event === "pull_request" && !windows && matrix.node === ".node-version";
     const measures = pull && matrix.parts === "writes", verifies = measures || (pull && matrix.parts === "rest");
     const runs = (step, { RUN = "all", outcome = "success", cancelled = false, failed = false } = {}) => holds(step.if, {
-      matrix, github: { event_name: event }, runner: { os: windows ? "Windows" : "Linux" }, env: { RUN }, steps: { mutation: { outcome }, node_setup: { outcome: "success" } },
+      matrix, github: { event_name: event }, runner: { os: windows ? "Windows" : "Linux" }, env: { RUN }, steps: { mutation: { outcome }, node_setup: stepResult(true) },
     }, { failed, cancelled });
     const eligible = s => s === base ? verifies : measures;
     if ((measures && !runs(passedStep)) || mutation.some(s => runs(s) !== eligible(s) || runs(s, { failed: true }) !== eligible(s) || runs(s, { cancelled: true }))
