@@ -30,17 +30,17 @@ export function byReason(unjudged, refs) {
 
 const LEGEND = [
   "- The first no decides a move from a start to reading on need (step 1) or removal to the archive (step 2, only if nothing changed after a move). Two yeses mean it stays and may be made cheaper, costliest first.",
-  "- Each row gives the decision | changes what happens? reaches the session? (sources of a yes to the first question) | where read, bytes × reads = span bytes, check seconds, bugs, review rounds, citations | number if named. Tool reads are upper bounds, positive rounds lower bounds and ? means uncounted.",
+  '- Decision | changes what happens? possible delivery? (sources for change) | when, bytes × merged PRs = estimated span bytes, check seconds, bugs, review rounds, citations | number if named. For need, count only PRs listing the file under "Read for it:". Actual reading is unknown. The tool maximum assumes one copy per PR. Positive rounds are lower bounds and ? means uncounted.',
 ];
 
 export function decisions(rows, refs, now, numbers) {
   if (!rows.length) return [];
   return [...LEGEND, ...rows.map(({ r, a, s }, i) => {
-    const c = a.cost, reads = c.where === "need" ? c.picks : c.merged;
+    const c = a.cost, prs = c.where === "need" ? c.picks : c.merged;
     const number = numbers[r.key] ? ` | ${numbers[r.key]}` : "";
     const rule = refs.indexed ? `J${i + 1}` : refs.unheld.get(r.key) ?? r.key;
     const why = a.changes.sources ? ` (${a.changes.sources.join(", ")})` : "";
-    return `- ${rule} — ${s.step} | ${a.changes.answer} ${a.reaches.answer}${why} | ${c.where} ${c.size}×${reads ?? "?"}=${c.read ?? "?"} ${c.seconds ?? "?"}s ${c.bugs ?? "?"} ${c.rounds ?? "?"} ${now.cited?.[r.key] ?? 0}${number}`;
+    return `- ${rule} — ${s.step} | ${a.changes.answer} ${a.reaches.answer}${why} | ${c.where} ${c.size}×${prs ?? "?"}=${c.read ?? "?"} ${c.seconds ?? "?"}s ${c.bugs ?? "?"} ${c.rounds ?? "?"} ${now.cited?.[r.key] ?? 0}${number}`;
   })];
 }
 

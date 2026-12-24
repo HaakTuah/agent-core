@@ -11,8 +11,8 @@
 //   - Does it reach the session when its case comes up? Yes where it is read at a role's or its tool's start, its file
 //     says when scripts/reading.mjs picks it for a task, or a check holds it. These routes indicate possible reach.
 //     A script path in Claude settings gives no evidence that a hook ran.
-//   - What does it cost where it lives? Its bytes, read at a start by each merged pull request of the span ("merged";
-//     at a tool's start, by at most each), or on need each time a merged pull request's line "Read for it:" named its
+//   - What does it cost where it lives? Estimate one copy per merged PR at startup ("merged", an upper bound
+//     for a tool), or on need one per merged PR whose line "Read for it:" named its
 //     file ("picked", by file); its checks' run time (the median seconds of each step that runs one, check-cost.mjs's);
 //     the bugs of the span from the owner's account whose text names one of its checks or a check's test ("bugs", by
 //     path); and the review rounds its findings caused ("rounds").
@@ -185,9 +185,9 @@ function countGaps(checks, runs, now) {
 // merged pull request named its file; `hooks`, the script paths found by hooksOf.
 export function reaches({ checks, where, called, picks, hooks }) {
   const how = [], hooked = checks.filter(c => hooks.has(c)), failing = checks.filter(c => !hooks.has(c));
-  if (where === "start") how.push("read at a role's start");
-  if (where === "tool") how.push("read at its tool's start");
-  if (called) how.push(`picked for the task by scripts/reading.mjs, for ${called}${counted(picks) ? `, ${times(picks, "time")} in the span` : ""}`);
+  if (where === "start") how.push("on a role's startup list");
+  if (where === "tool") how.push("on its tool's startup list");
+  if (called) how.push(`scripts/reading.mjs can select it for ${called}${counted(picks) ? ` (${times(picks, "merged PR")} listed the file)` : ""}`);
   if (hooked.length) how.push(`Claude settings mention ${hooked.join(", ")}`);
   if (failing.length) how.push(`said by its check's failure, which names the mend (${failing.join(", ")})`);
   return how.length ? { answer: "yes", why: how } : { answer: "no", why: ["read at no start, picked for no task, said by no hook or check"] };
@@ -227,13 +227,17 @@ export function step(r, a) {
 }
 
 // Whether a rule's checks cost anything the record counts: run time, bugs against them, review rounds its findings
-// caused. costOrder: the order of the rules that may be made cheaper, by those, then the bytes read.
+// caused. costOrder: the order of the rules that may be made cheaper, by those, then the estimated bytes.
 export const checkCost = c => [c.bugs, c.rounds, c.seconds].some(x => counted(x) && x > 0);
 export const costOrder = (x, y) => (y.bugs ?? 0) - (x.bugs ?? 0) || (y.rounds ?? 0) - (x.rounds ?? 0) || (y.seconds ?? 0) - (x.seconds ?? 0) || (y.read ?? -1) - (x.read ?? -1);
 
 // The cost as the list says it.
 export function costSaid(c) {
-  const where = c.where === "need" ? `read on need, its file picked ${counted(c.picks) ? times(c.picks, "time") : "an uncounted number of times"}` : `read at ${c.where === "tool" ? "its tool's start by at most" : "a role's start by"} each of ${counted(c.merged) ? c.merged : "an uncounted number of"} merged pull requests`;
+  const prs = n => counted(n) ? times(n, "merged PR") : "an uncounted number of merged PRs";
+  const where = c.where === "need" ? `on need × ${prs(c.picks)} listing the file under "Read for it:"`
+    : `at ${c.where === "tool" ? "tool" : "role"} startup × ${prs(c.merged)}`;
   const or = (x, say) => (counted(x) ? say(x) : "not counted");
-  return `${c.size} bytes, ${where}: ${or(c.read, x => `${c.where === "tool" ? "at most " : ""}${x} bytes`)} read in the span; its checks' run, ${or(c.seconds, x => `${x} s`)}; bugs against its check, script or test, ${or(c.bugs, x => String(x))}; review rounds its findings caused, ${or(c.rounds, x => x ? `at least ${x}` : "0")}`;
+  const estimate = c.where === "tool" ? `Estimated maximum ${or(c.read, x => `${x} bytes at one copy per PR`)}`
+    : `Span estimate ${or(c.read, x => `${x} bytes`)}`;
+  return `${c.size} bytes ${where}. ${estimate}; its checks' run, ${or(c.seconds, x => `${x} s`)}; bugs against its check, script or test, ${or(c.bugs, x => String(x))}; review rounds its findings caused, ${or(c.rounds, x => x ? `at least ${x}` : "0")}`;
 }

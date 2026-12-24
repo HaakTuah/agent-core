@@ -75,6 +75,13 @@ for (const report of [text, full]) {
 assert.match(full, /Loud: it stays,.*Reaches the session: yes, Claude settings mention scripts\/a\.mjs\. Costs/u);
 assert.match(text, /Loud — cheaper \| yes yes \(step\)/u);
 assert.match(text, /Still — cheaper \| yes yes \(case\)/u);
+assert.match(text, /bytes × merged PRs = estimated span bytes.*For need, count only PRs listing the file under "Read for it:".*Actual reading is unknown.*The tool maximum assumes one copy per PR.*\? means uncounted/u);
+assert.match(text, /Quiet .*need 21×5=105 /u);
+assert.match(text, /A process rule .*start 30×40=1200 /u);
+const listings = picked => ({ ...input, called: { [quiet.file]: "the kinds bug" }, record: { prunings: [{ ...exact, merged: 10, picked }] } });
+assert.match(list(listings({})).join("\n"), /Quiet .*need 21×0=0 /u);
+assert.match(list(listings(undefined)).join("\n"), /Quiet .*need 21×\?=\? /u);
+assert.match(list({ ...listings({}), full: true }).join("\n"), /Quiet: .*yes, scripts\/reading\.mjs can select it for the kinds bug \(0 merged PRs listed the file\).*21 bytes on need × 0 merged PRs listing the file under "Read for it:".*Span estimate 0 bytes/u);
 
 // #2551: a scheduled check, a project workflow and a review exemption. No staged pass fills the gap.
 const exemptions = R("tasks/reviews.md", "Review exemption"), project = R("tasks/setup.md", "Checkout");
