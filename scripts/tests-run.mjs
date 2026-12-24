@@ -2,7 +2,7 @@
 // a part, or its default unless the workflow runs it directly. A mapped test keeps both runs.
 // "linux" files run on Linux alone, "windowsStarter" moves writes files to starter on Windows.
 // Network tests need separate steps. tests-named.mjs also checks the map against the pull request jobs.
-// For coverage count literal part lists or the suites job's matrix parts passed through "$PARTS".
+// Count literal parts or the suites job's "$PARTS" passed to the step's first command.
 //
 // Run selected files (RUN from select.mjs) in map order then name order. Each gets Node at the
 // repository root without the printer's mark. Continue after failures, report times and mends,
@@ -93,19 +93,20 @@ function off(value) {
   if (value === undefined) return false;
   if (typeof value === "number") return !Number.isFinite(value) || value === 0;
   if (typeof value !== "string") return value !== true;
-  const expr = value.trim().replace(/^\$\{\{([\s\S]*)\}\}$/u, "$1").trim().toLowerCase();
-  if (Number(expr) === 0) return true;
-  // Only literal guards with grouping or negation. Never call a workflow function or guess a context.
-  const atom = expr.replace(/[!()]/gu, "").trim();
-  if (!["null", "true", "false", "''"].includes(atom) && Number(atom) !== 0) return false;
-  return !holds(expr, {}, { failed: false });
+  let expr = value.trim().replace(/^\$\{\{([\s\S]*)\}\}$/u, "$1").trim().toLowerCase();
+  // Only one literal. Reduce numbers first since holds doesn't read exponents.
+  const atom = /^[!(\s]*('(?:[^']|'')*'|[\w.+-]+)[)\s]*$/u.exec(expr)?.[1];
+  if (!atom) return !expr;
+  if (Number.isFinite(Number(atom))) expr = expr.replace(atom, String(Number(atom) !== 0));
+  else if (!atom.startsWith("'") && !["null", "true", "false"].includes(atom)) return false;
+  return !holds(`\${{ ${expr} }}`, {}, { failed: false });
 }
 
-// The parser removes quotes and gives a starting row, no end for an argument. Only accept a
-// single command on that row with the quoted argument directly after the runner.
+// Earlier shell code could reassign PARTS. Require the first command, alone on its line.
+// The parser strips quotes, so check the argument on that line too.
 function quotedParts(lines, commands, index) {
   const { row } = commands[index];
-  if (commands[index - 1]?.row === row || commands[index + 1]?.row === row) return false;
+  if (index || commands[1]?.row === row || lines.slice(0, row).some(line => uncommented(line).trim())) return false;
   const line = uncommented(lines[row] ?? "").trimEnd();
   return /\s["']?(?:\.\/)?scripts\/tests-run\.mjs["']?\s+"\$(?:PARTS|\{PARTS\})"$/u.test(line);
 }

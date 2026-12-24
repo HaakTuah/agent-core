@@ -99,6 +99,12 @@ try {
   rejects(saved.replace("${{ matrix.parts }}", "rest"),
     "a fixed environment value does not cover the matrix");
   const followed = saved.replace(command, `|\n          ${command}\n          echo done`);
+  for (const before of ["PARTS=rest", "export PARTS=third"])
+    rejects(followed.replace(command, `${before}\n          ${command}`),
+      `${before} before the runner narrows the parts despite the step's matrix environment`);
+  fs.writeFileSync(file, followed.replace(command, `# PARTS=rest\n          ${command}`).replace("echo done", "PARTS=third"));
+  ok(report(made).status === 0 && planned("rest third") === "tests/a-test.mjs,tests/b-test.mjs",
+    "an earlier comment and a later assignment leave the matrix intact for the runner");
   fs.writeFileSync(file, followed);
   ok(report(made).status === 0 && planned("rest third") === "tests/a-test.mjs,tests/b-test.mjs",
     "a quoted list reaches the runner even with a later command in the same step");
@@ -119,16 +125,19 @@ try {
     ok(report(made).status === 0 && planned("third") === "" && planned("rest") === "tests/a-test.mjs",
       "a dedicated test forwarded by a wrapper stays out of its default batch");
   }
-  for (const expression of ["false", "null", "''", "0", "-0", "0.0", "0e3", "(false)", "!true"]) {
+  for (const expression of ["false", "null", "''", "0", "-0", "0.0", "0e3", "(false)", "!true", "! 1", "! (-0.5)", "! 'false'"]) {
     for (const condition of [expression, `\${{ ${expression} }}`]) {
       const guard = `if: ${JSON.stringify(condition)}`;
       rejects(saved + `      - ${guard}\n        run: node ./tests/b-test.mjs\n`, `${guard} disables the dedicated test`);
       rejects(saved.replace("  suites:\n", `  suites:\n    ${guard}\n`), `${guard} disables the job with the runner`);
     }
   }
-  for (const condition of ["true", "'false'", "'0'", "${{ 'null' }}", "1", "0.1", "success()"]) {
+  for (const condition of ["true", "'false'", "'0'", "${{ 'null' }}", "1", "0.1", "success()", "! 0", "${{ ! 0 }}", "! (0e3)", "!! 'false'"]) {
     fs.writeFileSync(file, saved + `      - if: ${JSON.stringify(condition)}\n        run: node ./tests/b-test.mjs\n`);
     ok(report(made).status === 0 && planned("third") === "", `a step guarded by ${condition} keeps its own test`);
+    fs.writeFileSync(file, saved.replace("  suites:\n", `  suites:\n    if: ${JSON.stringify(condition)}\n`));
+    ok(report(made).status === 0 && planned("rest third") === "tests/a-test.mjs,tests/b-test.mjs",
+      `a job guarded by ${condition} keeps both parts`);
   }
   fs.writeFileSync(file, saved + "      - run: echo node tests/b-test.mjs\n");
   ok(read(made, "third", {}).tests?.map(t => t.file).join() === "tests/b-test.mjs" && !report(made).status,
