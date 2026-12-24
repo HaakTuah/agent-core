@@ -40,10 +40,10 @@
 // from the registry. On Linux and on Windows. Git, tar, bash, npm, the .NET SDK where there is one, and Node's own
 // modules.
 // A part of it can run alone, where the whole runs past its time mark (on Windows, in the release workflow, a job each,
-// #1240): the older of the two releases, the newer, or one project kind of either, with the copy older than the first
-// beside the older, the fixed start of the private calls (release 5's, once it is no longer one of the two) with it, and
-// the release that asks no sync beside the newer's npm project. Beside the newer's npm project too, taking the core is
-// measured at the commit under test: its starter kit in an empty repository ends with attached: yes, its seconds and
+// #1240): the older of the two releases, the newer, or a named part. When release 5 is an extra start for the private
+// calls, it needs older-pre to itself on Windows (#3254). Both copies from before release 1 then run with older-npm
+// on both platforms, otherwise in older-pre. The newer-npm part tests the release that asks no sync and measures
+// taking the core at the commit under test: its starter kit in an empty repository ends with attached: yes, its seconds and
 // the bytes a builder reads at its start read beside the newer release's (scripts/adoption.mjs; #1113).
 //
 //   node tests/upgrade-test.mjs [--part all | older | newer | older-npm | older-dotnet | older-pre | newer-npm | newer-dotnet]
@@ -94,7 +94,7 @@ if (flag !== "--part" || !["all", "older", "newer", ...PARTS].includes(PART) || 
   console.error(`FAIL: the upgrade test takes --part all, older, newer or one of ${PARTS.join(", ")}, and nothing else. Mend: run node tests/upgrade-test.mjs, or name one of those parts after --part`);
   process.exit(2);
 }
-// (a part of a release, "older" or "newer", is the whole of its release; "-npm", "-dotnet" and "-pre" one kind of it)
+// ("older" and "newer" each include all their named parts)
 // (the kinds a part's name ends in, read from the names: a program's name never stands quoted alone in this file, which the licence scan would read as a fetch)
 const [KIND_JS, KIND_NET, KIND_PRE] = [...new Set(PARTS.map(x => x.split("-")[1]))];
 const inPart = (release, kind) => PART === "all" || PART === release || PART === `${release}-${kind}`;
@@ -637,7 +637,9 @@ function migrateKinds(p, from) {
   fs.writeFileSync(at, clean.replace(CHOICES, () => kit));
 }
 
+const upgraded = [];
 function upgrade(p, from, ownChanges, expect) {
+  upgraded.push(p.name);
   // (a workflow of its own that runs a check of its copy with no install step before it, the case of #1079: it passed
   // before that release and failed after it, though every check of the core passed)
   write(p.dir, ".github/workflows/own-checks.yml", OWN_CHECKS);
@@ -1519,9 +1521,10 @@ let synced = null; // (the npm project of the newest release started from, once 
 ok(starts.length > 1 || !process.env.GITHUB_ACTIONS || !/^older-(npm|dotnet)$/.test(PART), `on GitHub's runners two releases of the core's come before the commit under test, for the part "${PART}" to start from`);
 // (the private project's calls as a kit wrote them before the one job, whose cases below need a start that wrote them:
 // release 5's kit, a tag never moved, stands in as a fixed start, in the part "older-pre" where it is no longer one of
-// the last two releases; #1302. With it that part is the longest, its job's limit set above it: #1718)
+// the last two releases; #1302)
 const FIXED = "release-5";
-for (const tag of [...starts, ...(cut.includes(FIXED) && !starts.includes(FIXED) ? [FIXED] : [])]) {
+const extraFixed = cut.includes(FIXED) && !starts.includes(FIXED);
+for (const tag of [...starts, ...(extraFixed ? [FIXED] : [])]) {
   const fixed = !starts.includes(tag), release = tag === starts.at(-1) ? "newer" : "older";
   if (fixed ? !inPart(release, KIND_PRE) : !inPart(release, KIND_JS) && !inPart(release, KIND_NET)) continue;
   const from = { tag, sha: git(theCore, "rev-parse", `${tag}^{commit}`), dir: path.join(tmp, `core-at-${tag}`) };
@@ -1635,6 +1638,7 @@ if (synced) {
 // reads without a restore. Once as Linux holds it, once as Windows does.
 const PRE = "2532c6b"; // (12 November 2026: its sync.mjs takes main and knows no release; no core-moved.mjs)
 function preRelease(name, { windows }) {
+  upgraded.push(name);
   const eol = windows ? "\r\n" : "\n";
   const pre = git(theCore, "rev-parse", `${PRE}^{commit}`);
   const dir = path.join(tmp, name), origin = path.join(tmp, `${name}.git`);
@@ -1772,14 +1776,10 @@ function preRelease(name, { windows }) {
   ok(fresh.status === 0 && !/^- checks\/(copies|copies-baseline|licences|licences-audit|sizes)\.json:/m.test(fresh.out) && !/^- config\/[\w-]+\.json: missing/m.test(fresh.out),
     `${name}: fresh.mjs compares the configs where the project holds them, and calls none at the starter kit's paths missing`, fresh.out);
 }
-if (inPart("older", KIND_PRE)) {
+if (inPart("older", extraFixed ? KIND_JS : KIND_PRE)) {
   preRelease("a-project-older-than-release-1", { windows: false });
   preRelease("a-windows-project-older-than-release-1", { windows: true });
 }
 
-const OF = { npm: "an npm project", dotnet: "a .NET project", pre: "a project older than the first release" };
-const fixedNote = cut.includes(FIXED) && !starts.includes(FIXED) && ["all", "older", "older-pre"].includes(PART) ? ", and the fixed start of the private calls" : "";
-const proven = { all: "a project of each of the last two releases", older: `the part "older": ${starts.length > 1 ? "a project of the older of the last two releases, and one" : "a project"} older than the first${fixedNote}`, newer: "the part \"newer\": a project of the newer of the last two releases" }[PART]
-  ?? `the part "${PART}": ${OF[PART.split("-")[1]]}${PART === "older-pre" ? fixedNote : ` of the ${PART.split("-")[0]} of the last two releases`}`;
-console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions: ${proven}, synced to this commit, passes every check unchanged`);
+console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions: the part "${PART}" checked upgrades to this commit for ${upgraded.join(", ") || "no matching project"}`);
 process.exitCode = failed ? 1 : 0;

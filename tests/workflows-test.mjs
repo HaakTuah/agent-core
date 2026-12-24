@@ -972,14 +972,13 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     && /^\$\{\{ steps\.node_setup\.outcome == 'success' && runner\.os == 'Linux' && (matrix\.part != '[\w ]+' && )?\(env\.RUN == 'all' \|\| contains\(env\.RUN, ' tests\/upgrade-test\.mjs '\)\) \}\}$/.test(String(testsUpgrade?.if)),
     "the upgrade test runs on Windows in the release workflow alone, once a day where minutes are free and before each release, never in a pull request's run (tasks/tests.md, \"A test that guards only what a release brings runs where the release is made\")",
     JSON.stringify({ schedule: release.on.schedule, if: release.jobs.upgrade?.if, tests: testsUpgrade?.if }));
-  // (#1240: the parts the release workflow's job runs on Windows are each a part the test takes and a suite with its own mark,
-  // and together they hold what the whole of it does, one release or one project kind of it each)
+  // (#1240: the release workflow runs each named part on Windows under its own mark. The upgrade test groups projects into parts.)
   const shape = JSON.parse(fs.readFileSync(path.join(wfDir, "..", "shape.json"), "utf8")), parts = release.jobs.upgrade?.strategy?.matrix?.part ?? [];
   ok(parts.join() === PARTS.join() && parts.length === 5 && /--suite "upgrade-\$PART" -- node tests\/upgrade-test\.mjs --part "\$PART"$/.test(upgradeStep?.run ?? "")
     && parts.every(x => shape.suites[`upgrade-${x}`]?.win32 > 0 && shape.suites[`upgrade-${x}`].win32 + 5 * 60 <= release.jobs.upgrade["timeout-minutes"] * 60) && release.jobs.upgrade["timeout-minutes"] <= 60,
-    "the upgrade test's Windows job in the release workflow is five parts, a release's project kind each and the copy older than the first, each its own suite with a mark in .github/shape.json, five minutes or more inside its job's time, which is an hour at most (#1718)", JSON.stringify({ parts, limit: release.jobs.upgrade["timeout-minutes"] }));
+    "the release workflow runs five upgrade parts on Windows, each with a mark in .github/shape.json at least five minutes inside its job's limit of at most an hour (#1718)", JSON.stringify({ parts, limit: release.jobs.upgrade["timeout-minutes"] }));
   // (on Linux the three older projects together ran to the job's limit (#2367). The two newer ones together
-  // set the length of a pull request's run (#812). Each runs in its own job alongside the staged cases.)
+  // set the length of a pull request's run (#812). Each part runs in its own job alongside the staged cases.)
   const linux = l => l.filter(x => x.os === "ubuntu-latest").map(x => x.part);
   const kinds = PARTS;
   const expected = JSON.stringify([...kinds, "staged"]);
