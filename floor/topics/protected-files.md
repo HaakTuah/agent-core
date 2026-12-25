@@ -36,6 +36,5 @@ the kinds `rule` and `security-review`; the paths `SECURITY.md`, `floor/`, `role
     hold affected work and restore protection through the rules then in force.
   Reason: losing a provider must neither freeze governance nor let agents extend their own authority.
   Held by independent reading alone.
-- Where Claude Code loads the project's `.claude/settings.json`, the hooks it applies run their scripts from
-  `main`. Where it applies the file's deny rules, Claude's file tools cannot edit `.git` or anything inside it.
-  See `tools/claude-auto-mode.md`, "The repository's settings allow the routine host calls".
+- `.claude/settings.json` runs what Claude Code starts by itself from its copy on `main`, and denies Claude's file tools
+  any edit inside `.git`.

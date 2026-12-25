@@ -2990,6 +2990,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     fs.rmSync(settings);
     const gone = at(odder);
     ok(broken !== null && none !== null && gone !== null && at(`${post} -f body=hi`) === null, "where the working tree's settings are no JSON, hold no entries or are gone, a form an entry of main's matches is still refused, and its plain form goes through", `${broken} | ${none} | ${gone}`);
+    ok(/the hook matched a project allow entry/u.test(gone) && !/may match/u.test(gone),
+      "the hook reports a confirmed match on main even without working tree settings", gone);
     ok(conditionalAllow(gone) && /plain form/u.test(gone), "a match on main alone warns when the classifier may be skipped and gives the mend", gone);
     // (the hook reads through a link, and a file past 4 MB, which the hook cannot read in full, refuses all)
     const target = path.join(tmp, "linked-settings.json");
