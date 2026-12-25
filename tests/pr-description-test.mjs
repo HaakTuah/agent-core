@@ -269,7 +269,7 @@ ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon"
     fs.writeFileSync(ghData, JSON.stringify({
       "/commits": [{ sha: base, commit: { committer: { date: "2026-11-01T00:00:00Z" } } }],
       "/contents/": { content: Buffer.from(opening).toString("base64") },
-      "/issues/[59]$": {}, "/issues/9/comments": [],
+      "/issues/5$": {}, "/issues/9$": {}, "/issues/9/comments": [],
       "/issues/5/comments": [{ user: { login: "boss" }, body, node_id: "C_5" }],
       "/permission": { role_name: "admin", user: { type: "User" } },
       graphql: { data: { nodes: [{ id: "C_5", lastEditedAt: null }] } },
@@ -301,15 +301,21 @@ ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon"
   // Try the same change and eligible statement on either side of the history limits.
   const answers = JSON.parse(fs.readFileSync(ghData, "utf8")), [statement] = answers["/issues/5/comments"];
   delete answers["/issues/5/comments"];
-  const history = (count, reviewed, edits = 0) => {
+  const history = (count, reviewed, edits = 0, id = "C_5") => {
     const comments = Array(count).fill({});
     if (reviewed) comments[0] = statement;
     const data = { ...answers };
     for (let start = 0; start < count; start += 100)
       data[`/issues/5/comments.*page=${start / 100 + 1}$`] = comments.slice(start, start + 100);
+    if (!count) data["/issues/5/comments"] = [];
     if (edits) {
-      const nodes = Array(100).fill({ editor: { login: "boss" } });
-      data.graphql = { data: { nodes: [{ id: "C_5", lastEditedAt: "later", userContentEdits: { totalCount: edits, nodes } }] } };
+      const nodes = Array(Math.min(100, edits)).fill({ editor: statement.user });
+      const records = [{ id, lastEditedAt: "later", userContentEdits: { totalCount: edits, nodes } }];
+      if (id === "I_5") {
+        data["/issues/5$"] = { user: statement.user, node_id: id, body: env.PR_BODY };
+        if (reviewed) records.push(...answers.graphql.data.nodes);
+      }
+      data.graphql = { data: { nodes: records } };
     }
     fs.writeFileSync(ghData, JSON.stringify(data));
     return run(dir, path.join(root, script));
@@ -331,6 +337,17 @@ ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon"
   ok(verified.status === 0 && /the design check states/u.test(verified.out), "a statement with a hundred eligible edits still counts");
   const edited = remedy(history(1, true, 101));
   ok(limited(edited) && /100 edits/u.test(edited), "a longer edit history rules out another review as a remedy");
+  const beforeReview = remedy(history(0, false, 100, "I_5"));
+  ok(/ask an independent reviewer.*Meaning unchanged:.*if .*rerun.*without editing/iu.test(beforeReview)
+    && !/then edit the description/u.test(beforeReview),
+    "at 100 description edits the advice explains how to pick up a review without another edit");
+  for (const edits of [99, 100]) {
+    const reviewed = history(1, true, edits, "I_5");
+    ok(reviewed.status === 0 && /the design check states/u.test(reviewed.out),
+      `the new statement counts with the description left at ${edits} edits`);
+  }
+  const over = remedy(history(1, true, 101, "I_5"));
+  ok(limited(over) && /100 edits/u.test(over), "editing the description a 101st time prevents credit for the same statement");
   write(floor, "See `scripts/new.mjs`.");
   write(script, opening + "\n// changed");
   const refused = check(), failure = refused.out.split("\n").find(line => line.startsWith("FAIL "));

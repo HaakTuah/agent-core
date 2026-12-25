@@ -170,9 +170,21 @@ const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); i
   ok(byWriter.read && byWriter.texts.length === 0 && byAdmin.read && byAdmin.texts.length === 2,
     "a text a writer, or an account gone, edited counts no longer; one edited by accounts of the higher right alone still counts", JSON.stringify(byWriter));
   // (editors past the host's first hundred: it gives a hundred and counts more, a bound, not a refusal)
-  const past = textsOf("o/r", [9], edited({ I_9: Object.assign(Array.from({ length: 100 }, () => "boss"), { total: 101 }) }));
+  const hundred = Array(100).fill("boss");
+  const atLimit = textsOf("o/r", [9], edited({ I_9: hundred }));
+  const beyond = edited({ I_9: Object.assign([...hundred], { total: 101 }) });
+  const past = textsOf("o/r", [9], beyond);
   ok(!past.read && past.refused.length === 0 && past.texts.length === 1 && /stands word for word in what one run reads/.test(yesOf({ paths: floor, body: pr("> a line not read"), ...past }).mend ?? ""),
     "a text whose editors run past the host's first hundred is a bound: it is not counted, nothing is refused, and a quote not found fails");
+  const approval = source => yesOf({ paths: floor, body: pr(said), ...source });
+  const missingRecord = approval(past), correction = printed(missingRecord);
+  ok(missingRecord.unverified && /a session the owner works with.*comment.*within.*limits/u.test(correction)
+    && /maintain or admin/u.test(correction) && /never this pull request's builder/u.test(correction) && !/again in the issue's description/u.test(correction),
+    "an over-limit issue description needs an eligible record within reach, never another edit to the same text");
+  const recorded = textsOf("o/r", [9], (route, query) => route.includes("/comments?")
+    ? [...host[route], { user: { login: "boss" }, node_id: "C_5", body: said }] : beyond(route, query));
+  ok(atLimit.read && approval(atLimit).note && !recorded.read && approval(recorded).note,
+    "the same quote counts at 100 issue edits or in an eligible comment when the issue description has 101");
   const many = textsOf("o/r", [9], edited({ I_9: Object.assign(["boss"], { total: 101 }) })), dark = textsOf("o/r", [9], route => (route === "graphql" ? null : host[route] ?? null));
   const blank = textsOf("o/r", [9], edited({ I_9: [] }));
   ok(!many.read && many.texts.length === 1 && !dark.read && dark.texts.length === 0 && !blank.read && blank.texts.length === 1,
