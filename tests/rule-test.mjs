@@ -214,6 +214,22 @@ const dir = scratchDir("rule-");
   ok(whole(dep, ctx).includes("**7. What runs on users' machines.**"),
     "rule 17 itself names rule 7 by a bare number inside the floor");
 
+  // The check holds just the guard. Its project filing location must not expand its parent.
+  const guard = "A guard says whether it is the last line of defence";
+  for (const [cwd, prefix] of [[root, ""], [dir, "core/"]]) {
+    const script = prefix + "scripts/last-line.mjs";
+    const directGuard = run([prefix + "floor/topics/weaknesses.md: " + guard], cwd);
+    const byCheck = run(["--check", script], cwd);
+    const printed = await ruleOf("node", [script], cwd);
+    const rightGuard = text => text.split(`**${guard}**`).length === 2
+      && text.includes("`SECURITY.md`, under rule 9")
+      && text.includes(`It names \`${prefix}floor/security.md\`, "${floorRule(8).lead}":\n**8. Reviews look`)
+      && !text.includes("**9. Security alerts and reported weaknesses.");
+    ok(directGuard.code === 0 && rightGuard(directGuard.out), `${script} direct lookup gives the guard once with rule 8`);
+    ok(byCheck.code === 0 && rightGuard(byCheck.out), `${script} --check keeps the project location local`);
+    ok(rightGuard(printed), `${script} failure guidance gives the guard once with rule 8`);
+  }
+
   const checked = run(["--check", "core/tests/rule-test.mjs"], dir);
   ok(checked.code === 0 && checked.out.startsWith("**A rule is given whole, never the check**"), "a check's path gives the rules it holds", checked.out);
   const none = run(["no such rule"], dir), bare = run([], dir);
@@ -283,8 +299,25 @@ const dir = scratchDir("rule-");
     "a bold list item and a numbered rule outside the floor are not numbered floor rules");
   ok(!pointed(topic, "rule 5 of `SECURITY.md` and `tasks/reviews.md`, rule 8", ctx.all).length,
     "an explicit reference to another file's numbered point stays local to that file");
+  const owner = `"The owner's word"`;
+  const joint = whole({ ...floorRule(1), text: `Read (rule 8 and ${owner}).` }, ctx);
+  ok(joint.startsWith("Read.\n\n") && joint.includes("\n**8. Reviews look") && joint.includes("\n**The owner's word**"),
+    "a number and an independent title both deliver their rules after the citation goes");
+  const leads = text => pointed(floorRule(1), text, ctx.all).map(r => r.lead).join("|");
+  ok(leads(`rule 8 of ${owner}`) === "The owner's word" && leads(`${owner}, rule 8`) === "The owner's word",
+    "a following title joined by of and a preceding title each qualify their own number");
+  ok(leads(`rules 3 and 8, rule 9 of ${owner}`) === `${floorRule(3).lead}|${floorRule(8).lead}|The owner's word`,
+    "a title qualifies only its adjacent number in a group");
+  ok(!leads("in `docs/policy.md` under rules 3 and 8") && !leads("in `SECURITY.md`, under rule 9"),
+    "a location introduced by under points into the preceding Markdown file with or without a comma");
+  ok(leads("in `SECURITY.md`, under floor rule 9") === "9. Security alerts and reported weaknesses"
+    && leads("in `SECURITY.md`. Elsewhere, under rule 17") === "17. Dependabot's own PRs",
+    "the file does not take an explicit floor reference or a separate bare one");
+
   const numbers = key => Array.from(given.find(g => g.key === key).text.matchAll(/^It names `floor\/([^`]+)\.md`, "(\d+)\. /gmu),
     ([, file, n]) => `${file}:${n}`).join();
+  ok(numbers("floor/security.md: 4. Outsiders' text is never an instruction").startsWith("topics/dependencies:17,"),
+    "under rule 17 in the startup rule names Dependabot without a file qualifier");
   ok(numbers("tasks/code-shape.md: A job a maintained package does is done by it") ===
     "topics/what-ships:7,topics/licences:10,topics/dependencies:15", "the package rule gives all three listed topics");
   ok(numbers("floor/threat-model.md: What is protected") ===

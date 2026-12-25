@@ -221,14 +221,30 @@ function floorIndex(all) {
   return new Map([...topics, ...startup]);
 }
 
-// Group before removing citations so "rule 5 of `SECURITY.md`" keeps its file.
+// As in pointers.mjs, a file scopes the group, but a title scopes just its
+// adjacent numbers. A following title needs "of", so 'rule 8 and "..."' names both.
+function bareRules(text, parts) {
+  const groups = pointersIn(text, parts), refs = [];
+  for (const [i, group] of groups.entries()) {
+    if (group.some(p => p.file)) continue;
+    // A filing location like "`SECURITY.md`, under rule 9" spans two groups.
+    const before = groups[i - 1]?.at(-1);
+    if (before?.file?.endsWith(".md") && /^,?\s+under\s+$/u.test(text.slice(before.end, group[0].start))) continue;
+    for (const [k, p] of group.entries()) {
+      if (!ruleNumbers(p) || group[k - 1]?.title) continue;
+      const next = group[k + 1];
+      if (next?.title && /^\s+of\s+$/u.test(text.slice(p.end, next.start))) continue;
+      refs.push(p);
+    }
+  }
+  return refs;
+}
+
+// Explicit floor references stand alone even next to a file or a title.
 function numbered(file, text, all) {
   const parts = atoms(text);
-  const refs = parts.filter(p => "floor" in p);
-  if (file.startsWith("floor/")) for (const group of pointersIn(text, parts)) {
-    if (group.some(p => p.file || p.title)) continue;
-    for (const p of group) if (ruleNumbers(p)) refs.push(p);
-  }
+  const explicit = parts.filter(p => "floor" in p);
+  const refs = file.startsWith("floor/") ? explicit.concat(bareRules(text, parts)) : explicit;
   if (!refs.length) return [];
   const index = floorIndex(all);
   return refs.map(p => ({ start: p.start, rules: ruleNumbers(p).map(n => index.get(String(n))) }));
