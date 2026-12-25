@@ -5,7 +5,10 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
+import { asText } from "../scripts/guards.mjs";
 import { mended } from "../scripts/mend.mjs";
+import { marked as markedLine } from "../scripts/own-mend.mjs";
+import { asLogLine } from "../scripts/printer.mjs";
 import { asking, coreAtBase, found, issuesOf, readable, textsOf, yesOf } from "../scripts/owner-yes.mjs";
 import { proven } from "../scripts/path-only.mjs";
 import { obviousMend } from "../scripts/pr-obvious.mjs";
@@ -61,6 +64,33 @@ const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); i
   const wrong = [yesOf({ paths: floor, body: pr("> Queue it, and my yes is given for the floor."), texts }), yesOf({ paths: floor, body: pr(said), texts: [] }), yesOf({ paths: floor, body: pr("Queue it from its current text") , texts }), yesOf({ paths: floor, body: pr(said, "Builds the floor change."), texts })];
   ok(wrong.every(w => w.mend && mended(`FAIL ${w.mend}`)) && /no line it quotes/.test(wrong[0].mend) && /no line it quotes/.test(wrong[1].mend) && /quotes nothing/.test(wrong[2].mend) && /names no issue/.test(wrong[3].mend),
     "words not on the issue, words found only in a text of an account without the higher right, a yes not quoted with >, and no issue named each fail, saying the mend");
+  ok(wrong.every(w => /independent reviewer.*Design:.*Design check:.*Meaning unchanged:/u.test(w.mend)),
+    "an independent design statement remains an alternative where the proof is unchanged");
+  const changed = { paths: floor, texts, proofChanged: true };
+  const blocked = [pr(said, ""), pr(""), pr("> A different request.")].map(body => yesOf({ ...changed, body }));
+  ok(blocked.every(r => !r.unverified && r.mend && mended(`FAIL ${r.mend}`) && r.mend.includes("## The owner's word")
+    && /proof/u.test(r.mend) && !/ask an independent reviewer|Meaning unchanged:/u.test(r.mend))
+    && yesOf({ ...changed, body: pr(said) }).note?.includes("yes is quoted"),
+    "missing issue, missing quote or wrong quote with changed proof gives the owner remedy alone, and a valid quote still counts");
+  const printed = answer => {
+    const fields = [], mark = "f".repeat(32);
+    const line = asLogLine(markedLine(asText(`FAIL ${answer.mend}`), mark), mark, "", field => fields.push(field));
+    return fields.length === 1 && mended(line) ? fields[0] : "";
+  };
+  const refused = ["an issue's text", "an account's right", "an issue's text"];
+  for (const proofChanged of [false, true]) {
+    const unread = yesOf({ paths: floor, texts, body: pr(""), refused, proofChanged });
+    const field = printed(unread);
+    ok(unread.unverified && /did not answer.*an issue's text, an account's right, so what/u.test(unread.mend)
+      && /each named issue.*run the check again/u.test(field)
+      && (proofChanged ? !/design check|full commit SHA/iu.test(unread.mend) : /full commit SHA of any design check/u.test(field)),
+      `a missing response calls for the issue and only eligible references (proof changed: ${proofChanged})`);
+  }
+  const unnamed = yesOf({ paths: floor, texts, body: pr("", ""), refused: ["the design check's merge base"] });
+  ok(unnamed.unverified && /name the issue.*quote.*run the check again/u.test(printed(unnamed)),
+    "without an issue and with a refused design read the printer gives one correction covering both");
+  ok(blocked[0].mend.endsWith("design statement") && /name the issue.*quote/u.test(printed(blocked[0])),
+    "without an issue or a refused read the correction ends with why the statement cannot count");
   ok(yesOf({ paths: [], body: "x", texts: [] }).note && mended(`FAIL ${yesOf({ paths: floor, body: pr("> Not on the issue."), texts, read: false }).mend}`) && yesOf({ paths: floor, body: pr(said), texts, read: false }).note?.startsWith("the owner's yes is quoted"),
     "a change of no such file is asked nothing; where the texts could not be read whole a quote not found fails, saying the mend, and a quote found in what was read still passes");
   ok(issuesOf("Fixes #548. Part of #545, closes #12, resolved #7, Fixes #548").join() === "548,545,12" && issuesOf("See #3 and #4.").length === 0, "the issues a description names as its own, at most three, each once; one only mentioned is none");
@@ -140,9 +170,21 @@ const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); i
   ok(byWriter.read && byWriter.texts.length === 0 && byAdmin.read && byAdmin.texts.length === 2,
     "a text a writer, or an account gone, edited counts no longer; one edited by accounts of the higher right alone still counts", JSON.stringify(byWriter));
   // (editors past the host's first hundred: it gives a hundred and counts more, a bound, not a refusal)
-  const past = textsOf("o/r", [9], edited({ I_9: Object.assign(Array.from({ length: 100 }, () => "boss"), { total: 101 }) }));
+  const hundred = Array(100).fill("boss");
+  const atLimit = textsOf("o/r", [9], edited({ I_9: hundred }));
+  const beyond = edited({ I_9: Object.assign([...hundred], { total: 101 }) });
+  const past = textsOf("o/r", [9], beyond);
   ok(!past.read && past.refused.length === 0 && past.texts.length === 1 && /stands word for word in what one run reads/.test(yesOf({ paths: floor, body: pr("> a line not read"), ...past }).mend ?? ""),
     "a text whose editors run past the host's first hundred is a bound: it is not counted, nothing is refused, and a quote not found fails");
+  const approval = source => yesOf({ paths: floor, body: pr(said), ...source });
+  const missingRecord = approval(past), correction = printed(missingRecord);
+  ok(missingRecord.unverified && /a session the owner works with.*comment.*within.*limits/u.test(correction)
+    && /maintain or admin/u.test(correction) && /never this pull request's builder/u.test(correction) && !/again in the issue's description/u.test(correction),
+    "an over-limit issue description needs an eligible record within reach, never another edit to the same text");
+  const recorded = textsOf("o/r", [9], (route, query) => route.includes("/comments?")
+    ? [...host[route], { user: { login: "boss" }, node_id: "C_5", body: said }] : beyond(route, query));
+  ok(atLimit.read && approval(atLimit).note && !recorded.read && approval(recorded).note,
+    "the same quote counts at 100 issue edits or in an eligible comment when the issue description has 101");
   const many = textsOf("o/r", [9], edited({ I_9: Object.assign(["boss"], { total: 101 }) })), dark = textsOf("o/r", [9], route => (route === "graphql" ? null : host[route] ?? null));
   const blank = textsOf("o/r", [9], edited({ I_9: [] }));
   ok(!many.read && many.texts.length === 1 && !dark.read && dark.texts.length === 0 && !blank.read && blank.texts.length === 1,

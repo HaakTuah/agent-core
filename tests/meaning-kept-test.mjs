@@ -96,6 +96,10 @@ const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); i
   const whole1 = opts => statedWhole({ cwd: ".", repo: "o/r", number: "5", asked: asked1, gh: host(one), run, change: plain, ...opts });
   ok(whole1({}).paths.join() === "floor/security.md" && whole1({}).refused.length === 0 && whole1({ change: () => ({ self: "scripts/pr-description.mjs" }) }).refused.length === 0,
     "a whole read counts a stated \"Meaning unchanged:\" and says nothing refused; a change to the check is no refusal");
+  const changedProof = whole1({ change: () => ({ self: "scripts/pr-description.mjs" }) });
+  ok(changedProof.proofChanged === true && !changedProof.paths.length && !changedProof.refused.length
+    && !whole1({ change: () => null }).proofChanged && !whole1({}).proofChanged,
+    "the reader distinguishes a changed proof from an unreadable comparison or a valid statement");
   const refusals = [whole1({ gh: (r, q) => (r === "graphql" ? null : host(one)(r, q)) }), whole1({ gh: (r, q) => (r.endsWith("/permission") ? null : host(one)(r, q)) }),
     whole1({ gh: (r, q) => (r.startsWith("repos/o/r/git/trees/") ? null : host(one)(r, q)) }), whole1({ gh: (r, q) => (r.includes("/compare/") ? null : host(one)(r, q)) }),
     whole1({ gh: (r, q) => (r === "repos/o/r/issues/5" ? null : host(one)(r, q)) }), whole1({ run: () => null }), whole1({ change: () => null }), whole1({ number: null }),
