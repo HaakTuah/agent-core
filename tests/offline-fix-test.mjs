@@ -10,7 +10,8 @@ import { removeScratch, root, scratchRepositories } from "../scripts/scratch-cor
 // Source versions reviewed for excerpts. A new version must be delivered in full.
 const excerptSources = {
   "tasks/cleaning.md": "7398d2c9787a276490779fe5c28a77ca24c499c28ce46935ba080de8ffd9303a",
-  "tasks/tests.md": "c148c3fadd496d2183e18bcdf1967e24cd4a67762e6394efed0ba79a6cda7ec7",
+  "tasks/tests.md": "546f0e1151a4bb78ad9ae8940d48db39d4549cd9bb814008ed1e408b032ec734",
+  "core-changes/projects.md": "22fcc7d8cedaee346626fb56a463db0f854a4bd07b1e4dc0d5cdec2785902f74",
   "tasks/reviews.md": "3d0a658b2f0a017934cc8da2c233bcd4550ec04241261dd17e543cf9e8c1b580",
 };
 const { guide } = trial;
@@ -35,6 +36,13 @@ try {
   fs.mkdirSync(at("scripts"));
   fs.mkdirSync(at("tests"));
   for (const file of [code, test, other, ...shape, ...size, markup, long, ...many]) fs.writeFileSync(at(file), "// local\n");
+  const marks = ".github/sizes.json", answer = { mark: 12, why: "private" };
+  fs.mkdirSync(at(".github"));
+  fs.writeFileSync(at(marks), JSON.stringify({ split: 10, past: {
+    [many[2]]: answer, [many[3]]: answer, [many[4]]: 12, [many[5]]: 12, [many[6]]: { mark: 12, why: "!" },
+  } }));
+  fs.writeFileSync(at(many[0]), "// ééé\r\n"); // 10 counted bytes
+  [11, 15, 16, 12, 13, 12].forEach((n, i) => fs.writeFileSync(at(many[i + 1]), "// " + "x".repeat(n - 4) + "\n"));
   const base = commit();
   const main = "refs/remotes/origin/main";
   change("update-ref", main, base);
@@ -60,10 +68,11 @@ try {
     }
   };
   const read = (args, ...files) => guide(dir, [...args, ...files.flatMap(f => ["--read", f])]);
+  const reviewed = file => createHash("sha256").update(source(file)).digest("hex") === excerptSources[file];
   const checkPassages = (args, file, needed, omitted) => {
     const whole = source(file);
     const output = read(args, file);
-    if (createHash("sha256").update(whole).digest("hex") !== excerptSources[file]) {
+    if (!reviewed(file)) {
       assert.equal(output, whole, `${args[0]} reads all of changed ${file}`);
       return;
     }
@@ -78,6 +87,23 @@ try {
     }
     for (const heading of omitted)
       assert.ok(!delivered.includes("**" + heading), `${args[0]} reading ${file} omits “${heading}”`);
+  };
+  const projects = "core-changes/projects.md", tests = "tasks/tests.md";
+  const proof = "Proof is sized to what a thing costs others";
+  const pointers = new Map([
+    [tests, 'When adding or reviewing a new safeguard, apply "' + proof + '"\nin `tasks/rules.md` where taken.'],
+    [projects, 'For new safeguards apply "' + proof + '" in `tasks/rules.md`.'],
+  ]);
+  const safeguards = (args, plan) => {
+    const required = plan.match(/^Task: ([^|\n]+)/m)[1].split(" ");
+    for (const [file, pointer] of pointers) {
+      assert.ok(required.includes(file));
+      const text = read(args, file);
+      if (reviewed(file)) assert.equal(text.split(pointer).length - 1, 1, args[0] + " needs the pointer in " + file);
+      else assert.equal(text, source(file));
+    }
+    assert.doesNotMatch(plan, /tasks\/rules\.md/);
+    assert.match(plan.split("\n")[0], /listed.*directly.*trusted base/i);
   };
   const firstRead = (args, plan) => {
     const instruction = plan.split("\n")[0];
@@ -111,6 +137,11 @@ try {
       "A time mark measures", "A test that guards only what a release brings", "A long measurement runs outside",
       ...(reviewing ? [] : [networkTest]),
     ]);
+    checkPassages(args, projects, ["Nothing locks a project", "A writer of the core", "A check that fails says"],
+      ["One process takes", "The host is read", "A release says"]);
+    safeguards(args, plan);
+    assert.ok(source("tasks/rules.md").includes("**" + proof + "**"));
+    assert.ok(!delivered.includes(source("tasks/rules.md")));
     const localRun = "The session's own run comes first", designCheck = "The design check:";
     if (reviewing) {
       checkPassages(args, "tasks/reviews.md", [
@@ -132,15 +163,34 @@ try {
   warned(builder);
   const plan = guide(dir, builder);
   firstRead(builder, plan);
+  const instructions = read(builder, tests, projects);
   const cleaning = "tasks/cleaning.md";
   const listed = /^(Start|Task): .*tasks\/cleaning/m;
-  assert.doesNotMatch(plan, listed);
-  const before = plan.split("\n").find(line => line.includes("--read " + cleaning));
-  assert.ok(before, "Builder needs the size question before editing");
-  assert.deepEqual(plan.split("\n").slice(5), [before, ""]); // after both triggers
-  for (const part of [/before editing/i, /file-size/, /sizes\.json/, /split-mark/, /growth.*past/i, /cross/,
-    /above.*new reader/i,
-    /who.*read less/i, /audit/i, /whole/i]) assert.match(before, part);
+  const fullCleaning = (args, initial) => {
+    assert.match(initial, /^Task: [^|\n]*tasks\/cleaning\.md\b/m);
+    assert.ok(!initial.includes("--read " + cleaning));
+    assert.equal(read(args, cleaning), source(cleaning));
+  };
+  if (reviewed(cleaning)) {
+    const advice = initial => {
+      assert.doesNotMatch(initial, listed);
+      const before = initial.split("\n").find(line => line.includes("--read " + cleaning));
+      assert.ok(before, "Builder needs the size question before editing");
+      assert.deepEqual(initial.split("\n").slice(5), [before, ""]); // after both triggers
+      for (const part of [/before editing/i, /bytes.*path order/i, /growth.*exceed/i,
+        /who.*read less/i, /audit/i, /splits/i, /doubt/i, /whole/i]) assert.match(before, part);
+      assert.doesNotMatch(before, /file-size|sizes\.json|split-mark|unanswered|private/);
+      return before;
+    };
+    const clean = advice(plan);
+    assert.match(clean, /path order\): 1, 1\./);
+    assert.doesNotMatch(clean, /due|answered/);
+    const mixed = advice(guide(dir, [...builder, ...many.slice(0, 7)]));
+    assert.match(mixed, /path order\): 1, 1, 0, due, answered, due, answered, due, due\./);
+    assert.match(mixed, /current bytes\/mark: #5 15\/12, #7 12\/12 \(mark alone\)/i);
+    assert.match(mixed, /--read tasks\/cleaning.*where due/i);
+    assert.match(mixed, /answered.*growth.*new reader/i);
+  } else fullCleaning(builder, plan);
   checkPassages(builder, cleaning, ["Size asks"], ["The state of a codebase", "How cleaning is done", "The audit's reader"]);
   rejected(["--read", "AGENTS.md"], /Only assigned offline/);
   assert.match(plan, /Start: .*AGENTS.md.*floor\/security.md.*roles\/builder.md.*tools\/codex.md/);
@@ -197,6 +247,8 @@ try {
   rejected([...builder, ".github/workflows/tests.yml"], /existing local/);
   rejected([...builder, "scripts/reading.mjs"], /own dependencies/);
   rejected([...builder, "scripts/guards.mjs"], /own dependencies/);
+  rejected([...builder, "scripts/file-size.mjs"], /own dependencies/);
+  rejected([...builder, "scripts/split-mark.mjs"], /own dependencies/);
   rejected([...builder, "--read", "../private"], /listed file/);
   rejected([...builder, "--check"], /regression test/);
 
@@ -217,6 +269,7 @@ try {
   assert.throws(() => indexAfter(test, other), /staged paths disagree/);
   assert.throws(() => indexAfter(other), /staged paths disagree/);
   assert.equal(read(builder, "tools/codex.md"), restored);
+  assert.equal(read(builder, tests, projects), instructions);
   warned(check);
   rejected([...check, "scripts/reading.mjs"], /own dependencies/);
   rejected([...builder.slice(0, -1), "--check"], /Unassigned/);
@@ -320,6 +373,20 @@ try {
   rejected([...builder, "scripts/../private.mjs"], /existing local/);
   rejected([...builder, "--private"], /arguments/);
 
+  // Lose each pointer independently. The other guide must still reach the rule.
+  for (const [file, pointer] of pointers) {
+    change("switch", "-c", "edit-" + path.basename(file), base);
+    fs.writeFileSync(at(file), source(file).replace(pointer, "") + "\nNew requirement.\n");
+    const before = commit();
+    change("update-ref", main, before);
+    for (const f of [code, test]) fs.appendFileSync(at(f), "// change\n");
+    const after = commit();
+    change("switch", "-c", "read-" + path.basename(file), before);
+    for (const args of [["builder", "offline", before, before, code, test], ["reviewer", "offline", before, after]])
+      safeguards(args, guide(dir, args));
+  }
+  change("switch", "clean");
+  change("update-ref", main, base);
   fs.appendFileSync(at("tasks/tests.md"), "\nNew test requirement.\n");
   rejected([...reviewer, "--read", "tasks/tests.md"], /clean main/);
   rejected([...builder, "--read", "tasks/tests.md"], /Unassigned/);
@@ -353,11 +420,30 @@ try {
   assert.match(guide(dir, required), /^Start: .*tasks\/cleaning/m);
   assert.equal(read(required, cleaning), source(cleaning));
   change("restore", "--source=" + base, role);
+  if (reviewed(cleaning)) {
+    const missingFacts = /sizes\.json/i;
+    for (const bad of [{ split: -1 }, { split: 8, past: [] },
+      { split: 8, past: { [code]: { mark: "12", why: "private" } } },
+      { split: 8, past: { [test]: { mark: 12, why: ["private"] } } }]) {
+      fs.writeFileSync(at(marks), JSON.stringify(bad));
+      const invalid = sizePlan();
+      assert.throws(() => guide(dir, invalid), missingFacts);
+    }
+    fs.writeFileSync(at(marks), "<private>");
+    rejected(sizePlan(), missingFacts);
+    change("rm", marks);
+    const absent = sizePlan();
+    rejected(absent, missingFacts);
+    assert.equal(read(absent, "tools/codex.md"), restored);
+    for (const file of [code, test]) fs.appendFileSync(at(file), "// change\n");
+    change("add", code, test);
+    assert.equal(guide(dir, [...absent, "--check"]), "");
+    change("restore", "--staged", "--worktree", code, test);
+    change("restore", "--source=" + base, marks);
+  }
   fs.appendFileSync(at(cleaning), "\nChanged guidance.\n");
-  const drift = sizePlan(), initial = guide(dir, drift);
-  assert.match(initial, /^Task: [^|\n]*tasks\/cleaning\.md\b/m);
-  assert.ok(!initial.includes("--read " + cleaning));
-  assert.equal(read(drift, cleaning), source(cleaning));
+  const drift = sizePlan();
+  fullCleaning(drift, guide(dir, drift));
   change("rm", cleaning);
   rejected([...sizePlan(), "--read", cleaning], /missing guidance/);
   console.log("ok   offline fix, alternatives, feedback, recovery, independent review and scope changes");
