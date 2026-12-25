@@ -5,7 +5,9 @@ import { EVERY } from "../scripts/pruning.mjs";
 import { list } from "../scripts/pruning-list.mjs";
 import { spanOf } from "../scripts/pruning-record.mjs";
 import { R, agents, cases, floor, loud, named, numbers, p, passed, quiet, still, unknown, unreached, young } from "../scripts/pruning-scratch.mjs";
-import { hooksOf, removalOf, ruleTexts } from "../scripts/pruning-questions.mjs";
+import { calledOf, hooksOf, removalOf, ruleTexts } from "../scripts/pruning-questions.mjs";
+import { regular, whenOf } from "../scripts/reading.mjs";
+import { ROOT, rulesOf } from "../scripts/rules.mjs";
 
 const rules = Array.from({ length: 200 }, (_, i) => R("tasks/test.md", `A rule read when the task calls for it ${i}`));
 const first = rules.at(-1), tool = R("tools/test.md", "A tool's rule");
@@ -75,6 +77,25 @@ for (const report of [text, full]) {
 assert.match(full, /Loud: it stays,.*Reaches the session: yes, Claude settings mention scripts\/a\.mjs\. Costs/u);
 assert.match(text, /Loud — cheaper \| yes yes \(step\)/u);
 assert.match(text, /Still — cheaper \| yes yes \(case\)/u);
+assert.match(text, /Quiet .*need 21×5=105 /u);
+assert.match(text, /A process rule .*start 30×40=1200 /u);
+const listings = picked => ({ ...input, called: { [quiet.file]: "the kinds bug" }, record: { prunings: [{ ...exact, merged: 10, picked }] } });
+assert.match(list(listings({})).join("\n"), /Quiet .*need 21×0=0 /u);
+assert.match(list(listings(undefined)).join("\n"), /Quiet .*need 21×\?=\? /u);
+assert.match(list({ ...listings({}), full: true }).join("\n"), /Quiet: .*yes, scripts\/reading\.mjs can select it for the kinds bug \(0 merged PRs listed the file\).*21 bytes on need × 0 merged PRs listing the file under "Read for it:".*Span estimate 0 bytes/u);
+
+const file = "tools/claude-auto-mode.md", guide = regular(ROOT, file), when = whenOf(guide);
+const auto = rulesOf(file, guide).find(r => r.lead === "Auto mode may refuse");
+assert.equal(when.start, false);
+const conditional = { ...input, all: [...input.all, auto], toolStarts: new Set([...input.toolStarts, auto.key]),
+  called: { [file]: calledOf(when) }, joined: () => 20,
+  record: { prunings: [{ ...exact, merged: 20, picked: {}, prevented: { [auto.key]: 1 } }] } };
+const bytes = Buffer.byteLength(auto.text);
+const detailAuto = list({ ...conditional, full: true }).find(line => line.startsWith(`- ${auto.key}:`));
+assert.match(detailAuto, /1 correction names it.*Reaches the session: yes, tool startup assumed from the file path; scripts\/reading\.mjs can select it for the kinds cloud, host \(0 merged PRs listed the file\)/u);
+assert.ok(detailAuto.includes(`${bytes} bytes assuming tool startup × 20 merged PRs. Estimated maximum ${bytes * 20} bytes at one copy per PR`));
+assert.ok(list(conditional).some(line => line.includes(`${auto.key} — cheaper | yes yes (correction) | tool ${bytes}×20=${bytes * 20} `)));
+assert.match(text, /bytes × merged PRs = estimated span bytes.*For need, count only PRs listing the file under "Read for it:".*For start and tool, assume one copy per PR \(the tool maximum\).*\? means uncounted/u);
 
 // #2551: a scheduled check, a project workflow and a review exemption. No staged pass fills the gap.
 const exemptions = R("tasks/reviews.md", "Review exemption"), project = R("tasks/setup.md", "Checkout");
@@ -146,6 +167,9 @@ assert.ok(list({ ...many, full: true }).some(l => l.length > 65536));
 assert.ok(list(many).join("\n").length < 65536 && list(many).includes("  - tasks/b.md: Rule 409"));
 const indexed = list({ ...input, wrong: "a".repeat(65536) }).join("\n");
 assert.ok(indexed.length < 65536 && indexed.includes("--full for each file") && indexed.includes("U and J number"));
+for (const brief of [text, indexed, list(empty).join("\n")]) {
+  assert.match(brief, /Role and start mark role startup\. Tool assumes startup based on the file path\. Need means on demand\. Actual reading is unknown\./u);
+}
 assert.match(indexed, /U1 — role, check #9, form/u);
 assert.match(indexed, /J1 — goes \| no yes/u);
 assert.match(indexed, /J2 — moves \| no yes/u);

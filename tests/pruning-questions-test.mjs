@@ -123,26 +123,29 @@ ok(changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]], harm: true }).
 
 // ---- does it reach the session ----
 const hooks = hooksOf(settings);
-ok(show(reaches({ checks: [], where: "start", called: null, picks: null, hooks }).why) === show(["read at a role's start"]) && reaches({ checks: [], where: "tool", called: null, picks: 0, hooks }).why[0] === "read at its tool's start",
-  "a rule read at a role's or a tool's start reaches its session");
-ok(show(reaches({ checks: ["scripts/tool-hooks.mjs", "scripts/a.mjs"], where: "need", called: "the kinds bug", picks: 1, hooks }).why) === show(["picked for the task by scripts/reading.mjs, for the kinds bug, 1 time in the span", "Claude settings mention scripts/tool-hooks.mjs", "said by its check's failure, which names the mend (scripts/a.mjs)"]),
+ok(show(reaches({ checks: [], where: "start", called: null, picks: null, hooks }).why) === show(["classified as role startup"]) && reaches({ checks: [], where: "tool", called: null, picks: 0, hooks }).why[0] === "tool startup assumed from the file path",
+  "role classification and the tool startup assumption indicate possible delivery");
+ok(show(reaches({ checks: ["scripts/tool-hooks.mjs", "scripts/a.mjs"], where: "need", called: "the kinds bug", picks: 1, hooks }).why) === show(["scripts/reading.mjs can select it for the kinds bug (1 merged PR listed the file)", "Claude settings mention scripts/tool-hooks.mjs", "said by its check's failure, which names the mend (scripts/a.mjs)"]),
   "task selection, a script named in Claude settings and a separate check each contribute to possible reach");
 ok(reaches({ checks: [], where: "need", called: null, picks: 3, hooks }).answer === "no", "one read at no start, picked for no task and held by no check reaches no one");
 
 // ---- what does it cost ----
 const at = { merged: 40, picked: { "tasks/a.md": 3 }, checks: { "w#A": { seconds: 5 }, "w#B": { seconds: 2 } }, bugs: { "scripts/a.mjs": [5, 6], "tests/a-test.mjs": [6, 7] }, rounds: { x: 4 } };
 const need = costs({ key: "x", file: "tasks/a.md", text: "abé", where: "need", steps: ["w#A", "w#B", "w#A"], files: ["scripts/a.mjs", "tests/a-test.mjs"], now: at });
-ok(show(need) === show({ size: 4, where: "need", merged: 40, picks: 3, read: 12, seconds: 7, bugs: 3, rounds: 4 }), "a rule read on need costs its bytes each time its file was picked, its checks' time, their bugs and its rounds", show(need));
+ok(show(need) === show({ size: 4, where: "need", merged: 40, picks: 3, read: 12, seconds: 7, bugs: 3, rounds: 4 }), "on-demand cost uses PRs listing the file, its checks' time, their bugs and its rounds", show(need));
 const start = costs({ key: "y", file: "AGENTS.md", text: "abcd", where: "start", steps: [], files: [], now: { merged: 10 } });
-ok(show(start) === show({ size: 4, where: "start", merged: 10, picks: null, read: 40, seconds: null, bugs: null, rounds: null }), "one read at a start costs its bytes once for every merged pull request; what the record lacks is not counted", show(start));
+ok(show(start) === show({ size: 4, where: "start", merged: 10, picks: null, read: 40, seconds: null, bugs: null, rounds: null }), "startup estimates use one copy per merged PR; what the record lacks is not counted", show(start));
 const tool = costs({ key: "z", file: "tools/a.md", text: "ab", where: "tool", steps: [], files: [], now: { merged: 10 } });
-ok(costSaid(tool).startsWith("2 bytes, read at its tool's start by at most each of 10 merged pull requests: at most 20 bytes read in the span"), "one read at a tool's start costs at most what every merged pull request read", costSaid(tool));
+ok(costSaid(tool).startsWith("2 bytes assuming tool startup × 10 merged PRs. Estimated maximum 20 bytes at one copy per PR"), "the tool estimate is an upper bound under the startup assumption", costSaid(tool));
 ok(checkCost(need) && !checkCost(start) && !checkCost({ seconds: 0, bugs: 0, rounds: null })
   && show([start, need, { bugs: 3, rounds: 9, seconds: 1, read: 1 }, { bugs: 0, rounds: 0, seconds: 9, read: 1 }].sort(costOrder).map(c => c.rounds ?? c.read)) === show([9, 4, 0, 40]),
-  "a rule's check costs where the record counts its run time, bugs or rounds; the costliest come first, by bugs, rounds, run time, then bytes read");
-ok(costSaid(need) === "4 bytes, read on need, its file picked 3 times: 12 bytes read in the span; its checks' run, 7 s; bugs against its check, script or test, 3; review rounds its findings caused, at least 4"
+  "a rule's check costs where the record counts its run time, bugs or rounds; the costliest come first, by bugs, rounds, run time, then estimated bytes");
+ok(costSaid(need) === "4 bytes on need × 3 merged PRs listing the file under \"Read for it:\". Span estimate 12 bytes; its checks' run, 7 s; bugs against its check, script or test, 3; review rounds its findings caused, at least 4"
   && costSaid(start).endsWith("its checks' run, not counted; bugs against its check, script or test, not counted; review rounds its findings caused, not counted"),
   "the cost is said with every number, and \"not counted\" where the record holds none", costSaid(start));
+const missing = costs({ file: "tasks/a.md", text: "abé", where: "need", steps: [], files: [], now: { merged: 10 } });
+ok(costSaid(missing).startsWith('4 bytes on need × an uncounted number of merged PRs listing the file under "Read for it:". Span estimate not counted'),
+  "missing listings leave the estimate unknown", costSaid(missing));
 
 // ---- the step that follows ----
 const answers = (c, r, where = "need") => ({ changes: { answer: c }, reaches: { answer: r }, cost: { where } });
