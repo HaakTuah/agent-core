@@ -143,6 +143,18 @@ export function found(line, texts) {
   return texts.some(t => { let from = 0; return pieces.every(p => (from = wholeAt(t, p, from)) !== -1); });
 }
 
+// A new statement must fit as well as the existing comments. With one slot left,
+// a statement already posted can still count, so its SHA is still worth checking.
+function designAdvice(proofChanged, limit) {
+  const issue = "each named issue", both = "each named issue and the full commit SHA of any design check";
+  const bound = `${MOST_PAGES * 100} comments`;
+  if (proofChanged) return { references: issue, reason: ". This pull request changes the approval proof, so the check cannot count a reviewer's design statement" };
+  if (limit === "edits") return { references: issue, reason: ". The pull request description or a comment has more than 100 edits, so the check cannot verify the latest design statement" };
+  if (limit === "comments") return { references: issue, reason: `. At ${bound} or more, the check cannot verify the latest design statement` };
+  if (limit === "lastSlot") return { references: both, reason: `. Another review would bring this pull request to ${bound}, so the check could no longer verify the latest design statement` };
+  return { references: both, reason: "" };
+}
+
 // The mend for a pull request, or null where nothing is asked or the yes is found. `paths`: the paths the change asks
 // for (asking()); `body`: its description; `texts`: of the issues it names, the texts written by an account with the
 // higher right, each readable(); `read`: whether all of it could be read, every account's right among it (false: where
@@ -150,20 +162,24 @@ export function found(line, texts) {
 // `refused`: what the host did not answer, of this reader's and the design check's (countedOf, meaning-kept.mjs's
 // statedWhole), which fails where no quote is found, so a read that comes back less than whole shows. Returns { mend } or
 // { note }. A mend based on an incomplete approval read is unverified.
-export function yesOf({ paths, body, texts, read = true, refused = [], proofChanged = false }) {
+export function yesOf({ paths, body, texts, read = true, refused = [], proofChanged = false, reviewLimit = "" }) {
   if (!paths.length) return { note: "the owner's yes is not asked here: the change touches neither the floor nor the review guidelines" };
   const lines = quoted(body), issues = issuesOf(body), named = `${paths.slice(0, 3).join(", ")}${paths.length > 3 ? ", …" : ""}`;
   const quote = `quote under a heading "## ${WORD}", in lines that open with ">", the owner's words word for word from the issue's text (its description or a comment) written by an account the host gives maintain or admin, whole words in their order, one piece of ${WORDS} or more, details floor rule 11 keeps out written "[…]"; correct nothing in the quote: only a session the owner works with corrects the owner's words, in its record on the issue (AGENTS.md, "Whose words an issue holds"), so where the issue holds them uncorrected, quote them as they stand there, and never write that record yourself`;
-  const how = proofChanged
-    ? `${quote}. This pull request changes the approval proof, so the check cannot count a reviewer's design statement`
+  const { reason, references } = designAdvice(proofChanged, reviewLimit);
+  const how = reason || refused.length
+    ? `${quote}${reason}`
     : `${quote}; or, where the change only keeps the meaning (a path, a spelling, text moved unchanged, a name), ask an independent reviewer to give the design judgment ("Design:" in the combined code review or a separate "Design check:" in paired mode) naming the head, stating it on a line "Meaning unchanged: <the paths>" (meaning-kept.mjs), then edit the description so this check runs again`;
   if (issues.length && lines.some(l => found(l, texts))) return { note: `the owner's yes is quoted, found word for word on ${issues.map(n => `#${n}`).join(", ")}` };
-  const references = proofChanged ? "each named issue" : "each named issue and the full commit SHA of any design check";
-  const unanswered = refused.length ? own` The host did not answer this run's reads of ${[...new Set(refused)].join(", ")}, so what they read could not be read whole. Mend: verify ${references} in this repository and run the check again. If it fails again, file and fix the description check bug. Never pass it by hand` : "";
-  if (refused.length && issues.length) return { unverified: true, mend: `this pull request changes ${named}, which asks the owner's yes (floor rule 3).${unanswered}` };
-  if (!issues.length) return { unverified: refused.length > 0, mend: own`this pull request changes ${named}, which asks the owner's yes (floor rule 3), and names no issue. Mend: name the issue that holds the owner's yes ("Fixes #n" or "Part of #n"), and ${how}${unanswered ? `.${unanswered}` : ""}` };
+  const unanswered = `The host did not answer this run's reads of ${[...new Set(refused)].join(", ")}, so what they read could not be read whole`;
+  const retry = "Check the run's read access and run the check again. If those reads still fail, file and fix the description check bug. Never pass it by hand";
+  if (refused.length && issues.length) return { unverified: true, mend: own`this pull request changes ${named}, which asks the owner's yes (floor rule 3)${reason}. ${unanswered}. Mend: verify ${references} in this repository. ${retry}` };
+  if (!issues.length) {
+    const missing = refused.length ? `. ${unanswered}. Verify ${references} in this repository. ${retry}` : "";
+    return { unverified: refused.length > 0, mend: own`this pull request changes ${named}, which asks the owner's yes (floor rule 3), and names no issue. Mend: name the issue that holds the owner's yes ("Fixes #n" or "Part of #n"), and ${how + missing}` };
+  }
   if (!lines.length) return { mend: own`this pull request changes ${named}, which asks the owner's yes (floor rule 3), and quotes nothing under "${WORD}". Mend: ${how}; where the issue holds no yes for this change, file one asking the owner and leave this pull request unmerged meanwhile` };
-  if (!read) return { unverified: true, mend: own`this pull request changes ${named}, which asks the owner's yes (floor rule 3), and no line it quotes under "${WORD}" stands word for word in what one run reads of ${issues.map(n => `#${n}`).join(", ")}: each issue's description and its first ${MOST_PAGES * 100} comments, each text edited by no more than the host's first hundred editors. Mend: quote the owner's yes from a text among those; where it stands only past them, a session the owner works with records it again in the issue's description (AGENTS.md, "Whose words an issue holds"), never this pull request's builder` };
+  if (!read) return { unverified: true, mend: own`this pull request changes ${named}, which asks the owner's yes (floor rule 3), and no line it quotes under "${WORD}" stands word for word in what one run reads of ${issues.map(n => `#${n}`).join(", ")}: each issue's description and its first ${MOST_PAGES * 100} comments, each text with at most 100 edits. Mend: quote the owner's yes from a text among those; where it stands only past them, a session the owner works with records it again in the issue's description (AGENTS.md, "Whose words an issue holds"), never this pull request's builder${reason}` };
   return { mend: own`this pull request changes ${named}, which asks the owner's yes (floor rule 3), and no line it quotes under "${WORD}" stands word for word in the text of ${issues.map(n => `#${n}`).join(", ")} from an account with the higher right. Mend: ${how}; where the issue holds no yes for this change, file one asking the owner and leave this pull request unmerged meanwhile` };
 }
 
@@ -181,7 +197,7 @@ export const ghCall = (route, query) => { const r = spawnSync("gh", query === un
 // comments ran past MOST_PAGES; what the host did not give, an issue or a page of its comments, is added to `refused`.
 function notesOf(repo, issues, gh, refused) {
   const notes = [];
-  let read = true;
+  let read = true, lastSlot = false;
   for (const n of issues) {
     const issue = gh(`repos/${repo}/issues/${n}`);
     if (!issue) { refused.push("an issue's text"); continue; }
@@ -192,10 +208,11 @@ function notesOf(repo, issues, gh, refused) {
       notes.push(...one.map(c => ({ login: String(c.user?.login ?? ""), body: c.body, id: c.node_id, comment: true })));
       // (a last page still full: comments past it were not read)
       if (one.length === 100 && page === MOST_PAGES) read = false;
+      if (one.length === 99 && page === MOST_PAGES) lastSlot = true;
       if (one.length < 100) break;
     }
   }
-  return { notes, read };
+  return { notes, read, lastSlot };
 }
 
 // The host's answer on the edits of each of `ids`, in batches of BATCH: a Map of id to its node, those it gives; a
@@ -228,10 +245,10 @@ function counts(node, higher) {
 // `comment` false for the description), read false where an issue, a page of its comments, an account's right or a
 // text's editors could not be read, or the comments or a text's editors ran past what is read (the texts read so far are
 // kept); `refused`, of those, what the host did not answer (a bound is none), so the run can fail where it reads less
-// than whole for want of an answer, never pass it unseen.
+// than whole for want of an answer, never pass it unseen. For design advice, `reviewLimit` distinguishes
+// exhausted comment or edit history from a last slot that another statement would fill.
 export function countedOf(repo, issues, gh = ghCall) {
   const rights = new Map(), refused = [];
-  let read = true;
   // (a login of no account's form, a bot's among them, is no owner; one the host does not answer on is unread)
   const higher = login => {
     if (!/^[A-Za-z0-9-]{1,39}$/u.test(login)) return false;
@@ -242,14 +259,14 @@ export function countedOf(repo, issues, gh = ghCall) {
   };
   try {
     const got = notesOf(repo, issues, gh, refused), kept = got.notes.filter(note => higher(note.login));
-    if (!got.read) read = false;
     // (a kept text whose id is of no node's form, or whose editors the host does not give, is unread)
     const by = editsOf(kept.map(note => note.id).filter(id => typeof id === "string" && NODE.test(id)), gh, refused);
     const verdicts = kept.map(note => ({ note, verdict: counts(by.get(note.id), higher) }));
-    if (verdicts.some(({ verdict }) => verdict === "past")) read = false;
+    const past = verdicts.some(({ verdict }) => verdict === "past");
+    const reviewLimit = !got.read ? "comments" : past ? "edits" : got.lastSlot ? "lastSlot" : "";
     if (verdicts.some(({ verdict }) => verdict === "unread")) refused.push("a text's editors");
     const notes = verdicts.filter(({ verdict }) => verdict === "yes").map(({ note }) => ({ body: String(note.body ?? ""), comment: note.comment, edited: by.get(note.id).lastEditedAt !== null }));
-    return { notes, read: read && refused.length === 0, refused: [...new Set(refused)] };
+    return { notes, read: got.read && !past && refused.length === 0, refused: [...new Set(refused)], reviewLimit };
   } catch { return { notes: [], read: false, refused: ["an answer of the host's"] }; }
 }
 

@@ -84,8 +84,9 @@ const git = (cwd, args) => { const r = gitSync(args, { cwd, encoding: "utf8", ma
 // On the merge checkout (HEAD^1 the base, HEAD^2 the head), return the paths whose meaning the design
 // check confirms. A newer comment can withdraw a statement, so incomplete comments earn no credit.
 // `refused` lists unanswered host and git reads. A change to the proof sets `proofChanged` instead:
-// no design statement can count on that revision. Tests supply `gh`, `run` and `change` in place of
-// the host, git and path-only.mjs's comparison.
+// no design statement can count on that revision. Keep the review limit for advice even when
+// the current statement fits. Tests supply `gh`, `run` and `change` in place of the host, git and
+// path-only.mjs's comparison.
 export function statedWhole({ cwd, repo, number, asked, gh = ghJson, run = args => git(cwd, args), change = () => read(cwd, "HEAD^1", "HEAD") }) {
   const none = refused => ({ paths: [], refused });
   if (!asked.length) return none([]);
@@ -93,8 +94,8 @@ export function statedWhole({ cwd, repo, number, asked, gh = ghJson, run = args 
   const got = change();
   if (got === null) return none(["the change against its base (git)"]);
   if (got.self) return { ...none([]), proofChanged: true };
-  const { notes, read: whole, refused } = countedOf(repo, [Number(number)], gh);
-  if (!whole) return none(refused);
+  const { notes, read: whole, refused, reviewLimit } = countedOf(repo, [Number(number)], gh);
+  if (!whole) return { ...none(refused), reviewLimit };
   // (a commit read whole from the host's tree once; a tree it gives cut short is unread)
   const trees = new Map(), parent = { head: "HEAD^2", base: "HEAD^1" }, lost = [];
   const blob = (at, p) => {
@@ -123,7 +124,7 @@ export function statedWhole({ cwd, repo, number, asked, gh = ghJson, run = args 
     return /^[0-9a-f]{40}$/u.test(String(got)) ? got : null;
   };
   const paths = stated({ notes, asked, blob, base, run });
-  return { paths, refused: [...new Set(lost)] };
+  return { paths, refused: [...new Set(lost)], reviewLimit };
 }
 
 

@@ -428,7 +428,7 @@ if (guard(import.meta.url)) {
         if (rest.length || !paths.length) {
           const issues = issuesOf(process.env.PR_BODY), got = rest.length && issues.length ? textsOf(repo, issues) : { texts: [], read: true, refused: [] };
           // (what the host did not answer, of either read, fails where no quote is found: a read less than whole shows)
-          const yes = yesOf({ paths: rest, body: process.env.PR_BODY, ...got, proofChanged: design.proofChanged,
+          const yes = yesOf({ paths: rest, body: process.env.PR_BODY, ...got, proofChanged: design.proofChanged, reviewLimit: design.reviewLimit,
             refused: [...design.refused, ...got.refused] });
           if (!yes.mend) console.log(`ok   ${yes.note}`);
           else if (yes.unverified) mends.push(yes.mend);

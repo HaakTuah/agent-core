@@ -298,6 +298,39 @@ ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon"
   const kept = check();
   ok(kept.status === 0 && /floor\/security\.md: the design check states/u.test(kept.out) && !kept.out.includes(untouched),
     "a reviewed spelling correction gets credit without claiming the floor was untouched");
+  // Try the same change and eligible statement on either side of the history limits.
+  const answers = JSON.parse(fs.readFileSync(ghData, "utf8")), [statement] = answers["/issues/5/comments"];
+  delete answers["/issues/5/comments"];
+  const history = (count, reviewed, edits = 0) => {
+    const comments = Array(count).fill({});
+    if (reviewed) comments[0] = statement;
+    const data = { ...answers };
+    for (let start = 0; start < count; start += 100)
+      data[`/issues/5/comments.*page=${start / 100 + 1}$`] = comments.slice(start, start + 100);
+    if (edits) {
+      const nodes = Array(100).fill({ editor: { login: "boss" } });
+      data.graphql = { data: { nodes: [{ id: "C_5", lastEditedAt: "later", userContentEdits: { totalCount: edits, nodes } }] } };
+    }
+    fs.writeFileSync(ghData, JSON.stringify(data));
+    return run(dir, path.join(root, script));
+  };
+  const remedy = result => result.status === 1 ? result.out.split("\n").find(line => line.startsWith("FAIL ") && mended(line)) ?? "" : "";
+  const limited = line => /Mend:.*quote.*## The owner's word/u.test(line)
+    && !/ask an independent reviewer|Meaning unchanged:|did not answer|changes the approval proof/u.test(line);
+  ok(/ask an independent reviewer.*Meaning unchanged:/u.test(remedy(history(298, false))),
+    "a fresh statement can still count with 298 comments");
+  const last = history(299, true);
+  ok(last.status === 0 && /the design check states/u.test(last.out),
+    "a current statement still counts with 299 comments");
+  for (const count of [299, 300, 301]) {
+    const line = remedy(history(count, count >= 300));
+    ok(limited(line) && /300 comments/u.test(line),
+      `at ${count} comments the check explains the limit instead of requesting an unusable review`);
+  }
+  const verified = history(1, true, 100);
+  ok(verified.status === 0 && /the design check states/u.test(verified.out), "a statement with a hundred eligible edits still counts");
+  const edited = remedy(history(1, true, 101));
+  ok(limited(edited) && /100 edits/u.test(edited), "a longer edit history rules out another review as a remedy");
   write(floor, "See `scripts/new.mjs`.");
   write(script, opening + "\n// changed");
   const refused = check(), failure = refused.out.split("\n").find(line => line.startsWith("FAIL "));

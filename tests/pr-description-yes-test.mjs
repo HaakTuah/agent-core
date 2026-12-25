@@ -5,7 +5,10 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
+import { asText } from "../scripts/guards.mjs";
 import { mended } from "../scripts/mend.mjs";
+import { marked as markedLine } from "../scripts/own-mend.mjs";
+import { asLogLine } from "../scripts/printer.mjs";
 import { asking, coreAtBase, found, issuesOf, readable, textsOf, yesOf } from "../scripts/owner-yes.mjs";
 import { proven } from "../scripts/path-only.mjs";
 import { obviousMend } from "../scripts/pr-obvious.mjs";
@@ -69,9 +72,25 @@ const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); i
     && /proof/u.test(r.mend) && !/ask an independent reviewer|Meaning unchanged:/u.test(r.mend))
     && yesOf({ ...changed, body: pr(said) }).note?.includes("yes is quoted"),
     "missing issue, missing quote or wrong quote with changed proof gives the owner remedy alone, and a valid quote still counts");
-  const unread = yesOf({ ...changed, body: pr(""), refused: ["an issue's text"] });
-  ok(unread.unverified && /did not answer.*Mend:.*run the check again/u.test(unread.mend) && !/a design check names/iu.test(unread.mend),
-    "a missing issue response still needs verification, without directing the author to check an ineligible review");
+  const printed = answer => {
+    const fields = [], mark = "f".repeat(32);
+    const line = asLogLine(markedLine(asText(`FAIL ${answer.mend}`), mark), mark, "", field => fields.push(field));
+    return fields.length === 1 && mended(line) ? fields[0] : "";
+  };
+  const refused = ["an issue's text", "an account's right", "an issue's text"];
+  for (const proofChanged of [false, true]) {
+    const unread = yesOf({ paths: floor, texts, body: pr(""), refused, proofChanged });
+    const field = printed(unread);
+    ok(unread.unverified && /did not answer.*an issue's text, an account's right, so what/u.test(unread.mend)
+      && /each named issue.*run the check again/u.test(field)
+      && (proofChanged ? !/design check|full commit SHA/iu.test(unread.mend) : /full commit SHA of any design check/u.test(field)),
+      `a missing response calls for the issue and only eligible references (proof changed: ${proofChanged})`);
+  }
+  const unnamed = yesOf({ paths: floor, texts, body: pr("", ""), refused: ["the design check's merge base"] });
+  ok(unnamed.unverified && /name the issue.*quote.*run the check again/u.test(printed(unnamed)),
+    "without an issue and with a refused design read the printer gives one correction covering both");
+  ok(blocked[0].mend.endsWith("design statement") && /name the issue.*quote/u.test(printed(blocked[0])),
+    "without an issue or a refused read the correction ends with why the statement cannot count");
   ok(yesOf({ paths: [], body: "x", texts: [] }).note && mended(`FAIL ${yesOf({ paths: floor, body: pr("> Not on the issue."), texts, read: false }).mend}`) && yesOf({ paths: floor, body: pr(said), texts, read: false }).note?.startsWith("the owner's yes is quoted"),
     "a change of no such file is asked nothing; where the texts could not be read whole a quote not found fails, saying the mend, and a quote found in what was read still passes");
   ok(issuesOf("Fixes #548. Part of #545, closes #12, resolved #7, Fixes #548").join() === "548,545,12" && issuesOf("See #3 and #4.").length === 0, "the issues a description names as its own, at most three, each once; one only mentioned is none");
