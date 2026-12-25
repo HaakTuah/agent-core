@@ -3,13 +3,20 @@
 // #2965. Read only a trusted base. Use the ordinary selector. The few narrower readings
 // below are a trial for one operation, never a filter installed in a project's copy.
 import { createHash } from "node:crypto";
+import path from "node:path";
 import { parseArgs } from "node:util";
+import { counted } from "../scripts/file-size.mjs";
 import { gitExec, gitSync } from "../scripts/git-entry.mjs";
+import { parseBounded } from "../scripts/guards.mjs";
+import { readOwn } from "../scripts/own-read.mjs";
 import { library, opening, reading, real, regular, taken, outSet, whole } from "../scripts/reading.mjs";
+import { markOf, unanswered } from "../scripts/split-mark.mjs";
 import { started } from "../scripts/started.mjs";
 
 // Half-open spans between actual source lines. Any edit restores the whole file until
 // someone reviews the exclusions anew. No markers in the rules, no second text to update.
+// Keep each safeguard pointer independent in case the other guide changes.
+const testProof = ["When adding or reviewing", "How a test is written"];
 const testSelection = ["- **A pull request", "- **A time mark"];
 const testFailures = ["- **A test that fails", "- **A long measurement"];
 const cleaning = "tasks/cleaning.md";
@@ -30,13 +37,13 @@ const spans = {
   "roles/shared/inbox.md": ["fe6ccbe0f20627a0", ["- **Nothing goes", "- **The stand-in"],
     ["  - In an item", "- **The *progress"], ["- **Bugs don't", "- **The core itself"],
     ["- **Read every comment", "- **An order"]],
-  "core-changes/projects.md": ["10627461699adad8", ["Read in the core", "- **One process"],
+  "core-changes/projects.md": ["22fcc7d8cedaee34", ["Read in the core", "- **One process"],
     ["- **The core's checks", "- **The host is read"], ["- **A check that fails"]],
   "core-changes/parts.md": ["c62c2db9532c52fd", ["- **A part is asked again"]],
   "tasks/code-shape.md": ["ec38d01db9d309e4", ["- **Never worse", "- **Only the owner"],
     ["- **Between systems", "- **One program"], ["- **A boundary that crosses", "- **The build"],
     ["- **Adding a thing", "- **A port"], ["- **Near-copies", "**What has no mark"]],
-  "tasks/tests.md": ["c148c3fadd496d21", testSelection, testFailures],
+  "tasks/tests.md": ["546f0e1151a4bb78", testProof, testSelection, testFailures],
   "tasks/reviews.md": ["3d0a658b2f0a0179", ["**Which:", "2. **No sign"], ["3. **Security", "   - In paired mode"],
     ["   - **A fix of a weakness", "   - **A fix is checked"],
     ["   - **What a posted review declares", "5. **When a PR passes"],
@@ -51,7 +58,7 @@ const reviewer = {
     ["- **Whose words", "- **Who builds"], ["  - To plan, delegate", "  - Favour blockers"],
     ["- **This repository uses direct", "- **Reports from projects"], ["## Review guidelines"]],
   "tools/other-builders.md": [["- Report anything missing"]],
-  "tasks/tests.md": [testSelection, ["- **A test that reaches the network", "- **A test that guards"], testFailures],
+  "tasks/tests.md": [testProof, testSelection, ["- **A test that reaches the network", "- **A test that guards"], testFailures],
 };
 
 function excerpt(file, text, role) {
@@ -76,7 +83,8 @@ class TestFirst extends Error {}
 const fail = message => { throw new Refusal(message); };
 const sha = value => /^[a-f0-9]{40}$/u.test(value);
 // Never assign edits to this reader's own imports, even as part of an ordinary repair.
-const inputs = new Set(["reading", "git-entry", "started", "revision", "tool-hooks", "own-mend", "own-read", "guards"]
+const inputs = new Set(["reading", "git-entry", "started", "revision", "tool-hooks", "own-mend", "own-read", "guards",
+  "file-size", "split-mark"]
   .map(name => "scripts/" + name + ".mjs"));
 const script = file => /^scripts\/[a-z0-9-]+\.mjs$/u.test(file);
 const test = file => /^tests\/[a-z0-9-]+-test\.mjs$/u.test(file) && !file.includes("network");
@@ -151,12 +159,44 @@ function selection(lib, role, paths) {
   return { got, conditional };
 }
 
-// The index cannot predict growth or a change of readership.
-const sizeAdvice = "Before editing, use trusted helpers. Compare sizeOf(file) (scripts/file-size.mjs) now and " +
-  "with expected growth to split in .github/sizes.json. Above split at either size, --read " + cleaning +
-  " (Size asks) and decide who could read less if you may cross split, gain a new reader type " +
-  "or get a reason from unanswered(bytes, past?.[file]) (scripts/split-mark.mjs) at either size. " +
-  "For audits, splits, any other reason to read cleaning or doubt, stop for whole files.";
+// Measure only on the clean builder base. Never substitute zero for a failed read.
+function sizeFacts(dir, paths) {
+  const positive = n => Number.isSafeInteger(n) && n > 0;
+  const config = ".github/sizes.json";
+  const bytes = file => readOwn(path.join(dir, file), { root: dir, bytes: true, linked: false });
+  try {
+    if (real(dir, config) !== "file") throw new Error();
+    const { split, past = {} } = parseBounded(new TextDecoder("utf-8", { fatal: true }).decode(bytes(config)));
+    if (!positive(split) || !past || typeof past !== "object" || Array.isArray(past)) throw new Error();
+    const sizes = new Map(), prior = [];
+    const facts = paths.map((file, i) => {
+      if (!sizes.has(file)) sizes.set(file, counted(bytes(file)));
+      const n = sizes.get(file), line = past[file];
+      if (line !== undefined && (n <= split || !positive(markOf(line)) ||
+          (line.why !== undefined && typeof line.why !== "string"))) throw new Error();
+      if (n <= split) return split - n;
+      if (unanswered(n, line)) return "due";
+      prior.push(`#${i + 1} ${n}/${markOf(line)}` + (Number.isInteger(line) ? " (mark alone)" : ""));
+      return "answered";
+    });
+    return { facts, prior };
+  } catch {
+    fail("Cannot verify sizes. Check the planned files and .github/sizes.json for valid marks and readable files up to 1 MiB.");
+  }
+}
+
+// Keep planned paths private. Only the builder can anticipate growth or new readers.
+function sizeAdvice(dir, paths) {
+  const { facts, prior } = sizeFacts(dir, paths);
+  const when = [];
+  if (facts.includes("due")) when.push("where due");
+  if (facts.some(Number.isInteger)) when.push("if growth may exceed the bytes left");
+  if (prior.length) when.push("for answered files facing growth or a new reader type");
+  const marks = prior.length ? ` Current bytes/mark: ${prior.join(", ")}.` : "";
+  return `Bytes left to split mark (path order): ${facts.join(", ")}.${marks} ` +
+    `Before editing, --read ${cleaning} ${when.join(" or ")}. Apply its rule on who could read less. ` +
+    "For audits, splits, other cleaning or doubt, stop for whole files.";
+}
 
 function documents(dir, role, paths) {
   if (paths.length > 32 || paths.some(f => f.length > 128)) fail("The trial takes up to 32 paths of 128 characters each.");
@@ -189,7 +229,7 @@ function documents(dir, role, paths) {
     if (!text?.trim()) fail("Restore missing guidance in a trusted checkout.");
     const body = file === cleaning && !sizeOnly ? text : excerpt(file, text, role);
     return { file, start: start.has(file), text: body, trigger: conditional.has(file) && opening(text),
-      advice: file === cleaning && body !== text && sizeAdvice };
+      advice: file === cleaning && body !== text };
   });
 }
 
@@ -213,9 +253,11 @@ export function guide(dir, args) {
   const conditional = docs.filter(d => !d.start && d.trigger);
   const task = files(docs.filter(d => !d.start && !d.trigger && !d.advice));
   const also = conditional.length ? " | Read now unless explicitly excluded: " + files(conditional) : "";
-  return ["Verify issue and offline scope. Keep all arguments. Append --read FILE to the original command for each reading missing from context.",
+  const advice = docs.some(d => d.advice) ? [sizeAdvice(dir, paths)] : [];
+  return ["Verify issue and offline scope. Keep all arguments. Append --read FILE to the original command for listed files missing from context. " +
+    "Open other required rules directly on the trusted base, even on resume.",
     "Start: " + files(docs.filter(d => d.start)),
-    "Task: " + task + also, ...conditional.map(d => d.trigger), ...docs.filter(d => d.advice).map(d => d.advice), ""].join("\n");
+    "Task: " + task + also, ...conditional.map(d => d.trigger), ...advice, ""].join("\n");
 }
 
 if (started(import.meta.url)) {
