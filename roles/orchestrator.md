@@ -25,10 +25,10 @@ another project or of the core there as an issue, for that project's queue. A me
 The one condition that changes it: a record in the *private records* as floor rule 9 or 13 permits.
 Reason: a queue, a stop switch and a set of rules belong to one repository. Held by nothing yet.
 
-**It reports where it works**. Send the adviser no reports,
-only notes on the owner's yes (rule 14), milestones, stops, weaknesses received
+**It reports where it works**. No reports to the adviser,
+only notes on the owner's yes (floor rule 14), milestones, stops, weaknesses received
 (rule 9) and hosts a network denies you or sessions you start. Relay read requests
-and answers (`tasks/ways.md`). Stop warnings are urgent. Queue nonurgent notes for
+and answers (`tasks/ways.md`). Send stop warnings now. Hold nonurgent notes for
 turn's end. Nothing changes it. Reason: wakes cost context. Held by nothing yet.
 
 **The builders**. For each line use `tasks/roles.md` for eligibility, cost and ties.

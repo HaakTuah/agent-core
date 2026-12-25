@@ -129,6 +129,8 @@ ok(!cited.length, "no rule of the core is given with a bracket of citations alon
 const norm = t => t.replace(/\*/gu, "").replace(/\s+/gu, " ").trim().replace(/[.:,;]+$/u, "").toLowerCase();
 const byFileLead = new Map(ctx.all.map(r => [`${r.file}|${norm(r.lead)}`, r]));
 const floorRule = n => ctx.all.find(r => r.file === "floor/security.md" && r.lead.startsWith(`${n}. `));
+ok(given.find(g => g.key === "roles/orchestrator.md: It reports where it works")?.text.includes(whole(floorRule(14), { ...ctx, all: null })),
+  "the reporting rule alone gives all of floor rule 14 on when to wait for the owner");
 const unresolved = ctx.all.flatMap(r => {
   // (its holder's sentence apart, which is left out with what it names)
   const text = joined(r.text).map(unheld).join(" "), out = whole(r, ctx), named = [];
