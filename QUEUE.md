@@ -14,6 +14,7 @@ Each issue in a row gets its own PR.
 |---|---|---|
 |#3193|rule builder, pair for publication safeguards||
 |#2965|rule builder, pair, reversible trial now, owner reviews the working implementation||
+|#3289|rule builder, pair||
 
 ### Release 10's remaining work (#2474)
 
@@ -59,8 +60,8 @@ Each issue in a row gets its own PR.
 
 ### Hooks, guards and the floor
 
-| Issue | Who | Waits on |
-| --- | --- | --- |
+|Issue|Who|Waits on|
+|---|---|---|
 | #2259, #2533, #786, #831 | rule builder | |
 | #2262 | rule builder | #2259 |
 | #2251 | rule builder; pair | |
@@ -71,8 +72,8 @@ Each issue in a row gets its own PR.
 
 ### Reviews, lanes and the adviser
 
-| Issue | Who | Waits on |
-| --- | --- | --- |
+|Issue|Who|Waits on|
+|---|---|---|
 | #2043, its note's row "Stop paying for finished reviews" | rule builder | |
 | #2336, #2338, #2337 | rule builder | |
 | #2278, #2371, #2387, #2411, #2043's four rows | rule builder | |
