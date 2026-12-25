@@ -3,6 +3,8 @@
 Read when a test or a suite is added, changed or taken out, when the jobs that run them or a PR's checks
 change, when a measurement may run an hour or more, and by the audit's reader (core #275, #321): the kinds `test`,
 `workflow` and `audit`. Writing or changing a PR check is the kind `check`.
+When adding or reviewing a new safeguard, apply "Proof is sized to what a thing costs others"
+in `tasks/rules.md` where taken.
 How a test is written: `tasks/test-writing.md`; where they run and when, and what is
 measured of them: `tasks/test-runs.md`; how strong they are, and one taken out: `tasks/test-strength.md`. What every
 check here reads is the *shape check*'s config.

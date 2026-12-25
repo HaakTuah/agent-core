@@ -3,6 +3,7 @@
 Read in the core by whoever builds what a project's copy runs, a sync note or a step: the paths `scripts/`, `setup/` and
 `.github/workflows/`. A check written or widened there: `core-changes/holders.md`, "A new check says where its full set
 comes from", and `core-changes/parts.md`, "Nothing duplicates the host".
+For new safeguards apply "Proof is sized to what a thing costs others" in `tasks/rules.md`.
 
 - **Nothing locks a project,** in any owner's project, the core's owner's own included.
   By default, once a project syncs to a release, nothing the release brings stops its work or waits on its owner:

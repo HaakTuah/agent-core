@@ -16,14 +16,19 @@ Issue numbers refer to agent-core.
   core names no project outside its archive and reports. Reason: agents do what a rule file says, needed or not, at
   more cost and no gain, and a rule that only blocks gives them nothing to do. Held by the review guidelines ("A rule
   file changed"), and the standing word by the staged case `order-for-now`.
-- **Proof is sized to what a thing costs others** (#303). By default the design check of a pull request that adds a
-  thing asks for a number that shows it pays only where the thing is text a role reads at its start, a check that can
-  fail a pull request, a test that adds a tenth of its suite's time mark or more (`tasks/tests.md`), or a choice one
-  pull request cannot reverse (`tasks/choices.md`); of anything else, a quicker test or a line of a module read on need
-  among them, it asks none, and it holds a new measure to one a script counts, never a hand, that costs less than
-  keeping the thing does. Nothing changes it. It does not mean a rule names no number: its line costs a line and is asked all
-  the same ("Every rule says what holds it"); what is sized is the work of proving. Reason: proof that costs more than
-  what it guards against is the overhead it was meant to cut. Held by the review guidelines ("A rule file changed").
+- **Proof is sized to what a thing costs others** (#303). When adding a safeguard, show
+  what failure it catches that existing safeguards miss and the cost it adds to correct work.
+  Reuse evidence. Measure related safeguards together where that shows cumulative cost
+  without hiding gaps.
+  The design check asks for a number showing the addition pays only when a PR adds text
+  a role reads at its start, a check that can fail a PR, a test adding at least a tenth
+  of its suite's time mark (`tasks/tests.md`) or a choice one PR cannot reverse
+  (`tasks/choices.md`). It asks none otherwise, for instance for a quicker test or a line
+  of a module read on need.
+  A new measure must cost less than keeping the addition and be counted by script.
+  Nothing changes it. Every rule still names its number ("Every rule says what holds it").
+  Reason: small costs recur and proof can cost more than it saves.
+  Held by the review guidelines ("A rule file changed").
 - **A rule is written in the form a check can hold**. By default a rule of the floor, the modules, `AGENTS.md` or
   `core-changes/` takes a form whose breach a check reads without guessing: whoever writes or changes one looks first
   for such a form, the rule as asked or one slightly different, writes it, and names the check under "What holds it".
