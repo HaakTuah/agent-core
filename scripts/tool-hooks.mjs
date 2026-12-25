@@ -26,8 +26,8 @@
 //   and runs anything but git's own that stage, commit and push, a
 //   move and a word that only prints, reads or tests (a program, a script, a wrapper, an assignment, a setting or an
 //   option of git's that runs a program, a write into git's files) is refused, saying to push in a command of its own.
-//   A step an entry of the project's allowed calls matches runs only in its kind's plain form, a file it sends read as
-//   a commit is (#2259; allowedCallOf).
+//   The hook requires the plain form of each step matching a project allow entry and checks a file it sends
+//   as it checks a commit (#2259; allowedCallOf).
 // - stop (as a reply is about to end; a hook of quality): where the session edited a file, a branch of the
 //   repository's own is checked out (never a detached head, another remote's branch or one made from a fetched head,
 //   a fork's read as data) and the
@@ -92,10 +92,10 @@
 //   options read as git reads them and its paths from every folder its moves may lead to, in its own words or in a
 //   shell's or eval's text, refused (mainMoveOf); a program or script that does so, a server on this machine a
 //   remote's address already names, or a word the shell builds as it runs, past it.
-// - allowed calls (allowedCallOf). Last line: yes: a call an entry matches runs without auto mode's classifier and acts
-//   on the host before any merge. Done: a step an entry of the project's allowed calls matches that is not its kind's
-//   plain form, refused, the entries read from the working tree's settings, as the tool reads them, and from main's;
-//   every command refused where the working tree's settings stand but cannot be read in full.
+// - allowed calls (allowedCallOf). Last line: yes. A call can act on the host before any merge and may skip
+//   auto mode's classifier. Done: refuse any step matching a project allow entry outside its kind's plain form.
+//   Check both the working tree's settings and main's, regardless of what the tool loaded. Refuse every command
+//   where the working tree's settings stand but cannot be read in full.
 // - checkin. Last line: yes, no host check can prevent a scheduled wake. Done: for CHECKIN_TOOLS and a readable
 //   record identifying a builder, while subscribed refuse a possible second check-in and any proposal without a
 //   single confirmed future one-shot time. Without a subscription refuse a readable one-shot under CHECKIN_MINUTES
@@ -3024,10 +3024,11 @@ function record(dir, name, value) {
 // (the command's scan, or a fault's mark where the scanner fails, read as a command not read)
 const scanned = text => { try { return scanOf(text); } catch { return { cmds: [], unsure: "a fault" }; } };
 // The allowed calls (#2259): an entry under `permissions.allow` matches a command's words, its `*` any run of
-// characters, blanks among them, so a call that carries more than its kind can match one. A step of a command that an
-// entry of the project's settings matches, read from its program on and as a whole, runs past the classifier only
-// in its kind's plain form (formWhy); in any other it is refused, saying so, and written plainly it runs.
-const ALLOWED = "Not run: an entry the repository's settings allow (#2259) matches the command, which would run it without auto mode's classifier, and it holds a step";
+// characters, blanks among them, so a call that carries more than its kind can match one. Check the whole command
+// and each step from its program on. Passing the plain form check (formWhy) leaves permission to the tool.
+const ALLOW_SCOPE = "The entry may skip auto mode's classifier only if Claude Code loads and applies it in a trusted folder.";
+const ALLOWED = `Not run: the hook matched a project allow entry (#2259). ${ALLOW_SCOPE} The command holds a step`;
+const POSSIBLE_MATCH = `A project allow entry (#2259) may match. ${ALLOW_SCOPE} Use a shorter command with just that step in its plain form.`;
 // (an entry's match, its pieces found left to right, in a time that grows with the command's length alone; a trailing
 // ` *` or `:*` matches its words alone or followed by a blank and anything)
 const entryMatch = body => {
@@ -3047,9 +3048,9 @@ const entryMatch = body => {
 const ALLOWED_BYTES = 64 * 1024;
 const headIn = (allowed, text) => { const bare = text.replace(/["'\\]/gu, ""); return allowed.heads.some(h => h.every(x => text.includes(x)) || h.every(x => bare.includes(x))); };
 export const allowedHeadIn = (text, root) => { const a = allowedOf(root); return a !== null && (a.unread === true || headIn(a, text)); };
-export const allowedFault = why => `Not run: the core's commit hook ${why}, on a command an entry the repository's settings allow (#2259) may match, which would run it without auto mode's classifier, so it refuses it every time (floor rule 12). Write it shorter, in its plain form, in a command of its own.`;
+export const allowedFault = why => `Not run: the core's commit hook ${why}, so it refuses this call every time (floor rule 12). ${POSSIBLE_MATCH}`;
 const bodiesOf = entries => (Array.isArray(entries) ? entries : []).flatMap(e => /^Bash\(([^]*)\)$/u.exec(String(e))?.slice(1) ?? []);
-// (the owner's account is read from `main`'s copy of the settings, not the working tree's the tool matches, so a
+// (the owner's account is read from `main`'s copy of the settings, not the working tree's, so a
 // branch whose settings name another account widens no host call to it; where `main` holds none, or one that is not
 // JSON, no call is let through, and the refusal says so: null)
 const ownersOn = root => {
@@ -3057,10 +3058,8 @@ const ownersOn = root => {
   try { entries = JSON.parse(mainFile(root, ".claude/settings.json") ?? "").permissions?.allow; } catch { return null; }
   return new Set(bodiesOf(entries).flatMap(b => /repos\/([\w.-]+)\//u.exec(b)?.slice(1) ?? []));
 };
-// (the tool matches the working tree's entries, or, where those are gone, unreadable or none, may still hold those it
-// read before, which `main`'s copy stands for: the entries of both are checked, whatever either holds; the working
-// tree's file read as the tool reads it, through a link, and where it stands but cannot be read in full (past 4 MB, no
-// regular file, refused), `unread`, so the gate fails closed)
+// (the tool may still hold earlier entries, so check main's as well as the working tree's. Follow a link to the
+// working tree's file. Where it stands but cannot be read in full, return `unread` so the gate fails closed.)
 function allowedOf(root) {
   const entriesIn = text => { try { return bodiesOf(JSON.parse(text ?? "").permissions?.allow); } catch { return []; } };
   let tree;
@@ -3075,8 +3074,8 @@ const unreadMatch = (st, text, matches, any) => (st.unsure !== null && any) || b
 export function allowedCallOf(text, at, root) {
   const allowed = allowedOf(root);
   if (allowed === null) return null;
-  if (allowed.unread) return "Not run: the repository's settings (.claude/settings.json) stand but the hook cannot read them in full (past 4 MB, no regular file, or refused), so which calls they let run without auto mode's classifier (#2259) cannot be checked. Mend: put the file back as a regular file under 4 MB with the tool's own file edit (where the path holds no regular file, which that edit cannot replace, from outside this checkout), then run the command again.";
-  if (text.length > ALLOWED_BYTES && headIn(allowed, text)) return `${ALLOWED} past 64 KB, which the hook does not read. Write it shorter, in its plain form, in a command of its own.`;
+  if (allowed.unread) return "Not run: the repository's settings (.claude/settings.json) stand but the hook cannot read them in full (past 4 MB, no regular file, or refused), so it cannot check the allow entries (#2259). Mend: put the file back as a regular file under 4 MB with the tool's own file edit (where the path holds no regular file, which that edit cannot replace, from outside this checkout), then run the command again.";
+  if (text.length > ALLOWED_BYTES && headIn(allowed, text)) return `Not run: the command is past 64 KB, too long for the hook to check. ${POSSIBLE_MATCH}`;
   const matches = t => allowed.forms.some(f => f(t)), whole = matches(text.trim());
   const st = scanned(text), steps = st.cmds.map(stepLits);
   const matched = lits => lits.every(l => l !== null) && matches(lits.join(" "));
@@ -3111,7 +3110,7 @@ function stepWhy(lits, alone, before, ctx) {
   if (why?.includes("the hook cannot read:")) return `${ALLOWED} ${why}.`;
   return why ? `${ALLOWED} ${why}. Write it in its kind's plain form (tools/claude-auto-mode.md, "The repository's settings allow the routine host calls").` : null;
 }
-// (why a step a matching entry would pass is not its kind's plain form, or null where it is or is no host call)
+// (why a matching step is not its kind's plain form, or null where it is or is no host call)
 function formWhy(lits, ctx) {
   if (lits[0] === "gh" && lits[1] === "api") return apiFormWhy(lits.slice(2), ctx);
   return progName(lits[0] ?? "") === "gh" ? `\`${lits.slice(0, 2).join(" ")}\` that is no plain host call` : null;
@@ -5058,7 +5057,7 @@ function guarded(which, bytes) {
   if (early) return say(2, `Not run: the core's ${which} hook ${why}, so it could not check this ${which === "edit" ? "edit" : "command"}, and refuses it every time (floor rules 1, 3 and 11). Getting the hook from main took that long, so the repository or the machine is slow; in an older kit's form, a SECONDS the tool's environment sets is the fault: say so to whoever started you.`);
   // (the commit hook's work past its budget is refused every time, since what settles an ask is the session making the
   // call again, never a person, and so is a fault of its own, save on a quiet command (quietCall), which is asked once,
-  // as the edit hook's is: a long call, which an allowed entry may match and run without the classifier, is never
+  // as the edit hook's is: a long call, which an allow entry may match, is never
   // quiet; each refusal comes before git runs here, and the git that finds the project's folder and that folder's place
   // for marks runs within ROOT_TIME, which the tool's timeout leaves; past it, the ask's mark is kept where no project's
   // folder is needed, keyed by no folder)
