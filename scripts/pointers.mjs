@@ -1,3 +1,7 @@
+// Last line: yes
+// Done: Reject missing or unreadable rule files, broken pointers (including links and numbered points)
+// and unresolved names in descriptions, subject to the project baselines and exceptions below.
+// Refuse to write the names baseline through a link or over invalid data.
 // The pointer check ("One fact, one place" in roles/shared/how-to-work.md), for every project that takes the core: every
 // pointer in the project's rule files (rule-files.mjs, beside this file) to a file, a section or a numbered point must
 // lead to one that exists, or it fails, saying which. A pointer is read from the forms below; a form it cannot read is
