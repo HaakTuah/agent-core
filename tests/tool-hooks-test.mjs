@@ -550,6 +550,10 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(handed.length > 0 && !big.length, "each hook that hands its script to bash or node as a word hands one Windows' command line can take", big.map(h => `${h.f}: ${h.script}`).join(", "));
 }
 
+// A local match cannot establish what Claude Code applied in this session (#2377).
+const conditionalAllow = text => /may skip .*classifier/iu.test(text) && /only if .*applies/iu.test(text)
+  && /trusted folder/iu.test(text) && !/would run it without/iu.test(text);
+
 // How each hook fails, the same for every tool's command (Claude Code's run here): a safety hook refuses once what it
 // cannot read, then lets the same call through; a hook of quality lets the reply end where the fault is the core's.
 {
@@ -614,12 +618,15 @@ for (const [tool, t] of Object.entries(TOOLS)) {
   ok(ended.length === 4 && ended[0].status === 2 && /^The core's edit hook stopped on a fault of its own, so it could not check this call/u.test(ended[0].stderr) && ended[1].status === 0
     && ended.slice(2).every(x => x.status === 2 && /^Not run: checking the command took the core's commit hook longer than its 1 seconds/u.test(x.stderr)),
     "a safety hook whose work throws refuses once, then lets the same call through, made again with an id of its own, and the commit hook whose work runs past its budget, ended there, refuses every time", `${ended.map(x => `${x.status} ${x.stderr}`).join(" / ")}`);
-  // (a long call an allowed entry's first words begin, which the commit hook could not check, refused every time, as the
-  // allowed entry would run it without the classifier, though a fault of the hook's own stopped it: #2259)
+  // (a long call an allow entry may match, refused every time on unreadable input or an internal fault)
   const padded = { session_id: `${id}-padded`, cwd: dir, tool_name: "Bash", tool_input: { command: `gh api repos/o/r/issues/1/comments -f body=${"x".repeat(5000)}` } };
   const allowing = path.join(dir, ".claude");
   fs.mkdirSync(allowing);
   fs.writeFileSync(path.join(allowing, "settings.json"), JSON.stringify({ permissions: { allow: ["Bash(gh api repos/o/*)"] } }));
+  const lists = [run(t.commit, [padded]), run(t.commit, [padded])];
+  ok(lists.every(x => x.status === 2 && x.stdout === "" && /no JSON object/u.test(x.stderr) && /may match/u.test(x.stderr)
+    && conditionalAllow(x.stderr) && /shorter/u.test(x.stderr)),
+    "an unreadable long input with a possible match is refused every time with a conditional warning and a mend", lists[0].stderr);
   const held = commitThrower ? [direct(commitThrower, "commit", anew(padded, 5)), direct(commitThrower, "commit", anew(padded, 6))] : [];
   fs.rmSync(allowing, { recursive: true, ...RETRIED });
   ok(held.length === 2 && held.every(x => x.status === 2 && /stopped on a fault of its own, so it could not check this command, which may run git or another program, and refuses it every time/u.test(x.stderr)),
@@ -2884,8 +2891,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   ok(far.stdout === Array(forms.length).fill(true).join() && !far.signal, "each form, four times the longest the hook reads, with no commit, which no cap holds, is read in a moment", `${far.stdout} ${far.signal} ${far.error?.code} ${far.stderr}`);
 }
 
-// A step an entry of the project's allowed calls matches runs only in its kind's plain form, a file it sends read
-// for secrets as a commit is (#2259): the entries match words, their `*` any run of them.
+// The hook checks the plain form of matching steps and reads files they send for secrets as it does a commit
+// (#2259). An entry's `*` can match any run of words.
 {
   const repo = fs.mkdtempSync(path.join(tmp, "allowed-")), g = (...a) => execFileSync("git", ["-C", repo, ...a], { encoding: "utf8" });
   g("init", "-q", "-b", "claude/x");
@@ -2917,6 +2924,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   ok(/past 64 KB/u.test(padded[0] ?? "") && padded[1] !== null, "a padded call an entry matches is refused, past 64 KB unread, and under it read in a time that grows with its length alone", padded.join(" | "));
   const quoted = at(`g''h a''pi repos/${O}/x -f a=${"x".repeat(70000)}`);
   ok(/past 64 KB/u.test(quoted ?? ""), "a call past 64 KB whose entry's first words are written with quotes is refused too", quoted ?? "");
+  ok(/may match/u.test(quoted) && conditionalAllow(quoted), "the first words alone indicate only a possible match", quoted);
   const odd = [`${post} -f body=hi -H X:y`, `${post} -f body=hi -f state=closed`, `${post} -f body=hi --hostname h`, `${post} -f body=hi repos/x/r/issues/1/comments`,
     `gh api repos/${O}/../x/issues/1/comments -f body=hi`, `gh api repos/${O}/r/pulls/2/reviews -f event=COMMENT -f event=APPROVE`,
     `gh api repos/${O}/r/pulls/2/comments -X DELETE -f body=x`,
@@ -2936,7 +2944,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     `${post} -f body=hi <.claude/settings.json >&0 >/dev/stdout`, `${post} -F body=@m.txt --jq .body <.git/config 1<&0 >/dev/stderr`].filter(c => at(c) === null);
   ok(odd.length === 0, "a step an entry matches that is not its kind's plain form, or sends a secret, a file outside the project or one of git's, or writes a file, is refused", odd.join(" | "));
   ok(!/A{36}/u.test(at(`${post} -f body=${fake}`) ?? ""), "the refusal never repeats what it found");
-  // (a branch's settings that name another account widen the tool's entries, never the hook's account)
+  // (a branch can name another account in an entry, but the hook takes the account from main)
   const own = fs.readFileSync(path.join(repo, ".claude", "settings.json"), "utf8"), wide = JSON.parse(own);
   wide.permissions.allow.push("Bash(gh api repos/elsewhere-x/*)");
   fs.writeFileSync(path.join(repo, ".claude", "settings.json"), JSON.stringify(wide));
@@ -2982,7 +2990,10 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     fs.rmSync(settings);
     const gone = at(odder);
     ok(broken !== null && none !== null && gone !== null && at(`${post} -f body=hi`) === null, "where the working tree's settings are no JSON, hold no entries or are gone, a form an entry of main's matches is still refused, and its plain form goes through", `${broken} | ${none} | ${gone}`);
-    // (a link the tool follows is read through, and a file past 4 MB, which the hook cannot read in full, refuses all)
+    ok(/the hook matched a project allow entry/u.test(gone) && !/may match/u.test(gone),
+      "the hook reports a confirmed match on main even without working tree settings", gone);
+    ok(conditionalAllow(gone) && /plain form/u.test(gone), "a match on main alone warns when the classifier may be skipped and gives the mend", gone);
+    // (the hook reads through a link, and a file past 4 MB, which the hook cannot read in full, refuses all)
     const target = path.join(tmp, "linked-settings.json");
     const widened = JSON.parse(kept);
     widened.permissions.allow.push("Bash(gh api repos/elsewhere-x/*)");
@@ -2992,6 +3003,8 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     fs.rmSync(settings);
     fs.writeFileSync(settings, `{"x":"${"y".repeat(4 * 1024 * 1024)}"}`);
     const big = at(`${post} -f body=hi`) ?? "", other = at("ls") ?? "", bigHead = allowedHeadIn("ls", repo);
+    ok(/allow/iu.test(big) && !/classifier/iu.test(big) && /regular file under 4 MB/u.test(big),
+      "unreadable settings prevent checking allow entries, with a mend and no prediction about the classifier", big);
     ok(/owner's account/u.test(linked ?? "") && linkedPlain === null && /cannot read them in full/u.test(big) && /cannot read them in full/u.test(other) && bigHead === true,
       "settings that are a link are read through it, an entry only the linked file holds checked, and settings past 4 MB refuse every command, the plain form too, a long one as well", `${linked} | ${big}`);
   } finally { fs.writeFileSync(settings, kept); }
@@ -3009,7 +3022,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const passing = ["ls", "git status", `gh api repos/${O}/r/pulls/2`, `gh api repos/${O}/r/pulls/2 --jq .head.sha`, `ls && ${post} -f body=hi`, `${post} -f body=hi; ${post} -f body=hi`, "gh api repos/elsewhere-x/r/issues/1/comments -f body=hi", `gh api repos/${O}/r/issues/1/comments`, ""]
     .map(c => [c, answer(c)]).filter(([, r]) => !quiet(r));
   const typed = spawnSync(process.execPath, [hookFile, "commit"], { cwd: repo, input: JSON.stringify({ session_id: "allow", cwd: repo, tool_name: "Bash", tool_input: { command: 5 } }), encoding: "utf8", timeout: 60_000, env: { ...env, CLAUDE_PROJECT_DIR: repo, CLAUDECODE: "1" } });
-  ok(passing.length === 0 && quiet(typed), "a command no entry matches (another account's among them), a read, two steps, an empty command and one that is no string are let go on to the classifier with nothing said", [...passing.map(([c, r]) => `${c}: ${show(r)}`), show(typed)].join(" | "));
+  ok(passing.length === 0 && quiet(typed), "a command no entry matches (another account's among them), a read, two steps, an empty command and one that is no string are left to the tool with nothing said", [...passing.map(([c, r]) => `${c}: ${show(r)}`), show(typed)].join(" | "));
   // (a form the hook refuses, a secret, a file outside the project and a padded call are refused as before, never allowed)
   const refused = [`${post} -f body=hi -H X:y`, `${post} -f body=${fake}`, `${post} -F body=@/etc/hostname`, `${post} -f body="$B"`, `GH_HOST=h ${post} -f body=hi`, `${post} -f body=hi | cat`,
     `${post} -f body=${"x".repeat(70000)}`].map(c => [c, answer(c)]).filter(([, r]) => r.status !== 2 || r.stdout !== "" || !r.stderr.trim() || r.stderr.includes(fake));
