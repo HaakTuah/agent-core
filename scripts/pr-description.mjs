@@ -424,12 +424,16 @@ if (guard(import.meta.url)) {
         // (nor one the design check states keeps its meaning, at the head's text: meaning-kept.mjs; #886, point 2)
         const design = statedWhole({ cwd: process.cwd(), repo, number: numberOf(process.env.GITHUB_REF), asked: left }), kept = design.paths, rest = left.filter(p => !kept.includes(p));
         if (kept.length) console.log(`ok   the owner's yes is not asked of ${asText(kept.join(", "))}: the design check states that its meaning is unchanged`);
-        const issues = issuesOf(process.env.PR_BODY), got = rest.length && issues.length ? textsOf(repo, issues) : { texts: [], read: true, refused: [] };
-        // (what the host did not answer, of either read, fails where no quote is found: a read less than whole shows)
-        const yes = yesOf({ paths: rest, body: process.env.PR_BODY, ...got, refused: [...design.refused, ...got.refused] });
-        if (!yes.mend) console.log(`ok   ${yes.note}`);
-        else if (yes.unverified) mends.push(yes.mend);
-        else fail("floor/topics/protected-files.md: The owner's yes in the PR", yes.mend);
+        // A path already explained above still counts as a change to the floor or guidelines.
+        if (rest.length || !paths.length) {
+          const issues = issuesOf(process.env.PR_BODY), got = rest.length && issues.length ? textsOf(repo, issues) : { texts: [], read: true, refused: [] };
+          // (what the host did not answer, of either read, fails where no quote is found: a read less than whole shows)
+          const yes = yesOf({ paths: rest, body: process.env.PR_BODY, ...got, proofChanged: design.proofChanged, reviewLimit: design.reviewLimit,
+            refused: [...design.refused, ...got.refused] });
+          if (!yes.mend) console.log(`ok   ${yes.note}`);
+          else if (yes.unverified) mends.push(yes.mend);
+          else fail("floor/topics/protected-files.md: The owner's yes in the PR", yes.mend);
+        }
       }
     } else if (!baseAt && paths?.length !== 0) skip(YES_SINCE, "the owner's yes");
     const obvious = obviousMend(process.env.PR_BODY, askYes ? paths : null);

@@ -18,7 +18,7 @@ import { waitsMend, waitsOn } from "../scripts/pr-waits.mjs";
 import * as facade from "../scripts/pr-description.mjs";
 import { asLog } from "../scripts/printer.mjs";
 import { context, find, fired, whole as ruleText } from "../scripts/rule.mjs";
-import { ghStandIn, projectOf, root, scratchDir } from "../scripts/scratch-core.mjs";
+import { ghStandIn, projectOf, root, scratchDir, scratchRepositories } from "../scripts/scratch-core.mjs";
 import { config } from "../scripts/shape-scratch.mjs";
 import { testConfig } from "../scripts/weakened.mjs";
 
@@ -249,6 +249,112 @@ const run = body => spawnSync(process.execPath, [fileURLToPath(new URL("../scrip
 const none = run("The change, and nothing else.");
 ok(none.status === 1 && /has no heading "Readings taken"\. Mend: add "## Readings taken"/.test(none.stdout) && mended(none.stdout) && run(whole).status === 0, "run, a description without its headings fails, each failure saying its mend, and one with them passes");
 ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon")}`) && mended(`FAIL ${costMend("x")}`) && mended(`FAIL ${numberMend("## What holds it\n- a rule")}`) && mended(`FAIL ${reasonsMend("x", ["- a"], "")}`), "so do the lines' own failures, as the script prints them");
+// The remedy depends on the whole change, even with a current design statement on each merge checkout.
+{
+  const { tmp, env, fresh, git, run } = scratchRepositories("pr-approval-"), dir = fresh("core");
+  const { env: offline, ghData } = ghStandIn(env, tmp, dir);
+  const script = "scripts/pr-description.mjs", floor = "floor/security.md", opening = "export const YES_SINCE";
+  const write = (file, text) => fs.writeFileSync(path.join(dir, file), text);
+  const commit = () => {
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", "change");
+    return git(dir, "rev-parse", "HEAD");
+  };
+  const tree = ref => ({ truncated: false, tree: [{ path: floor, type: "blob", sha: git(dir, "rev-parse", `${ref}:${floor}`) }] });
+  const check = () => {
+    const base = git(dir, "rev-parse", "HEAD"), head = commit();
+    git(dir, "checkout", "-q", "--detach", base);
+    git(dir, "merge", "-q", "--no-ff", "-m", "merge", head);
+    const body = `Design check: ${head}\nMeaning unchanged: ${floor}`;
+    fs.writeFileSync(ghData, JSON.stringify({
+      "/commits": [{ sha: base, commit: { committer: { date: "2026-11-01T00:00:00Z" } } }],
+      "/contents/": { content: Buffer.from(opening).toString("base64") },
+      "/issues/5$": {}, "/issues/9$": {}, "/issues/9/comments": [],
+      "/issues/5/comments": [{ user: { login: "boss" }, body, node_id: "C_5" }],
+      "/permission": { role_name: "admin", user: { type: "User" } },
+      graphql: { data: { nodes: [{ id: "C_5", lastEditedAt: null }] } },
+      "/compare/": { merge_base_commit: { sha: base } },
+      [`/git/trees/${head}`]: tree(head), [`/git/trees/${base}`]: tree(base)
+    }));
+    Object.assign(env, offline, { BASE_SHA: base, GITHUB_REPOSITORY: CORE, GITHUB_REF: "refs/pull/5/merge",
+      PR_CREATED: "2026-12-15T00:00:00Z", PR_BODY: whole + "Part of #9\nFloor guide unchanged: Same instruction.\n" });
+    return run(dir, path.join(root, script));
+  };
+  for (const folder of ["scripts", "floor", "roles"]) fs.mkdirSync(path.join(dir, folder));
+  write(script, opening);
+  write("scripts/old.mjs", "example");
+  write("roles/builder.md", "Build.");
+  write(floor, "Reed `scripts/old.mjs`.");
+  commit();
+  write("roles/builder.md", "Build it.");
+  const unrelated = check(), untouched = "touches neither the floor nor the review guidelines";
+  ok(unrelated.status === 0 && unrelated.out.includes(untouched), "an unrelated edit still reports no floor or guideline change");
+  git(dir, "mv", "scripts/old.mjs", "scripts/new.mjs");
+  write(floor, "Reed `scripts/new.mjs`.");
+  const moved = check();
+  ok(moved.status === 0 && /floor\/security\.md: only paths that follow/u.test(moved.out) && !moved.out.includes(untouched),
+    "a proven move gets credit without claiming the floor was untouched");
+  write(floor, "Read `scripts/new.mjs`.");
+  const kept = check();
+  ok(kept.status === 0 && /floor\/security\.md: the design check states/u.test(kept.out) && !kept.out.includes(untouched),
+    "a reviewed spelling correction gets credit without claiming the floor was untouched");
+  // Try the same change and eligible statement on either side of the history limits.
+  const answers = JSON.parse(fs.readFileSync(ghData, "utf8")), [statement] = answers["/issues/5/comments"];
+  delete answers["/issues/5/comments"];
+  const history = (count, reviewed, edits = 0, id = "C_5") => {
+    const comments = Array(count).fill({});
+    if (reviewed) comments[0] = statement;
+    const data = { ...answers };
+    for (let start = 0; start < count; start += 100)
+      data[`/issues/5/comments.*page=${start / 100 + 1}$`] = comments.slice(start, start + 100);
+    if (!count) data["/issues/5/comments"] = [];
+    if (edits) {
+      const nodes = Array(Math.min(100, edits)).fill({ editor: statement.user });
+      const records = [{ id, lastEditedAt: "later", userContentEdits: { totalCount: edits, nodes } }];
+      if (id === "I_5") {
+        data["/issues/5$"] = { user: statement.user, node_id: id, body: env.PR_BODY };
+        if (reviewed) records.push(...answers.graphql.data.nodes);
+      }
+      data.graphql = { data: { nodes: records } };
+    }
+    fs.writeFileSync(ghData, JSON.stringify(data));
+    return run(dir, path.join(root, script));
+  };
+  const remedy = result => result.status === 1 ? result.out.split("\n").find(line => line.startsWith("FAIL ") && mended(line)) ?? "" : "";
+  const limited = line => /Mend:.*quote.*## The owner's word/u.test(line)
+    && !/ask an independent reviewer|Meaning unchanged:|did not answer|changes the approval proof/u.test(line);
+  ok(/ask an independent reviewer.*Meaning unchanged:/u.test(remedy(history(298, false))),
+    "a fresh statement can still count with 298 comments");
+  const last = history(299, true);
+  ok(last.status === 0 && /the design check states/u.test(last.out),
+    "a current statement still counts with 299 comments");
+  for (const count of [299, 300, 301]) {
+    const line = remedy(history(count, count >= 300));
+    ok(limited(line) && /300 comments/u.test(line),
+      `at ${count} comments the check explains the limit instead of requesting an unusable review`);
+  }
+  const verified = history(1, true, 100);
+  ok(verified.status === 0 && /the design check states/u.test(verified.out), "a statement with a hundred eligible edits still counts");
+  const edited = remedy(history(1, true, 101));
+  ok(limited(edited) && /100 edits/u.test(edited), "a longer edit history rules out another review as a remedy");
+  const beforeReview = remedy(history(0, false, 100, "I_5"));
+  ok(/ask an independent reviewer.*Meaning unchanged:.*if .*rerun.*without editing/iu.test(beforeReview)
+    && !/then edit the description/u.test(beforeReview),
+    "at 100 description edits the advice explains how to pick up a review without another edit");
+  for (const edits of [99, 100]) {
+    const reviewed = history(1, true, edits, "I_5");
+    ok(reviewed.status === 0 && /the design check states/u.test(reviewed.out),
+      `the new statement counts with the description left at ${edits} edits`);
+  }
+  const over = remedy(history(1, true, 101, "I_5"));
+  ok(limited(over) && /100 edits/u.test(over), "editing the description a 101st time prevents credit for the same statement");
+  write(floor, "See `scripts/new.mjs`.");
+  write(script, opening + "\n// changed");
+  const refused = check(), failure = refused.out.split("\n").find(line => line.startsWith("FAIL "));
+  ok(refused.status === 1 && failure && mended(failure) && /quotes nothing.*Mend:.*quote/u.test(failure)
+    && /proof/u.test(failure) && !/ask an independent reviewer|Meaning unchanged:/u.test(failure),
+    "changing the proof prevents credit for the same design statement and rules out suggesting it as a remedy");
+}
 // The printer gets the rule from the failed part, never from what the description says (#1912).
 {
   const tmp = scratchDir("pr-fired-"), { env, ghData } = ghStandIn(process.env, tmp, tmp);

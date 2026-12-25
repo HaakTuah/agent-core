@@ -81,21 +81,21 @@ export function stated({ notes, asked, blob, base, run }) {
 const ghJson = (route, query) => { try { return ghCall(route, query); } catch { return null; } };
 const git = (cwd, args) => { const r = gitSync(args, { cwd, encoding: "utf8", maxBuffer: 1 << 26 }); return r.status === 0 ? r.stdout : null; };
 
-// The paths of `asked` the design check of pull request `number` of `repo` states keep their meaning, in `cwd` with the
-// merge commit checked out (HEAD^1 the base, HEAD^2 the head): { paths, refused }, paths [] where anything cannot be
-// read, the pull request's comments whole among it, since a newer design check may take the statement back, and
-// `refused` what the host or git did not answer (countedOf's among it), so the description check fails where the read
-// came back less than whole, never states nothing unseen. `gh`, `run` (git's output for its arguments, null where it
-// fails) and `change` (path-only.mjs's read) stand in for the host and git in the tests.
+// On the merge checkout (HEAD^1 the base, HEAD^2 the head), return the paths whose meaning the design
+// check confirms. A newer comment can withdraw a statement, so incomplete comments earn no credit.
+// `refused` lists unanswered host and git reads. A change to the proof sets `proofChanged` instead:
+// no design statement can count on that revision. Keep the review limit for advice even when
+// the current statement fits. Tests supply `gh`, `run` and `change` in place of the host, git and
+// path-only.mjs's comparison.
 export function statedWhole({ cwd, repo, number, asked, gh = ghJson, run = args => git(cwd, args), change = () => read(cwd, "HEAD^1", "HEAD") }) {
   const none = refused => ({ paths: [], refused });
   if (!asked.length) return none([]);
   if (!/^\d{1,7}$/u.test(String(number)) || !/^[\w.-]+\/[\w.-]+$/u.test(repo)) return none(["the pull request's number"]);
   const got = change();
   if (got === null) return none(["the change against its base (git)"]);
-  if (got.self) return none([]);
-  const { notes, read: whole, refused } = countedOf(repo, [Number(number)], gh);
-  if (!whole) return none(refused);
+  if (got.self) return { ...none([]), proofChanged: true };
+  const { notes, read: whole, refused, reviewLimit } = countedOf(repo, [Number(number)], gh);
+  if (!whole) return { ...none(refused), reviewLimit };
   // (a commit read whole from the host's tree once; a tree it gives cut short is unread)
   const trees = new Map(), parent = { head: "HEAD^2", base: "HEAD^1" }, lost = [];
   const blob = (at, p) => {
@@ -124,7 +124,7 @@ export function statedWhole({ cwd, repo, number, asked, gh = ghJson, run = args 
     return /^[0-9a-f]{40}$/u.test(String(got)) ? got : null;
   };
   const paths = stated({ notes, asked, blob, base, run });
-  return { paths, refused: [...new Set(lost)] };
+  return { paths, refused: [...new Set(lost)], reviewLimit };
 }
 
 
