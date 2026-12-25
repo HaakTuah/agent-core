@@ -33,6 +33,8 @@
 //                                                             With --issue, compare its Systems: line.
 //                                                             With --line, only the line
 //                                                             "Read for it:" for the pull request's description.
+//                                                             Explicit issues and kinds add their guides.
+//                                                             Incomplete requests give a note on stderr.
 //                                                             An unreadable comparison fails without a line.
 //                                                             A damaged map marks known choices incomplete.
 //                                                             Only damage still in the checkout fails the plan.
@@ -640,6 +642,16 @@ function sessionTool(lib, tools, given, named) {
   if (given.some(g => setupKind(g.kind))) return;
   return tool;
 }
+
+// Explicit requests use the same session filter in the plan and on the description line.
+// The line needs no role or startup files, and path obligations always stand on their own.
+function requested(lib, tools, kinds, named, keepGuides) {
+  const calls = named.map(file => ({ file, why: "the issue names it" }));
+  if (!kinds.length) return calls;
+  const given = kinds.map(k => (typeof k === "string" ? { kind: k, why: `the kind ${k}` } : k));
+  const tool = keepGuides ? undefined : sessionTool(lib, tools, given, named);
+  return calls.concat(calledByKinds(lib, given, tool));
+}
 // The part of each tool given: the modules that name it, or name every tool but others, as { start: [file], task: [{ file, why }] }.
 function toolParts(lib, tools) {
   const start = [], task = [];
@@ -667,11 +679,8 @@ export function reading(lib, { role, tools = [], kinds = [], paths = [], named =
   if (lib.unread) readable(lib, new Set([...start, ...named]));
   const call = c => { if (!start.includes(c.file) && !task.has(c.file)) task.set(c.file, c.why); };
   parts.task.forEach(call);
-  for (const f of named) call({ file: f, why: "the issue names it" });
   const { calls, setup } = pathReading(lib, paths, own, within, isTest);
-  const given = kinds.map(k => (typeof k === "string" ? { kind: k, why: `the kind ${k}` } : k));
-  const tool = keepGuides || setup ? undefined : sessionTool(lib, tools, given, named);
-  calledByKinds(lib, given, tool).forEach(call);
+  requested(lib, tools, kinds, named, keepGuides || setup).forEach(call);
   calls.forEach(call);
   const held = lone(tools) ? loaded : [];
   const got = { start: start.filter(f => !held.includes(f)), task: [...task].map(([f, why]) => ({ file: f, why })) };
@@ -821,23 +830,34 @@ function issue(dir, which) {
 }
 
 const many = (argv, flag) => argv.flatMap((a, i) => (a === flag && argv[i + 1] !== undefined && !argv[i + 1].startsWith("--") ? [argv[i + 1]] : []));
+// A copy may itself be under tasks/ or core/. Try its printed name first, then both short forms.
+function namedGuide(lib, prefix, word) {
+  for (const base of [prefix, "core/", ""]) {
+    if (!word.startsWith(base)) continue;
+    const file = word.slice(base.length);
+    if ([lib.modules, lib.roles, FLOOR_WHEN].some(of => Object.hasOwn(of, file))) return file;
+  }
+}
 // The task the arguments give: its kinds ([{ kind, why }]), the files its issue names, its paths, and what to note.
-function taskOf(argv, dir, lib, self) {
+function taskOf(argv, dir, lib, self, prefix) {
   const kinds = kindsOf(lib), notes = [], issues = [], given = many(argv, "--kind").map(k => ({ kind: k, why: `the kind ${k}` })), named = [];
+  const sources = many(argv, "--issue");
+  const missingValue = argv.filter(a => a === "--issue" || a === "--kind").length > sources.length + given.length;
   for (const k of given) if (!kinds.has(k.kind)) notes.push(`no module is read for the kind "${k.kind}" (${self} --kinds lists them)`);
-  for (const which of many(argv, "--issue")) {
+  for (const which of sources) {
     const got = issue(dir, which);
     issues.push(got?.body);
     if (!got) { notes.push(`the issue ${which} could not be read: give its kinds with --kind (${self} --kinds lists them)`); continue; }
     given.push(...got.labels.filter(l => kinds.has(l)).map(l => ({ kind: l, why: `the kind ${l}, the issue's label` })));
     for (const word of asked(got.body)) {
-      const f = word.replace(/^core\//u, "");
-      if ([lib.modules, lib.roles, FLOOR_WHEN].some(of => Object.hasOwn(of, f))) named.push(f);
+      const f = namedGuide(lib, prefix, word);
+      if (f) named.push(f);
       else if (kinds.has(word)) given.push({ kind: word, why: `the kind ${word}, which the issue names` });
       else if (WORD.test(word)) notes.push(`the issue names "${word}" under "What to read", which is no kind or file of the core`);
     }
   }
-  return { kinds: given, named, notes, issues };
+  const missingBody = issues.some(body => typeof body !== "string");
+  return { kinds: given, named, notes, issues, missingBody, incomplete: missingValue || missingBody || notes.length > 0 };
 }
 
 // Only a missing entry permits the checkout to fall back. A file lost after lookup was not read.
@@ -994,8 +1014,9 @@ async function located(dir, check) {
   return { prefix, all, manifest };
 }
 
-function missingContext(argv, task, diff) {
-  return (argv.includes("--changed") && diff === null) || task.issues.some(body => typeof body !== "string");
+// Keep all tools' guides for setup on the base, a damaged map, an unavailable issue body or a failed comparison.
+function keepAllGuides(argv, task, diff, warning, previous) {
+  return Boolean(warning) || previous.setup || task.missingBody || (argv.includes("--changed") && diff === null);
 }
 
 function checkoutMap(dir, prefix, paths, within, baseDamage) {
@@ -1015,17 +1036,19 @@ async function main(argv) {
   const lib = taken(all, leftOut(manifest, knownOf(all)), prefix), at = f => `${prefix}${f}`, self = `node ${prefix}scripts/reading.mjs`;
   const mode = alone(argv, dir, prefix, lib, all);
   if (mode !== null) return mode;
-  const role = argv[0] && !argv[0].startsWith("--") ? argv[0] : "", tools = many(argv, "--tool"), task = taskOf(argv, dir, lib, self);
+  const role = argv[0] && !argv[0].startsWith("--") ? argv[0] : "", tools = many(argv, "--tool"), task = taskOf(argv, dir, lib, self, prefix);
   const { paths, isTest, previous, diff, target } = await taskPaths(argv, dir, prefix, manifest, all);
   const within = budget();
-  const { own, damaged, warning, missingMap } = checkoutMap(dir, prefix, paths, within, previous.damaged);
+  const { own = [], damaged, warning, missingMap } = checkoutMap(dir, prefix, paths, within, previous.damaged);
+  const keepGuides = keepAllGuides(argv, task, diff, warning, previous);
   if (argv.includes("--line")) {
-    line([...calledByPaths(lib, paths, own, within, isTest), ...previous.calls], at, warning);
+    const { calls, setup } = pathReading(lib, paths, own, within, isTest);
+    const extra = requested(lib, tools, task.kinds, task.named, keepGuides || setup);
+    line([...calls, ...previous.calls, ...extra], at, warning, task.incomplete);
     return mapStatus(damaged);
   }
   const loaded = lone(tools) ? importedBy(f => regular(dir, f), "CLAUDE.md", prefix) : [];
-  const got = reading(lib, { role, tools, kinds: task.kinds, paths, named: task.named, own, within, isTest, loaded,
-    keepGuides: Boolean(warning) || previous.setup || missingContext(argv, task, diff) });
+  const got = reading(lib, { role, tools, kinds: task.kinds, paths, named: task.named, own, within, isTest, loaded, keepGuides });
   // An invalid role argument stops the plan before a rule can fire.
   if (got.invalidRole) await noRuleFired();
   if (got.error) { console.error(`FAIL: ${got.error}`); return 1; }
@@ -1063,10 +1086,11 @@ function changedNotes(argv, { diff, missingMap, self }, notes) {
   if (argv.includes("--changed") && missingMap) notes.push(`no path of this project's own has a kind: to have a changed screen or the like call its module, name each folder in ${OWN[0]} as { "paths": { "<folder>/": "<kind>" } } (${self} --kinds lists the kinds)`);
   return notes;
 }
-function line(called, at, warning) {
+function line(called, at, warning, incomplete) {
   const files = [...new Set(called.map(c => c.file))];
   const known = files.map(f => `\`${at(f)}\``).join(", ");
   console.log(`${READ_LINE} ${[known, warning].filter(Boolean).join(" — ") || "nothing its paths call for"}`);
+  if (incomplete) console.error("Reading incomplete. Check each --issue and its What to read section, or give the task's kinds with --kind (see --kinds).");
 }
 // What a session reads, printed: the start, then what the task calls for with why, then the notes.
 function print(role, got, at, tool, notes, warning) {
