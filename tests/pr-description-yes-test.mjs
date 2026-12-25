@@ -61,6 +61,17 @@ const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); i
   const wrong = [yesOf({ paths: floor, body: pr("> Queue it, and my yes is given for the floor."), texts }), yesOf({ paths: floor, body: pr(said), texts: [] }), yesOf({ paths: floor, body: pr("Queue it from its current text") , texts }), yesOf({ paths: floor, body: pr(said, "Builds the floor change."), texts })];
   ok(wrong.every(w => w.mend && mended(`FAIL ${w.mend}`)) && /no line it quotes/.test(wrong[0].mend) && /no line it quotes/.test(wrong[1].mend) && /quotes nothing/.test(wrong[2].mend) && /names no issue/.test(wrong[3].mend),
     "words not on the issue, words found only in a text of an account without the higher right, a yes not quoted with >, and no issue named each fail, saying the mend");
+  ok(wrong.every(w => /independent reviewer.*Design:.*Design check:.*Meaning unchanged:/u.test(w.mend)),
+    "an independent design statement remains an alternative where the proof is unchanged");
+  const changed = { paths: floor, texts, proofChanged: true };
+  const blocked = [pr(said, ""), pr(""), pr("> A different request.")].map(body => yesOf({ ...changed, body }));
+  ok(blocked.every(r => !r.unverified && r.mend && mended(`FAIL ${r.mend}`) && r.mend.includes("## The owner's word")
+    && /proof/u.test(r.mend) && !/ask an independent reviewer|Meaning unchanged:/u.test(r.mend))
+    && yesOf({ ...changed, body: pr(said) }).note?.includes("yes is quoted"),
+    "missing issue, missing quote or wrong quote with changed proof gives the owner remedy alone, and a valid quote still counts");
+  const unread = yesOf({ ...changed, body: pr(""), refused: ["an issue's text"] });
+  ok(unread.unverified && /did not answer.*Mend:.*run the check again/u.test(unread.mend) && !/a design check names/iu.test(unread.mend),
+    "a missing issue response still needs verification, without directing the author to check an ineligible review");
   ok(yesOf({ paths: [], body: "x", texts: [] }).note && mended(`FAIL ${yesOf({ paths: floor, body: pr("> Not on the issue."), texts, read: false }).mend}`) && yesOf({ paths: floor, body: pr(said), texts, read: false }).note?.startsWith("the owner's yes is quoted"),
     "a change of no such file is asked nothing; where the texts could not be read whole a quote not found fails, saying the mend, and a quote found in what was read still passes");
   ok(issuesOf("Fixes #548. Part of #545, closes #12, resolved #7, Fixes #548").join() === "548,545,12" && issuesOf("See #3 and #4.").length === 0, "the issues a description names as its own, at most three, each once; one only mentioned is none");
