@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { TESTS, fullRun } from "../scripts/full-tests.mjs";
 import { FULL, NARROWED, WORKFLOW, fullLists, pick, run } from "../scripts/tests-parts.mjs";
-import { MAP, plan, readMap, runIn } from "../scripts/tests-run.mjs";
+import { MAP, plan, readMap, workflowRuns } from "../scripts/tests-run.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -38,7 +38,12 @@ ok(fullLists("jobs:\n  suites:\n    x: 1\n") === null && fullLists(text.replace(
 // including the starter alone, and that picking writes still runs the whole group once.
 const [pull, push] = all("suites");
 const map = readMap(fs.readFileSync(path.join(root, MAP), "utf8"));
-const files = fs.readdirSync(path.join(root, "tests")), own = runIn(text);
+const commands = workflowRuns(text);
+if (commands.refused) {
+  console.error(`FAIL: ${commands.refused}`);
+  process.exit(1);
+}
+const files = fs.readdirSync(path.join(root, "tests")), own = commands.tests;
 const starter = "tests/kit-types-test.mjs", writer = "tests/steps-write-test.mjs";
 const writes = Object.keys(map.parts).filter(f => map.parts[f] === "writes");
 const sample = { default: "third", linux: [], parts: { [starter]: "writes", [writer]: "steps" } };
@@ -64,8 +69,10 @@ for (const node of [".node-version", ".node-least"]) {
     // Together these fixtures exhausted a Windows job (#3286). Compare jobs, since several parts can share one.
     const hooks = "tests/tool-hooks-test.mjs", slow = [hooks, "tests/round-trip-test.mjs", "tests/copies-parts-test.mjs"];
     const full = planned(lists.suites, "all", slow);
-    ok(same(full.map(([file]) => file), slow) && slow.every(file => !own.has(file)),
-      `${platform} ${node} runs the hooks, round trip and copies fixtures once each`, key(full));
+    const direct = slow.filter(file => own.has(file));
+    ok(same(full.map(([file]) => file), slow) && !direct.length,
+      `${platform} ${node} runs the hooks, round trip and copies fixtures once each`,
+      direct.length ? `Mend: remove the direct run of ${direct.join(", ")} from ${WORKFLOW} and keep the grouped run.` : key(full));
     if (windows) {
       const hookJob = full.find(([file]) => file === hooks)?.[1];
       ok(full.filter(([, job]) => job === hookJob).length === 1,
