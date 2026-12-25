@@ -1,5 +1,7 @@
 {
   "rule": "roles/adviser.md: It measures before it advises on how work flows",
   "behind": ["#492"],
-  "number": "correction: misread; outcome: asked"
+  "number": "correction: misread; outcome: asked",
+  "moment": "start",
+  "noCheck": "Host records cannot show which figures and gaps the adviser gave privately or whether it read the evidence before advising."
 }
