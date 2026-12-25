@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { TESTS, fullRun } from "../scripts/full-tests.mjs";
 import { FULL, NARROWED, WORKFLOW, fullLists, pick, run } from "../scripts/tests-parts.mjs";
-import { MAP, plan, readMap, runIn } from "../scripts/tests-run.mjs";
+import { MAP, plan, readMap, workflowRuns } from "../scripts/tests-run.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -36,8 +36,14 @@ ok(fullLists("jobs:\n  suites:\n    x: 1\n") === null && fullLists(text.replace(
 // ---- what words pick ----
 // #3186: the starter and the step writers exhausted one Windows job. Check actual placement,
 // including the starter alone, and that picking writes still runs the whole group once.
+const [pull, push] = all("suites");
 const map = readMap(fs.readFileSync(path.join(root, MAP), "utf8"));
-const files = fs.readdirSync(path.join(root, "tests")), own = runIn(text);
+const commands = workflowRuns(text);
+if (commands.refused) {
+  console.error(`FAIL: ${commands.refused}`);
+  process.exit(1);
+}
+const files = fs.readdirSync(path.join(root, "tests")), own = commands.tests;
 const starter = "tests/kit-types-test.mjs", writer = "tests/steps-write-test.mjs";
 const writes = Object.keys(map.parts).filter(f => map.parts[f] === "writes");
 const sample = { default: "third", linux: [], parts: { [starter]: "writes", [writer]: "steps" } };
@@ -50,8 +56,8 @@ for (const node of [".node-version", ".node-least"]) {
     const windows = platform === "win32", system = windows ? "windows-latest" : "ubuntu-latest";
     const selected = pick(lists, windows ? "windows writes" : "linux writes").suites;
     const jobs = rows => rows.filter(x => x.os === system && x.node === node);
-    const planned = (rows, run) => jobs(rows).flatMap(({ parts }) =>
-      plan({ map, files, own, parts, platform, run }).filter(t => writes.includes(t.file)).map(t => [t.file, parts, t.part]));
+    const planned = (rows, run, targets = writes) => jobs(rows).flatMap(({ parts }) =>
+      plan({ map, files, own, parts, platform, run }).filter(t => targets.includes(t.file)).map(t => [t.file, parts, t.part]));
     const expected = writes.map(f => windows && f === starter ? [f, "starter", "starter"] : [f, "writes", "writes"]);
     ok(writes.includes(starter) && writes.includes(writer) && same(planned(lists.suites, "all"), expected)
       && same(planned(selected), expected) && jobs(selected).length === (windows ? 2 : 1) && selected.every(x => x.os === system),
@@ -59,6 +65,29 @@ for (const node of [".node-version", ".node-least"]) {
     ok(same(planned(selected, ` ${starter} `), expected.filter(([f]) => f === starter))
       && same(planned(selected, ` ${writer} `), [[writer, "writes", "writes"]]) && !planned(selected, "none").length,
       `${platform} ${node} respects the selection of either slow fixture or neither`);
+
+    // Together these fixtures exhausted a Windows job (#3286). Compare jobs, since several parts can share one.
+    const hooks = "tests/tool-hooks-test.mjs", slow = [hooks, "tests/round-trip-test.mjs", "tests/copies-parts-test.mjs"];
+    const full = planned(lists.suites, "all", slow);
+    const direct = slow.filter(file => own.has(file));
+    ok(same(full.map(([file]) => file), slow) && !direct.length,
+      `${platform} ${node} runs the hooks, round trip and copies fixtures once each`,
+      direct.length ? `Mend: remove the direct run of ${direct.join(", ")} from ${WORKFLOW} and keep the grouped run.` : key(full));
+    if (windows) {
+      const hookJob = full.find(([file]) => file === hooks)?.[1];
+      ok(full.filter(([, job]) => job === hookJob).length === 1,
+        `${node} keeps both slow project fixtures out of the Windows hooks job`, key(full));
+    } else {
+      ok(same(planned(pull, "all", slow), node === ".node-version" ? full : []),
+        `${node} follows the pin-only Linux pull request matrix for all three fixtures`);
+    }
+    ok(!planned(lists.suites, "none", slow).length, `${platform} ${node} skips all three when none is selected`);
+    for (const [file, job, part] of full) {
+      const named = pick(lists, `${windows ? "windows" : "linux"} ${part}`).suites;
+      ok(named && same(planned(named, "all", slow), full.filter(([, group]) => group === job))
+        && same(planned(lists.suites, ` ${file} `, slow), [[file, job, part]]),
+        `${platform} ${node} runs ${file} in its own group by hand and honours its selection`, key(named));
+    }
   }
 }
 const isolated = pick(lists, "windows starter").suites;
@@ -72,7 +101,6 @@ ok(isolated && same(pick(lists, "windows writes starter").suites, pick(lists, "w
 
 // The two parts together ran past the Linux job's limit on the least Node (#2678). A start by hand takes
 // each alone on both Nodes, as on a push, with the pin's job alone on a pull request.
-const [pull, push] = all("suites");
 for (const [part, suite] of [["second", "suites-rest-two"], ["third", "suites-rest-two-three"]]) {
   const picked = pick(lists, `linux ${part}`);
   const carrying = rows => rows.filter(x => x.parts.split(" ").includes(part));
