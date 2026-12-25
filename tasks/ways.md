@@ -74,13 +74,14 @@ what the adviser's questions and a helper's answers hold, or what the adviser ha
 
 **A session the core starts runs under the project's settings** (#2322). By default every session the core starts (a
 builder, a trial's sessions, a reviewer, a helper session) has the project's repository as its source and works on a
-branch cut from `main`, so that the project's settings for its tool (Claude Code's `.claude/settings.json`), and the
-point it condenses at, apply. The
-orchestrator and the adviser, at each wake, write the records the way gives of the running sessions the core started
+branch cut from `main` so its tool can use the project's settings. Attaching the repository does not show
+which settings the tool applies. A reported threshold alone cannot show when the session actually condenses.
+
+The orchestrator and the adviser, at each wake, write the records the way gives of the running sessions the core started
 that they can read (in the cloud, the session tool's own record of each) to a file outside the clone and give it to
 `core/scripts/session-watch.mjs --sessions <file>`, which names, with its link, each with no repository attached, each
-whose tool condenses above the point the project sets, and each past that point (the core's hand-over mark where it
-sets none), past $40, or blocked for over 30 minutes (possibly a permission prompt or a question).
+whose tool reports a threshold above the point the project sets, and each past that point (the core's hand-over
+mark where it sets none), past $40, or blocked for over 30 minutes (possibly a permission prompt or a question).
 Investigate the actual prompt and who can resolve it. A blocked state or a timer alone never warrants
 an interruption. The adviser handles any owner action under "Owner decisions" (`tasks/tools.md`),
 including the link and exact response needed.
@@ -88,7 +89,7 @@ The one condition that changes it: a session that truly cannot have the reposito
 as its starter's brief asks it to, since it holds no copy of this rule, and its starter keeps its work in one session rather than splitting it across two. It does not mean a session reads
 more than its task needs. Reason: without the project's settings a session can condense too late and run up
 cache costs unnoticed. Held, in part, by `scripts/session-watch.mjs` and its test, which name a session with no repository
-attached or that condenses above the project's point; that the script is run at each wake, by nothing yet.
+attached or a reported threshold above the project's point. Nothing yet checks that the script runs at each wake.
 
 ## The cloud: `cloud`
 
