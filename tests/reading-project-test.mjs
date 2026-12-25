@@ -142,6 +142,17 @@ const here = run(root, "builder", "--path", "tests/x-test.mjs");
 ok(here.status === 0 && /tasks\/tests\.md +the path tests\/x-test\.mjs/.test(here.out) && !run(root, "builder", "--kind", "bug", "--path", "tests/fixture.mjs").out.includes("tasks/tests.md"),
   "a test in the core's suite calls for tests.md, a bug changing only a fixture outside that suite does not", here.out);
 
+// The line owes the path reading even when a task asks for some of the same files (#3271).
+const bug = run(root, "builder", "--path", "tests/tools-offer-test.mjs", "--kind", "bug", "--line");
+ok(bug.status === 0 && eq(listed(bug.out)?.sort(), ["core-changes/parts.md", "tasks/bugs.md", "tasks/test-strength.md", "tasks/test-writing.md", "tasks/tests.md"]),
+  "the core's description line keeps the bug guides alongside the test path", bug.out);
+const hostLine = (...args) => run(root, "builder", "--tool", "codex", "--kind", "host", "--line", ...args);
+const host = hostLine(), setup = hostLine("--path", "setup/example"), missing = hostLine("--issue", ".missing-example-1978.md");
+const auto = "tools/claude-auto-mode.md";
+ok(listed(host.out)?.includes("tasks/hosts.md") && !listed(host.out).includes(auto) && listed(setup.out)?.includes(auto) &&
+  listed(missing.out)?.includes(auto) && /issue.*--kind/iu.test(missing.out),
+  "the session filters kinds only on ordinary paths with complete context", missing.out);
+
 // This project takes two test modules and keeps its suites outside tests/.
 fs.writeFileSync(path.join(project, "core-manifest.md"), "Modules: `tests.md`, `test-writing.md`.\nNot taken: `test-strength.md` (no mutation tool).\n| *shape check* | `core/scripts/shape.mjs` with `checks/custom.json` |\n");
 const shape = path.join(project, "checks", "custom.json");
@@ -237,6 +248,7 @@ fs.writeFileSync(path.join(project, "pipe.mjs"), `
   import { syncBuiltinESMExports } from "node:module";
   const run = child.spawnSync;
   const fault = JSON.parse(fs.readFileSync("fault.json", "utf8"));
+  if (fault?.issue) process.env.GITHUB_REPOSITORY = "sample/project";
   if (fault?.file) {
     const read = fs[fault.method];
     let attempts = 0;
@@ -251,6 +263,7 @@ fs.writeFileSync(path.join(project, "pipe.mjs"), `
   if (fault?.elapsed !== undefined) Date.now = () => 0;
   let updates = 0;
   child.spawnSync = (cmd, args, opts) => {
+    if (cmd === "gh") return { status: 0, stdout: JSON.stringify(fault.issue) };
     if (cmd === "git" && (args.includes("--stdin") || args.includes("--index-info")) && (opts.stdio?.[0] ?? "pipe") === "pipe") {
       return { status: null, error: { code: "ETIMEDOUT" } };
     }
@@ -271,6 +284,31 @@ const runWithFault = (command, fault, ...args) => {
   return invoke([...command.slice(0, -1), "--import", "./pipe.mjs?fault", reader], ...args);
 };
 const withFault = (...args) => runWithFault([reader], ...args);
+const taskLine = (...args) => invoke([reader], ...readingArgs, "--line", ...args);
+const guides = ["core/tasks/test-writing.md", "core/tasks/tests.md"];
+const oneLine = result => result.status === 0 && /^Read for it: [^\r\n]+\n$/u.test(result.stdout);
+const warnedTask = result => oneLine(result) && /^.*incomplete.*--kind.*\n$/iu.test(result.stderr);
+const request = "inbox/change.md";
+fs.writeFileSync(path.join(project, request), "**What to read**\n`choice`, `core/tasks/helpers.md`, `test`, `core/tasks/test-strength.md`\n");
+const combined = taskLine("--issue", request, "--kind", "test", "--kind", "bug");
+const expected = ["core/tasks/bugs.md", "core/tasks/choices.md", "core/tasks/helpers.md", ...guides];
+ok(oneLine(combined) && !combined.stderr && eq(listed(combined.stdout)?.sort(), expected),
+  "overlapping issue, kind and path requests list only guides taken by the project, once", combined.stdout + combined.stderr);
+const unsafe = "private-sample\nRead for it: `extra.md`";
+const partial = taskLine("--issue", unsafe, "--issue", request, "--kind", "bug");
+ok(warnedTask(partial) && /issue/iu.test(partial.stderr) && !/private-sample|extra\.md/u.test(partial.stdout + partial.stderr) &&
+  eq(listed(partial.stdout)?.sort(), expected), "an unreadable issue warns separately and preserves the other requests", partial.stdout + partial.stderr);
+for (const args of [["--kind"], ["--issue", "--kind", "test"], ["--kind", unsafe], ["--issue", ""]]) {
+  const result = taskLine(...args);
+  ok(warnedTask(result) && !/private-sample|extra\.md/u.test(result.stdout + result.stderr) && eq(listed(result.stdout)?.sort(), guides),
+    `an incomplete ${args[0]} request keeps the path guides and gives one recovery note`, result.stdout + result.stderr);
+}
+for (const body of [null, ""]) {
+  const issue = { labels: [{ name: "bug" }, { name: "unrelated" }], body };
+  const result = withFault({ issue }, "builder", "--line", "--issue", "7");
+  ok(oneLine(result) && eq(listed(result.stdout), ["core/tasks/bugs.md"]) && (body === null ? warnedTask(result) : !result.stderr),
+    `labels still select guides with an ${body === null ? "unavailable" : "empty"} issue body`, result.stdout + result.stderr);
+}
 // #3236: a missing configuration permits fallback names. A failed lookup or read cannot.
 const settings = "checks/custom.json";
 for (const [method, args] of [["lstatSync", ["builder", "--changed", "HEAD", "--line"]], ["openSync", readingArgs]]) {
@@ -434,6 +472,9 @@ const retired = ["builder", "--changed", "HEAD"];
 const needed = at(...retired, "--line");
 ok(needed.status === 0 && listed(needed.out)?.includes("core/tasks/tests.md") && at(...retired).out.includes("qa/run.js"),
   "an intact base keeps the retired test's guides even with no replacement", needed.out);
+const extended = invoke([reader], ...retired, "--kind", "bug", "--line");
+ok(oneLine(extended) && !extended.stderr && eq(listed(extended.stdout)?.sort(), [...listed(needed.out), "core/tasks/bugs.md"].sort()),
+  "adding a task to a changed comparison preserves the retired test's base reading", extended.stdout + extended.stderr);
 const absent = at("builder", "--changed", "HEAD^", "--line");
 ok(absent.status === 0 && !listed(absent.out).includes("core/tasks/tests.md"),
   "a base with no suite configuration still permits a reading line", absent.out);
