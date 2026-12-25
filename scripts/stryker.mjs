@@ -243,8 +243,10 @@ function setUp(scratch, { wanted, parts, project, every, report, prefix }) {
   const files = Object.fromEntries(wanted.map(f => [f, testsFor(f)]));
   const empty = wanted.filter(f => !files[f].length);
   if (empty.length) {
-    const shown = empty.slice(0, 5).map(loggedCause), more = empty.length - shown.length;
-    console.log(`stryker: no tests selected for ${shown.join(", ")}${more ? ` and ${more} more` : ""}. Check which files the tests name or import indirectly.`);
+    // Only show short names that need no log escapes and cannot contain a list separator.
+    const shown = empty.filter(f => /^[\w./-]{1,200}$/u.test(f)).slice(0, 5).map(loggedCause);
+    if (shown.length < empty.length) shown.push(`[${empty.length - shown.length} not shown]`);
+    console.log(`stryker: no tests selected for ${shown.join(", ")}. Check which files the tests name or import indirectly.`);
   }
   fs.writeFileSync(mapAt, JSON.stringify({ files, every, plan, asIs, groups: path.join(scratch, "groups"), runner: prefix }));
   // (each file's text as it stands, for the report: Stryker writes its own into the files in place)

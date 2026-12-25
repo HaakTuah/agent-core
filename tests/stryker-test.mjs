@@ -22,7 +22,6 @@ import { argsOf, asItStands, attributed, counted, dispatch, optionsOf, stopTests
 import { handed } from "../scripts/stryker-vm.mjs";
 import { counted as countedFaults, faultsOf } from "../scripts/strength-report.mjs";
 import { OWNER, inTime, linkedAway, removeScratch, scratchDir, scratchRepositories } from "../scripts/scratch-core.mjs";
-import { write } from "../scripts/twice-scratch.mjs";
 import { signalShutdown, signalSiblingControl } from "./stryker-signal-fixture.mjs";
 
 let failed = 0, count = 0;
@@ -31,6 +30,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const SCRIPT = fileURLToPath(new URL("../scripts/stryker.mjs", import.meta.url));
 const at = process.argv.indexOf("--tool"), TOOL = at >= 0 ? path.resolve(process.argv[at + 1]) : null;
 const scratch = scratchDir("stryker-test-");
+const writer = dir => (f, t) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), t); };
 
 try {
   // ---- the report, as the run goes ----
@@ -95,7 +95,8 @@ try {
   // The command selects tests before Stryker plans any faults. An empty report suffices here.
   {
     const { fresh, git, run } = scratchRepositories("stryker-selection-"), dir = fresh("repo");
-    write(dir, {
+    const write = writer(dir);
+    for (const [file, text] of Object.entries({
       "checks/shape.json": JSON.stringify({ baseline: "baseline.json", code: ["src"], tests: ["test"] }),
       "src/leaf.mjs": "export const big = n => n > 1;",
       "src/wrapper.mjs": "export { big } from './leaf.mjs';",
@@ -105,7 +106,7 @@ try {
         const { report, sources, took } = require(process.argv[3]).coreRun;
         fs.writeFileSync(took, Object.keys(require(sources)).map(f => JSON.stringify(f)).join("\\n"));
         fs.writeFileSync(report, JSON.stringify({ files: {} }));`,
-    });
+    })) write(file, text);
     git(dir, "add", "-A");
     git(dir, "commit", "-qm", "indirect test");
     const check = (args, missing, why) => {
@@ -115,8 +116,18 @@ try {
     };
     check(["src/leaf.mjs:1-1"], ["src/leaf.mjs"], "a matching test name alone leaves an indirect import unselected");
     check(["src/wrapper.mjs"], [], "a direct import needs no selection note");
-    check([], ["src/leaf.mjs", "src/spare%25.mjs"], "only empty selections are named together, with log escapes");
-    check(["--every"], ["src/spare%25.mjs"], "--every reaches the leaf through the wrapper but still reports the spare");
+    check([], ["src/leaf.mjs", "[1 not shown]"], "only empty selections are reported, without mistaking a log escape for a name");
+    check(["--every"], ["[1 not shown]"], "--every reaches the leaf through the wrapper but still reports the spare");
+    write("src/left.mjs, right.mjs", "export const pair = true;");
+    write("src/spare%25.mjs", "export const selected = true;");
+    write("test/names-test.mjs", "// spare%25.mjs and slot?.mjs");
+    check([], ["src/leaf.mjs", "[2 not shown]"], "a separator in one name cannot suggest two files or label the selected literal escape");
+    if (process.platform !== "win32") {
+      write("src/slot?.mjs", "export const selected = true;");
+      write("src/slot\t.mjs", "export const tab = true;");
+      write("src/line\n::warning::note.mjs", "export const note = true;");
+      check([], ["src/leaf.mjs", "[4 not shown]"], "a tab cannot name the selected question mark file or a line break start a workflow command");
+    }
   }
 
   // ---- each fault's tests, and their limits ----
@@ -457,7 +468,7 @@ try {
     // (a scratch repository: its code, and a test of it at `test`)
     const SOURCE = "export const big = x => x > 10;\nexport const same = (a, b) => a === b;\n";
     const repoOf = (name, test) => {
-      const dir = path.join(scratch, name), write = (f, t) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), t); };
+      const dir = path.join(scratch, name), write = writer(dir);
       const git = (...args) => execFileSync("git", ["-c", "core.fsmonitor=false", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
       fs.mkdirSync(dir); git("init", "-q", "-b", "main"); git("config", "user.email", "t@example.invalid"); git("config", "user.name", "Test");
       write("checks/shape.json", JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src"], tests: ["test"] }));
