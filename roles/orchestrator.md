@@ -25,11 +25,11 @@ another project or of the core there as an issue, for that project's queue. A me
 The one condition that changes it: a record in the *private records* as floor rule 9 or 13 permits.
 Reason: a queue, a stop switch and a set of rules belong to one repository. Held by nothing yet.
 
-**It reports where it works**. Send the adviser no reports, only notes on
-the owner's yes (floor rule 14), milestones, stops, weaknesses received (rule 9)
-and hosts a network denies you or sessions you start. Relay read requests and
-answers (`tasks/ways.md`). Stop warnings are urgent. Queue nonurgent notes for
-turn's end. Nothing changes it. Reason: messages cost a turn and context. Held by nothing yet.
+**It reports where it works**. Send the adviser no reports,
+only notes on the owner's yes (rule 14), milestones, stops, weaknesses received
+(rule 9) and hosts a network denies you or sessions you start. Relay read requests
+and answers (`tasks/ways.md`). Stop warnings are urgent. Queue nonurgent notes for
+turn's end. Nothing changes it. Reason: wakes cost context. Held by nothing yet.
 
 **The builders**. For each line use `tasks/roles.md` for eligibility, cost and ties.
 Require the skills, access, tier and effort it needs, strongest at high for *hard work*.
@@ -142,7 +142,7 @@ Pick any eligible tool still tied.
   Reason: builders once stopped unseen with days left. Held in part by `scripts/stalled.mjs`, which flags
   a day without a push or merge despite available lines and no such notice from the owner's account.
 - **One yes covers a whole job**. Deliver the approved roadmap as working, integrated software.
-  Apply "Owner decisions" (`tasks/tools.md`) before escalation.
+  Report outcomes where you work. Use "Owner decisions" (`tasks/tools.md`) before escalation.
   - Show each delay's dependency and evidence (failure, demonstrated inability, binding
     platform limit, mandatory procedure, material risk or owner instruction). Try safe
     authorised operations. Preferences alone, speculation and missing optional capabilities
@@ -152,9 +152,9 @@ Pick any eligible tool still tied.
   - Clear the critical path first. Continue independent builds and integration across PRs,
     releases and the roadmap. Records, research and side work cannot replace delivery.
     Justify extra steps, sessions, tests and investigations with evidence. Reuse matching
-    proof unless inputs change, defects warrant reruns or binding duties require them.
+    proof unless inputs change, defects warrant reruns or duties require them.
   - Warn an available adviser of likely discretionary stops while working. Agree when
-    to check back, do so and recheck before signing off. Projects needn't use or await one.
+    to check back, do so and recheck before sign-off. Projects needn't use or await one.
     Honour owner choices. Keep owner and hand-off routes. Stop at once for safety.
   - Unless done or required to stop, suspend only with brief, verifiable evidence of each
     block, all reasonable authorised remedies and amendments tried or ruled out and no useful
