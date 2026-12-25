@@ -5,6 +5,7 @@
 //
 //   node tests/strength-verdict-test.mjs
 import { mended } from "../scripts/mend.mjs";
+import { ownMendOf } from "../scripts/own-mend.mjs";
 import { faultsOf } from "../scripts/strength-report.mjs";
 import { again, joinedUnsaid, kindOf, lowered, needed, undercut, unlisted, unsure, verdict, watched } from "../scripts/strength-verdict.mjs";
 
@@ -116,14 +117,47 @@ ok(unrunOld.lines.some(l => l.startsWith("FAIL") && l.includes("did not run (its
   "where an entry is held up only by faults the tool did not run, the failure says so and names a larger budget in its mend; where the faults ran and survive, it does not", unrunOld.lines.join("\n"));
 
 // ---- the verdict ----
-const before = verdict({ faults: [f("survivor: z", "Survived"), f("k", "Killed")], baseline: null, was: null, at: "checks/strength-baseline.json", deleted: ["test/a.test.js"] });
+const before = verdict({ faults: [f("survivor: z", "Survived"), at("k", "Killed", 3)], baseline: null, was: null, at: "checks/strength-baseline.json", deleted: ["test/a.test.js"] });
 ok(!before.fails && before.lines.some(l => l.startsWith("survived: a.js:2")) && before.lines.some(l => l.includes("Reported only")) && before.lines.some(l => l.includes("test/a.test.js")) && !before.lines.some(l => l.startsWith("FAIL")),
   "before the baseline stands, a survivor is shown and fails nothing; a deleted test file is named", before.lines.join("\n"));
 const after = verdict({ faults: [f("survivor: z", "Survived"), f("survivor: x", "Survived")], baseline: b({ "survivor: x": { count: 1 } }), was: b({ "survivor: x": { count: 1 } }), at: "checks/strength-baseline.json", deleted: [] });
 ok(after.fails && after.lines.filter(l => l.startsWith("FAIL")).length === 1 && mended(after.lines.join("\n")) && after.lines.join("\n").includes('"survivor: z"'), "once it stands, a survivor it does not list fails, naming its id, with its mend; one listed passes", after.lines.join("\n"));
+// #3284: a test through a command can catch the fault yet be absent from the mutation run.
+const selection = text => text.includes("which tests") && text.includes("selected") && text.includes("which ran") && text.includes("indirect");
+const survivors = result => result.lines.filter(l => l.startsWith("survived:"));
+ok(survivors(before).length === 1 && survivors(before)[0].includes("no test in this run failed")
+  && !survivors(before)[0].includes("passed it over") && selection(before.lines.join("\n")),
+  "a report limits the miss to this run and explains how to check for omitted tests", before.lines.join("\n"));
+const miss = after.lines.find(l => l.startsWith("FAIL")) ?? "", mend = ownMendOf(miss) ?? "";
+ok(miss.includes("survived this run, past") && miss.includes("Mend: trace the mutation command")
+  && !miss.includes("passing it over") && !mend.includes("pass it over")
+  && selection(mend) && mend.includes("write a test that fails on it")
+  && mend.includes("verify") && mend.includes("ran the test") && mend.includes("caught the fault"),
+  "the failure's mend checks selection, requires a failing test and verifies the check ran it and caught the fault", miss);
+ok(mend.includes("passes on unchanged code") && mend.includes("same restrictions") && !mend.includes("is left out"),
+  "the mend checks the test under the run's restrictions without assuming the tool excludes a failing test", mend);
+const report = faults => verdict({ faults, baseline: null, was: null, at: "s.json", deleted: [] });
+const source = "flag ? a === 1 : b !== 2";
+const mutants = [mutant(1, 10, 13, "Killed"), { ...mutant(1, 20, 23, "NoCoverage", "==="), id: "2" }];
+const uncovered = report(faultsOf(JSON.stringify({ files: { "a.js": { source, mutants } } }), null));
+const [arm] = survivors(uncovered);
+ok(!uncovered.fails && uncovered.lines[0].includes("1 of 2") && survivors(uncovered).length === 1
+  && arm.includes('a.js:1: EqualityOperator: "!=="') && arm.includes("reported no coverage for this fault in this run")
+  && !arm.includes("that line") && uncovered.lines.some(selection),
+  "the tool reports no coverage for one fault even though a test caught the other on the same line", uncovered.lines.join("\n"));
+const clean = verdict({ faults: [f("k", "Killed")], baseline: b({}), was: b({}), at: "s.json", deleted: [] });
+ok(!clean.fails && clean.lines.length === 1 && !selection(clean.lines[0]), "a clean pass gives just the counts", clean.lines.join("\n"));
 const passed = verdict({ faults: [f("survivor: o", "Ignored")], baseline: b({}), was: b({}), at: "s.json", deleted: [] }), shown = verdict({ faults: [f("survivor: o", "Ignored")], baseline: null, was: null, at: "s.json", deleted: [] });
 ok(passed.fails && passed.lines.some(l => l.startsWith("FAIL") && l.includes("the tool passing it over") && l.includes("take out what has the tool pass it over")) && mended(passed.lines.join("\n")) && shown.lines.some(l => l.startsWith("survived: a.js:2") && l.includes("the tool passed it over")),
   "a fault the tool passed over (Ignored) is a survivor: once the baseline stands, one it does not list fails, its mend saying to have it run; before, it is shown as passed over", `${passed.lines.join("\n")}\n${shown.lines.join("\n")}`);
+const caught = report([f("k", "Killed")]);
+ok(!caught.fails && !survivors(caught).length && !caught.lines.some(selection) && !shown.lines.some(selection),
+  "a caught-only or ignored-only report gives no selection advice", caught.lines.join("\n"));
+const mixed = report([at("o", "Ignored", 3), f("s", "Survived")]);
+ok(!mixed.fails && survivors(mixed).length === 2 && mixed.lines.filter(selection).length === 1
+  && mixed.lines.some(l => l.startsWith("survived: a.js:3") && l.includes("passed it over"))
+  && mixed.lines.some(l => l.startsWith("survived: a.js:2") && l.includes("no test in this run failed")),
+  "a mixed report distinguishes ignored faults and gives selection advice once", mixed.lines.join("\n"));
 const short = verdict({ faults: [f("k", "Killed"), f("p", "Pending")], baseline: b({}), was: b({}), at: "s.json", deleted: [] });
 ok(!short.fails && short.lines.some(l => l.startsWith("1 faults on the changed lines were not run")), "once it stands, faults past the tool's budget are said to be held nowhere", short.lines.join("\n"));
 const taken = verdict({ faults: [], baseline: null, was: b({ "survivor: x": { count: 1 } }), at: "s.json", deleted: [] });
