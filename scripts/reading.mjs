@@ -837,7 +837,38 @@ function issue(dir, which) {
   try { const got = JSON.parse(r.status === 0 ? r.stdout : "null"); return got && { labels: (got.labels ?? []).map(l => String(l?.name ?? "")), body: typeof got.body === "string" ? got.body : null }; } catch { return null; }
 }
 
-const many = (argv, flag) => argv.flatMap((a, i) => (a === flag && argv[i + 1] !== undefined && !argv[i + 1].startsWith("--") ? [argv[i + 1]] : []));
+// Only --changed has an optional value. Preserve an explicit empty base for Git's comparison diagnostic.
+function valueAfter(argv, i) {
+  const value = argv[i + 1];
+  if (value?.startsWith("--") || (value === "" && argv[i] !== "--changed")) return;
+  return value;
+}
+const many = (argv, flag) => argv.flatMap((arg, i) => arg === flag ? valueAfter(argv, i) ?? [] : []);
+
+// The line cannot carry individual notes. Keep its repair independent of argument and issue text.
+function requestStatus(argv, issues, notes, { invalidKind, unknownEntry }) {
+  const missing = ["--issue", "--kind", "--tool", "--path"].filter(flag =>
+    argv.some((arg, i) => arg === flag && valueAfter(argv, i) === undefined));
+  const lostText = issues.some(body => typeof body !== "string");
+  const partial = missing.length > 0 || lostText;
+  if (!partial && !notes.length) return {};
+  const repair = ["Reading incomplete."];
+  if (missing.length) repair.push(`Supply a value for ${missing.join(", ")} and rerun.`);
+  if (lostText) repair.push("Issue text unavailable.");
+  if (lostText || missing.includes("--issue")) {
+    repair.push("Use --issue with the number of an accessible issue or a readable regular file inside the checkout (at most 64 MiB, no symbolic links in its path).",
+      "Keep the full issue text, including file names under What to read.",
+      "Check --kind values against --kinds and supply each matching label with --kind for local files.");
+  } else if (invalidKind || missing.includes("--kind")) repair.push("Choose each --kind from --kinds.");
+  if (unknownEntry) {
+    if (argv.includes("--line")) repair.push("Rerun without --line to identify the entries.");
+    repair.push("Correct each unknown entry under What to read to a kind from --kinds or the exact path of a guide the project takes, then rerun.");
+  }
+  const warning = repair.join(" ");
+  if (partial || unknownEntry) notes.unshift(warning);
+  return { partial, warning };
+}
+
 // A copy may itself be under tasks/ or core/. Try its printed name first, then both short forms.
 function namedGuide(lib, prefix, word) {
   for (const base of [prefix, "core/", ""]) {
@@ -850,22 +881,25 @@ function namedGuide(lib, prefix, word) {
 function taskOf(argv, dir, lib, self, prefix) {
   const kinds = kindsOf(lib), notes = [], issues = [], given = many(argv, "--kind").map(k => ({ kind: k, why: `the kind ${k}` })), named = [];
   const sources = many(argv, "--issue");
-  const missingValue = argv.filter(a => a === "--issue" || a === "--kind").length > sources.length + given.length;
-  for (const k of given) if (!kinds.has(k.kind)) notes.push(`no module is read for the kind "${k.kind}" (${self} --kinds lists them)`);
+  for (const k of given) if (!kinds.has(k.kind)) notes.push(`no module is read for the kind "${writtenOut(k.kind)}" (${self} --kinds lists them)`);
+  const invalidKind = notes.length > 0;
+  let unknownEntry = false;
   for (const which of sources) {
     const got = issue(dir, which);
     issues.push(got?.body);
-    if (!got) { notes.push(`the issue ${which} could not be read: give its kinds with --kind (${self} --kinds lists them)`); continue; }
+    if (!got) { notes.push(`the issue ${displayedPath(which)} could not be read: give its kinds with --kind for a partial plan only`); continue; }
     given.push(...got.labels.filter(l => kinds.has(l)).map(l => ({ kind: l, why: `the kind ${l}, the issue's label` })));
     for (const word of asked(got.body)) {
       const f = namedGuide(lib, prefix, word);
       if (f) named.push(f);
       else if (kinds.has(word)) given.push({ kind: word, why: `the kind ${word}, which the issue names` });
-      else if (WORD.test(word)) notes.push(`the issue names "${word}" under "What to read", which is no kind or file of the core`);
+      else if (WORD.test(word)) {
+        unknownEntry = true;
+        notes.push(`the issue names "${word}" under "What to read", which is no kind or file of the core`);
+      }
     }
   }
-  const missingBody = issues.some(body => typeof body !== "string");
-  return { kinds: given, named, notes, issues, missingBody, incomplete: missingValue || missingBody || notes.length > 0 };
+  return { kinds: given, named, notes, issues, ...requestStatus(argv, issues, notes, { invalidKind, unknownEntry }) };
 }
 
 // Only a missing entry permits the checkout to fall back. A file lost after lookup was not read.
@@ -1027,9 +1061,9 @@ async function located(dir, check) {
   return { prefix, all, manifest };
 }
 
-// Keep all tools' guides for setup on the base, a damaged map, an unavailable issue body or a failed comparison.
+// Keep all tools' guides for setup on the base, a damaged map, missing task input or a failed comparison.
 function keepAllGuides(argv, task, diff, warning, previous) {
-  return Boolean(warning) || previous.setup || task.missingBody || (argv.includes("--changed") && diff === null);
+  return Boolean(warning) || previous.setup || task.partial || (argv.includes("--changed") && diff === null);
 }
 
 function checkoutMap(dir, prefix, paths, within, baseDamage) {
@@ -1057,7 +1091,7 @@ async function main(argv) {
   if (argv.includes("--line")) {
     const { calls, setup } = pathReading(lib, paths, own, within, isTest);
     const extra = requested(lib, tools, task.kinds, task.named, keepGuides || setup);
-    line([...calls, ...previous.calls, ...extra], at, warning, task.incomplete);
+    line([...calls, ...previous.calls, ...extra], at, warning, task.warning);
     return mapStatus(damaged);
   }
   const loaded = lone(tools) ? importedBy(f => regular(dir, f), "CLAUDE.md", prefix) : [];
@@ -1103,7 +1137,7 @@ function line(called, at, warning, incomplete) {
   const files = [...new Set(called.map(c => c.file))];
   const known = files.map(f => `\`${at(f)}\``).join(", ");
   console.log(`${READ_LINE} ${[known, warning].filter(Boolean).join(" — ") || "nothing its paths call for"}`);
-  if (incomplete) console.error("Reading incomplete. Check each --issue and its What to read section, or give the task's kinds with --kind (see --kinds).");
+  if (incomplete) console.error(incomplete);
 }
 // What a session reads, printed: the start, then what the task calls for with why, then the notes.
 function print(role, got, at, tool, notes, warning) {

@@ -310,6 +310,78 @@ for (const body of [null, ""]) {
   ok(oneLine(result) && eq(listed(result.stdout), ["core/tasks/bugs.md"]) && (body === null ? warnedTask(result) : !result.stderr),
     `labels still select guides with an ${body === null ? "unavailable" : "empty"} issue body`, result.stdout + result.stderr);
 }
+// A missing value can conceal setup work. Keep both tools' host guidance until the request is clear.
+{
+  const tools = path.join(project, "core/tools");
+  fs.mkdirSync(tools);
+  for (const guide of ["tools/codex.md", auto]) fs.copyFileSync(path.join(root, guide), path.join(project, "core", guide));
+  const args = ["builder", "--tool", "codex", "--kind", "host"];
+  const plan = (...more) => invoke([reader], ...args, ...more);
+  const quiet = result => result.status === 0 && !result.stderr && !/incomplete|^note /imu.test(result.stdout);
+  const clean = plan(), repeated = plan("--kind", "host");
+  ok(quiet(clean) && quiet(repeated) && clean.stdout === repeated.stdout && clean.stdout.includes("core/tasks/hosts.md") &&
+    !clean.stdout.includes(auto), "a complete host task stays quiet with one or two identical kinds", repeated.stdout + repeated.stderr);
+
+  const repair = result => {
+    const notes = (result.stdout + result.stderr).split("\n").filter(line => /incomplete/iu.test(line));
+    return result.status === 0 && notes.length === 1 ? notes[0] : "";
+  };
+  const restoresLabels = text => /supply each matching label with --kind\b for local files/iu.test(text);
+  const localFile = text => /readable regular file/iu.test(text) && /(?:inside|within|in) (?:the |this )?checkout/iu.test(text) &&
+    /(?:no|without) (?:symbolic links|symlinks)/iu.test(text);
+  const restoresIssue = text => /--issue\b/u.test(text) && /What to read/iu.test(text) && /file/iu.test(text) &&
+    /--kind\b/u.test(text) && !/or give .*kinds/iu.test(text);
+  for (const more of [["--issue"], ["--kind"], ["--issue", "--kind", "host"], ["--path"], ["--tool"]]) {
+    const result = plan(...more), note = repair(result);
+    ok(note.match(/--[a-z]+/gu)?.includes(more[0]) && /give|supply|rerun|restore/iu.test(note) && (more[0] !== "--issue" || restoresIssue(note)) &&
+      ["core/tasks/hosts.md", "core/tools/codex.md", "core/" + auto].every(file => result.stdout.includes(file)),
+      `an incomplete host plan keeps guidance and explains how to supply ${more.join(" ")}`, result.stdout + result.stderr);
+  }
+  const emptyPath = taskLine("--path", "");
+  ok(oneLine(emptyPath) && /--path\b/u.test(repair(emptyPath)) && eq(listed(emptyPath.stdout)?.sort(), guides),
+    "an empty path warns without erasing the earlier test path", emptyPath.stdout + emptyPath.stderr);
+  const mixed = ["--tool", "", "--path", "--path", "qa/run.js", "--issue", request, "--kind", "bug"];
+  for (const mode of [[], ["--line"]]) {
+    const result = plan(...mixed, ...mode), note = repair(result);
+    ok(/--tool\b/u.test(note) && /--path\b/u.test(note) && expected.every(file => result.stdout.includes(file)) &&
+      !result.stdout.includes("test-strength.md") && (!mode.length || (oneLine(result) && result.stderr.trim() === note)),
+      `missing tool and path values keep the named and selected files in the ${mode[0] ?? "plan"}`, result.stdout + result.stderr);
+  }
+  for (const body of [null, "", { text: unsafe }]) {
+    const result = withFault({ issue: { labels: [{ name: "bug" }], body } }, ...args, "--issue", "7");
+    ok(result.stdout.includes("core/tasks/bugs.md") && !/private-sample|extra\.md/u.test(result.stdout + result.stderr) &&
+      (body === "" ? quiet(result) && !result.stdout.includes(auto) : restoresIssue(repair(result)) && result.stdout.includes(auto)),
+      `an issue with ${body === "" ? "empty text" : "unavailable text"} keeps its labels and warns only for lost text`, result.stdout + result.stderr);
+  }
+  const unknown = plan("--issue", "inbox/idea.md", "--kind", "nonesuch", "--issue", "absent.md");
+  ok(restoresIssue(repair(unknown)) && /whatever/u.test(unknown.stdout) && /nonesuch/u.test(unknown.stdout) &&
+    /could not be read/u.test(unknown.stdout) && restoresIssue(partial.stderr),
+    "both formats recover explicit files as well as kinds and the plan keeps known warnings", unknown.stdout + unknown.stderr);
+  for (const [mode, note] of [["plan", repair(unknown)], ["line", partial.stderr]]) {
+    ok(restoresLabels(note), `the ${mode} explains how to restore labels missing from a local issue file`, note);
+    ok(localFile(note), `the ${mode} explains where and how to supply a readable issue file`, note);
+  }
+  // A readable issue can have an unknown entry even when every flag is present.
+  const idea = ["--issue", "inbox/idea.md"];
+  const unknownEntry = taskLine(...idea);
+  const keepsGuides = result => eq(listed(result.stdout)?.sort(), ["core/tasks/choices.md", "core/tasks/helpers.md", ...guides]);
+  const directsToPlan = text => /without --line/iu.test(text) && /What to read/iu.test(text) &&
+    /unknown|unrecognised|unrecognized/iu.test(text) && /correct|fix|replace/iu.test(text) && /--kinds\b/u.test(text);
+  ok(oneLine(unknownEntry) && directsToPlan(unknownEntry.stderr) && !/whatever|constructor|idea\.md/u.test(unknownEntry.stdout + unknownEntry.stderr) &&
+    keepsGuides(unknownEntry),
+    "the line keeps known guides and points to the ordinary plan to resolve an unknown issue entry privately", unknownEntry.stdout + unknownEntry.stderr);
+  const overlap = taskLine(...idea, "--kind", unsafe, "--issue", "absent.md");
+  ok(warnedTask(overlap) && directsToPlan(overlap.stderr) && restoresIssue(overlap.stderr) &&
+    !/whatever|constructor|private-sample|extra\.md|absent\.md/u.test(overlap.stdout + overlap.stderr) && keepsGuides(overlap),
+    "a lost issue and an invalid kind do not hide the unknown entry or expose the input", overlap.stdout + overlap.stderr);
+  const badKind = taskLine("--issue", request, "--kind", unsafe);
+  ok(warnedTask(badKind) && /--kinds\b/u.test(badKind.stderr) && !/What to read|private-sample|extra\.md/iu.test(badKind.stderr) &&
+    keepsGuides(badKind), "an invalid command kind alone needs no repair to the readable issue", badKind.stdout + badKind.stderr);
+  const corrected = plan("--issue", request, "--kind", "bug");
+  ok(quiet(corrected) && expected.every(file => corrected.stdout.includes(file)) && !corrected.stdout.includes("test-strength.md"),
+    "a readable local issue with valid entries and its matching label clears the warning", corrected.stdout + corrected.stderr);
+  fs.renameSync(tools, path.join(tmp, "held-tools"));
+}
 // #3236: a missing configuration permits fallback names. A failed lookup or read cannot.
 const settings = "checks/custom.json";
 for (const [method, args] of [["lstatSync", ["builder", "--changed", "HEAD", "--line"]], ["openSync", readingArgs]]) {
@@ -524,6 +596,9 @@ const unsure = withFault(skipped, ...retired);
 ok(unsure.status === 0 && unsure.stderr === "" && /changed paths could not be read.*--path/u.test(unsure.stdout) &&
   !/private-sample|qa\/run\.js/u.test(unsure.stdout), "interactive reading gives recovery without private diagnostics or partial paths");
 git("update-ref", "refs/remotes/origin/main", "HEAD");
+const implicit = invoke([reader], "builder", "--changed", "--kind", "bug", "--line");
+ok(oneLine(implicit) && !implicit.stderr && implicit.stdout === extended.stdout,
+  "--changed without a base leaves the next option intact and uses the default comparison", implicit.stdout + implicit.stderr);
 const quiet = withFault(skipped, "--hook");
 ok(quiet.status === 0 && quiet.stdout === "" && quiet.stderr === "", "the hook withholds even the known test on an incomplete listing");
 const warned = withFault({ arg: "diff", warning: true }, ...retired, "--line");
