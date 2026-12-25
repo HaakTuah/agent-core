@@ -747,7 +747,7 @@ function moduleFaults(file, w, named, keys) {
   if (!w) {
     // A role start or a missing opening in either guidance file needs the broader response.
     if (!named && file.startsWith("tasks/") && !["tasks/tools.md", "tasks/tests.md"].includes(file)) keys?.push(OPENING_RULE);
-    return [ownMend`${f} does not say when it is read. Mend: open it, under its title, with a paragraph that begins "Read" ("Read in the core by" only in ${HERE}/). Say when with ${FORM}. For a role that always needs it, say "at the start" instead and list the exact core-relative path \`${f}\` in backticks under "${START}" in that role's file`];
+    return [ownMend`${f} does not say when it is read. Mend: open it, under its title, with a paragraph that begins "Read" ("Read in the core by" only in ${HERE}/). Say when with ${FORM}. For a role that always needs it, say "at the start" instead and use the exact core-relative path ${f}. In the role's file under ${START} put only the path value between backticks, without surrounding quotes`];
   }
   const found = w.kinds.filter(k => !WORD.test(k)).map(k => ownMend`${f}: \`${writtenOut(k)}\` is no kind the script can match. Mend: write the kind as one word of small letters, digits and hyphens`);
   const tool = w.tools.length + w.others.length;

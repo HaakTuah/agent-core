@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { copied } from "../scripts/core-path-scratch.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { READ_LINE, coreAt, knownOf, leftOut, library, lineMend, listed, reading, taken } from "../scripts/reading.mjs";
+import { READ_LINE, coreAt, faults, knownOf, leftOut, library, lineMend, listed, reading, taken } from "../scripts/reading.mjs";
 import { eq, file, run, scratchProject } from "../scripts/reading-scratch.mjs";
 import { FIRED, fired, run as rule } from "../scripts/rule.mjs";
 import { loadedBy, root, tally } from "../scripts/scratch-core.mjs";
@@ -219,8 +219,9 @@ for (const args of [["--path", "tests/x-test.mjs"], ["--changed", "HEAD"]]) {
 
 const reader = "core/scripts/reading.mjs", printer = "core/scripts/printer.mjs";
 const commands = [[reader], [printer, process.execPath, reader]];
-const invoke = (command, ...args) => spawnSync(process.execPath, [...command, ...args], { cwd: project, encoding: "utf8",
-  env: { ...env, CORE_LOCAL_RULES: "", CORE_MENDS: "", GITHUB_ACTIONS: "" } });
+const capture = (command, args, fields = {}) => spawnSync(process.execPath, [...command, ...args], { cwd: project, encoding: "utf8",
+  env: { ...env, CORE_LOCAL_RULES: "", CORE_MENDS: "", GITHUB_ACTIONS: "", ...fields } });
+const invoke = (command, ...args) => capture(command, args);
 const diagnostic = "FAIL: the configured test suite could not be matched, so its reading is unknown. Mend: check the shape configuration's tests pathspecs and that Git can finish matching them within its time and argument limits, then run again\n";
 const readingArgs = ["builder", "--path", "qa/run.js"];
 const unavailable = "FAIL: Git could not list the changed paths, so the required reading is unknown. Mend: check the checkout and rerun --changed with a readable base\n";
@@ -616,26 +617,45 @@ function example(entry) {
     `# Example\n\nRead at the start by the role \`example\`.\n\n**Reads at its start:** \`${entry}\`.\n`);
 }
 const onStart = "# Test writing\n\nRead at the start of every example task.\n";
+const mends = path.join(tmp, "opening.jsonl");
+let mend = "";
+const roleAdvice = (text, value) => text.includes(`exact core-relative path ${value}`) &&
+  /only the path value between backticks, without surrounding quotes/u.test(text);
 for (const [entry, command] of [["./tasks/test-writing.md", commands[0]], ["tasks//test-writing.md", commands[1]]]) {
   example(entry);
   fs.writeFileSync(writing, byPath);
   const valid = invoke(command, "--check");
   ok(valid.status === 0 && !valid.stderr, `${entry} remains valid with a path opening`);
   fs.writeFileSync(writing, "# Test writing\n");
-  const plan = invoke([reader], "example"), missing = invoke(command, "--check");
+  const plan = invoke([reader], "example");
+  const missing = capture(command, ["--check"], command[0] === printer ? { CORE_MENDS: mends, GITHUB_ACTIONS: "true" } : {});
   ok(plan.status === 0 && plan.stdout.includes(`  core/${entry}\n`),
     `${entry} still appears as written in the role's startup plan`);
   ok(missing.status === 1 && mended(missing.stderr) && missing.stderr.includes("From `core/roles/builder.md`") &&
     missing.stderr.includes(guide.out) && missing.stderr.includes(action.out),
     `${entry} keeps the broader guidance for a missing opening`);
-  ok(openingAdvice(missing) && /Mend: .*exact.*`tasks\/test-writing\.md`/u.test(missing.stderr),
+  ok(openingAdvice(missing) && roleAdvice(missing.stderr.split("\n")[0], "tasks/test-writing.md"),
     `${entry} gets the exact spelling to use in the role`);
+  if (command[0] === printer) {
+    mend = JSON.parse(fs.readFileSync(mends, "utf8")).mend;
+    ok(missing.stderr.split("\n").includes(`::notice title=Mend::${mend}`), "the local notice carries the printer's field");
+  }
   fs.writeFileSync(writing, onStart);
   const stillMissing = invoke(command, "--check");
   ok(stillMissing.status === 1 && stillMissing.stderr.includes("at the start, and no role's file names it"),
     `${entry} still fails with a startup opening until the role names the exact path`);
 }
-example("tasks/test-writing.md");
+// Only the printer's separate field supplies the repair. Quotation marks protect data there.
+const quoted = mend.match(/"tasks\/test-writing\.md"/u)?.[0] ?? '""';
+ok(quoted === '"tasks/test-writing.md"' && roleAdvice(mend, quoted) &&
+  mend.includes('under "Reads at its start:" '),
+  "the printer quotes the path and heading once and says what belongs inside backticks");
+example(quoted);
+const literal = library(project, "core/");
+ok(faults(literal, () => true).some(f => f.includes("tasks/test-writing.md says it is read at the start, and no role's file names it")) &&
+  !reading(literal, { role: "example" }).start.includes("tasks/test-writing.md"),
+  "copying the quotation marks into the role fails validation and omits the guide");
+example(JSON.parse(quoted));
 fs.writeFileSync(writing, "# Test writing\n");
 const named = invoke([reader], "--check");
 ok(named.status === 1 && mended(named.stderr) && openingAdvice(named) && named.stderr.includes("From `core/roles/builder.md`"),
