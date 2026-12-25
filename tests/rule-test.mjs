@@ -121,6 +121,13 @@ ok(whole({ ...rule, text: '**A rule.** As `roles/b.md`, "Another", says, and "It
 // ---- the core's own, every rule ----
 const ctx = context(root, root);
 const given = ctx.all.map(r => ({ key: r.key, text: whole(r, ctx) }));
+ok(given.find(g => g.key === "floor/threat-model.md: What is protected").text.includes(
+  "their tokens, the owner's own computer, any machine of the owner's where agents hold sign-ins, `main`, the workflows that deploy and what users get, and the project's users"),
+  "the threat model drops both the bare range and list without losing its words");
+ok(given.find(g => g.key === FIRED).text.includes("Never include secret or personal matches."),
+  "the stopped session's guidance drops the parenthesized floor list");
+const kept = "Keep (floor rules 1 and 11 apply here), (rules 1 to 1001) and `(rules 1 to 4)`.";
+ok(uncited(kept, titles) === kept, "a substantive bracket, an oversized range and a code span all stay");
 const held = given.filter(g => /(?:^\s*(?:[-*]|\d+\.)\s+|^|[.!?]\s)Held\b/mu.test(g.text));
 ok(ctx.all.length > 300 && !held.length, `none of the core's ${ctx.all.length} rules is given with a sentence that opens "Held"`, held.map(g => g.key).join("; "));
 const cited = given.filter(g => [...g.text.replace(/`[^`]*`/gu, "``").matchAll(/\(([^()]*)\)/gu)].some(m => citation(m[1], ctx.titles)));
@@ -191,6 +198,22 @@ const dir = scratchDir("rule-");
   const one = run(["core/roles/shared/inbox.md: The progress file holds order only"], dir);
   ok(one.code === 0 && one.out.startsWith("**The progress file (`docs/Q.md`) holds order only**") && one.out.includes("In this project, a task: an entry of `docs/Q.md`."),
     "from a project's root, a rule asked by its path in the copy is given with the project's own slots and names", one.out);
+
+  // #3295: compare with the named source, independently of how the lookup resolves a number.
+  const which = "tasks/reviews.md: Which";
+  const dep = ctx.all.find(r => r.key === "floor/topics/dependencies.md: 17. Dependabot's own PRs");
+  const body = dep.text.replace(/\n +/gu, " ");
+  const gives = (text, prefix = "") => text.includes(`It names \`${prefix}${dep.file}\`, "${dep.lead}":\n${body}`)
+    && text.split(body).length === 2 && !text.includes("**7. What runs on users' machines.");
+  const direct = run([which], root), copied = run(["core/" + which], dir);
+  ok(direct.code === 0 && gives(direct.out), "Which gives all of rule 17 once, without following it to rule 7");
+  ok(copied.code === 0 && gives(copied.out, "core/"), "a project gets the same rule under its copy's path");
+  const stopped = fired("scripts/review-assessment.mjs", root);
+  ok(gives(direct.out) && stopped.includes(`From \`tasks/reviews.md\`:\n${direct.out}`),
+    "the review check gives rule 17 within Which, even if another rule also names it");
+  ok(whole(dep, ctx).includes("**7. What runs on users' machines.**"),
+    "rule 17 itself names rule 7 by a bare number inside the floor");
+
   const checked = run(["--check", "core/tests/rule-test.mjs"], dir);
   ok(checked.code === 0 && checked.out.startsWith("**A rule is given whole, never the check**"), "a check's path gives the rules it holds", checked.out);
   const none = run(["no such rule"], dir), bare = run([], dir);
@@ -239,6 +262,42 @@ const dir = scratchDir("rule-");
   const malformed = lookup("| *progress file* | `docs/Q.md` | extra |");
   ok(malformed.code === 1 && malformed.out.includes("Mend:") && context(dir).own.get("progress file") === "`docs/Q.md`",
     "an extra cell makes the source unclear while the printer still fills the same wording", malformed.out);
+}
+
+// A topic can stand before the startup rule in the list, and two topics can share a number.
+{
+  const homes = { 2: "workflows", 3: null, 5: "input", 6: "input", 7: "what-ships", 8: null, 9: "weaknesses",
+    10: "licences", 15: "dependencies", 17: "dependencies", 19: "accounts" };
+  const reversed = ctx.all.toReversed();
+  for (const [n, topic] of Object.entries(homes)) {
+    const file = topic ? `floor/topics/${topic}.md` : "floor/security.md";
+    const out = whole({ ...rule, text: `**A rule.** See floor rule ${n} (floor rule ${n}).` }, { ...ctx, all: reversed });
+    ok(out.split("\n\nIt names ").length === 2 && out.includes(`It names \`${file}\`, "${n}. `),
+      `floor rule ${n} is given once from ${file}`);
+  }
+  const example = file => ({ file, key: file + ": 23. Example", lead: "23. Example", text: "**23. Example.**" });
+  const topic = example("floor/topics/a.md");
+  ok(!pointed(rule, "floor rule 23", [topic, example("floor/topics/b.md")]).length,
+    "two topics with no startup rule give no arbitrary winner");
+  ok(!pointed(rule, "floor rule 23", [{ ...topic, text: "- " + topic.text }, example("tasks/b.md")]).length,
+    "a bold list item and a numbered rule outside the floor are not numbered floor rules");
+  ok(!pointed(topic, "rule 5 of `SECURITY.md` and `tasks/reviews.md`, rule 8", ctx.all).length,
+    "an explicit reference to another file's numbered point stays local to that file");
+  const numbers = key => Array.from(given.find(g => g.key === key).text.matchAll(/^It names `floor\/([^`]+)\.md`, "(\d+)\. /gmu),
+    ([, file, n]) => `${file}:${n}`).join();
+  ok(numbers("tasks/code-shape.md: A job a maintained package does is done by it") ===
+    "topics/what-ships:7,topics/licences:10,topics/dependencies:15", "the package rule gives all three listed topics");
+  ok(numbers("floor/threat-model.md: What is protected") ===
+    "security:1,topics/workflows:2,security:3,security:4,security:8,security:18,security:12",
+    "the threat model gives rules 1 to 4 and later references in order, each once");
+  ok(numbers("floor/topics/weaknesses.md: A weakness is never held: the orchestrator has it fixed at once") ===
+    "security:4,security:1,security:11,security:13", "a topic's bare list gives both rules between its single references");
+  const mixed = 'Floor rules 8 or 23, `roles/b.md`, "Another", floor rules 23 and 8.';
+  ok(pointed(rule, mixed, [...near, topic]).map(r => r.key).join("|") ===
+    "floor/security.md: 8. Reviews look|floor/topics/a.md: 23. Example|roles/b.md: Another",
+    "a list before a named rule keeps its place even when repeated after it");
+  ok(!pointed(topic, "rules 1 to 4 of `SECURITY.md`. Outside: floor rules 1 to 1001.", ctx.all).length,
+    "another file's range and a range past the pointer reader's bound give no floor rule");
 }
 
 // ---- a check that fired (#692, point 12; tasks/tests.md, "A check that fires names its rule, and the session it stopped says whether it fired rightly") ----
