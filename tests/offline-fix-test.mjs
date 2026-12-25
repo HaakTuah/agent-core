@@ -133,10 +133,13 @@ try {
   const plan = guide(dir, builder);
   firstRead(builder, plan);
   const cleaning = "tasks/cleaning.md";
-  assert.doesNotMatch(plan, /^(Start|Task): .*tasks\/cleaning/m);
+  const listed = /^(Start|Task): .*tasks\/cleaning/m;
+  assert.doesNotMatch(plan, listed);
   const before = plan.split("\n").find(line => line.includes("--read " + cleaning));
   assert.ok(before, "Builder needs the size question before editing");
-  for (const part of [/before editing/i, /file-size/, /sizes\.json/, /split-mark/, /past/, /cross/, /new reader/i,
+  assert.deepEqual(plan.split("\n").slice(5), [before, ""]); // after both triggers
+  for (const part of [/before editing/i, /file-size/, /sizes\.json/, /split-mark/, /growth.*past/i, /cross/,
+    /above.*new reader/i,
     /who.*read less/i, /audit/i, /whole/i]) assert.match(before, part);
   checkPassages(builder, cleaning, ["Size asks"], ["The state of a codebase", "How cleaning is done", "The audit's reader"]);
   rejected(["--read", "AGENTS.md"], /Only assigned offline/);
@@ -270,6 +273,8 @@ try {
   const review = guide(dir, reviewer);
   firstRead(reviewer, review);
   assert.ok(!review.includes("--read " + cleaning));
+  assert.doesNotMatch(review, listed);
+  assert.deepEqual(review.split("\n").slice(4), [""]); // after the design trigger
   assert.match(read(reviewer, "AGENTS.md"), /Every file here is protected/);
   assert.match(read(reviewer, "AGENTS.md"), /This repository uses direct reviews/);
   assert.match(review, /Start: .*review-guidelines.md.*SECURITY.md/);
@@ -349,7 +354,10 @@ try {
   assert.equal(read(required, cleaning), source(cleaning));
   change("restore", "--source=" + base, role);
   fs.appendFileSync(at(cleaning), "\nChanged guidance.\n");
-  assert.equal(read(sizePlan(), cleaning), source(cleaning));
+  const drift = sizePlan(), initial = guide(dir, drift);
+  assert.match(initial, /^Task: [^|\n]*tasks\/cleaning\.md\b/m);
+  assert.ok(!initial.includes("--read " + cleaning));
+  assert.equal(read(drift, cleaning), source(cleaning));
   change("rm", cleaning);
   rejected([...sizePlan(), "--read", cleaning], /missing guidance/);
   console.log("ok   offline fix, alternatives, feedback, recovery, independent review and scope changes");

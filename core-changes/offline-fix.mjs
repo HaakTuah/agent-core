@@ -152,9 +152,10 @@ function selection(lib, role, paths) {
 }
 
 // The index cannot predict growth or a change of readership.
-const sizeAdvice = "Before editing, compare sizeOf(file) in scripts/file-size.mjs with split in .github/sizes.json. " +
-  "Above it, check unanswered(bytes, past?.[file]) in scripts/split-mark.mjs. Use trusted helpers. " +
-  "For an open question, possible mark crossing or new reader type, --read " + cleaning + " (Size asks) and decide who could read less. " +
+const sizeAdvice = "Before editing, use trusted helpers. Compare sizeOf(file) (scripts/file-size.mjs) now and " +
+  "with expected growth to split in .github/sizes.json. Above split at either size, --read " + cleaning +
+  " (Size asks) and decide who could read less if you may cross split, gain a new reader type " +
+  "or get a reason from unanswered(bytes, past?.[file]) (scripts/split-mark.mjs) at either size. " +
   "For audits, splits, any other reason to read cleaning or doubt, stop for whole files.";
 
 function documents(dir, role, paths) {
@@ -188,7 +189,7 @@ function documents(dir, role, paths) {
     if (!text?.trim()) fail("Restore missing guidance in a trusted checkout.");
     const body = file === cleaning && !sizeOnly ? text : excerpt(file, text, role);
     return { file, start: start.has(file), text: body, trigger: conditional.has(file) && opening(text),
-      advice: sizeOnly && file === cleaning && sizeAdvice };
+      advice: file === cleaning && body !== text && sizeAdvice };
   });
 }
 
