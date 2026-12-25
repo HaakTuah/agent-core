@@ -44,7 +44,7 @@ Combined reviews including design use the revision row (`tasks/reviews.md`, poin
 mean a second tool is needed: a fresh session of the same tool serves. Reason: a reviewer that wrote the change reads
 its own intent instead of the diff. Held by nothing yet: builder and reviewer post under one login (#187).
 
-**The rules name tiers, never a model** (#467). Assign by duty and risk.
+**The rules name tiers, never a model**. Assign by duty and risk.
 Support inherits no tier from a parent, path, queue label or review stance.
 
 | Tier | Its jobs | Effort |
@@ -60,18 +60,19 @@ Match offered IDs and efforts exactly. Prefer suitable native family aliases and
 family models, never by version alone. The one condition that changes it: no match,
 discovery or control. Use permitted qualified fallbacks by duty, even automatic.
 
-Compare demonstrated quality, reliability, time and effective subscription use on matched
-ordinary work by duty. Count quota multipliers, parallel attempts, supervision, coordination,
-retries and rework even after checks pass. Weigh work displaced, such as orchestration
-only one launcher can sustain.
-Keep quality and efficiency criteria at every quota level. Never downgrade by quota alone.
-Before escalating weigh more effort on a cheaper model. Require proportionate evidence
-of benefit for routine costlier use.
+Match ordinary work by duty. Compare proven quality, reliability, time and effective
+subscription use. Count quota multipliers, parallel attempts, supervision, coordination,
+retries, review and rework even after checks pass. Weigh displaced work like orchestration
+only one launcher can sustain. As data allows, price fresh input, cache use and output
+at applicable rates per equally good result. Separate estimates from actual usage.
+Quota alone changes no quality or efficiency bar and warrants no downgrade.
+Weigh more effort on cheaper models before escalation. Justify routine extra cost
+with proportionate evidence of benefit.
 
 Reassess on material capability, result, model, mode, effort, price or limit changes.
 PRs and comparisons keep tool and exact IDs. Separate requested, inherited and verified
 settings (else unknown). Reuse evidence. Vary provider, model, effort, specialist mode or
-observations singly if possible. Compare quality even without costs. Check which errors
+observations singly if possible. Compare quality even without costs. Check errors
 different perspectives catch or share.
 Reason: defaults age. Price, recency and rank prove no advantage.
 Held in part by `scripts/general.mjs`, `scripts/tools-offer.mjs`

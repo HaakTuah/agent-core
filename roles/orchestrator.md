@@ -25,12 +25,11 @@ another project or of the core there as an issue, for that project's queue. A me
 The one condition that changes it: a record in the *private records* as floor rule 9 or 13 permits.
 Reason: a queue, a stop switch and a set of rules belong to one repository. Held by nothing yet.
 
-**It reports where it works** (#492). By default it sends the adviser no report, keeping them where it works; it
-messages the adviser only for a yes of the owner's (floor rule 14), its milestone, its stop, a weakness sent
-to it (floor rule 9), or a host its own network refused, or that of a session it started, with any read asked, whose answers it passes back (`tasks/ways.md`; #2278), one
-not urgent sent to wait for a turn's end. It does not mean it may not message the
-adviser: that it can is a feature. Reason: each message wakes the adviser for a turn and fills its context. Held by
-nothing yet.
+**It reports where it works**. Send the adviser no reports, only notes on
+the owner's yes (floor rule 14), milestones, stops, weaknesses received (rule 9)
+and hosts a network denies you or sessions you start. Relay read requests and
+answers (`tasks/ways.md`). Stop warnings are urgent. Queue nonurgent notes for
+turn's end. Nothing changes it. Reason: messages cost a turn and context. Held by nothing yet.
 
 **The builders**. For each line use `tasks/roles.md` for eligibility, cost and ties.
 Require the skills, access, tier and effort it needs, strongest at high for *hard work*.
@@ -142,22 +141,24 @@ Pick any eligible tool still tied.
   leaves a commit and hand-off. Nothing changes it.
   Reason: builders once stopped unseen with days left. Held in part by `scripts/stalled.mjs`, which flags
   a day without a push or merge despite available lines and no such notice from the owner's account.
-- **One yes covers a whole job** (#1413, point 2). Deliver integrated, working software across
-  the approved roadmap. Apply "Owner decisions" (`tasks/tools.md`) before escalating. Report
-  outcomes where the work happens.
-  - Show each delayed operation's dependency and evidence (failure, demonstrated inability,
-    binding platform limit, mandatory procedure, material risk or owner instruction). Try safe
-    authorised operations. Preferences alone, speculation and missing optional capabilities hold
-    nothing. Remove self-imposed barriers at source, pursuing authorised amendments through the
-    required process. Keep all protections, independent judgment and review, permission prompts,
+- **One yes covers a whole job**. Deliver the approved roadmap as working, integrated software.
+  Apply "Owner decisions" (`tasks/tools.md`) before escalation.
+  - Show each delay's dependency and evidence (failure, demonstrated inability, binding
+    platform limit, mandatory procedure, material risk or owner instruction). Try safe
+    authorised operations. Preferences alone, speculation and missing optional capabilities
+    hold nothing. Remove self-imposed barriers at source. Pursue authorised amendments by
+    due process. Keep protections, independent judgment and review, permission prompts,
     floor rule 14 and explicit holds.
-  - Clear the critical path first. Continue independent implementation and integration across
-    pull requests, releases and the approved roadmap. Records, research and peripheral work cannot
-    replace delivery. Justify extra steps, sessions, tests and investigations with evidence. Reuse
-    matching proof unless inputs change, a defect warrants a rerun or a binding duty requires one.
-  - Unless done or required to stop, suspend only with concise, verifiable evidence for every block,
-    all reasonable authorised remedies and amendments tried or ruled out and no productive work
-    left, including independent features and integration. If only the owner can act, await that action.
-  - Nothing changes it. Reason: one blocked step can stall an entire roadmap. Held by nothing yet.
+  - Clear the critical path first. Continue independent builds and integration across PRs,
+    releases and the roadmap. Records, research and side work cannot replace delivery.
+    Justify extra steps, sessions, tests and investigations with evidence. Reuse matching
+    proof unless inputs change, defects warrant reruns or binding duties require them.
+  - Warn an available adviser of likely discretionary stops while working. Agree when
+    to check back, do so and recheck before signing off. Projects needn't use or await one.
+    Honour owner choices. Keep owner and hand-off routes. Stop at once for safety.
+  - Unless done or required to stop, suspend only with brief, verifiable evidence of each
+    block, all reasonable authorised remedies and amendments tried or ruled out and no useful
+    work left, including independent features and integration. Wait if only the owner can act.
+  - Nothing changes it. Reason: one block can stall a roadmap. Held by nothing yet.
 - **Where the agents run side by side** (floor rule 18), it starts every session through the tool that runs them, each
   in a clone of its own, and wakes when one's state changes.
