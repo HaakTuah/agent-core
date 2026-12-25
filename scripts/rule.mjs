@@ -12,7 +12,7 @@ import { corePath, DEFAULT, manifestText, MANIFEST } from "./core-path.mjs";
 import { parseBounded, seen } from "./guards.mjs";
 import { declaredChoice } from "./manifest-reads.mjs";
 import { slotEntries } from "./manifest-rows.mjs";
-import { atoms, pointersIn } from "./markdown.mjs";
+import { atoms, pointersIn, pointTitle } from "./markdown.mjs";
 import { ownerOf } from "./releases.mjs";
 import { withHidden } from "./hidden.mjs";
 import { named } from "./holders.mjs";
@@ -221,8 +221,6 @@ function floorIndex(all) {
   return new Map([...topics, ...startup]);
 }
 
-// As in pointers.mjs, a file scopes the group, but a title scopes just its
-// adjacent numbers. A following title needs "of", so 'rule 8 and "..."' names both.
 function bareRules(text, parts) {
   const groups = pointersIn(text, parts), refs = [];
   for (const [i, group] of groups.entries()) {
@@ -231,10 +229,7 @@ function bareRules(text, parts) {
     const before = groups[i - 1]?.at(-1);
     if (before?.file?.endsWith(".md") && /^,?\s+under\s+$/u.test(text.slice(before.end, group[0].start))) continue;
     for (const [k, p] of group.entries()) {
-      if (!ruleNumbers(p) || group[k - 1]?.title) continue;
-      const next = group[k + 1];
-      if (next?.title && /^\s+of\s+$/u.test(text.slice(p.end, next.start))) continue;
-      refs.push(p);
+      if (ruleNumbers(p) && !pointTitle(text, group, k)) refs.push(p);
     }
   }
   return refs;

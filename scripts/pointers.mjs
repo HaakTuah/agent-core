@@ -47,7 +47,7 @@ import { corePath, projectAt } from "./core-path.mjs";
 import { ownText } from "./own-read.mjs";
 import { logged, loggedAlone, opener } from "./guards.mjs";
 import { checkRules, trackedFolders } from "./links.mjs";
-import { anchorsOf, atoms, markdownReader, pathForm, plain, pointersIn, sectionIn } from "./markdown.mjs";
+import { anchorsOf, atoms, markdownReader, pathForm, plain, pointersIn, pointTitle, sectionIn } from "./markdown.mjs";
 import { DEEPEST, LIST, SEARCHED, brokenNames, listOf, nameKey } from "./names.mjs";
 import { didNotRun, installed } from "./packages.mjs";
 import { placeAt, readAt, ruleFiles, toolFiles } from "./rule-files.mjs";
@@ -264,7 +264,7 @@ for (const rf of RULES) {
     }
     for (const g of pointersIn(b.text, all)) {
       const where = `${rf}:${b.i + 1}`, f = g.find(a => a.file);
-      const titles = g.filter(a => a.title), nums = g.filter(a => a.points);
+      const titles = g.filter(a => a.title), hasPoints = g.some(a => a.points);
       let file = rf;
       if (f) {
         count++;
@@ -280,7 +280,7 @@ for (const rf of RULES) {
         // (a bare name that tracked files share is unread, as before, never taken for an old path of that name)
         if (!files.has(p) && !dirs.has(p + '/') && !same.length && gone !== null) {
           leftFound(`${where}: \`${f.file}\``, leftTo(p));
-          if (CORE || (!titles.length && !nums.length)) continue;
+          if (CORE || (!titles.length && !hasPoints)) continue;
           file = `${HOME}${gone}`;
         } else {
           if (!files.has(p) && !dirs.has(p + '/')) {
@@ -288,12 +288,11 @@ for (const rf of RULES) {
             else if (same.length > 1) { unread.push(`${where}: \`${f.file}\` (${same.length} files have that name)`); continue; }
             else { broken.push(`${where}: \`${f.file}\` is no tracked file or folder`); continue; }
           }
-          if (!titles.length && !nums.length) continue;
+          if (!titles.length && !hasPoints) continue;
           if (!files.has(p) || !p.endsWith('.md')) { unread.push(`${where}: \`${f.file}\` with a section or point, but it is no Markdown file`); continue; }
           file = p;
         }
       }
-      // each point belongs to the title next to it (before it, or after it by "of"), else to the file
       for (const t of titles) {
         if (section(file, t.title)) { count++; continue; }
         if (f) { count++; broken.push(`${where}: "${t.title}" is no heading or bold lead-in in ${file}`); continue; }
@@ -302,9 +301,9 @@ for (const rf of RULES) {
         if (there.length) unread.push(`${where}: "${t.title}" names no file (${there.join(', ')} has it)`);
         else quotes.push(t.title);
       }
-      for (const n of nums) {
-        const k = g.indexOf(n), before = g[k - 1], after = g[k + 1];
-        const t = before && before.title ? before : after && after.title && /^\s+of\s+$/.test(b.text.slice(n.end, after.start)) ? after : null;
+      for (const [k, n] of g.entries()) {
+        if (!n.points) continue;
+        const t = pointTitle(b.text, g, k);
         let from, to, what, at = [file];
         if (t) { const s = section(file, t.title); if (!s) continue; ({ from, to } = s); at = [s.file]; what = `"${t.title}" in ${file}`; }
         else if (f) { from = 0; to = Infinity; at = standsIn(file); what = file; }
