@@ -18,6 +18,7 @@ import { named } from "./holders.mjs";
 import { guard } from "./mend.mjs";
 import { readOwn } from "./own-read.mjs";
 import { explainSlot, slotDefinitions } from "./slots.mjs";
+import { OPENING_RULE } from "./reading.mjs";
 import { ownFile, ROOT, rules, takenRules } from "./rules.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
@@ -286,13 +287,23 @@ export function context(cwd = process.cwd(), root = ROOT) {
   return { all, titles, values, names: namesOf(manifest), copy, references, defaults, own, manifest, origins };
 }
 
+// Look for the stopped session's key before project exclusions. A project
+// may deliberately leave out that module even when the source is intact.
+function readerRules(held, report, all) {
+  if (report === "[]") return [];
+  if (report !== JSON.stringify([OPENING_RULE])) return held;
+  if (all.filter(r => r.key === FIRED).length !== 1) return held;
+  const guide = held.filter(r => r.key === OPENING_RULE);
+  return guide.length === 1 ? guide : held;
+}
+
 // Only a complete report narrows delivery. Validate against the full registry first so a
 // rule left out by a project can be omitted without bringing in unrelated rules.
 function failedRules(applicable, ctx, check, report) {
   const holders = named(ROOT).named;
   const fallback = () => ofCheck(applicable, holders, check);
-  // These commands report only when they could not reach a verdict or complete their reading.
-  if (check === "scripts/code-review-wait.mjs" || check === "scripts/reading.mjs") return report === "[]" ? [] : fallback();
+  if (check === "scripts/reading.mjs") return readerRules(fallback(), report, ctx.all);
+  if (check === "scripts/code-review-wait.mjs") return report === "[]" ? [] : fallback();
   if (!report || !["scripts/pr-description.mjs", "scripts/size.mjs", "scripts/security-review.mjs", "scripts/general.mjs", "scripts/holders.mjs", "scripts/shape.mjs", "scripts/tools-offer.mjs"].includes(check)) return fallback();
   let keys;
   try { keys = parseBounded(report); } catch { return fallback(); }
