@@ -436,7 +436,7 @@ ok(mended(`FAIL ${waitsMend("x")}`) && mended(`FAIL ${waitsMend("Waits on: soon"
   const first = printed(whole, facade.WAITS_SINCE);
   ok(first.status === 0 && /Not verified.*Waits on:.*changed paths/u.test(first.stdout) && !/cost|milestones|owner's yes/u.test(first.stdout),
     "only the first day's checks need recovery on that day");
-  const broken = printed("## What holds it\nTaken as obvious: private-example", facade.HARDENING_SINCE, "+What holds it");
+  const broken = printed("## What holds it\nTaken as obvious: private-example\nFloor guide unchanged: No owner action changes.", facade.HARDENING_SINCE, "+What holds it");
   ok(only(broken, "Each PR has the headings", "A yes whose answer is obvious is taken, not asked")
     && /Not verified.*Hardens against:.*Number:/u.test(broken.stdout) && !broken.stdout.includes("private-example")
     && broken.stdout.includes("speed comparison") && !broken.stdout.includes("follow-up issues")
