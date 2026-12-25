@@ -12,7 +12,9 @@ import { started } from "../scripts/started.mjs";
 // someone reviews the exclusions anew. No markers in the rules, no second text to update.
 const testSelection = ["- **A pull request", "- **A time mark"];
 const testFailures = ["- **A test that fails", "- **A long measurement"];
+const cleaning = "tasks/cleaning.md";
 const spans = {
+  [cleaning]: ["7398d2c9787a2764", ["- **Size asks"]],
   "AGENTS.md": ["f99360925cad1cda", ["The slots here", "## The queue"],
     ["- **Whose words", "- **Who builds"], ["  - To plan, delegate", "  - Apply \"Owner decisions"],
     ["## How changes are made here"]],
@@ -149,6 +151,12 @@ function selection(lib, role, paths) {
   return { got, conditional };
 }
 
+// The index cannot predict growth or a change of readership.
+const sizeAdvice = "Before editing, compare sizeOf(file) in scripts/file-size.mjs with split in .github/sizes.json. " +
+  "Above it, check unanswered(bytes, past?.[file]) in scripts/split-mark.mjs. Use trusted helpers. " +
+  "For an open question, possible mark crossing or new reader type, --read " + cleaning + " (Size asks) and decide who could read less. " +
+  "For audits, splits, any other reason to read cleaning or doubt, stop for whole files.";
+
 function documents(dir, role, paths) {
   if (paths.length > 32 || paths.some(f => f.length > 128)) fail("The trial takes up to 32 paths of 128 characters each.");
   if (paths.some(f => inputs.has(f))) fail("Use the ordinary route for a change to the trial's own dependencies.");
@@ -162,6 +170,9 @@ function documents(dir, role, paths) {
   if (review) start.add("SECURITY.md");
   const files = new Set([...start, ...got.task.map(t => t.file), "tasks/reviews.md", "floor/topics/weaknesses.md"]);
   if (!review) files.add("tasks/github-calls.md");
+  // An independent reason to read the guide always takes precedence over the size excerpt.
+  const sizeOnly = !review && !files.has(cleaning);
+  if (sizeOnly) files.add(cleaning);
   // A missing module can silently disappear from discovery. Keep the trial's minimum set.
   const required = ["tools/other-builders.md", "roles/shared/how-to-work.md", "tasks/bugs.md", "tasks/test-writing.md",
     "tasks/test-strength.md", "tasks/tests.md", "tasks/code-shape.md", "core-changes/parts.md", "core-changes/projects.md"];
@@ -175,7 +186,9 @@ function documents(dir, role, paths) {
   return [...files].map(file => {
     const text = regular(dir, file);
     if (!text?.trim()) fail("Restore missing guidance in a trusted checkout.");
-    return { file, start: start.has(file), text: excerpt(file, text, role), trigger: conditional.has(file) && opening(text) };
+    const body = file === cleaning && !sizeOnly ? text : excerpt(file, text, role);
+    return { file, start: start.has(file), text: body, trigger: conditional.has(file) && opening(text),
+      advice: sizeOnly && file === cleaning && sizeAdvice };
   });
 }
 
@@ -197,11 +210,11 @@ export function guide(dir, args) {
     docs.find(d => d.file === file)?.text ?? fail("Choose a listed file for --read.")).join("\n");
   const files = list => list.map(d => d.file).join(" ");
   const conditional = docs.filter(d => !d.start && d.trigger);
-  const task = files(docs.filter(d => !d.start && !d.trigger));
+  const task = files(docs.filter(d => !d.start && !d.trigger && !d.advice));
   const also = conditional.length ? " | Read now unless explicitly excluded: " + files(conditional) : "";
   return ["Verify issue and offline scope. Keep all arguments. Append --read FILE to the original command for each reading missing from context.",
     "Start: " + files(docs.filter(d => d.start)),
-    "Task: " + task + also, ...conditional.map(d => d.trigger), ""].join("\n");
+    "Task: " + task + also, ...conditional.map(d => d.trigger), ...docs.filter(d => d.advice).map(d => d.advice), ""].join("\n");
 }
 
 if (started(import.meta.url)) {

@@ -9,6 +9,7 @@ import { removeScratch, root, scratchRepositories } from "../scripts/scratch-cor
 
 // Source versions reviewed for excerpts. A new version must be delivered in full.
 const excerptSources = {
+  "tasks/cleaning.md": "7398d2c9787a276490779fe5c28a77ca24c499c28ce46935ba080de8ffd9303a",
   "tasks/tests.md": "c148c3fadd496d2183e18bcdf1967e24cd4a67762e6394efed0ba79a6cda7ec7",
   "tasks/reviews.md": "3d0a658b2f0a017934cc8da2c233bcd4550ec04241261dd17e543cf9e8c1b580",
 };
@@ -131,6 +132,13 @@ try {
   warned(builder);
   const plan = guide(dir, builder);
   firstRead(builder, plan);
+  const cleaning = "tasks/cleaning.md";
+  assert.doesNotMatch(plan, /^(Start|Task): .*tasks\/cleaning/m);
+  const before = plan.split("\n").find(line => line.includes("--read " + cleaning));
+  assert.ok(before, "Builder needs the size question before editing");
+  for (const part of [/before editing/i, /file-size/, /sizes\.json/, /split-mark/, /past/, /cross/, /new reader/i,
+    /who.*read less/i, /audit/i, /whole/i]) assert.match(before, part);
+  checkPassages(builder, cleaning, ["Size asks"], ["The state of a codebase", "How cleaning is done", "The audit's reader"]);
   rejected(["--read", "AGENTS.md"], /Only assigned offline/);
   assert.match(plan, /Start: .*AGENTS.md.*floor\/security.md.*roles\/builder.md.*tools\/codex.md/);
   assert.match(plan, /Task: .*tasks\/bugs.md.*tasks\/code-shape.md.*floor\/topics\/licences.md/);
@@ -261,6 +269,7 @@ try {
   warned([...reviewer, "--read", "tools/codex.md"]);
   const review = guide(dir, reviewer);
   firstRead(reviewer, review);
+  assert.ok(!review.includes("--read " + cleaning));
   assert.match(read(reviewer, "AGENTS.md"), /Every file here is protected/);
   assert.match(read(reviewer, "AGENTS.md"), /This repository uses direct reviews/);
   assert.match(review, /Start: .*review-guidelines.md.*SECURITY.md/);
@@ -327,5 +336,21 @@ try {
   const missing = commit();
   change("update-ref", main, missing);
   rejected(["builder", "offline", missing, missing, code, test], /missing guidance/);
+  change("switch", "-c", "sizes", base);
+  const sizePlan = () => {
+    const tip = commit();
+    change("update-ref", main, tip);
+    return ["builder", "offline", tip, tip, code, test];
+  };
+  const role = "roles/builder.md";
+  fs.writeFileSync(at(role), source(role).replace("start:**", "start:** `tasks/cleaning.md`,"));
+  const required = sizePlan();
+  assert.match(guide(dir, required), /^Start: .*tasks\/cleaning/m);
+  assert.equal(read(required, cleaning), source(cleaning));
+  change("restore", "--source=" + base, role);
+  fs.appendFileSync(at(cleaning), "\nChanged guidance.\n");
+  assert.equal(read(sizePlan(), cleaning), source(cleaning));
+  change("rm", cleaning);
+  rejected([...sizePlan(), "--read", cleaning], /missing guidance/);
   console.log("ok   offline fix, alternatives, feedback, recovery, independent review and scope changes");
 } finally { removeScratch(tmp); }
