@@ -741,9 +741,14 @@ function roleFaults(file, r, exists) {
   }
   return found;
 }
-function moduleFaults(file, w, named) {
+export const OPENING_RULE = "tasks/tools.md: One script says what to read";
+function moduleFaults(file, w, named, keys) {
   const f = displayedPath(file);
-  if (!w) return [ownMend`${f} does not say when it is read. Mend: open it, under its title, with a paragraph that begins "Read" and says when, in words the reading script matches: ${FORM}; or have a role's file name it`];
+  if (!w) {
+    // Keep role starts and damage to the guidance itself on the full fallback.
+    if (!named && file.startsWith("tasks/") && !["tasks/tools.md", "tasks/tests.md"].includes(file)) keys.push(OPENING_RULE);
+    return [ownMend`${f} does not say when it is read. Mend: open it, under its title, with a paragraph that begins "Read" and says when, in words the reading script matches: ${FORM}; or have a role's file name it`];
+  }
   const found = w.kinds.filter(k => !WORD.test(k)).map(k => ownMend`${f}: \`${writtenOut(k)}\` is no kind the script can match. Mend: write the kind as one word of small letters, digits and hyphens`);
   const tool = w.tools.length + w.others.length;
   if (!(w.kinds.length + w.paths.length + tool) && !named) found.push(ownMend`${f} says "Read" but not when in words the reading script matches, and no role's file names it. Mend: add to its opening paragraph ${FORM}, or name it on a role's line "${START}"`);
@@ -754,10 +759,10 @@ function moduleFaults(file, w, named) {
   if (!own && w.core) found.push(file.startsWith(`${THERE}/`) ? ownMend`${f} says it is read in the core alone, and stands in ${THERE}/, which a project alone reads. Mend: move it to ${HERE}/, its pointers with it; or, where a project reads it, say when without "in the core"` : ownMend`${f} says it is read in the core alone, and stands where every project reads it. Mend: move it to ${HERE}/, its pointers with it; or, where a project reads it too, say when without "in the core"`);
   return found;
 }
-export function faults(lib, exists) {
+export function faults(lib, exists, keys = []) {
   const named = new Set(Object.values(lib.roles).flatMap(r => r.start ?? []));
   readable(lib, named);
-  return [...Object.entries(lib.roles).flatMap(([f, r]) => roleFaults(f, r, exists)), ...Object.entries(lib.modules).flatMap(([f, w]) => moduleFaults(f, w, named.has(f)))];
+  return [...Object.entries(lib.roles).flatMap(([f, r]) => roleFaults(f, r, exists)), ...Object.entries(lib.modules).flatMap(([f, w]) => moduleFaults(f, w, named.has(f), keys))];
 }
 
 // The files a description's line lists: its last line that starts "Read for it:", or null where there is none.
@@ -982,9 +987,9 @@ export function hookLine(dir, ms = 8000) {
 // The check, run in the core alone, reads both places, the project's (THERE) among them, which taken() leaves out here.
 function alone(argv, dir, prefix, lib, all) {
   if (argv.includes("--check")) {
-    const checked = prefix ? lib : all;
-    const found = faults(checked, f => real(dir, `${prefix}${f}`) === "file");
-    failed(found.map(f => `FAIL: ${f}`));
+    const checked = prefix ? lib : all, keys = [];
+    const found = faults(checked, f => real(dir, `${prefix}${f}`) === "file", keys);
+    failed(found.map(f => `FAIL: ${f}`), keys);
     if (!found.length) console.log(`each of the ${Object.keys(checked.modules).length} modules and ${Object.keys(checked.roles).length} roles says when it is read, in words the reading script matches`);
     return found.length ? 1 : 0;
   }
@@ -995,7 +1000,12 @@ function alone(argv, dir, prefix, lib, all) {
 
 // Failures printed, each as text alone, a name in it being the pull request's (#1348): guards.mjs imported late, as the
 // start hook hands this file to node on its input, where none beside it can be imported at its top
-const failed = lines => lines.length && import("./guards.mjs").then(g => lines.forEach(l => console.error(g.asText(l))));
+async function failed(lines, keys = []) {
+  if (!lines.length) return;
+  const { asText, reportRules } = await import("./guards.mjs");
+  lines.forEach(l => console.error(asText(l)));
+  if (fromFile && keys.length === lines.length) reportRules(keys);
+}
 
 // Where the core lies under `dir`, its roles and modules, and the project's manifest; the exit code, said, where the
 // core is not there or a link stands where its rules do.

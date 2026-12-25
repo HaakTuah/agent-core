@@ -11,7 +11,7 @@ import { copied } from "../scripts/core-path-scratch.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { READ_LINE, coreAt, knownOf, leftOut, library, lineMend, listed, reading, taken } from "../scripts/reading.mjs";
 import { eq, file, run, scratchProject } from "../scripts/reading-scratch.mjs";
-import { fired } from "../scripts/rule.mjs";
+import { FIRED, fired, run as rule } from "../scripts/rule.mjs";
 import { loadedBy, root, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -563,13 +563,41 @@ for (const repair of ["replace", "remove"]) {
     /base/iu.test(fixed.stdout) && fixed.stdout.includes(primary),
     `${repair} the map: retain valid base guides and disclose old damage without blocking repair`, fixed.stdout + fixed.stderr);
 }
-fs.writeFileSync(path.join(project, "core/tasks/test-writing.md"), "# Test writing\n");
+const opening = "tasks/tools.md: One script says what to read";
+const guide = rule([opening], project), action = rule([FIRED], project);
+const writing = path.join(project, "core/tasks/test-writing.md");
+fs.writeFileSync(writing, "# Test writing\n");
 for (const command of commands) {
   const finding = invoke(command, "--check");
   ok(finding.status === 1 && finding.stdout === "" && /test-writing\.md does not say when it is read/u.test(finding.stderr) && finding.stderr.includes(`The check ${reader} holds `),
     `${command[0]} still gives the reader's rules for an ordinary finding`, finding.stderr);
+  ok(mended(finding.stderr) && finding.stderr.includes(`The check ${reader} holds the rule below`) &&
+    guide.code === 0 && finding.stderr.includes(guide.out) && action.code === 0 && finding.stderr.includes(action.out),
+    `${command[0]} gives just the whole opening rule and the stopped session's instructions`);
+}
+const other = path.join(project, "core/tasks/another.md");
+fs.writeFileSync(other, "# Another\n\nRead for the kind `Bad Kind`.\n");
+for (const command of commands) {
+  const mixed = invoke(command, "--check");
+  ok(mixed.status === 1 && mixed.stdout === "" && mended(mixed.stderr) &&
+    mixed.stderr.includes("test-writing.md does not say") && mixed.stderr.includes("another.md: `Bad Kind`") &&
+    mixed.stderr.includes("From `core/roles/builder.md`") && mixed.stderr.includes(guide.out) && mixed.stderr.includes(action.out),
+    `${command[0]} keeps both failures and broad guidance for a mixed check`);
+}
+fs.writeFileSync(other, "# Another\n\nRead for the kind `another`.\n");
+fs.writeFileSync(writing, "# Test writing\n\nRead for the path `tests/`.\n");
+for (const command of commands) {
+  const clean = invoke(command, "--check");
+  ok(clean.status === 0 && clean.stderr === "" && clean.stdout.includes("says when it is read"),
+    `${command[0]} accepts a path instead of a kind without giving failure guidance`, clean.stdout + clean.stderr);
 }
 const held = fired("scripts/reading.mjs", root);
 ok(held.includes("The check scripts/reading.mjs holds ") && ["invalid", '["tasks/roles.md: A file for each role"]'].every(report => fired("scripts/reading.mjs", root, report) === held),
-  "invalid or nonempty rule reports for the reader keep its full fallback");
+  "invalid or unsupported rule reports for the reader keep its full fallback");
+ok(fired("scripts/reading.mjs", root, JSON.stringify([opening, "tasks/roles.md: A file for each role"])) === held,
+  "a report mixing an opening and another held key cannot narrow the guidance");
+fs.writeFileSync(path.join(project, manifest), "Modules: `tests.md`.\nNot taken: `tools.md` (unused).\n");
+const excluded = fired(reader, project);
+ok(excluded.includes(action.out) && !excluded.includes(guide.out) && fired(reader, project, JSON.stringify([opening])) === excluded,
+  "without the opening rule the project keeps its other applicable guidance");
 done("the reading script run in a project");
