@@ -326,6 +326,9 @@ for (const body of [null, ""]) {
     const notes = (result.stdout + result.stderr).split("\n").filter(line => /incomplete/iu.test(line));
     return result.status === 0 && notes.length === 1 ? notes[0] : "";
   };
+  const restoresLabels = text => /supply each matching label with --kind\b for local files/iu.test(text);
+  const localFile = text => /readable regular file/iu.test(text) && /(?:inside|within|in) (?:the |this )?checkout/iu.test(text) &&
+    /(?:no|without) (?:symbolic links|symlinks)/iu.test(text);
   const restoresIssue = text => /--issue\b/u.test(text) && /What to read/iu.test(text) && /file/iu.test(text) &&
     /--kind\b/u.test(text) && !/or give .*kinds/iu.test(text);
   for (const more of [["--issue"], ["--kind"], ["--issue", "--kind", "host"], ["--path"], ["--tool"]]) {
@@ -354,6 +357,29 @@ for (const body of [null, ""]) {
   ok(restoresIssue(repair(unknown)) && /whatever/u.test(unknown.stdout) && /nonesuch/u.test(unknown.stdout) &&
     /could not be read/u.test(unknown.stdout) && restoresIssue(partial.stderr),
     "both formats recover explicit files as well as kinds and the plan keeps known warnings", unknown.stdout + unknown.stderr);
+  for (const [mode, note] of [["plan", repair(unknown)], ["line", partial.stderr]]) {
+    ok(restoresLabels(note), `the ${mode} explains how to restore labels missing from a local issue file`, note);
+    ok(localFile(note), `the ${mode} explains where and how to supply a readable issue file`, note);
+  }
+  // A readable issue can have an unknown entry even when every flag is present.
+  const idea = ["--issue", "inbox/idea.md"];
+  const unknownEntry = taskLine(...idea);
+  const keepsGuides = result => eq(listed(result.stdout)?.sort(), ["core/tasks/choices.md", "core/tasks/helpers.md", ...guides]);
+  const directsToPlan = text => /without --line/iu.test(text) && /What to read/iu.test(text) &&
+    /unknown|unrecognised|unrecognized/iu.test(text) && /correct|fix|replace/iu.test(text) && /--kinds\b/u.test(text);
+  ok(oneLine(unknownEntry) && directsToPlan(unknownEntry.stderr) && !/whatever|constructor|idea\.md/u.test(unknownEntry.stdout + unknownEntry.stderr) &&
+    keepsGuides(unknownEntry),
+    "the line keeps known guides and points to the ordinary plan to resolve an unknown issue entry privately", unknownEntry.stdout + unknownEntry.stderr);
+  const overlap = taskLine(...idea, "--kind", unsafe, "--issue", "absent.md");
+  ok(warnedTask(overlap) && directsToPlan(overlap.stderr) && restoresIssue(overlap.stderr) &&
+    !/whatever|constructor|private-sample|extra\.md|absent\.md/u.test(overlap.stdout + overlap.stderr) && keepsGuides(overlap),
+    "a lost issue and an invalid kind do not hide the unknown entry or expose the input", overlap.stdout + overlap.stderr);
+  const badKind = taskLine("--issue", request, "--kind", unsafe);
+  ok(warnedTask(badKind) && /--kinds\b/u.test(badKind.stderr) && !/What to read|private-sample|extra\.md/iu.test(badKind.stderr) &&
+    keepsGuides(badKind), "an invalid command kind alone needs no repair to the readable issue", badKind.stdout + badKind.stderr);
+  const corrected = plan("--issue", request, "--kind", "bug");
+  ok(quiet(corrected) && expected.every(file => corrected.stdout.includes(file)) && !corrected.stdout.includes("test-strength.md"),
+    "a readable local issue with valid entries and its matching label clears the warning", corrected.stdout + corrected.stderr);
   fs.renameSync(tools, path.join(tmp, "held-tools"));
 }
 // #3236: a missing configuration permits fallback names. A failed lookup or read cannot.

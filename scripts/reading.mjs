@@ -846,7 +846,7 @@ function valueAfter(argv, i) {
 const many = (argv, flag) => argv.flatMap((arg, i) => arg === flag ? valueAfter(argv, i) ?? [] : []);
 
 // The line cannot carry individual notes. Keep its repair independent of argument and issue text.
-function requestStatus(argv, issues, notes) {
+function requestStatus(argv, issues, notes, { invalidKind, unknownEntry }) {
   const missing = ["--issue", "--kind", "--tool", "--path"].filter(flag =>
     argv.some((arg, i) => arg === flag && valueAfter(argv, i) === undefined));
   const lostText = issues.some(body => typeof body !== "string");
@@ -855,12 +855,17 @@ function requestStatus(argv, issues, notes) {
   const repair = ["Reading incomplete."];
   if (missing.length) repair.push(`Supply a value for ${missing.join(", ")} and rerun.`);
   if (lostText) repair.push("Issue text unavailable.");
-  if (lostText || missing.includes("--issue") || (issues.length && notes.length)) {
-    repair.push("Use --issue with a readable issue number or a local file containing the full text, including files named under What to read.",
+  if (lostText || missing.includes("--issue")) {
+    repair.push("Use --issue with the number of an accessible issue or a readable regular file inside the checkout (at most 64 MiB, no symbolic links in its path).",
+      "Keep the full issue text, including file names under What to read.",
       "Check --kind values against --kinds and supply each matching label with --kind for local files.");
-  } else if (notes.length || missing.includes("--kind")) repair.push("Choose each --kind from --kinds.");
+  } else if (invalidKind || missing.includes("--kind")) repair.push("Choose each --kind from --kinds.");
+  if (unknownEntry) {
+    if (argv.includes("--line")) repair.push("Rerun without --line to identify the entries.");
+    repair.push("Correct each unknown entry under What to read to a kind from --kinds or the exact path of a guide the project takes, then rerun.");
+  }
   const warning = repair.join(" ");
-  if (partial) notes.unshift(warning);
+  if (partial || unknownEntry) notes.unshift(warning);
   return { partial, warning };
 }
 
@@ -877,6 +882,8 @@ function taskOf(argv, dir, lib, self, prefix) {
   const kinds = kindsOf(lib), notes = [], issues = [], given = many(argv, "--kind").map(k => ({ kind: k, why: `the kind ${k}` })), named = [];
   const sources = many(argv, "--issue");
   for (const k of given) if (!kinds.has(k.kind)) notes.push(`no module is read for the kind "${writtenOut(k.kind)}" (${self} --kinds lists them)`);
+  const invalidKind = notes.length > 0;
+  let unknownEntry = false;
   for (const which of sources) {
     const got = issue(dir, which);
     issues.push(got?.body);
@@ -886,10 +893,13 @@ function taskOf(argv, dir, lib, self, prefix) {
       const f = namedGuide(lib, prefix, word);
       if (f) named.push(f);
       else if (kinds.has(word)) given.push({ kind: word, why: `the kind ${word}, which the issue names` });
-      else if (WORD.test(word)) notes.push(`the issue names "${word}" under "What to read", which is no kind or file of the core`);
+      else if (WORD.test(word)) {
+        unknownEntry = true;
+        notes.push(`the issue names "${word}" under "What to read", which is no kind or file of the core`);
+      }
     }
   }
-  return { kinds: given, named, notes, issues, ...requestStatus(argv, issues, notes) };
+  return { kinds: given, named, notes, issues, ...requestStatus(argv, issues, notes, { invalidKind, unknownEntry }) };
 }
 
 // Only a missing entry permits the checkout to fall back. A file lost after lookup was not read.
