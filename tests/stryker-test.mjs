@@ -21,7 +21,8 @@ import { catchers, coreIgnorer, coreReporter, named, progress, strykerPlugins } 
 import { argsOf, asItStands, attributed, counted, dispatch, optionsOf, stopTests, strykers, testsFor, vitestAt, word } from "../scripts/stryker.mjs";
 import { handed } from "../scripts/stryker-vm.mjs";
 import { counted as countedFaults, faultsOf } from "../scripts/strength-report.mjs";
-import { OWNER, inTime, linkedAway, removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
+import { OWNER, inTime, linkedAway, removeScratch, scratchDir, scratchRepositories } from "../scripts/scratch-core.mjs";
+import { write } from "../scripts/twice-scratch.mjs";
 import { signalShutdown, signalSiblingControl } from "./stryker-signal-fixture.mjs";
 
 let failed = 0, count = 0;
@@ -90,6 +91,33 @@ try {
   // (a test that imports a file without its ending, or by its JavaScript ending, as TypeScript's are written: #1274)
   ok(same(testsOf("src/game.ts", { "test/game.test.ts": "import { play } from '../src/game';", "test/board.test.ts": "import { play } from \"../src/game.js\";", "test/other.test.ts": "import '../src/game-board';\nimport '../src/endgame';", "test/data.test.ts": "const game = 1;" }), ["test/game.test.ts", "test/board.test.ts"]),
     "a test that imports the file without its ending, or by its JavaScript ending, names it; one that names a longer file, or holds the word alone, does not (#1274)");
+
+  // The command selects tests before Stryker plans any faults. An empty report suffices here.
+  {
+    const { fresh, git, run } = scratchRepositories("stryker-selection-"), dir = fresh("repo");
+    write(dir, {
+      "checks/shape.json": JSON.stringify({ baseline: "baseline.json", code: ["src"], tests: ["test"] }),
+      "src/leaf.mjs": "export const big = n => n > 1;",
+      "src/wrapper.mjs": "export { big } from './leaf.mjs';",
+      "src/spare%.mjs": "export const spare = true;",
+      "test/leaf-test.mjs": "import { big } from '../src/wrapper.mjs'; if (!big(2)) process.exit(1);",
+      "node_modules/@stryker-mutator/core/bin/stryker.js": `const fs = require("node:fs");
+        const { report, sources, took } = require(process.argv[3]).coreRun;
+        fs.writeFileSync(took, Object.keys(require(sources)).map(f => JSON.stringify(f)).join("\\n"));
+        fs.writeFileSync(report, JSON.stringify({ files: {} }));`,
+    });
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", "indirect test");
+    const check = (args, missing, why) => {
+      const { status, out } = run(dir, SCRIPT, "--tool", ".", "--report", "report.json", ...args);
+      const notes = out.split("\n").filter(line => line.includes("no tests selected"));
+      ok(status === 0 && same(notes, missing.length ? [`stryker: no tests selected for ${missing.join(", ")}. Check which files the tests name or import indirectly.`] : []), why, out);
+    };
+    check(["src/leaf.mjs:1-1"], ["src/leaf.mjs"], "a matching test name alone leaves an indirect import unselected");
+    check(["src/wrapper.mjs"], [], "a direct import needs no selection note");
+    check([], ["src/leaf.mjs", "src/spare%25.mjs"], "only empty selections are named together, with log escapes");
+    check(["--every"], ["src/spare%25.mjs"], "--every reaches the leaf through the wrapper but still reports the spare");
+  }
 
   // ---- each fault's tests, and their limits ----
   let invalid;
