@@ -566,11 +566,17 @@ for (const repair of ["replace", "remove"]) {
 const opening = "tasks/tools.md: One script says what to read";
 const guide = rule([opening], project), action = rule([FIRED], project);
 const writing = path.join(project, "core/tasks/test-writing.md");
+function openingAdvice(result) {
+  const line = result.stderr.split("\n").find(l => l.includes("tasks/test-writing.md does not say")) ?? "";
+  return /Mend: .*paragraph that begins "Read".*the path/u.test(line) &&
+    /at the start.*and .*Reads at its start:/u.test(line) && !line.includes("or have a role's file name it");
+}
 fs.writeFileSync(writing, "# Test writing\n");
 for (const command of commands) {
   const finding = invoke(command, "--check");
   ok(finding.status === 1 && finding.stdout === "" && /test-writing\.md does not say when it is read/u.test(finding.stderr) && finding.stderr.includes(`The check ${reader} holds `),
     `${command[0]} still gives the reader's rules for an ordinary finding`, finding.stderr);
+  ok(openingAdvice(finding), `${command[0]} requires an opening even for a role start`);
   ok(mended(finding.stderr) && finding.stderr.includes(`The check ${reader} holds the rule below`) &&
     guide.code === 0 && finding.stderr.includes(guide.out) && action.code === 0 && finding.stderr.includes(action.out),
     `${command[0]} gives just the whole opening rule and the stopped session's instructions`);
@@ -591,6 +597,17 @@ for (const command of commands) {
   ok(clean.status === 0 && clean.stderr === "" && clean.stdout.includes("says when it is read"),
     `${command[0]} accepts a path instead of a kind without giving failure guidance`, clean.stdout + clean.stderr);
 }
+// Naming the file alone cannot supply its missing opening.
+fs.writeFileSync(path.join(project, "core/roles/example.md"),
+  "# Example\n\nRead at the start by the role `example`.\n\n**Reads at its start:** `tasks/test-writing.md`.\n");
+fs.writeFileSync(writing, "# Test writing\n");
+const named = invoke([reader], "--check");
+ok(named.status === 1 && mended(named.stderr) && openingAdvice(named) && named.stderr.includes("From `core/roles/builder.md`"),
+  "a role entry alone still needs the opening and keeps broad guidance");
+fs.writeFileSync(writing, "# Test writing\n\nRead at the start of every example task.\n");
+const repaired = invoke([reader], "--check"), start = invoke([reader], "example");
+ok(repaired.status === 0 && !repaired.stderr && start.status === 0 && /^  core\/tasks\/test-writing\.md$/mu.test(start.stdout),
+  "the start opening together with the role entry passes and supplies the guide at startup");
 const held = fired("scripts/reading.mjs", root);
 ok(held.includes("The check scripts/reading.mjs holds ") && ["invalid", '["tasks/roles.md: A file for each role"]'].every(report => fired("scripts/reading.mjs", root, report) === held),
   "invalid or unsupported rule reports for the reader keep its full fallback");

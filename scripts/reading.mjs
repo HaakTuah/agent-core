@@ -747,7 +747,7 @@ function moduleFaults(file, w, named, keys) {
   if (!w) {
     // Keep role starts and damage to the guidance itself on the full fallback.
     if (!named && file.startsWith("tasks/") && !["tasks/tools.md", "tasks/tests.md"].includes(file)) keys.push(OPENING_RULE);
-    return [ownMend`${f} does not say when it is read. Mend: open it, under its title, with a paragraph that begins "Read" and says when, in words the reading script matches: ${FORM}; or have a role's file name it`];
+    return [ownMend`${f} does not say when it is read. Mend: open it, under its title, with a paragraph that begins "Read" ("Read in the core by" only in ${HERE}/). Say when with ${FORM}. For a role that always needs it, say "at the start" instead and list the file under "${START}" in that role's file`];
   }
   const found = w.kinds.filter(k => !WORD.test(k)).map(k => ownMend`${f}: \`${writtenOut(k)}\` is no kind the script can match. Mend: write the kind as one word of small letters, digits and hyphens`);
   const tool = w.tools.length + w.others.length;
