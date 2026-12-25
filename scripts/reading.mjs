@@ -830,8 +830,16 @@ function issue(dir, which) {
 }
 
 const many = (argv, flag) => argv.flatMap((a, i) => (a === flag && argv[i + 1] !== undefined && !argv[i + 1].startsWith("--") ? [argv[i + 1]] : []));
+// A copy may itself be under tasks/ or core/. Try its printed name first, then both short forms.
+function namedGuide(lib, prefix, word) {
+  for (const base of [prefix, "core/", ""]) {
+    if (!word.startsWith(base)) continue;
+    const file = word.slice(base.length);
+    if ([lib.modules, lib.roles, FLOOR_WHEN].some(of => Object.hasOwn(of, file))) return file;
+  }
+}
 // The task the arguments give: its kinds ([{ kind, why }]), the files its issue names, its paths, and what to note.
-function taskOf(argv, dir, lib, self) {
+function taskOf(argv, dir, lib, self, prefix) {
   const kinds = kindsOf(lib), notes = [], issues = [], given = many(argv, "--kind").map(k => ({ kind: k, why: `the kind ${k}` })), named = [];
   const sources = many(argv, "--issue");
   const missingValue = argv.filter(a => a === "--issue" || a === "--kind").length > sources.length + given.length;
@@ -842,8 +850,8 @@ function taskOf(argv, dir, lib, self) {
     if (!got) { notes.push(`the issue ${which} could not be read: give its kinds with --kind (${self} --kinds lists them)`); continue; }
     given.push(...got.labels.filter(l => kinds.has(l)).map(l => ({ kind: l, why: `the kind ${l}, the issue's label` })));
     for (const word of asked(got.body)) {
-      const f = word.replace(/^core\//u, "");
-      if ([lib.modules, lib.roles, FLOOR_WHEN].some(of => Object.hasOwn(of, f))) named.push(f);
+      const f = namedGuide(lib, prefix, word);
+      if (f) named.push(f);
       else if (kinds.has(word)) given.push({ kind: word, why: `the kind ${word}, which the issue names` });
       else if (WORD.test(word)) notes.push(`the issue names "${word}" under "What to read", which is no kind or file of the core`);
     }
@@ -1006,7 +1014,7 @@ async function located(dir, check) {
   return { prefix, all, manifest };
 }
 
-// Do not narrow the reading to one session's tool on setup changes or incomplete context.
+// Keep all tools' guides for setup on the base, a damaged map, an unavailable issue body or a failed comparison.
 function keepAllGuides(argv, task, diff, warning, previous) {
   return Boolean(warning) || previous.setup || task.missingBody || (argv.includes("--changed") && diff === null);
 }
@@ -1028,7 +1036,7 @@ async function main(argv) {
   const lib = taken(all, leftOut(manifest, knownOf(all)), prefix), at = f => `${prefix}${f}`, self = `node ${prefix}scripts/reading.mjs`;
   const mode = alone(argv, dir, prefix, lib, all);
   if (mode !== null) return mode;
-  const role = argv[0] && !argv[0].startsWith("--") ? argv[0] : "", tools = many(argv, "--tool"), task = taskOf(argv, dir, lib, self);
+  const role = argv[0] && !argv[0].startsWith("--") ? argv[0] : "", tools = many(argv, "--tool"), task = taskOf(argv, dir, lib, self, prefix);
   const { paths, isTest, previous, diff, target } = await taskPaths(argv, dir, prefix, manifest, all);
   const within = budget();
   const { own = [], damaged, warning, missingMap } = checkoutMap(dir, prefix, paths, within, previous.damaged);

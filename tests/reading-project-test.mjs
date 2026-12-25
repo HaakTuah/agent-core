@@ -151,7 +151,7 @@ const host = hostLine(), setup = hostLine("--path", "setup/example"), missing = 
 const auto = "tools/claude-auto-mode.md";
 ok(listed(host.out)?.includes("tasks/hosts.md") && !listed(host.out).includes(auto) && listed(setup.out)?.includes(auto) &&
   listed(missing.out)?.includes(auto) && /issue.*--kind/iu.test(missing.out),
-  "the session filters kinds only on ordinary paths with complete context", missing.out);
+  "Codex omits auto mode for ordinary host work but keeps it for setup paths or an unreadable issue", missing.out);
 
 // This project takes two test modules and keeps its suites outside tests/.
 fs.writeFileSync(path.join(project, "core-manifest.md"), "Modules: `tests.md`, `test-writing.md`.\nNot taken: `test-strength.md` (no mutation tool).\n| *shape check* | `core/scripts/shape.mjs` with `checks/custom.json` |\n");
@@ -354,6 +354,24 @@ fs.writeFileSync(outer, copied("project/core/"));
 const declared = () => run(tmp, "builder", "--path", "tests/example.js", "--line");
 const complete = declared();
 ok(complete.status === 0 && listed(complete.out)?.includes("project/core/tasks/tests.md"), "a declared nested copy supplies its test guidance", complete.out);
+// A declared prefix can overlap a core-relative path. Exercise both spellings in the installed reader.
+function namedGuides(prefix) {
+  fs.writeFileSync(outer, copied(prefix) + "Modules: `tests.md`, `helpers.md`, `choices.md`, `bugs.md`, `test-writing.md`, `reviews.md`.\nNot taken: `test-strength.md` (no mutation tool).\n");
+  fs.writeFileSync(path.join(tmp, "request.md"), `**What to read**\n\`${prefix}tasks/helpers.md\`, \`core/tasks/choices.md\`, \`tasks/bugs.md\`, \`${prefix}tasks/test-strength.md\`, \`${prefix.slice(0, -1)}-other/tasks/reviews.md\`\n`);
+  const args = ["builder", "--path", "tests/example.js", "--issue", "request.md"];
+  const installed = path.join(tmp, prefix, "scripts/reading.mjs");
+  const plan = run.at(installed, tmp, args, env), line = run.at(installed, tmp, [...args, "--line"], env);
+  const expected = ["bugs", "choices", "helpers", "test-writing", "tests"].map(name => `${prefix}tasks/${name}.md`);
+  const planned = [...plan.out.matchAll(/^  (\S+\.md) +the /gmu)].map(m => m[1]);
+  ok(plan.status === 0 && eq(planned.sort(), expected), `${prefix} plan resolves the installed and shorter guide names once within project choices`, plan.out);
+  ok(line.status === 0 && eq(listed(line.out)?.sort(), expected) && !/incomplete/iu.test(line.out),
+    `${prefix} line includes the requested guides and test path without unrelated or excluded guides`, line.out);
+}
+namedGuides("project/core/");
+fs.renameSync(path.join(project, "core"), path.join(tmp, "tasks"));
+namedGuides("tasks/");
+fs.renameSync(path.join(tmp, "tasks"), path.join(project, "core"));
+fs.writeFileSync(outer, copied("project/core/"));
 for (const marker of ["roles", "floor/security.md"]) {
   const source = path.join(project, "core", marker), away = path.join(tmp, "held");
   fs.renameSync(source, away);
