@@ -2,7 +2,7 @@
 // functions over the rules, their numbers, the checks' steps and the record, which read nothing from the host, and the
 // proposals folder UNHELD. pruning.mjs, beside this file, says what the list holds and exports these.
 import { UNHELD, ordered, overlapNote } from "./pruning-record.mjs";
-import { changes, reaches, costs, step, costSaid, costOrder, checkFiles, ever, ruleTexts } from "./pruning-questions.mjs";
+import { DELIVERY, changes, reaches, costs, step, costSaid, costOrder, checkFiles, ever, ruleTexts } from "./pruning-questions.mjs";
 import { byReason, decisions, note, proposal } from "./pruning-note.mjs";
 import { ROOT } from "./rules.mjs";
 import { entryFile, readEntries, reason } from "./holder-form.mjs";
@@ -115,7 +115,7 @@ export function unheldLines({ all, none = [], ownNone = [], noChecks = {}, start
     const harm = rare(r, numbers[r.key]), at = starts.has(r.key) ? "role" : toolStarts.has(r.key) ? "tool" : "need";
     const why = noChecks[r.key];
     if (refs) return proposal(refs, r.key, at, x, flat(x?.by), harm, form(x, why, true));
-    const where = { need: "read on need", role: "read at a role's start", tool: "read at its tool's start" }[at];
+    const where = DELIVERY[at];
     if (!x) return `- ${r.key}: no holder, ${where}. No proposal yet: the session that takes the pruning gives it one in \`${UNHELD}/\`, ${harm ? "a check or staged case that could hold it, since it guards against rare and severe harm" : "a check or staged case that could hold it, a move to a module read on need, or that it goes"}${form(x, why)}`;
     const warn = !["check", "case"].includes(x.mark) && harm ? " It guards against rare and severe harm, so it is proposed a holder, a check or a staged case, and nothing else." : "";
     return `- ${r.key}: no holder, ${where}. Its proposal: ${x.mark}${x.by ? ` (${flat(x.by)})` : x.mark === "check" || x.mark === "case" ? ", no issue filed yet: the session files one where its upkeep pays, which joins the queue as any check for a rule that stands does" : ""}, ${flat(x.why) || "with no reason given"}.${form(x, why)}${warn}`;

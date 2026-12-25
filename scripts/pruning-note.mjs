@@ -30,7 +30,7 @@ export function byReason(unjudged, refs) {
 
 const LEGEND = [
   "- The first no decides a move from a start to reading on need (step 1) or removal to the archive (step 2, only if nothing changed after a move). Two yeses mean it stays and may be made cheaper, costliest first.",
-  '- Decision | changes what happens? possible delivery? (sources for change) | when, bytes × merged PRs = estimated span bytes, check seconds, bugs, review rounds, citations | number if named. For need, count only PRs listing the file under "Read for it:". Actual reading is unknown. The tool maximum assumes one copy per PR. Positive rounds are lower bounds and ? means uncounted.',
+  '- Decision | changes what happens? possible delivery? (sources for change) | when, bytes × merged PRs = estimated span bytes, check seconds, bugs, review rounds, citations | number if named. For need, count only PRs listing the file under "Read for it:". For start and tool, assume one copy per PR (the tool maximum). Positive rounds are lower bounds and ? means uncounted.',
 ];
 
 export function decisions(rows, refs, now, numbers) {
@@ -51,7 +51,7 @@ export function note(full, render, counts) {
   for (const indexed of [false, true]) {
     const brief = render({ unheld: new Map(), indexed });
     const lookup = indexed ? " U and J number the no-holder and decision rows respectively in that list. N gives the position on the line for rules the record cannot judge. All start at 1." : "";
-    brief.splice(-1, 0, `- ${FULL}${lookup} Find a proposal by its rule key in \`${UNHELD}/\`. Role and tool mean read at that start, need means read on need. Find form or noForm there and noCheck in the rule's entry in \`scripts/holders/\`.`);
+    brief.splice(-1, 0, `- ${FULL}${lookup} Find a proposal by its rule key in \`${UNHELD}/\`. Role and start mark role startup. Tool assumes startup based on the file path. Need means on demand. Actual reading is unknown. Find form or noForm there and noCheck in the rule's entry in \`scripts/holders/\`.`);
     if (brief.join("\n").length <= LIMIT) return brief;
   }
   return [`- This pruning exceeds one note even in short form. ${FULL}`, ...counts];

@@ -8,7 +8,7 @@
 //     its cases passed without it and at least one holds it whole. A workflow can mention a check without running
 //     it on core pull requests, and an exemption can work without failing. The record proves neither execution of
 //     the check nor its purpose from a quiet step. Rare and severe harm is judged by staged cases alone.
-//   - Does it reach the session when its case comes up? Yes where it is read at a role's or its tool's start, its file
+//   - Does it reach the session when its case comes up? Yes where it is classified as startup reading, its file
 //     says when scripts/reading.mjs picks it for a task, or a check holds it. These routes indicate possible reach.
 //     A script path in Claude settings gives no evidence that a hook ran.
 //   - What does it cost where it lives? Estimate one copy per merged PR at startup ("merged", an upper bound
@@ -180,13 +180,16 @@ function countGaps(checks, runs, now) {
   ];
 }
 
+// The pruning groups all tools/ rules together, including guides selected only for some tasks.
+export const DELIVERY = { role: "classified as role startup", tool: "tool startup assumed from the file path", need: "read on need" };
+
 // Does it reach the session when its case comes up: { answer: "yes" | "no", why: [...] }. `where`: "start" (a role's),
 // "tool" (its tool's) or "need"; `called`, what its file's opening says picks it for a task, or null; `picks`, how often a
 // merged pull request named its file; `hooks`, the script paths found by hooksOf.
 export function reaches({ checks, where, called, picks, hooks }) {
   const how = [], hooked = checks.filter(c => hooks.has(c)), failing = checks.filter(c => !hooks.has(c));
-  if (where === "start") how.push("on a role's startup list");
-  if (where === "tool") how.push("on its tool's startup list");
+  if (where === "start") how.push(DELIVERY.role);
+  if (where === "tool") how.push(DELIVERY.tool);
   if (called) how.push(`scripts/reading.mjs can select it for ${called}${counted(picks) ? ` (${times(picks, "merged PR")} listed the file)` : ""}`);
   if (hooked.length) how.push(`Claude settings mention ${hooked.join(", ")}`);
   if (failing.length) how.push(`said by its check's failure, which names the mend (${failing.join(", ")})`);
@@ -218,7 +221,7 @@ export function step(r, a) {
   if (a.changes.answer === "no" || a.reaches.answer === "no") {
     const question = a.changes.answer === "no" ? "does it change what happens" : "does it reach the session when its case comes up";
     return atStart
-      ? { step: "moves", question, what: `step 1, read at a start, it moves to a file read on need.${floor}` }
+      ? { step: "moves", question, what: `step 1, move from assumed startup to a file read on need.${floor}` }
       : { step: "goes", question, what: `step 2, read on need, it goes to the archive with its reason and its last numbers, free to return; one moved there goes only where nothing changed after its move.${floor}` };
   }
   if (atStart) return { step: "cheaper", question: "what does it cost where it lives", what: `it stays, and may be made cheaper: moved to a file read on need where its case still reaches it there, or its text made a check or a hook that says the mend.${floor}` };
@@ -235,7 +238,7 @@ export const costOrder = (x, y) => (y.bugs ?? 0) - (x.bugs ?? 0) || (y.rounds ??
 export function costSaid(c) {
   const prs = n => counted(n) ? times(n, "merged PR") : "an uncounted number of merged PRs";
   const where = c.where === "need" ? `on need × ${prs(c.picks)} listing the file under "Read for it:"`
-    : `at ${c.where === "tool" ? "tool" : "role"} startup × ${prs(c.merged)}`;
+    : `assuming ${c.where === "tool" ? "tool" : "role"} startup × ${prs(c.merged)}`;
   const or = (x, say) => (counted(x) ? say(x) : "not counted");
   const estimate = c.where === "tool" ? `Estimated maximum ${or(c.read, x => `${x} bytes at one copy per PR`)}`
     : `Span estimate ${or(c.read, x => `${x} bytes`)}`;

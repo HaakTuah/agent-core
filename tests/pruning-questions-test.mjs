@@ -123,8 +123,8 @@ ok(changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]], harm: true }).
 
 // ---- does it reach the session ----
 const hooks = hooksOf(settings);
-ok(show(reaches({ checks: [], where: "start", called: null, picks: null, hooks }).why) === show(["on a role's startup list"]) && reaches({ checks: [], where: "tool", called: null, picks: 0, hooks }).why[0] === "on its tool's startup list",
-  "role and tool startup lists show possible delivery");
+ok(show(reaches({ checks: [], where: "start", called: null, picks: null, hooks }).why) === show(["classified as role startup"]) && reaches({ checks: [], where: "tool", called: null, picks: 0, hooks }).why[0] === "tool startup assumed from the file path",
+  "role classification and the tool startup assumption indicate possible delivery");
 ok(show(reaches({ checks: ["scripts/tool-hooks.mjs", "scripts/a.mjs"], where: "need", called: "the kinds bug", picks: 1, hooks }).why) === show(["scripts/reading.mjs can select it for the kinds bug (1 merged PR listed the file)", "Claude settings mention scripts/tool-hooks.mjs", "said by its check's failure, which names the mend (scripts/a.mjs)"]),
   "task selection, a script named in Claude settings and a separate check each contribute to possible reach");
 ok(reaches({ checks: [], where: "need", called: null, picks: 3, hooks }).answer === "no", "one read at no start, picked for no task and held by no check reaches no one");
@@ -136,7 +136,7 @@ ok(show(need) === show({ size: 4, where: "need", merged: 40, picks: 3, read: 12,
 const start = costs({ key: "y", file: "AGENTS.md", text: "abcd", where: "start", steps: [], files: [], now: { merged: 10 } });
 ok(show(start) === show({ size: 4, where: "start", merged: 10, picks: null, read: 40, seconds: null, bugs: null, rounds: null }), "startup estimates use one copy per merged PR; what the record lacks is not counted", show(start));
 const tool = costs({ key: "z", file: "tools/a.md", text: "ab", where: "tool", steps: [], files: [], now: { merged: 10 } });
-ok(costSaid(tool).startsWith("2 bytes at tool startup × 10 merged PRs. Estimated maximum 20 bytes at one copy per PR"), "the tool estimate is an upper bound", costSaid(tool));
+ok(costSaid(tool).startsWith("2 bytes assuming tool startup × 10 merged PRs. Estimated maximum 20 bytes at one copy per PR"), "the tool estimate is an upper bound under the startup assumption", costSaid(tool));
 ok(checkCost(need) && !checkCost(start) && !checkCost({ seconds: 0, bugs: 0, rounds: null })
   && show([start, need, { bugs: 3, rounds: 9, seconds: 1, read: 1 }, { bugs: 0, rounds: 0, seconds: 9, read: 1 }].sort(costOrder).map(c => c.rounds ?? c.read)) === show([9, 4, 0, 40]),
   "a rule's check costs where the record counts its run time, bugs or rounds; the costliest come first, by bugs, rounds, run time, then estimated bytes");

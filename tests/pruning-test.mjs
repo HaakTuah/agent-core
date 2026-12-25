@@ -112,8 +112,8 @@ const unjudged = out.find(l => l.startsWith("- Not judged, its record cannot ans
 ok(line(passed).includes("step 2, read on need, it goes") && line(passed).includes("no, its staged case c-case passed without it") && !line(moved) && !line(stand)
   && unjudged.includes(`${moved.key} (no check or staged case holds it, and a correction, its one record left, says only yes: it is judged once a check or staged case holds it)`) && unjudged.includes(`${stand.key} (no check or staged case holds it`),
   "a rule whose staged case passed without it goes; one no check or staged case holds is not judged", `${line(passed)}\n${unjudged}`);
-ok(/^- AGENTS\.md: A process rule: step 1, read at a start, it moves to a file read on need\. Decided by: does it change what happens\./u.test(line(agents)) && line(agents).includes("30 bytes at role startup × 40 merged PRs. Span estimate 1200 bytes"),
-  "one read at a start with no recorded change moves first, its cost estimated from all merged PRs", line(agents));
+ok(/^- AGENTS\.md: A process rule: step 1, move from assumed startup to a file read on need\. Decided by: does it change what happens\./u.test(line(agents)) && line(agents).includes("30 bytes assuming role startup × 40 merged PRs. Span estimate 1200 bytes"),
+  "a startup rule with no recorded change moves first, its cost estimated from all merged PRs", line(agents));
 ok(line(unreached).includes("Decided by: does it reach the session when its case comes up.") && line(unreached).includes("Changes what happens: yes, its staged case e-case failed without it. Reaches the session: no,"),
   "one that would change what happens but reaches no session goes too, decided by the second question", line(unreached));
 ok(line(loud).startsWith("- tasks/b.md: Loud: it stays, read on need, and its check may be made cheaper") && line(loud).includes("its checks' run, 9 s; bugs against its check, script or test, 2; review rounds its findings caused, at least 3")
