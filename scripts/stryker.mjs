@@ -45,7 +45,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { LONGEST, copyOf, fileWord, limitOf, projectOf, run, stopAll, takeAway, testsAgainst } from "./mutation-run.mjs";
 import { recordScratch } from "./remove-worktree.mjs";
 import { started } from "./started.mjs";
-import { loggedAlone, parseBounded } from "./guards.mjs";
+import { loggedAlone, loggedCause, parseBounded } from "./guards.mjs";
 import { Refused as ShapeRefused } from "./shape-config.mjs";
 import { own } from "./own-mend.mjs";
 import { MIB, coreText, readOwn } from "./own-read.mjs";
@@ -240,7 +240,15 @@ function setUp(scratch, { wanted, parts, project, every, report, prefix }) {
   const { texts } = project, testsFor = testsAgainst(project, every);
   fs.mkdirSync(asIs);
   fs.mkdirSync(path.join(scratch, "groups"));
-  fs.writeFileSync(mapAt, JSON.stringify({ files: Object.fromEntries(wanted.map(f => [f, testsFor(f)])), every, plan, asIs, groups: path.join(scratch, "groups"), runner: prefix }));
+  const files = Object.fromEntries(wanted.map(f => [f, testsFor(f)]));
+  const empty = wanted.filter(f => !files[f].length);
+  if (empty.length) {
+    // Only show short names that need no log escapes and cannot contain a list separator.
+    const shown = empty.filter(f => /^[\w./-]{1,200}$/u.test(f)).slice(0, 5).map(loggedCause);
+    if (shown.length < empty.length) shown.push(`[${empty.length - shown.length} not shown]`);
+    console.log(`stryker: no tests selected for ${shown.join(", ")}. Check which files the tests name or import indirectly.`);
+  }
+  fs.writeFileSync(mapAt, JSON.stringify({ files, every, plan, asIs, groups: path.join(scratch, "groups"), runner: prefix }));
   // (each file's text as it stands, for the report: Stryker writes its own into the files in place)
   const sources = path.join(scratch, "sources.json"), lines = path.join(scratch, "lines.json"), took = path.join(scratch, "took");
   fs.writeFileSync(sources, JSON.stringify(Object.fromEntries(wanted.map(f => [f, texts[f]]))));
