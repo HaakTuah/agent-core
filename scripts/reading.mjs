@@ -745,9 +745,9 @@ export const OPENING_RULE = "tasks/tools.md: One script says what to read";
 function moduleFaults(file, w, named, keys) {
   const f = displayedPath(file);
   if (!w) {
-    // Keep role starts and damage to the guidance itself on the full fallback.
-    if (!named && file.startsWith("tasks/") && !["tasks/tools.md", "tasks/tests.md"].includes(file)) keys.push(OPENING_RULE);
-    return [ownMend`${f} does not say when it is read. Mend: open it, under its title, with a paragraph that begins "Read" ("Read in the core by" only in ${HERE}/). Say when with ${FORM}. For a role that always needs it, say "at the start" instead and list the file under "${START}" in that role's file`];
+    // A role start or a missing opening in either guidance file needs the broader response.
+    if (!named && file.startsWith("tasks/") && !["tasks/tools.md", "tasks/tests.md"].includes(file)) keys?.push(OPENING_RULE);
+    return [ownMend`${f} does not say when it is read. Mend: open it, under its title, with a paragraph that begins "Read" ("Read in the core by" only in ${HERE}/). Say when with ${FORM}. For a role that always needs it, say "at the start" instead and list the exact core-relative path \`${f}\` in backticks under "${START}" in that role's file`];
   }
   const found = w.kinds.filter(k => !WORD.test(k)).map(k => ownMend`${f}: \`${writtenOut(k)}\` is no kind the script can match. Mend: write the kind as one word of small letters, digits and hyphens`);
   const tool = w.tools.length + w.others.length;
@@ -762,7 +762,10 @@ function moduleFaults(file, w, named, keys) {
 export function faults(lib, exists, keys = []) {
   const named = new Set(Object.values(lib.roles).flatMap(r => r.start ?? []));
   readable(lib, named);
-  return [...Object.entries(lib.roles).flatMap(([f, r]) => roleFaults(f, r, exists)), ...Object.entries(lib.modules).flatMap(([f, w]) => moduleFaults(f, w, named.has(f), keys))];
+  // A path can exist under another spelling. Keep exact matching for validation,
+  // but narrow the guidance only when we recognise every role entry.
+  const report = [...named].every(f => Object.hasOwn(lib.roles, f) || Object.hasOwn(lib.modules, f)) ? keys : null;
+  return [...Object.entries(lib.roles).flatMap(([f, r]) => roleFaults(f, r, exists)), ...Object.entries(lib.modules).flatMap(([f, w]) => moduleFaults(f, w, named.has(f), report))];
 }
 
 // The files a description's line lists: its last line that starts "Read for it:", or null where there is none.

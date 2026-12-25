@@ -287,11 +287,12 @@ export function context(cwd = process.cwd(), root = ROOT) {
   return { all, titles, values, names: namesOf(manifest), copy, references, defaults, own, manifest, origins };
 }
 
-// The reader can identify only a missing task opening. If the copy lacks its
-// rule or the project leaves it out, keep the other applicable guidance.
-function readerRules(held, report) {
+// Look for the stopped session's key before project exclusions. A project
+// may deliberately leave out that module even when the source is intact.
+function readerRules(held, report, all) {
   if (report === "[]") return [];
   if (report !== JSON.stringify([OPENING_RULE])) return held;
+  if (all.filter(r => r.key === FIRED).length !== 1) return held;
   const guide = held.filter(r => r.key === OPENING_RULE);
   return guide.length === 1 ? guide : held;
 }
@@ -301,7 +302,7 @@ function readerRules(held, report) {
 function failedRules(applicable, ctx, check, report) {
   const holders = named(ROOT).named;
   const fallback = () => ofCheck(applicable, holders, check);
-  if (check === "scripts/reading.mjs") return readerRules(fallback(), report);
+  if (check === "scripts/reading.mjs") return readerRules(fallback(), report, ctx.all);
   if (check === "scripts/code-review-wait.mjs") return report === "[]" ? [] : fallback();
   if (!report || !["scripts/pr-description.mjs", "scripts/size.mjs", "scripts/security-review.mjs", "scripts/general.mjs", "scripts/holders.mjs", "scripts/shape.mjs", "scripts/tools-offer.mjs"].includes(check)) return fallback();
   let keys;

@@ -581,6 +581,18 @@ for (const command of commands) {
     guide.code === 0 && finding.stderr.includes(guide.out) && action.code === 0 && finding.stderr.includes(action.out),
     `${command[0]} gives just the whole opening rule and the stopped session's instructions`);
 }
+const tests = path.join(project, "core/tasks/tests.md");
+const source = fs.readFileSync(tests, "utf8");
+const withoutAction = source.replace(/^- \*\*A check that fires names its rule.*?(?=^- \*\*)/msu, "");
+fs.writeFileSync(tests, withoutAction);
+for (const command of commands) {
+  const damaged = invoke(command, "--check");
+  ok(damaged.status === 1 && !damaged.stdout && mended(damaged.stderr) && openingAdvice(damaged) &&
+    damaged.stderr.includes("From `core/roles/builder.md`") && damaged.stderr.includes(guide.out) &&
+    !damaged.stderr.includes("What the session") && !damaged.stderr.includes("tasks/tests.md does not say"),
+    `${command[0]} keeps the broader guidance when the stopped session's rule is missing`);
+}
+fs.writeFileSync(tests, source);
 const other = path.join(project, "core/tasks/another.md");
 fs.writeFileSync(other, "# Another\n\nRead for the kind `Bad Kind`.\n");
 for (const command of commands) {
@@ -591,20 +603,44 @@ for (const command of commands) {
     `${command[0]} keeps both failures and broad guidance for a mixed check`);
 }
 fs.writeFileSync(other, "# Another\n\nRead for the kind `another`.\n");
-fs.writeFileSync(writing, "# Test writing\n\nRead for the path `tests/`.\n");
+const byPath = "# Test writing\n\nRead for the path `tests/`.\n";
+fs.writeFileSync(writing, byPath);
 for (const command of commands) {
   const clean = invoke(command, "--check");
   ok(clean.status === 0 && clean.stderr === "" && clean.stdout.includes("says when it is read"),
     `${command[0]} accepts a path instead of a kind without giving failure guidance`, clean.stdout + clean.stderr);
 }
 // Naming the file alone cannot supply its missing opening.
-fs.writeFileSync(path.join(project, "core/roles/example.md"),
-  "# Example\n\nRead at the start by the role `example`.\n\n**Reads at its start:** `tasks/test-writing.md`.\n");
+function example(entry) {
+  fs.writeFileSync(path.join(project, "core/roles/example.md"),
+    `# Example\n\nRead at the start by the role \`example\`.\n\n**Reads at its start:** \`${entry}\`.\n`);
+}
+const onStart = "# Test writing\n\nRead at the start of every example task.\n";
+for (const [entry, command] of [["./tasks/test-writing.md", commands[0]], ["tasks//test-writing.md", commands[1]]]) {
+  example(entry);
+  fs.writeFileSync(writing, byPath);
+  const valid = invoke(command, "--check");
+  ok(valid.status === 0 && !valid.stderr, `${entry} remains valid with a path opening`);
+  fs.writeFileSync(writing, "# Test writing\n");
+  const plan = invoke([reader], "example"), missing = invoke(command, "--check");
+  ok(plan.status === 0 && plan.stdout.includes(`  core/${entry}\n`),
+    `${entry} still appears as written in the role's startup plan`);
+  ok(missing.status === 1 && mended(missing.stderr) && missing.stderr.includes("From `core/roles/builder.md`") &&
+    missing.stderr.includes(guide.out) && missing.stderr.includes(action.out),
+    `${entry} keeps the broader guidance for a missing opening`);
+  ok(openingAdvice(missing) && /Mend: .*exact.*`tasks\/test-writing\.md`/u.test(missing.stderr),
+    `${entry} gets the exact spelling to use in the role`);
+  fs.writeFileSync(writing, onStart);
+  const stillMissing = invoke(command, "--check");
+  ok(stillMissing.status === 1 && stillMissing.stderr.includes("at the start, and no role's file names it"),
+    `${entry} still fails with a startup opening until the role names the exact path`);
+}
+example("tasks/test-writing.md");
 fs.writeFileSync(writing, "# Test writing\n");
 const named = invoke([reader], "--check");
 ok(named.status === 1 && mended(named.stderr) && openingAdvice(named) && named.stderr.includes("From `core/roles/builder.md`"),
   "a role entry alone still needs the opening and keeps broad guidance");
-fs.writeFileSync(writing, "# Test writing\n\nRead at the start of every example task.\n");
+fs.writeFileSync(writing, onStart);
 const repaired = invoke([reader], "--check"), start = invoke([reader], "example");
 ok(repaired.status === 0 && !repaired.stderr && start.status === 0 && /^  core\/tasks\/test-writing\.md$/mu.test(start.stdout),
   "the start opening together with the role entry passes and supplies the guide at startup");
@@ -617,4 +653,8 @@ fs.writeFileSync(path.join(project, manifest), "Modules: `tests.md`.\nNot taken:
 const excluded = fired(reader, project);
 ok(excluded.includes(action.out) && !excluded.includes(guide.out) && fired(reader, project, JSON.stringify([opening])) === excluded,
   "without the opening rule the project keeps its other applicable guidance");
+fs.writeFileSync(path.join(project, manifest), "Modules: `tools.md`.\nNot taken: `tests.md` (unused).\n");
+const omitted = fired(reader, project, JSON.stringify([opening]));
+ok(omitted.includes("holds the rule below") && omitted.includes(guide.out) && !omitted.includes(action.out),
+  "a project that leaves out the stopped session's module still gets only the applicable opening rule");
 done("the reading script run in a project");
