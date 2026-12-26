@@ -2,7 +2,7 @@
 // The command runs in a scratch Git repository with a fixed clock and a stand-in for GitHub.
 import fs from "node:fs";
 import path from "node:path";
-import { TITLE as blind } from "../scripts/blind-sample.mjs";
+import { bodyOf, TITLE as blind } from "../scripts/blind-sample.mjs";
 import { owe } from "../scripts/issue-terms.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { TITLE as lease } from "../scripts/lease.mjs";
@@ -56,8 +56,9 @@ ok(offline(inHistory) && !mentionsReport(inHistory), "a processed report in the 
 
 git(dir, "remote", "add", "origin", "https://github.com/someone/project.git");
 const issues = "^repos/someone/project/issues\\?state=(all|open)&labels=by%3Alook&";
-const reach = rows => fs.writeFileSync(host.ghData, JSON.stringify({
-  "^repos/someone/project$": { owner: { login: "someone", type: "User" }, has_issues: true, permissions: { push: true } },
+const reach = (rows, owner = { login: "someone", type: "User" }) => fs.writeFileSync(host.ghData, JSON.stringify({
+  "^repos/someone/project$": { owner, jsonLines: [owner], has_issues: true, permissions: { push: true } },
+  "^repos/someone/project/pulls\\?state=closed&sort=updated": [],
   [issues]: rows,
 }));
 reach([]);
@@ -106,7 +107,12 @@ const recent = look();
 ok(recent.status === 0 && /20 h/u.test(recent.out) && /private run/iu.test(recent.out) && !/#3\b/u.test(recent.out),
   "a newer closed notice cannot hide a reopened private run from a recent wake", recent.out);
 ok(/#9\b/u.test(recent.out) && recent.out.includes(lease), "a personal lease request reaches the next session", recent.out);
+const draw = { ...rows[0], number: 7, body: bodyOf("2026-10", "2026-11-01T05:00:00Z", [17], () => []) };
+const previous = { ...draw, number: 10, state: "closed", body: bodyOf("2026-09", "2026-10-01T05:00:00Z", [16], () => []) };
+reach([draw, previous, rows[1], rows[2], closed, personal]);
 const full = look("--now", "--dry");
+ok(/the draw of 2026-10 stands.*\(#7\)/u.test(full.out) && !/update \(#7\)/u.test(full.out),
+  "the full look reads the reopened draw it would write, even with a newer closed draw", full.out);
 ok(full.status === 0 && /dry: nothing written/u.test(full.out) && /private run/iu.test(full.out) &&
   !/#3\b/u.test(full.out), "a full look keeps the live private request and never plans to close it as a twin", full.out);
 reach([{ ...personal, labels: ["by:look", "queued"] }, rows[1]]);
@@ -117,10 +123,11 @@ ok(ordinary.status === 0 && /20 h/u.test(ordinary.out) && !/#9\b/u.test(ordinary
 // The standalone builder runs only the dry sync check. Its core is fetched from this local history.
 git(dir, "branch", "main", "HEAD");
 const pin = git(dir, "rev-parse", "HEAD");
-fs.writeFileSync(path.join(dir, "core-manifest.md"), `Core: ${CORE} at ${pin}, copied whole under core/ (never edited here).
+const manifest = row => fs.writeFileSync(path.join(dir, "core-manifest.md"), `Core: ${CORE} at ${pin}, copied whole under core/ (never edited here).
 | *follows* | \`releases\` |
-| *owner's account* | \`project-owner\` |
+${row}
 `);
+manifest("| *owner's account* | `project-owner` |");
 const start = () => run(dir, "--import", clock, path.join(root, "scripts", "core-moved.mjs"), "--dry");
 reach([...rows, { ...held, user: { login: "PROJECT-OWNER", type: "User" } }, closed,
   { ...held, number: 10, user: { login: "stranger" } }]);
@@ -129,6 +136,21 @@ ok(standalone.status === 0 && /no release yet/u.test(standalone.out) && /#1\b/u.
   /private run/iu.test(standalone.out) && /#4\b.*held/iu.test(standalone.out) && /reported/iu.test(standalone.out) &&
   !/A private fixture|project-owner|#(?:3|8|10)\b/iu.test(standalone.out) && !fs.existsSync(host.ghLog),
   "even after a successful daily run standalone startup sees the refused draw, unconfirmed private notice and hold without writing", standalone.out);
+// A namespace is a person only when the host confirms it. Exercise gh's actual route and --jq boundary.
+const filed = [{ ...held, user: { login: "SOMEONE", type: "User" } }];
+for (const row of ["", "| *owner's account* | `someone` |"]) {
+  manifest(row);
+  reach(filed);
+  const result = start();
+  ok(result.status === 0 && /#4\b.*held/iu.test(result.out) && !/A private fixture|unverified/iu.test(result.out) &&
+    !fs.existsSync(host.ghLog), "standalone startup verifies a personal filing " + (row ? "named in the manifest" : "without an owner row"), result.out);
+}
+for (const wrong of [null, { login: "other", type: "User" }, { login: "someone", type: "Organization" }]) {
+  reach(filed, wrong);
+  const result = start();
+  ok(result.status === 0 && /unverified|unavailable/iu.test(result.out) && !/#4\b|A private fixture/u.test(result.out) &&
+    !fs.existsSync(host.ghLog), "an unverified repository holder leaves a check, without a named request", result.out);
+}
 reach(undefined);
 const unavailable = start();
 ok(unavailable.status === 0 && /unavailable|could not be read/iu.test(unavailable.out) &&

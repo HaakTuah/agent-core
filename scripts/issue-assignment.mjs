@@ -53,6 +53,23 @@ export function preferred(previous, issue) {
   return (difference || issue.number - previous.number) > 0 ? issue : previous;
 }
 
+export function listed(i) {
+  return { number: i.number, state: i.state, body: i.body ?? "", created_at: i.created_at,
+    assignees: i.assignees, labels: (i.labels ?? []).map(l => l.name ?? l) };
+}
+
+// Personal requests can be reopened or held independently. Leave conflicting
+// copies and incomplete records for the responsible session to reconcile.
+export function keepLead(by, row, person) {
+  try {
+    if (!filedByUs(row, person)) return;
+    if (!["open", "closed"].includes(row.state)) throw new Error("Unknown issue state");
+    const prior = by.get(row.title);
+    by.set(row.title, preferred(prior, listed(row)));
+    if (prior?.state === "open" && row.state === "open") by.uncertain.add(row.title);
+  } catch { by.uncertain.add(row.title); }
+}
+
 // Use the issue GitHub returned, never an earlier claim. A hold survives even a partial reply.
 export const currentIssue = (issue, prior) => Number.isSafeInteger(issue?.number) && issue.number > 0 &&
   (!prior || prior.number === issue.number);

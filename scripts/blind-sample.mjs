@@ -13,6 +13,7 @@
 //   import { reader, shareOf, line } from "./blind-sample.mjs";
 import crypto from "node:crypto";
 import { after, mergedIn } from "./cited.mjs";
+import { held, keepLead } from "./issue-assignment.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
 import { BLIND as LABEL, KINDS, counted } from "./outcomes.mjs";
 import { byAgent } from "./stand-in-record.mjs";
@@ -98,30 +99,43 @@ export function shareOf(issue, comments, owner) {
 
 // The state report's line, among the outcomes (outcomes.mjs holds its label and reads its words).
 export function line(s) {
+  if (s === undefined) return `- ${LABEL}: not read here.`;
   if (!s) return `- ${LABEL}: not read, none drawn yet.`;
   if (!s.answered) return `- ${LABEL}: not read, none of ${s.drawn} drawn from ${s.month} answered.`;
   return `- ${LABEL}: ${counted(s.approved)} of ${s.answered} answered, ${Math.round((100 * s.approved) / s.answered)}%, of ${s.drawn} drawn from ${s.month}.`;
 }
 
 // The share of the draw the issue held before this run, read through gh: the look's state report calls it with the issue
-// it keeps under TITLE (or none); null where there is none, or GitHub did not answer.
+// it keeps under TITLE. Null means no issue. An uncertain draw, owner or read gives no measurement.
 export function shareNow(repo, issue, owner, gh = ghApi) {
-  if (!issue) return null;
-  try { return shareOf(issue, pagesOf(`repos/${repo}/issues/${issue.number}/comments`, gh), owner); } catch { return null; }
+  if (issue === null) return null;
+  if (!issue || !owner) return;
+  try {
+    const comments = pagesOf(`repos/${repo}/issues/${issue.number}/comments`, gh, c => c);
+    return shareOf(issue, comments, owner) ?? undefined;
+  } catch { return; }
 }
 
-// The issue the look keeps under TITLE, as GitHub gives it, or null.
-export function keptIssue(repo, gh = ghApi) {
-  return pagesOf(`repos/${repo}/issues?state=all&labels=by%3Alook`, gh).filter(i => i.title === TITLE && !i.pull_request).sort((a, b) => b.number - a.number)[0] ?? null;
+// Reuse the look's exact selection. A standalone reader applies the same filing and conflict checks.
+export const selected = kept => !kept || kept.uncertain?.has(TITLE) ? undefined : kept.get(TITLE) ?? null;
+export function keptIssue(repo, gh = ghApi, owner = null) {
+  const kept = Object.assign(new Map(), { uncertain: new Set() });
+  for (const row of pagesOf(`repos/${repo}/issues?state=all&labels=by%3Alook`, gh, i => i)) {
+    if (row.title === TITLE) keepLead(kept, row, owner);
+  }
+  return selected(kept);
 }
 
 // The look's reader (look.mjs, DUE): on the first run of a month, the draw of the month before, laid out, drawn at
 // that run's time (`at`), so only answers after it count; on later runs that month, the issue as it stands.
-export function reader({ repo, at, gh = ghApi }) {
+export function reader({ repo, at, gh = ghApi, owner, notices = { owner, kept: null } }) {
   if (!repo) return null;
   const month = before(String(at).slice(0, 7)), drawn = String(at).replace(/\.\d+Z$/u, "Z");
   try {
-    const kept = keptIssue(repo, gh)?.body, was = drawOf(kept);
+    const issue = notices.kept ? selected(notices.kept) : keptIssue(repo, gh, notices.owner);
+    if (issue === undefined || (issue?.state === "open" && held(issue)))
+      return { title: TITLE, unread: "check the draw's filing, copies and holds", owner: true };
+    const kept = issue?.body, was = drawOf(kept);
     if (was?.month === month) return { title: TITLE, unread: `the draw of ${month} stands`, owner: true };
     const numbers = draw(mergedIn(repo, `${month}-01T00:00:00Z`, `${after(month)}-01T00:00:00Z`, gh), repo, month);
     const files = n => pagesOf(`repos/${repo}/pulls/${n}/files`, gh);

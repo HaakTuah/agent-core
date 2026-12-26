@@ -114,7 +114,7 @@ async function pending(manifest) {
     if (!owner && rows.some(row => row.user?.login !== BOT)) {
       const timeout = Math.min(5000, until - Date.now());
       if (timeout <= 0) throw new Error("Owner lookup timed out");
-      account = hostAccount({ GITHUB_REPOSITORY: repo }, args => ghCall(args, { timeout, maxBuffer: 1 << 20 }));
+      account = hostAccount({ GITHUB_REPOSITORY: repo }, ([, ...args]) => ghCall(args, { timeout, maxBuffer: 1 << 20 }));
       if (account?.login.toLowerCase() !== repo.split("/")[0].toLowerCase()) account = null;
       owner = recipient({ repo, manifest, account });
     }

@@ -102,7 +102,7 @@ import { dueIssue as mergeWaitDue, reportLine as readyLine } from "./merge-wait.
 import { dueIssue as bugAgeDue, reportLine as bugsLine } from "./bug-age.mjs";
 import { dueIssue as reviewSessions } from "./review-sessions.mjs";
 import { dueIssue as standInMissed } from "./stand-in-missed.mjs";
-import { line as blindLine, reader as blindSample, shareNow, TITLE as BLIND } from "./blind-sample.mjs";
+import { line as blindLine, reader as blindSample, selected as blindIssue, shareNow } from "./blind-sample.mjs";
 import { ownReport } from "./holders.mjs";
 import { before as monthBefore, copies, monthOf, pushWait, readCounts, shape, body as stateReport, TITLE as REPORT } from "./state-report.mjs";
 import { STEPS, notDone, report as stepsReport } from "./steps.mjs";
@@ -203,7 +203,7 @@ function reachOf(ctx) {
   return got && typeof got === "object" && got.permissions ? asked(got) : refused ? { yes: false, why: "GitHub finds no such repository for this account" } : null;
 }
 
-function findingsOf(ctx, reach, last) {
+function findingsOf(ctx, reach, last, notices) {
   const { repo, manifest, owner, at, say } = ctx;
   const findings = [];
   const add = (title, what, unread = null, requeue = null) => findings.push({ title, what, unread, requeue });
@@ -240,7 +240,7 @@ function findingsOf(ctx, reach, last) {
   // a missed run
   if (last && hoursBetween(last, at) > MISSED) add(TITLES.missed, `The look before this one ran at ${last}, ${hoursBetween(last, at)} h before this run at ${at}: over ${MISSED} h. Find why and mend it, then close this issue: GitHub switches a scheduled workflow off after 60 days with no activity in the repository (\`gh workflow enable\` turns it back on, as an orchestrator's wake does), a run can fail, and an orchestrator that carries the look may not have woken.`);
   // what else is due, as each rule that sets it comes
-  findings.push(...dueNow(dueContext({ ...ctx, issues: reach.yes })));
+  findings.push(...dueNow({ ...dueContext({ ...ctx, issues: reach.yes }), notices }));
   return { findings, stepsLeft };
 }
 
@@ -248,7 +248,7 @@ function findingsOf(ctx, reach, last) {
 const reopenedSince = (repo, i) => { try { return pagesOf(`repos/${repo}/issues/${i.number}/events`).filter(e => e.event === "reopened").map(e => e.created_at).sort().at(-1) ?? i.created_at; } catch { return i.created_at; } };
 
 // The state report, once a month: its title, its file in the inbox, and `monthly`, its body where it is due, else null.
-function monthlyOf({ repo, owner, manifest, at, scripts, pulls }, reach, kept, stepsLeft) {
+function monthlyOf({ repo, owner, manifest, at, scripts, pulls }, reach, kept, stepsLeft, notices) {
   const month = monthOf(at), reportTitle = `${REPORT}, ${month}`;
   let monthly = null;
   // The checked-out history still records a month's inbox report after its file is removed.
@@ -259,7 +259,8 @@ function monthlyOf({ repo, owner, manifest, at, scripts, pulls }, reach, kept, s
     const overdue = [...kept.entries()].filter(([t, i]) => i.state === "open" && t !== RECORD && !t.startsWith(`${REPORT}, `) && hoursBetween(i.created_at, at) > 7 * 24)
       .map(([t, i]) => ({ number: i.number, title: t, since: reopenedSince(repo, i) })).filter(o => hoursBetween(o.since, at) > 7 * 24);
     const counts = manifest === null ? null : readCounts({ repo, manifest, month, steps: stepsLeft }), last = previous?.body ?? null;
-    monthly = stateReport({ core: manifest === null, month, measures: copies(process.cwd(), manifest), shape: shape(process.cwd(), manifest), wait: pushWait(repo, process.cwd(), manifest), ready: readyLine(repo, process.cwd(), manifest), bugs: bugsLine(repo, process.cwd(), manifest, pulls, { issues: reach.yes, owner }), previous: last, overdue, counts, cited: citedReport({ repo, month: monthBefore(month) }), outcomes: outcomesReport({ repo, month: monthBefore(month), manifest, previous: last, blind: blindLine(shareNow(repo, kept.get(BLIND), owner)) }), ...(manifest === null ? {} : { holders: ownHeld(scripts) }), scripts });
+    const blind = blindLine(shareNow(repo, blindIssue(notices.kept), notices.owner));
+    monthly = stateReport({ core: manifest === null, month, measures: copies(process.cwd(), manifest), shape: shape(process.cwd(), manifest), wait: pushWait(repo, process.cwd(), manifest), ready: readyLine(repo, process.cwd(), manifest), bugs: bugsLine(repo, process.cwd(), manifest, pulls, { issues: reach.yes, owner }), previous: last, overdue, counts, cited: citedReport({ repo, month: monthBefore(month) }), outcomes: outcomesReport({ repo, month: monthBefore(month), manifest, previous: last, blind }), ...(manifest === null ? {} : { holders: ownHeld(scripts) }), scripts });
   }
   return { reportTitle, reportFile, monthly };
 }
@@ -289,19 +290,22 @@ async function main(args) {
   if (!reach) { handoff(ctx, null); say(`The scheduled look could not ask GitHub here (gh is not installed, answers for no account, answers for an app's token, such as a GitHub job's, whose grant of \`issues:\` its workflow does not say, or gave no answer): nothing was looked at. Run \`node ${scripts}/look.mjs\` where gh answers.`); return 0; }
 
   // the record, and whether a session's run is due
+  const notices = { owner: repo ? recipient(ctx) : null, kept: null };
   let kept = new Map();
   if (reach.yes) {
-    try { kept = mine(pagesOf(`repos/${repo}/issues?state=all&labels=by%3Alook`, ghApi, i => i), owner, recipient(ctx)); }
-    catch { handoff(ctx, null); say("The issues the scheduled look keeps could not be read: nothing was looked at."); return 0; }
+    try {
+      kept = mine(pagesOf(`repos/${repo}/issues?state=all&labels=by%3Alook`, ghApi, i => i), owner, notices.owner);
+      notices.kept = kept;
+    } catch { handoff(ctx, null); say("The issues the scheduled look keeps could not be read: nothing was looked at."); return 0; }
   }
-  handoff(ctx, reach.yes ? kept : null);
+  handoff(ctx, notices.kept);
   const record = kept.get(RECORD) ?? null, last = lastRun(record?.body);
   if (!job && !now && last && hoursBetween(last, at) < SOON) { say(`The scheduled look ran ${hoursBetween(last, at)} h ago (${last}): nothing more to do until ${SOON} h have passed.`); return 0; }
   const stale = recordRead(ctx, record);
 
-  const { findings, stepsLeft } = findingsOf(ctx, reach, last);
+  const { findings, stepsLeft } = findingsOf(ctx, reach, last, notices);
   // the state report, once a month
-  const report = monthlyOf(ctx, reach, kept, stepsLeft);
+  const report = monthlyOf(ctx, reach, kept, stepsLeft, notices);
   findings.push(...staleOf(ctx, report, stale));
 
   // what is done with each

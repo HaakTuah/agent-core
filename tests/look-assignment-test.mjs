@@ -1,6 +1,7 @@
 // #3315. The look hands personal work to the owner, including on an existing issue.
 // The host can decline an assignment silently. A notice is separate from the assignee list.
-import { BOT, keepIssues, mine, text, toFolder } from "../scripts/look-keep.mjs";
+import { BOT, handoff, keepIssues, mine, text, toFolder } from "../scripts/look-keep.mjs";
+import { dueIssue, handOverText, leaseText } from "../scripts/lease.mjs";
 import { dueNow, TITLES } from "../scripts/look.mjs";
 import { auditBody, TITLES as dose } from "../scripts/dose.mjs";
 import { check, toMake } from "../scripts/labels.mjs";
@@ -14,13 +15,17 @@ const task = { title: TITLES.stale, what: "Update the packages." };
 const existing = { number: 7, title: setting.title, state: "open", user: { login: BOT },
   body: text(setting.what, carrier), labels: ["queued", "by:look"], assignees: [{ login: "helper" }] };
 
-function run({ findings = [setting], prior, removed = false, answer = "accept", options, report = {} } = {}) {
+function run({ findings = [setting], prior, removed = false, answer = "accept", labels = "accept", options, report = {} } = {}) {
   const lines = [], writes = [], created = [];
   const assigned = new Set(prior?.assignees.map(a => a.login));
   const issue = () => ({ number: 7, assignees: [...assigned].map(login => ({ login })) });
   const write = (method, route, data) => {
     if (route.endsWith("/issues/9")) return {};
     writes.push({ method, route, data });
+    if (method === "PUT" && route.endsWith("/labels")) {
+      if (labels === "refuse") throw new Error("private host reply");
+      return (labels === "ignore" ? prior.labels : data.labels).map(name => ({ name }));
+    }
     if (data.assignees?.length && answer === "refuse") throw new Error("assignment refused");
     if (route.endsWith("/issues")) {
       if (answer === "lost") throw new Error("issue write refused");
@@ -48,6 +53,50 @@ const findings = dueNow(ctx, [() => ({ title: dose.audit, ...auditBody(debt, ctx
 const audit = run({ findings });
 ok(audit.created[0]?.labels.includes("needs-owner") && !audit.assigned && notice(audit.summary),
   "the owner still sees a debt warning without being assigned the auditor's work", audit.summary);
+// A queued advisory can become personal. The job must leave a warning when the
+// owner label is missing, even if the body or the assignment succeeded.
+const lease = comments => dueNow(ctx, [c => dueIssue(c, () => ({
+  issues: () => [{ number: 6, comments: comments.short ? 1001 : comments.length }],
+  comments: () => comments,
+  stopped: () => false,
+}))]);
+const queued = lease([
+  { user: { login: owner }, created_at: "2026-12-25T18:00:00Z", body: leaseText({ session: "first", tool: "codex", builders: 0 }) },
+  { user: { login: owner }, created_at: "2026-12-25T19:01:00Z", body: handOverText("next") },
+]);
+const unreadLease = lease(Object.assign([{ body: "remark", user: { login: "other" }, created_at: ctx.at }], { short: true }));
+const wake = issue => {
+  const lines = [];
+  handoff({ job: false, say: line => lines.push(line) }, mine([issue], owner));
+  return lines.join("\n");
+};
+for (const next of [findings, unreadLease]) {
+  const prior = { ...existing, assignees: [], title: next[0].title, body: "Previous advisory" };
+  for (const labels of ["refuse", "ignore", "accept"]) {
+    const r = run({ findings: next, prior, labels, options: { job: true } });
+    const warned = /::warning::.*owner.*#7/iu.test(r.summary);
+    ok(r.writes[0]?.method === "PATCH" && r.writes[0].data.body.includes(next[0].what) &&
+      r.writes.some(w => w.method === "PUT" && w.data.labels.includes("needs-owner")) &&
+      r.assigned === (next === findings ? "" : owner) && notice(r.summary) &&
+      (labels === "accept" ? !warned : warned && !/labelled needs-owner|private host reply/u.test(r.summary)),
+      `${prior.title}: a job distinguishes what the host will ${labels} when a queued advisory needs the owner`, r.summary);
+    if (labels === "accept") continue;
+    const saved = { ...prior, body: r.writes[0].data.body, assignees: r.issue.assignees };
+    const later = wake(saved);
+    ok(later.includes("#7 " + prior.title) && /verify/iu.test(later) && !/lease \(#6|baseline|private host reply/iu.test(later) &&
+      !wake({ ...saved, user: { login: "other" } }).includes("#7"),
+      `after the host will ${labels} the owner label, the next session can verify ${prior.title} without exposing the body`, later);
+    if (next === unreadLease && labels === "ignore") {
+      const back = run({ findings: queued, prior: saved });
+      ok(!wake({ ...saved, body: back.writes[0].data.body }).includes("#7") &&
+        !wake({ ...saved, body: text(saved.body, carrier) }).includes("#7"), "a routine lease or quoted request clears the lead");
+    }
+  }
+}
+const ordinary = run({ findings: queued, prior: { ...existing, title: queued[0].title, assignees: [] }, options: { job: true } });
+ok(queued[0].owner === false && queued[0].what.includes("next") && !ordinary.assigned && !/::warning::/u.test(ordinary.summary) && !notice(ordinary.summary) &&
+  ordinary.writes.length === 1 && ordinary.writes[0].method === "PATCH", "a routine lease advisory stays queued", ordinary.summary);
+
 const opened = run();
 ok(opened.created.length === 1 && opened.created[0].labels.join() === "needs-owner,by:look" &&
   opened.assigned === owner && notice(opened.summary), "a personal setting goes to the project's owner with a separate notice", opened.summary);
