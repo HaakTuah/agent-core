@@ -47,7 +47,7 @@ const spans = {
   "tasks/reviews.md": ["3d0a658b2f0a0179", ["**Which:", "2. **No sign"], ["3. **Security", "   - In paired mode"],
     ["   - **A fix of a weakness", "   - **A fix is checked"],
     ["   - **What a posted review declares", "5. **When a PR passes"],
-    ["7. **The fallback", "9. The core tests"]],
+    ["7. **The fallback", "9. The core tests"], ["    - **Each PR has the headings"]],
 };
 
 // An assigned reader needs the local review criteria and authority, but has no PR,
