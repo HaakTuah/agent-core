@@ -105,6 +105,7 @@ try {
     assert.doesNotMatch(plan, /tasks\/rules\.md/);
     assert.match(plan.split("\n")[0], /listed.*directly.*trusted base/i);
   };
+  const inbox = "roles/shared/inbox.md";
   const firstRead = (args, plan) => {
     const instruction = plan.split("\n")[0];
     assert.match(instruction, /append --read FILE.*original command/i);
@@ -112,6 +113,7 @@ try {
     assert.match(instruction, /missing from context/);
     assert.ok(![base, args[3], code, test].some(value => plan.includes(value)));
     const start = plan.match(/^Start: (.+)$/m)[1].split(" ");
+    assert.deepEqual(start.filter(file => file === inbox), args[0] === "builder" ? [inbox] : []);
     const task = plan.match(/^Task: (.+)$/m)[1].split(" ");
     assert.deepEqual(start.filter(file => task.includes(file)), [], "Keep even conditional task files out of Start");
     const required = task.includes("|") ? task.slice(0, task.indexOf("|")) : task;
@@ -166,6 +168,8 @@ try {
   warned(builder);
   const plan = guide(dir, builder);
   firstRead(builder, plan);
+  assert.ok(read(builder, inbox, inbox) === source(inbox),
+    "Give the builder the whole inbox once, including who can accept an outside issue and how long an order lasts");
   const instructions = read(builder, tests, projects);
   const cleaning = "tasks/cleaning.md";
   const listed = /^(Start|Task): .*tasks\/cleaning/m;
@@ -328,6 +332,8 @@ try {
   warned([...reviewer, "--read", "tools/codex.md"]);
   const review = guide(dir, reviewer);
   firstRead(reviewer, review);
+  assert.ok(!review.includes(inbox));
+  assert.throws(() => read(reviewer, inbox), /listed file/);
   assert.ok(!review.includes("--read " + cleaning));
   assert.doesNotMatch(review, listed);
   assert.deepEqual(review.split("\n").slice(4), [""]); // after the design trigger
@@ -395,10 +401,12 @@ try {
   fs.appendFileSync(at("tasks/tests.md"), "\nNew test requirement.\n");
   rejected([...reviewer, "--read", "tasks/tests.md"], /clean main/);
   rejected([...builder, "--read", "tasks/tests.md"], /Unassigned/);
+  fs.appendFileSync(at(inbox), "\nNew instruction for the next batch.\n");
   const revised = commit();
   change("update-ref", main, revised);
   const current = ["builder", "offline", revised, revised, code, test];
   assert.equal(read(current, "tasks/tests.md"), source("tasks/tests.md"));
+  assert.equal(read(current, inbox), source(inbox));
   fs.writeFileSync(at(design), source(design).replace("the kinds", "the path `" + size[0] + "`; the kinds"));
   const scoped = commit();
   change("update-ref", main, scoped);
