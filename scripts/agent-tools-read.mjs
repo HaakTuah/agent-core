@@ -1,3 +1,5 @@
+// Last line: yes.
+// Done: keep hook commands, including Windows alternatives, from escaping the inventory and source checks.
 // Where each hook's command comes from (#407; floor rule 3, what an agent tool starts by itself runs from its copy on
 // `main`): a hook of any tool read here, and each setting by which a tool runs a command of its own (Claude Code's
 // apiKeyHelper, statusLine and the like; Codex's notify and its model providers' token commands), read as a hook, runs
@@ -32,21 +34,21 @@ export function addServers(state, file, servers, tool) {
     if (server?.headersHelper !== undefined) readHelper(state, file, `mcpServers.${name}.headersHelper`, server.headersHelper);
   }
 }
-// What one hook of these runs: { runs, whether it is a command hook; text, its name's command; commands, each command
+// What one hook of these runs: { runs, whether it is a command hook; commands, each command
 // it may run }, the command Codex runs on Windows in its place among them ("commandWindows", or "command_windows" in
 // TOML), whatever the hook's type, each held to the kit's form and named, so its entry in the list reads otherwise than
 // the kit's. A hook of any other type (a prompt, an agent, a web address) runs no command the kit's form can be read in,
 // and is weighed as such (NO_COMMAND); a command or a Windows command given that is no text is refused as the wrong shape.
 const WINDOWS = ["commandWindows", "command_windows"];
-function commandsOf(hook) {
+export function hookCommands(hook) {
   const runs = hook?.type === "command" && typeof hook.command === "string";
   const has = k => hook && typeof hook === "object" && Object.hasOwn(hook, k);
   const windows = WINDOWS.filter(has).map(k => hook[k]);
   const bad = [...(hook?.type === "command" && given(hook.command) && !runs ? ["command"] : []), ...WINDOWS.filter(k => has(k) && typeof hook[k] !== "string")];
   // (a hook of another type, its type first, so its mend is the one that settles it in a round: a Windows command's would
   // leave the type to fail next; a command hook with no command of its own, its Windows command's)
-  if (!runs) return { runs, bad, text: JSON.stringify(hook), commands: hook?.type === "command" ? [...windows, NO_COMMAND] : [NO_COMMAND, ...windows] };
-  return { runs, bad, text: `${hook.command}${windows.length ? ` (Windows: ${windows.map(String).join(", ")})` : ""}`, commands: [hook.command, ...windows] };
+  const commands = runs ? [hook.command, ...windows] : hook?.type === "command" ? [...windows, NO_COMMAND] : [NO_COMMAND, ...windows];
+  return { runs, bad, windows, commands };
 }
 // A value in a shape its tool does not take, refused as a problem with that value's own text and where it stands, so one
 // the base held is noted while it stands, whatever else of the file changes, as readEnv's are. The problem names the
@@ -88,9 +90,10 @@ function readGroup(state, file, tool, event, group) {
   const matcher = typeof group.matcher === "string" && group.matcher ? group.matcher : "";
   for (const hook of Array.isArray(group.hooks) ? group.hooks : []) {
     if (!tool && object(hook)) copilotKeys(state, file, `a hook of "hooks.${event}"`, hook, COPILOT.filter(k => Object.hasOwn(hook, k)));
-    const { bad, ...read } = commandsOf(hook);
+    const { bad, runs, windows, commands } = hookCommands(hook);
+    const text = runs ? `${hook.command}${windows.length ? ` (Windows: ${windows.map(String).join(", ")})` : ""}` : JSON.stringify(hook);
     for (const k of bad) flagShape(state, file, `the "${k}" of a hook of "hooks.${event}"`, "a text, the one command it runs", hook[k]);
-    addHook(state, file, { tool, event, matcher, given: group.matcher, hook, ...read });
+    addHook(state, file, { tool, event, matcher, given: group.matcher, hook, runs, text, commands });
   }
 }
 // In Claude Code's settings, a key of a group but its matcher and its hooks, and a key of Copilot's own on a hook,

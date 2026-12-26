@@ -3,20 +3,24 @@
 // .codex/hooks.json, each file of .kiro/hooks/), says in its opening comment, on a line `Last line:`, `yes` or
 // `no, behind it:` and what stands there, and on a line `Done:` what it must stop. Check the kit's guards separately
 // (#2363): GitHub does not match commands to declarations. Reviewers judge their truth and other guards.
+// Last line: yes.
+// Done: reject an unreadable script named by a main fetch in these settings or either line missing from
+// its opening, separately for each guard identified in a recognized kit command.
 //
 //   node scripts/last-line.mjs [root]      from the core's root, or the folder given
 import fs from "node:fs";
 import path from "node:path";
+import { kiroCommands } from "./agent-tools-kiro.mjs";
+import { hookCommands, object } from "./agent-tools-read.mjs";
 import { parseBounded } from "./guards.mjs";
 import { fetchedBy } from "./hook-source.mjs";
 import { guard } from "./mend.mjs";
 import { own } from "./own-mend.mjs";
 import { ownText } from "./own-read.mjs";
+import { firstHook } from "./tool-hooks.mjs";
 
 // The settings whose hooks the agent tools run, from the root: Claude Code's and Codex's files, and Kiro's folder.
 const SETTINGS = [".claude/settings.json", ".codex/hooks.json"], KIRO = ".kiro/hooks";
-// Command fields of agent-tools-read.mjs and agent-tools-kiro.mjs in these JSON settings.
-const COMMANDS = new Set(["command", "commandWindows", "command_windows", "confirmCommand", "run"]);
 // (the path a hook's command has git show from main, in any of the kit's forms: hook-source.mjs's FETCHED)
 const FETCHED = /refs\/remotes\/origin\/main:([\w-][\w.-]*(?:\/[\w-][\w.-]*)*)/gu;
 // (a guard's two lines, each anywhere in a line of the opening comment)
@@ -31,12 +35,26 @@ function settingsAt(root) {
 
 // Only after fetchedBy has matched the whole kit command. In bash its arguments follow the last double
 // quote (bash -c takes a name first). In node, including on Windows, they follow the temporary file.
-function modeOf(command) {
+function argsOf(command) {
   if (command.startsWith("bash ")) {
     const args = command.slice(command.lastIndexOf('"') + 1, -1).trim().split(" ");
-    return args[command.includes('bash -c "$f"') ? 1 : 0] ?? "";
+    return command.includes('bash -c "$f"') ? args.slice(1) : args;
   }
-  return /p\.join\(d,'[\w.-]+'\),'([\w.-]+)'/u.exec(command)?.[1] ?? "";
+  const words = /\[p\.join\(d,'[\w.-]+'\)([^\]]*)\]/u.exec(command)?.[1] ?? "";
+  return [...words.matchAll(/'([\w.-]+)'/gu)].map(m => m[1]);
+}
+
+function* commandsOf(file, hooks) {
+  const list = value => Array.isArray(value) ? value : [];
+  if (file.startsWith(KIRO + "/")) {
+    for (const hook of list(hooks)) yield* kiroCommands(hook).commands;
+    return;
+  }
+  for (const groups of Object.values(object(hooks) ? hooks : {})) {
+    for (const group of list(groups)) {
+      for (const hook of list(group?.hooks)) yield* hookCommands(hook).commands;
+    }
+  }
 }
 
 function callsAt(root) {
@@ -45,15 +63,6 @@ function callsAt(root) {
     if (!found.has(script)) found.set(script, new Set());
     return found.get(script);
   }
-  function visit(value) {
-    if (!value || typeof value !== "object") return;
-    for (const [key, item] of Object.entries(value)) {
-      if (typeof item === "string" && COMMANDS.has(key)) {
-        const script = fetchedBy(item);
-        if (script) modes(script).add(modeOf(item));
-      } else visit(item);
-    }
-  }
   for (const file of settingsAt(root)) {
     const text = ownText(path.join(root, file), { root });
     if (text === null) continue;
@@ -61,7 +70,14 @@ function callsAt(root) {
     for (const m of text.matchAll(FETCHED)) modes(m[1]);
     let settings;
     try { settings = parseBounded(text); } catch { continue; }
-    visit(settings?.hooks ?? settings?.then);
+    for (const command of commandsOf(file, settings?.hooks)) {
+      if (typeof command !== "string") continue;
+      const script = fetchedBy(command);
+      if (!script) continue;
+      const args = argsOf(command);
+      const selected = path.basename(script) === "tool-hooks.mjs" ? firstHook(args) : undefined;
+      modes(script).add(selected ?? args[0] ?? "");
+    }
   }
   return found;
 }
@@ -84,7 +100,10 @@ function guardsOf(file, modes) {
   const names = new Set(modes);
   if (file === "work-saved.sh") { names.delete("start"); names.delete("compact"); }
   if (file === "merge-report.mjs" && names.delete("")) names.add("stop");
-  if (file === "tool-hooks.mjs" && names.has("commit")) names.add("allowed calls");
+  if (file === "tool-hooks.mjs") {
+    if (modes.has("commit")) names.add("allowed calls");
+    if (modes.has("stop")) names.add("commit"); // Both call madeAll, but only commit checks allowed calls.
+  }
   return names;
 }
 

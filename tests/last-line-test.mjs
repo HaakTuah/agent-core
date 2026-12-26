@@ -84,4 +84,40 @@ const LINES = "// Last line: no, behind it: the host's protection of main. Done:
     "changing just the called guard exposes a missing pair even with the same number of pairs", got.join("\n"));
 }
 
+// A single hook reveals missing guards that another hook could supply in the full settings.
+{
+  const script = "core/scripts/tool-hooks.mjs", codex = ".codex/hooks.json", kiro = ".kiro/hooks/x.json";
+  const { hooks } = JSON.parse(fs.readFileSync(path.join(root, "setup/template/codex-hooks.json.tmpl"), "utf8"));
+  const [edit, commit] = hooks.PreToolUse.map(group => group.hooks[0]);
+  const stop = hooks.Stop[0].hooks[1].command;
+  const action = { type: "command", command: stop };
+  const pair = name => `// - ${name}. Last line: yes. Done: a refusal.\n`;
+  const scanning = pair("stop") + pair("commit");
+  const check = (why, file, settings, opening, missing = "") => {
+    const dir = scratchDir("last-line-single-");
+    write(dir, file, JSON.stringify(settings));
+    write(dir, script, opening);
+    const got = failures(dir);
+    const both = ["Last line:", "Done:"].every(line => got.some(f => f.includes(`${script} (${missing})`) && f.includes(line)));
+    ok(missing ? got.length === 2 && both && mended(got.join("\n"), { from: root }) : !got.length, why, got.join("\n"));
+  };
+  const single = fields => ({ hooks: { Stop: [{ hooks: [{ ...action, ...fields }] }] } });
+  check("stop alone runs the commit scan", codex, single({}), pair("stop"), "commit");
+  check("stop does not check allowed calls or run a later guard", codex,
+    single({ command: stop.replace(" stop'", " -- stop edit'") }), scanning);
+  check("a leading argument leaves the first recognized guard and its nested check in force", codex,
+    single({ command: commit.command.replace("'commit']", "'--','commit','edit']") }), pair("commit"), "allowed calls");
+  check("an unnamed opening cannot cover edit", codex, single({ command: edit.command }), LINES, "edit");
+  for (const field of ["commandWindows", "command_windows"]) {
+    check(`${field} can run another guard`, codex, single({ [field]: edit.commandWindows }), scanning, "edit");
+  }
+  check("Kiro's action runs independently", kiro, { hooks: [{ trigger: "Stop", action }] }, pair("commit"), "stop");
+  for (const confirm of [{ confirmCommand: edit.command }, { options: [{ run: edit.command }] }]) {
+    check(`Kiro's ${Object.keys(confirm)[0]} can run another guard`, kiro,
+      { hooks: [{ trigger: "Stop", action, confirm }] }, scanning, "edit");
+  }
+  check("a command outside a Kiro action or confirmation names no extra guard", kiro,
+    { hooks: [{ trigger: "Stop", action, run: edit.command }] }, scanning);
+}
+
 done("the guards' two lines");

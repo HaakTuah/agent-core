@@ -5340,10 +5340,11 @@ function checkin(input) {
 }
 
 const HOOKS = { edit, commit, stop, message, checkin };
+export const firstHook = args => args.find(a => Object.hasOwn(HOOKS, a));
 if (process.argv[2] === "--quick-rules" && process.argv[1] === fileURLToPath(import.meta.url)) renderQuick().catch(() => { process.exitCode = 1; });
 // (only where this file was started itself, as every hook's command starts it, by its own name: a script that imports
 // it, as bug-fails-first.mjs does, starts no hook, whatever its own arguments)
-const which = path.basename(process.argv[1] ?? "") === "tool-hooks.mjs" ? process.argv.slice(2).find(a => Object.hasOwn(HOOKS, a)) : undefined;
+const which = path.basename(process.argv[1] ?? "") === "tool-hooks.mjs" ? firstHook(process.argv.slice(2)) : undefined;
 if (which && Object.hasOwn(BUDGET, which) && !process.argv.includes("--within")) {
   try { guarded(which, inputBytes()); }
   catch { say(2, `The core's ${which} hook stopped on a fault of its own outside its work, where it can keep no mark, so it could not check this call and refuses it every time (floor rules 1, 3 and 11): check it yourself and say so to whoever started you, who reports the fault to the core`); }
