@@ -187,12 +187,13 @@ function workload(v, open, branch) {
 
 // A measured turn stands in for missing stage evidence. With no timing, require room at both stages to
 // grow active work. Promotion can continue in parallel. Priority changes order, never actual reservations.
-function decision(v, work, { ahead, arrival, merge }) {
+function decision(v, work, { ahead, arrival, merge, missing }) {
   if (v.late && !v.urgent) return "ready wait past the mark";
   if (work.review.demand >= (v.reviews ?? Infinity)) return "review capacity committed";
   if (work.ci.demand >= (v.ci ?? Infinity)) return "CI capacity committed";
   if (merge.overlap) return "merge turn committed";
   if (v.exempt && work.observed) return null;
+  if (missing) return missing;
   if (ahead === null || arrival === null) return work.active && !work.observed ? "finish active work or supply capacity evidence" : null;
   return ahead <= arrival ? null : "finish work ahead";
 }
@@ -201,12 +202,13 @@ function earliestMerge(v, lane) {
   return Math.max(lane ?? 0, v.reviewWindow?.end ?? 0, v.ciWindow?.end ?? 0);
 }
 
-// A missing estimate cannot rule out a conflict with a booking that has not cleared on arrival.
-function mergeForecast(v, total, arrival, turn) {
+// A stage ending can rule out earlier bookings. Without a lane estimate
+// only an explicit merge window establishes when the turn will end.
+function mergeForecast(v, total, arrival, turn, lane = null) {
   const jobs = v.jobs.mergeWindow, window = v.mergeWindow;
   if (jobs.length > total) refuse("Merge needs at most one window per active commitment", usage);
   const unknown = total - jobs.length;
-  const end = window?.end ?? (arrival !== null && turn > 0 ? arrival + turn : null);
+  const end = window?.end ?? (lane !== null && turn > 0 ? arrival + turn : null);
   const overlap = jobs.some(job => (arrival === null || job.end > arrival) && (end === null || job.start < end));
   const text = window ? `. Merge ${Number(overlap)} overlap at ${arrival}-${window.end} min (${unknown} unplaced)` :
     jobs.length ? `. Merge ${jobs.length} booked (${unknown} unplaced)` : "";
@@ -230,24 +232,36 @@ function finishAhead(jobs, arrival, remaining, turn) {
 const lowerTenth = n => Math.floor(n * 10) / 10;
 const hasDraftFloor = ({ built, starts }) => built.length > (starts?.times.size ?? 0);
 
+function missingTime(m, remaining, turn, arrival) {
+  if (!remaining) return null;
+  if (arrival === null && m.incompleteBuild) return "build sample incomplete";
+  if (m.unknown && turn === null) return "merge time unbounded";
+  return null;
+}
+
 function timing(v, work, history) {
   const total = work.active - work.shared;
   // With every turn booked, earlier merges either clear by arrival or overlap. No gap needs a median.
   if (v.lane && stages.every(key => v[key] && v.jobs[key].length === (key === "mergeWindow" ? total : work.active))) {
     const arrival = v.mergeWindow.start, merge = mergeForecast(v, total, arrival, null);
-    return { arrival, ahead: null, merge, text: `all merges booked, ${v.lane} min to ready (--lane)${merge.text}` };
+    return { arrival, ahead: null, merge, missing: null, text: `all merges booked, ${v.lane} min to ready (--lane)${merge.text}` };
   }
   const m = history();
-  const floor = hasDraftFloor(m), turn = medianOf(m.minutes);
+  // Placing every unknown above the known turns shifts the middle
+  // exactly as far as dropping that many of the lowest known turns.
+  const floor = hasDraftFloor(m), turn = medianOf(m.minutes.toSorted((a, b) => a - b).slice(m.unknown));
+  const basis = m.unknown ? `median upper bound from ${m.read} known` : `median of ${m.read}`;
   const lane = v.lane ?? medianOf(m.built, floor ? lowerTenth : undefined);
   const earliest = earliestMerge(v, lane);
   const arrival = v.mergeWindow?.start ?? (earliest > 0 ? earliest : lane);
-  const merge = mergeForecast(v, total, arrival, turn);
+  const merge = mergeForecast(v, total, arrival, turn, lane);
   const remaining = merge.unknown + (work.observed ? 0 : work.shared);
   const ahead = turn > 0 ? finishAhead(v.jobs.mergeWindow, arrival, remaining, turn) : null;
-  const wait = turn > 0 ? `${remaining} × ${turn} min a merge (median of ${m.read})${merge.text ? " around existing bookings" : ""} = ${ahead} min ahead` : "merge time unknown";
+  const wait = turn > 0 ? `${remaining} × ${turn} min a merge (${basis})${merge.text ? " around existing bookings" : ""} = ${ahead} min ahead` : "merge time unknown";
+  const unknown = m.unknown ? `, ${m.unknown} deliveries with unknown turn time` : "";
   const duration = v.lane ? `${lane} min to ready (--lane)` : measuredDuration(lane, floor, m.starts);
-  return { arrival, ahead, merge, text: `${wait}, ${duration}${merge.text}` };
+  const missing = missingTime(m, remaining, turn, arrival);
+  return { arrival, ahead, merge, missing, text: `${wait}${unknown}${m.window}, ${duration}${merge.text}` };
 }
 
 function measuredDuration(lane, floor, starts) {

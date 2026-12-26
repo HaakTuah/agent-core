@@ -13,7 +13,10 @@ import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { body, countsFrom, pushWait } from "../scripts/state-report.mjs";
 import { billed, billedLine, latest, line, markAt, measure, median, selfHosted, waited } from "../scripts/wait.mjs";
-import { scratchDir } from "../scripts/scratch-core.mjs";
+import { dueIssue, measure as readyWait } from "../scripts/merge-wait.mjs";
+import { main as lane } from "../scripts/new-lane.mjs";
+import { measure as turns } from "../scripts/merge-line-measure.mjs";
+import { ghStandIn, removeScratch, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1500)}`}`); } };
@@ -115,6 +118,189 @@ const report = body({ core: false, month: "2026-11", measures: null, wait: line(
 ok(report.includes(`**The measures against their baselines**\n${line(m)}`), "the monthly state report gives the line among its measures", report);
 
 ok(/^- what a push waits on: not read \(GitHub did not answer/.test(pushWait("o/n", ".", null, () => { throw new Error("403"); })) && /6\.0 min/.test(pushWait("o/n", ".", null, gh)), "the state report says the wait not read where GitHub does not answer, never leaves it out", pushWait("o/n", ".", null, () => { throw new Error("403"); }));
+
+// A tie for the last slot admits two different ready-wait medians, even
+// when the tied PRs shared a delivery. Update order cannot clear the hold.
+const dated = (n, hours, minute = n) => ({ ...pull(n, at(minute), sha("a")), draft: false,
+  created_at: at(minute - 60 * hours), head: { ref: "work" }, merge_commit_sha: n.toString(16).padStart(40, "0") });
+const recent = Array.from({ length: 29 }, (_, i) => dated(60 - i, i < 15 ? 12 : 1));
+const long = dated(31, 12), short = dated(30, 1, 31);
+const filler = Array.from({ length: 71 }, (_, i) => ({ number: 100 + i, merged_at: null, updated_at: at(70) }));
+function replies(rows) {
+  return route => {
+    if (route === "repos/o/n") return '{"default_branch":"main"}';
+    if (!route.includes("state=closed")) return "[]";
+    const i = (Number(/&page=(\d+)/u.exec(route)[1]) - 1) * 100;
+    return JSON.stringify(rows.slice(i, i + 100));
+  };
+}
+const hold = rows => dueIssue({ repo: "o/n" }, () => readyWait({ repo: "o/n", gh: replies(rows) }), ".", () => [], () => []);
+for (const alternative of [long, { ...long, draft: true }, { ...long, draft: true, merge_commit_sha: short.merge_commit_sha }]) {
+  for (const ordered of [[short, alternative], [alternative, short]]) {
+    ok(hold([...recent, ...ordered]).unread, "unresolved membership at the thirtieth merge leaves the hold alone");
+  }
+}
+const full = [...filler, ...recent], repeated = [...full, recent.at(-1), long];
+ok(hold([...full, long]).body && !hold([...full, short]).body, "the two actual thirtieth waits give opposite decisions");
+ok(hold(repeated).unread, "a repeated short PR cannot displace the final long wait");
+let failure;
+try { turns({ repo: "o/n", gh: replies(repeated), timingOnly: true }); } catch (e) { failure = e; }
+ok(failure instanceof Error, "the lane estimate refuses a repeated PR across pages");
+
+// A component can fill a page without changing a turn.
+for (const delay of [59, 60, 61, 75]) {
+  const seq = Array.from({ length: 31 }, (_, i) =>
+    dated(i + 1, (i < 15 ? 15 : i === 29 ? delay : 60) / 60, 1800 - 60 * i));
+  const pairs = seq.flatMap(p => [p, { ...p, number: p.number + 200 }]);
+  const mixed = turns({ repo: "o/n", timingOnly: true, readStarts: () => null, gh: replies(pairs) });
+  ok(mixed.read === 30, "thirty pairs fit the shared timeline allowance");
+  const pad = filler.slice(0, 68).map(p => ({ ...p, updated_at: at(2400) }));
+  for (const first of [pad[0], { ...dated(34, 1, -60), updated_at: at(2400) }]) for (const size of [99, 100, 101]) {
+    const drafts = [32, 33].slice(0, size - 99).map(number => ({
+      ...seq[0], number, draft: true, merged_at: at(1801), updated_at: at(1801)
+    }));
+    const rows = [first, ...pad.slice(1), ...drafts, ...seq];
+    const closed = replies(rows);
+    const gh = route => {
+      if (route.includes("state=open")) return '[{"number":501,"draft":false,"base":{"ref":"main"}}]';
+      const p = seq[Number(/issues\/(\d+)/u.exec(route)?.[1]) - 1];
+      return p ? JSON.stringify([{ event: "ready_for_review", created_at: p.created_at }]) : closed(route);
+    };
+    let line;
+    const code = lane(["--repo", "o/n", "--reviews", "2", "--ci", "2", "--lane", "30"], { gh, say: s => { line = s; } });
+    ok(code === 1 && line.includes((delay < 60 ? "37" : "37.5") + " min a merge (median of 30)"),
+      "complete turns hold a 30-minute lane", line);
+    const legacy = rows.map(p => p.number === 15 ? { ...p, draft: undefined } : p);
+    ok(turns({ repo: "o/n", gh: replies(legacy), timingOnly: true }).read === 30,
+      "a proven singleton stays known");
+  }
+}
+
+// Omitting a turn can move the median in either direction. Check the
+// first decision, not the exit code for the whole batch.
+function admits(rows, minutes, flags = [], candidate = 0) {
+  const closed = replies(rows), lines = [];
+  let reads = 0;
+  const gh = route => {
+    if (route.includes("state=open")) return '[{"number":501,"draft":false,"base":{"ref":"main"}}]';
+    const id = /issues\/(\d+)\/timeline/u.exec(route)?.[1];
+    if (!id) return closed(route);
+    reads++;
+    const p = rows.find(r => r.number === Number(id));
+    return JSON.stringify(p.draft || !p.ready ? [] : [{ event: "ready_for_review", created_at: p.ready }]);
+  };
+  lane(["--repo", "o/n", "--reviews", "3", "--ci", "3", "--lane", String(minutes), ...flags],
+    { gh, say: line => lines.push(line) });
+  if (reads > 60) throw new Error("timeline limit exceeded");
+  return lines[candidate].startsWith("start:");
+}
+function carrier(i, delay) {
+  const end = 1800 - 60 * i;
+  return { ...dated(i + 1, (delay + 30) / 60, end), ready: at(end - delay) };
+}
+const sample = Array.from({ length: 31 }, (_, i) => carrier(i, i < 15 ? 15 : i === 29 ? 75 : 60));
+const drafts = [70, 71].map(number => ({ ...sample[0], number, draft: true }));
+for (const extra of [[], drafts.slice(0, 1)]) {
+  const rows = [...filler.slice(0, 67).map(p => ({ ...p, updated_at: at(2400) })), ...extra, ...sample,
+    { number: 300, merged_at: null, updated_at: at(-1) }];
+  ok(!admits(rows, 30) && admits(rows, 38), "an old filler cannot release a tight lane or block a clear one");
+}
+
+const next = ["--next", "?,?,?,?"];
+for (const fast of [false, true]) {
+  const pairs = Array.from({ length: 30 }, (_, i) => {
+    const shortTurn = i < 14 || i === 15 || (fast && i === 14);
+    const p = carrier(i, shortTurn ? 15 : 60);
+    return [p, { ...p, number: p.number + 100 }];
+  }).flat();
+  if (fast) {
+    const openedReady = pairs.map(p => ({ ...p, created_at: p.ready, ready: null }));
+    ok(!admits(openedReady, 30, ["--merge-window", "30-40,0-5", "--next", "?,6-10,?,?"], 1),
+      "a missing build history cannot establish an early gap");
+  }
+  for (const extra of [[], drafts]) {
+    const rows = [...extra, ...pairs];
+    ok(admits(rows, 30) === fast && admits(rows, 30, next) === fast,
+      "a measured successor cannot displace the first candidate's slow or fast delivery");
+    ok(admits(rows, 38, next), "a safe first start survives a shared timeline budget");
+    // With two 15-minute turns ahead, a measured 30-minute build fits exactly.
+    if (fast) ok(admits(rows, 30, next, 1) === !extra.length,
+      "a measured successor starts only with room for all its build evidence");
+    if (!fast) continue;
+    // A stage alone gives only the earliest possible merge.
+    const booked = (candidate, ...tail) =>
+      admits(rows, 30, ["--merge-window", "30-40,0-5", "--next", candidate, ...tail], 1);
+    for (const candidate of ["?,6-10,?,?", "?,?,6-10,?", "30,6-10,?,?"])
+      ok(!booked(candidate), "a possible collision at minute 30 preserves the booking", candidate);
+    ok(!admits(rows, 30, ["--merge-window", "30-40", "--next", "?,6-15,?,?"], 1),
+      "an unplaced turn also leaves the later booking protected");
+    ok(booked("?,35-40,?,?") && booked("?,6-10,?,65-78") && booked("15,6-10,?,?", ...next),
+      "the booking clears by arrival, a later window or an exact earlier fit");
+  }
+}
+const disputed = [carrier(0, 15), { ...carrier(0, 60), number: 2 }];
+ok(!admits(disputed, 30) && admits(disputed, 30, ["--exempt", "bug", "--urgent", "7"]),
+  "an unknown turn cannot free active capacity or cancel legitimate priority");
+
+// A delivery boundary can cut a tie even with no tie at PR thirty.
+// Two extra component drafts leave both candidates outside the work window.
+const packed = [...recent, ...recent.slice(0, 2).map((p, i) => ({ ...p, draft: true, number: 400 + i }))];
+const sameTime = dated(402, 1, 31);
+const timeSample = rows => turns({ repo: "o/n", gh: replies(rows), timingOnly: true });
+for (const pair of [[long, sameTime], [sameTime, long]]) {
+  let sample, refused;
+  try { sample = timeSample([...packed, ...pair, { ...long, number: 403 }]); } catch (e) { refused = e; }
+  ok(sample?.unknown === 1 || /tie/u.test(refused?.message),
+    "a tied thirtieth delivery cannot be selected by its update order");
+}
+
+const whole = turns({ repo: "o/n", gh: replies([long, dated(30, 1)]), timingOnly: true, count: 1 });
+ok(whole.minutes.join() === "1" && whole.unknown === 0, "a complete short history proves a turn starting at its predecessor");
+const predecessor = dated(30, 1), simultaneous = dated(404, 1, 30);
+const earlier = { ...dated(405, 1, 28), merge_commit_sha: predecessor.merge_commit_sha };
+for (const pair of [[predecessor, simultaneous], [simultaneous, predecessor]]) {
+  const sample = timeSample([...recent, long, ...pair, earlier]);
+  ok(sample.unknown === 1, "the oldest interval cannot depend on which tied predecessor appears first");
+}
+// Only the complete list rules out hidden reports.
+for (const updated_at of [at(28), at(80)]) {
+  const rows = [...filler.slice(0, 68), ...recent, long, predecessor, { merged_at: null, updated_at: at(29) },
+    { ...dated(406, 1, 28), updated_at }].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+  const sample = timeSample(rows);
+  const unknown = Number(updated_at === at(28));
+  ok(sample.read === 30 - unknown && sample.unknown === unknown, "a proven predecessor counts");
+}
+
+// A redrafted member can report an earlier merge than its carrier.
+for (const end of [80, 90, 105]) {
+  const member = { ...dated(3, 1, end), draft: true, merge_commit_sha: dated(1, 1).merge_commit_sha };
+  const rows = replies([dated(1, 1, 100), dated(2, 1, 90), member, dated(4, 1, 70)]);
+  const gh = route => route.includes("issues/3/timeline") ?
+    JSON.stringify([{ event: "ready_for_review", created_at: at(45) }]) : rows(route);
+  const p = readyWait({ repo: "o/n", gh }).pulls.find(pr => pr.number === 3);
+  ok(p.hours === (end - 45) / 60 && p.before === (end > 90 ? Date.parse(at(90)) : null),
+    "a redrafted member can only wait behind an earlier merge");
+}
+
+// Exercise the actual stderr and exit code on a malformed draft and an exhausted history.
+const dir = scratchDir("wait-history-");
+try {
+  const { env, ghData } = ghStandIn(scratchEnv(dir, dir), dir, dir);
+  const command = fileURLToPath(new URL("../scripts/merge-wait.mjs", import.meta.url));
+  const answers = { "^repos/o/n$": { default_branch: "main" } };
+  for (const invalid of [true, false]) {
+    if (invalid) answers["state=closed"] = [{ ...short, draft: "unknown" }];
+    else {
+      delete answers["state=closed"];
+      for (let page = 1; page <= 10; page++)
+        answers[`&page=${page}$`] = Array.from({ length: 100 }, (_, i) => ({ number: 100 * page + i, merged_at: null }));
+    }
+    fs.writeFileSync(ghData, JSON.stringify(answers));
+    const r = spawnSync(process.execPath, [command, "--repo", "o/n"], { env, encoding: "utf8" });
+    ok(r.status === 1 && r.stdout === "" && mended(r.stderr) && !/\n\s+at |file:\/\//u.test(r.stderr),
+      "merge-wait refuses unreadable history with a remedy and no stack trace", r.stderr);
+  }
+} finally { removeScratch(dir); }
 
 const script = fileURLToPath(new URL("../scripts/wait.mjs", import.meta.url));
 for (const args of [[], ["--repo", "not a repo"], ["--repo", "../.."], ["--repo", "o/.."], ["--repo", "o/n", "--count", "many"]]) {
