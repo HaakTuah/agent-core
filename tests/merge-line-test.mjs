@@ -116,13 +116,29 @@ ok(f.users === "releases" && /merges on its own green checks/.test(follows(f)) &
 f = facts({ repo: "o/n", manifest: releases, gh: host({ rules: [] }) });
 ok(/merges on its own green checks/.test(follows(f)) && /nothing to act on/.test(follows(f)) && !/needs-owner/.test(follows(f)), "users get a release and no up-to-date branch is asked: no advice, no line", follows(f));
 f = facts({ repo: "o/n", manifest: releases, gh: host({ rules: null, classic: null }) });
-ok(/was not read, so the line is kept/.test(follows(f)) && !/needs-owner/.test(follows(f)), "users get a release, and the host's rules cannot be read: the line is kept, no advice", follows(f));
+ok(/was not read, so the line is kept by hand/.test(follows(f)) && !/needs-owner/.test(follows(f)), "users get a release, and the host's rules cannot be read: the line is kept by hand, no advice", follows(f));
 ok(facts({ repo: "o/n", manifest: "| *users get* | `sometimes` |\n", gh: host({ rules: strict }) }).users === "merges", "a row *users get* with no value it takes is read as each merge");
 // The default branch's newest commit, read in every project: a failed check stops every merge but the fix.
 const runsOf = (...rs) => ({ total_count: rs.length, workflow_runs: rs.map(([conclusion, status = "completed"]) => ({ name: "tests", path: ".github/workflows/tests.yml", status, conclusion })) });
 const passedPush = /ccccccc: the push checks used for merging passed/;
 const scoped = f => /Before merging, review scheduled runs and other checks separately\. Releases require every check to pass\./.test(follows(f))
   && !/its checks all passed/.test(f.said.join(" ") + follows(f));
+for (const [upToDate, settings, reading] of [
+  [null, { rules: null, classic: null }, "Whether the host asks an up-to-date branch was not read"],
+  [false, { rules: [], classic: { strict: false } }, "No up-to-date branch is asked"],
+  [true, { rules: strict }, "The host still asks an up-to-date branch"],
+]) {
+  const project = facts({ repo: "o/n", manifest: releases + "| *merge queue* | `on` |",
+    gh: host({ ...settings, newest: runsOf(["failure"]) }) });
+  const advice = follows(project);
+  ok(project.upToDate === upToDate && project.queue === "on" && project.queueRead === "none"
+    && advice.includes("Its users get a release: a pull request merges on its own green checks")
+    && scoped(project) && advice.includes("no pull request but its fix merges")
+    && advice.includes(reading) && advice.endsWith("the line is kept by the host's merge queue.")
+    && advice.includes("needs-owner") === (upToDate === true) && advice.includes("to switch it off") === (upToDate === true)
+    && !/by hand|nothing to act on|builder must/.test(advice),
+    `the declared queue keeps the release line with host freshness ${upToDate}`, advice);
+}
 f = facts({ repo: "o/n", manifest: releases, gh: host({ rules: [], newest: runsOf(["success"]) }) });
 ok(f.newest.state === "passed" && passedPush.test(f.said.at(-1)) && scoped(f) && !/auto-merge off/.test(follows(f)), "a passing push leaves scheduled results to check before merging", f.said.at(-1));
 f = facts({ repo: "o/n", gh: host({ newest: runsOf(["success"], ["skipped"]) }) });
