@@ -31,7 +31,7 @@ import { fileURLToPath } from "node:url";
 import { bothSignals } from "./core-both.mjs";
 import { MANIFEST, coreItself, corePath } from "./core-path.mjs";
 import { CORE_ROOT, ownText, readOwn } from "./own-read.mjs";
-import { CONDITIONS, hostStep, runSteps, stepInputs } from "./before-ready-steps.mjs";
+import { CONDITIONS, guardAdvice, hostStep, runSteps, stepInputs } from "./before-ready-steps.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { hostTime } from "./pr-waits.mjs";
 import { started } from "./started.mjs";
@@ -232,6 +232,7 @@ async function checks(session, { top, tree, scratch, made, project, body, create
   }
   // A copy never runs the enclosing repository's tests, even if its manifest is missing.
   if (ownCheckout && coreItself(tree)) {
+    guardAdvice(tree, base);
     const available = (file, what) => {
       if (ownText(path.join(tree, file), { root: tree, linked: false, head: 1 })) return true;
       console.error(own`FAIL ${file} is missing or unsafe. Mend: restore the ${what} check as a regular file in the core.`);

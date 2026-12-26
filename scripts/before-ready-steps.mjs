@@ -1,8 +1,40 @@
 // Last line: yes
 // Done: refuse unsupported steps, conditions and inherited environments before running either local job.
 // Only the core's own ready checks (#1480). The merge worktree and local Node stand in for setup.
+import path from "node:path";
 import { localEnv } from "./before-ready-env.mjs";
+import { gitExec } from "./git-entry.mjs";
+import { DONE, LAST, openingOf } from "./last-line.mjs";
 import { own } from "./own-mend.mjs";
+import { ownText } from "./own-read.mjs";
+import { parseYaml } from "./parse-yaml.mjs";
+
+// These direct suite commands can stop a step. Other modes can merely report.
+// Only a reading can identify every guard or judge its declarations (floor topic 9).
+const DIRECT = /^node scripts\/printer\.mjs node (scripts\/[\w-]+\.mjs) (--core|\.github\/licences\.json)$/u;
+export function guardAdvice(tree, base) {
+  const read = file => ownText(path.join(tree, file), { root: tree, linked: false });
+  let changed, job;
+  try {
+    const paths = gitExec(["diff", "--name-only", "--no-renames", "--diff-filter=d", "-z", base, "HEAD", "--", "scripts"],
+      { cwd: tree, encoding: "utf8", timeout: 5000, stdio: "pipe", caught: true });
+    if (!paths) return;
+    changed = new Set(paths.split("\0"));
+    job = parseYaml(read(".github/workflows/tests.yml") ?? "")?.jobs?.suites;
+  } catch { return; } // Advice only. An unreadable comparison or workflow gives no evidence.
+  if (!Array.isArray(job?.steps) || job["continue-on-error"]) return;
+  for (const step of job.steps) {
+    if (typeof step?.run !== "string" || step["continue-on-error"] || step["working-directory"]) continue;
+    const [, file, mode] = DIRECT.exec(step.run) ?? [];
+    if (!changed.delete(file)) continue;
+    const source = read(file);
+    if (source === null) continue;
+    const opening = openingOf(source), missing = [];
+    if (!LAST.test(opening)) missing.push("Last line: yes or Last line: no, behind it: <stronger protection against the same harm>");
+    if (!DONE.test(opening)) missing.push("Done: <what it must stop>");
+    if (missing.length) console.log(`note tests.yml lists ${file} ${mode}. For each new or changed guard, add ${missing.join(" and ")} to its opening comment (floor topic 9).`);
+  }
+}
 
 export const CONDITIONS = {
   "github.event.pull_request.draft": () => "false",
