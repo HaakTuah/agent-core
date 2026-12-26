@@ -214,9 +214,17 @@ const dir = scratchDir("rule-");
   ok(whole(dep, ctx).includes("**7. What runs on users' machines.**"),
     "rule 17 itself names rule 7 by a bare number inside the floor");
 
-  // The check holds just the guard. Its project filing location must not expand its parent.
   const guard = "A guard says whether it is the last line of defence";
   for (const [cwd, prefix] of [[root, ""], [dir, "core/"]]) {
+    const reporting = prefix + "roles/orchestrator.md: It reports where it works";
+    const { code, out } = run([reporting], cwd);
+    const [guide, ...expansions] = out.split("\n\nIt names ");
+    ok(code === 0 && guide.includes("Reporting a weakness") && guide.includes(`\`${prefix}floor/topics/weaknesses.md\``),
+      `${reporting} points to the reporting procedure in the floor`, guide);
+    ok(expansions.length === 1 && expansions[0].includes(whole(floorRule(14), { ...ctx, all: null })),
+      `${reporting} expands only the complete owner limits, once`);
+
+    // The check holds just the guard. Its project filing location must not expand its parent.
     const script = prefix + "scripts/last-line.mjs";
     const directGuard = run([prefix + "floor/topics/weaknesses.md: " + guard], cwd);
     const byCheck = run(["--check", script], cwd);
