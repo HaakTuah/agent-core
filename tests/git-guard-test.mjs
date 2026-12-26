@@ -6,12 +6,18 @@
 // the guard does so in a process and in each git it starts; and that the entry refuses a repository whose own settings
 // may name a program, runs none its caller's environment names, and gives a diff no program of git's own. Run by the
 // core's tests workflow (.github/workflows/tests.yml).
+// Last line: yes
+// Done: refuse unreadable scripts and recognized violations of process guard order, Git settings and entry.
 //
 //   node tests/git-guard-test.mjs
+//   node tests/git-guard-test.mjs --scripts   static checks alone, for the core's before-ready run
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { asShown } from "../scripts/mend.mjs";
+import { own } from "../scripts/own-mend.mjs";
+import { ownText } from "../scripts/own-read.mjs";
 import { SAFE, TRANSPORTS, guardedEnv } from "../scripts/revision.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -77,14 +83,17 @@ ok(["const env = { ...process.env, GIT_CONFIG_COUNT: \"1\" };", "  [`GIT_CONFIG_
   "writing git's variables of settings into an environment is told from reading them");
 
 // every script at the top of scripts/ held to it
-const names = fs.readdirSync(scripts).filter(held).sort();
-const text = Object.fromEntries(names.map(n => [n, fs.readFileSync(path.join(scripts, n), "utf8")]));
-const starting = names.filter(n => starts(text[n]));
-ok(starting.length > 100, "the check reads the scripts that start a program", starting.length);
+const names = fs.lstatSync(scripts).isDirectory() ? fs.readdirSync(scripts).filter(held).sort() : [];
+const text = Object.fromEntries(names.map(n => [n, ownText(path.join(scripts, n), { root: scripts, linked: false })]));
+const files = list => list.map(n => asShown(`scripts/${n}`)).join(", ");
+const unreadable = names.filter(n => text[n] === null);
+ok(unreadable.length === 0, own`the process check can read its scripts. Mend: restore each as a regular file of at most 1 MiB without links`, files(unreadable));
+const starting = names.filter(n => text[n] !== null && starts(text[n]));
+ok(starting.length > 100, own`the check reads the scripts that start a program. Mend: restore the complete scripts folder and check the detected imports`, starting.length);
 const unguarded = starting.filter(n => !takesGuard(text[n]) || afterImports(text[n]) !== "guardProcess();");
-ok(unguarded.length === 0, "every script at the top of scripts/ that starts a program imports guardProcess from revision.mjs and calls it as the first statement after its imports. Mend: add `import { guardProcess } from \"./revision.mjs\";` to its imports and `guardProcess();` on the line after them", unguarded.join(", "));
+ok(unguarded.length === 0, own`every script at the top of scripts/ that starts a program imports guardProcess from revision.mjs and calls it as the first statement after its imports. Mend: add \`import { guardProcess } from "./revision.mjs";\` to its imports and \`guardProcess();\` on the line after them`, files(unguarded));
 const writing = starting.filter(n => writesSettings(text[n]));
-ok(writing.length === 0, "no such script writes git's variables of settings into an environment itself. Mend: give the settings to revision.mjs's guardedEnv(env, [\"-c\", \"key=value\", ...]), which keeps the guard after them", writing.join(", "));
+ok(writing.length === 0, own`no such script writes git's variables of settings into an environment itself. Mend: give the settings to revision.mjs's guardedEnv(env, ["-c", "key=value", ...]), which keeps the guard after them`, files(writing));
 
 // (starting git by its name, with no entry between: a call of Node's runners, or git and its arguments handed to a
 // runner of the script's own, in its lines of code)
@@ -93,7 +102,13 @@ ok(["execFileSync(\"git\", [\"status\"]);", "const r = spawnSync('git', args, o)
   && !["gitExec([\"status\"]);", "// spawnSync(\"git\", a) in a comment's words", "fetcher(\"git\", \"clone\")", "printedSync(...gitCall([\"fetch\"]))"].some(bare),
   "starting git by its name is told from starting it through the entry");
 const bareStarts = starting.filter(n => n !== "git-entry.mjs" && bare(text[n]));
-ok(bareStarts.length === 0, "no such script starts git but through scripts/git-entry.mjs. Mend: call gitExec, gitSync or gitSpawn from git-entry.mjs, as execFileSync, spawnSync or spawn with \"git\" left out, or hand a runner of its own gitCall's [program, arguments, options]", bareStarts.join(", "));
+ok(bareStarts.length === 0, own`no such script starts git but through scripts/git-entry.mjs. Mend: call gitExec, gitSync or gitSpawn from git-entry.mjs, as execFileSync, spawnSync or spawn with "git" left out, or hand a runner of its own gitCall's [program, arguments, options]`, files(bareStarts));
+
+function result() {
+  console.log(`${count - failed} of ${count} passed`);
+  return failed ? 1 : 0;
+}
+if (process.argv[2] === "--scripts") process.exit(result());
 
 // the guard itself, in a process of its own: git's variables that point elsewhere gone, SAFE's settings given once, in
 // the form every git reads, after the caller's own, and a second call changing nothing
@@ -265,5 +280,4 @@ const called = viaEntry(`console.log(JSON.stringify([e.gitCall(["-c", "a.b=c", "
 ok(called.stdout.trim() === JSON.stringify([["-c", "a.b=c", "diff", "--no-ext-diff", "--no-textconv", "--submodule=short", "x"], ["log", "--no-ext-diff", "--no-textconv", "--submodule=short", "-1"], ["hash-object", "--stdin-paths"]]),
   "a diff or log is given no program for a diff and no diff inside a submodule, after git's own options, and another command nothing", called.stdout + called.stderr);
 
-console.log(`${count - failed} of ${count} passed`);
-process.exitCode = failed ? 1 : 0;
+process.exitCode = result();
