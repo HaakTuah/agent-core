@@ -54,8 +54,25 @@ f = facts({ repo: "o/n", gh: host({ owner: "Organization", priv: true, rules: st
 ok(f.queue === null && /plan did not answer\), so taken as not offered/.test(f.said[1]) && !/needs-owner/.test(follows(f)), "a plan that cannot be read is said so, taken as no queue", f.said[1]);
 f = facts({ repo: "o/n", gh: host({ owner: "Organization", rules: [{ type: "merge_queue" }] }) });
 ok(f.queue === "on" && f.upToDate === true && /merge queue keeps the line/.test(follows(f)), "a queue that is on keeps the line", follows(f));
-f = facts({ repo: "o/n", gh: host({ rules: [] }) });
-ok(f.upToDate === false && /nothing to act on, and nothing waits/.test(follows(f)), "a branch with no up-to-date rule or protection asks no line", follows(f));
+const freshness = "a pull request is brought up to date first, until its agents make its publishing wait on a green default branch";
+for (const row of [null, "| *users get* | `merges` |"]) {
+  const project = facts({ repo: "o/n", manifest: row, gh: host({ rules: [] }) });
+  const advice = follows(project);
+  ok(project.upToDate === false && project.users === "merges" && /as the manifest/.test(project.said[3]) === Boolean(row)
+    && advice.includes(freshness) && advice.includes("The host does not require an update or a merge line.")
+    && advice.endsWith("The builder must still bring the pull request up to date with the default branch before merging.")
+    && !/nothing to act on|nothing waits|needs-owner/.test(advice),
+    `publishing each merge (${row ? "explicit" : "default"}) requires an update even when the host does not`, advice);
+
+  const queued = facts({ repo: "o/n", manifest: "| *merge queue* | `on` |\n" + (row ?? ""),
+    gh: host({ owner: "Organization", rules: [], classic: { strict: false } }) });
+  const queuedAdvice = follows(queued);
+  ok(queued.upToDate === false && queued.queue === "on" && queued.users === "merges"
+    && /as the manifest/.test(queued.said[3]) === Boolean(row) && queuedAdvice.includes(freshness)
+    && queuedAdvice.endsWith("The host's merge queue keeps the line: bringing branches up to date by hand has nothing to act on.")
+    && !/host does not require|builder must|kept by hand|needs-owner/.test(queuedAdvice),
+    `publishing each merge (${row ? "explicit" : "default"}) leaves updates to the queue even without strict checks`, queuedAdvice);
+}
 ok(facts({ repo: "o/n", gh: host({ rules: [], classic: { strict: true } }) }).upToDate === true, "the classic protection's up-to-date rule is read too");
 ok(facts({ repo: "o/n", gh: host({ rules: [], classic: "404-other" }) }).upToDate === null, "a 404 that is not the host's \"Branch not protected\" is not read as no protection");
 f = facts({ repo: "o/n", gh: host({ rules: null, classic: null }) });
