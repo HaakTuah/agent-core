@@ -17,7 +17,7 @@ Issue numbers refer to agent-core.
   Check records and continue under "One yes covers a whole job".
 - the stand-in: the call; back, a verdict on each open idea.
 - the design session: nothing; back, the lines it adds to the *progress file*.
-- the adviser: the messages of "It reports where it works"; back, orders (floor rule 4).
+- adviser: "It reports where it works". Back: orders (floor rule 4).
 - each: a file or long text by a pushed branch, never in a message (`tasks/tools.md`; #2323).
 
 **One project** (#492). By default an orchestrator writes in its own repository alone, and files what it needs of
@@ -25,11 +25,11 @@ another project or of the core there as an issue, for that project's queue. A me
 The one condition that changes it: a record in the *private records* as floor rule 9 or 13 permits.
 Reason: a queue, a stop switch and a set of rules belong to one repository. Held by nothing yet.
 
-**It reports where it works**. No reports to the adviser,
-only notes on the owner's yes (floor rule 14), milestones, stops, weaknesses received
-(rule 9) and hosts a network denies you or sessions you start. Relay read requests
-and answers (`tasks/ways.md`). Send stop warnings now. Hold nonurgent notes for
-turn's end. Nothing changes it. Reason: wakes cost context. Held by nothing yet.
+**It reports where it works**. Only notes to the adviser on the owner's yes (floor rule 14),
+milestones, stops, weaknesses received and hosts a network denies you or sessions you start.
+See "Reporting a weakness" in `floor/topics/weaknesses.md`.
+Relay read requests and answers (`tasks/ways.md`). Warn of stops now.
+Nonurgent notes at turn's end. Nothing changes it. Reason: wakes use context. Held by none.
 
 **The builders**. For each line use `tasks/roles.md` for eligibility, cost and ties.
 Require the skills, access, tier and effort it needs, strongest at high for *hard work*.
