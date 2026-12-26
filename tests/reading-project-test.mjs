@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { copied } from "../scripts/core-path-scratch.mjs";
-import { mended } from "../scripts/mend.mjs";
+import { mended, mendOf } from "../scripts/mend.mjs";
 import { READ_LINE, coreAt, faults, knownOf, leftOut, library, lineMend, listed, reading, taken } from "../scripts/reading.mjs";
 import { eq, file, run, scratchProject } from "../scripts/reading-scratch.mjs";
 import { FIRED, fired, run as rule } from "../scripts/rule.mjs";
@@ -20,8 +20,16 @@ const { ok, done } = tally();
 ok(eq(listed(`x\n${READ_LINE} \`a.md\`\n\n ${READ_LINE} \`core/tasks/b.md\`, \`floor/topics/workflows.md\`\n`), ["core/tasks/b.md", "floor/topics/workflows.md"]) && listed("no line") === null && eq(listed(`${READ_LINE} nothing its paths call for`), []), "the description's last such line gives the files it lists; none where there is no line");
 const called = [{ file: "floor/topics/workflows.md", why: "the path .github/workflows/ci.yml" }, { file: "tasks/updates.md", why: "the path x" }];
 ok(lineMend("x", [], "cmd") === null && lineMend(`${READ_LINE} \`tasks/updates.md\`, \`floor/topics/workflows.md\`, \`more.md\``, called, "cmd") === null, "a pull request whose paths call for nothing needs no line, and one that lists each file passes, whatever else it lists");
-ok(/is missing; it must list `floor\/topics\/workflows\.md` \(the path \.github\/workflows\/ci\.yml\), `tasks\/updates\.md`/.test(lineMend("x", called, "cmd")) && /does not list `floor\/topics\/workflows\.md`.*Mend: read each of those files whole, check the change against it.*\(cmd prints the line\)/.test(lineMend(`${READ_LINE} \`tasks/updates.md\``, called, "cmd")) && !/updates/.test(lineMend(`${READ_LINE} \`tasks/updates.md\``, called, "cmd").split("Mend:")[0])
-  && mended(`FAIL ${lineMend("x", called, "cmd")}`), "one that lacks a file fails, naming each file lacking with the path that called it, and the mend");
+const noLine = lineMend("x", called, "cmd"), shortLine = lineMend(`${READ_LINE} \`tasks/updates.md\``, called, "cmd");
+ok(/is missing; it must list `floor\/topics\/workflows\.md` \(the path \.github\/workflows\/ci\.yml\), `tasks\/updates\.md`/.test(noLine) &&
+  /does not list `floor\/topics\/workflows\.md`/.test(shortLine) && !/updates/.test(shortLine.split("Mend:")[0]),
+  "a missing or incomplete line names only the missing files and the paths that called for them");
+for (const failure of [noLine, shortLine]) {
+  ok(mended(`FAIL ${failure}`) && mendOf(failure) ===
+    "Read each file in full unless you're sure you've done so for this task and still have its complete, current text in context. " +
+    'Check the change against each file, then add it in backticks to a line "Read for it: ..." of the description (cmd prints the line)',
+    "reuse only a complete current reading and check the change before listing each file", failure);
+}
 
 // a scratch project that holds the core's copy
 const { tmp, project, env, git, at } = scratchProject("reading-project-test-", { files: { "inbox/idea.md": "State: queued\nBy: owner\n\n**What it is**\nA choice.\n\n**What to read**\n`choice`, `core/tasks/helpers.md`, `constructor` and `whatever`.\n" } });
