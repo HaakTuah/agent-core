@@ -143,17 +143,20 @@ try {
     assert.ok(source("tasks/rules.md").includes("**" + proof + "**"));
     assert.ok(!delivered.includes(source("tasks/rules.md")));
     const localRun = "The session's own run comes first", designCheck = "The design check:";
+    const description = ["Each PR has the headings", "An exemption leaves a mark"];
+    const host = ["Review in the background", "Auto-merge goes on as a pull request is marked ready"];
     if (reviewing) {
       checkPassages(args, "tasks/reviews.md", [
         "The revision's reviewer and the second", "A fix of a weakness is read for its root",
         "What a posted review declares", designCheck, "It goes down the lines", "It asks whether the approach was known",
-        "The fallback reviewer's brief",
-      ], ["A review already running is waited for", "When a PR passes", localRun, "Review in the background"]);
+        "The fallback reviewer's brief", ...description,
+      ], ["A review already running is waited for", "When a PR passes", localRun, ...host]);
     } else {
       checkPassages(args, "tasks/reviews.md", [localRun], [
-        designCheck, "Readiness starts verification", "Review in the background",
+        designCheck, "Readiness starts verification", ...host, ...description,
       ]);
     }
+    if (reviewed("tasks/reviews.md")) assert.doesNotMatch(delivered, /Turn auto-merge off before a push/);
     // The guide and floor are already in context. Request just two missing readings together.
     assert.deepEqual(cli([...args, "--read", "AGENTS.md", "--read", "tasks/bugs.md"]),
       { status: 0, out: read(args, "AGENTS.md") + "\n" + source("tasks/bugs.md") });
@@ -373,17 +376,19 @@ try {
   rejected([...builder, "scripts/../private.mjs"], /existing local/);
   rejected([...builder, "--private"], /arguments/);
 
-  // Lose each pointer independently. The other guide must still reach the rule.
-  for (const [file, pointer] of pointers) {
+  // Changed guides reach both roles whole. Losing either pointer leaves the other intact.
+  for (const [file, removed] of [...pointers, ["tasks/reviews.md", "Review in the background."]]) {
     change("switch", "-c", "edit-" + path.basename(file), base);
-    fs.writeFileSync(at(file), source(file).replace(pointer, "") + "\nNew requirement.\n");
+    fs.writeFileSync(at(file), source(file).replace(removed, "") + "\nNew requirement.\n");
     const before = commit();
     change("update-ref", main, before);
     for (const f of [code, test]) fs.appendFileSync(at(f), "// change\n");
     const after = commit();
     change("switch", "-c", "read-" + path.basename(file), before);
-    for (const args of [["builder", "offline", before, before, code, test], ["reviewer", "offline", before, after]])
-      safeguards(args, guide(dir, args));
+    for (const args of [["builder", "offline", before, before, code, test], ["reviewer", "offline", before, after]]) {
+      if (pointers.has(file)) safeguards(args, guide(dir, args));
+      else assert.equal(read(args, file), source(file));
+    }
   }
   change("switch", "clean");
   change("update-ref", main, base);
