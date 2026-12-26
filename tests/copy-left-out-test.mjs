@@ -86,7 +86,7 @@ const NOT_CHECKS = {
   "queue-only.mjs": "it reads the pull request's patch, its issues and the default branch's progress file, never the copy, and fails no pull request: one it does not prove is reviewed as any other",
   "core-moved.mjs": "it runs on the daily schedule (look.yml) and fails no pull request",
   "look.mjs": "it runs on the daily schedule (look.yml) and fails no pull request",
-  "issue-terms.mjs": "it runs on the daily schedule (look.yml), reads issues and comments, never a file of the tree, and fails no pull request",
+  "issue-terms.mjs": "it runs daily (look.yml), reads issues, comments and the project manifest for assignment, and fails no pull request",
   "install.mjs": "it installs the core's packages from the copy's own lock files for the checks after it, and judges no file",
   "sync.mjs": "core.yml names it in a failure's mend; no check runs it",
   "copies.yml": "its one step runs checks.mjs copies, whose scripts are rows",

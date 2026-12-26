@@ -197,6 +197,14 @@
      unread for the two records, missed ideas and `scripts/pruning-read.mjs`), for the take-out 1,048,576 characters of a text, past
      which it is left unread, and the first 100 edits of its history, and for the lease 16 MB of an answer, 10 pages of
      30 comments from the newest and 60 s a call. Lease records take only unedited comments up to 4,000 characters.
+     For personal tasks, `scripts/issue-assignment.mjs` takes one login (up to 39 characters) from
+     `core-manifest.md` (64 MiB in the look, 1 MiB without links in the take-out) or, absent an owner row,
+     the repository holder. GitHub must identify the holder as a matching `User` to assign them.
+     Given a positive safe issue number, the helper verifies the login in the issue's assignees
+     or in the assignees returned by the add request. A reported type for the match must be `User`.
+     Failed verification leaves the briefing prompt in place. On this path `gh` allows 256 MiB per
+     repository or issue list reply and 16 MiB per write reply, with no explicit timeout.
+     Injected readers and writers have their own limits.
      For hand-off size alone, `scripts/lease.mjs` reads the description or gathered note from those answers,
      up to 65,536 UTF-16 code units per text. It reports an unknown size if it cannot establish the current text.
      For a pending wake or claim, `scripts/lease-wake.mjs` reads a UTC second (20 characters) on the lease
@@ -218,7 +226,8 @@
      hashes it reads the paths changed since their merge base and, for the progress file alone,
      non-merge commits outside the base. It prints only positive safe pull request numbers.
      Missing history or an incomplete list cannot close the issue;
-     hostile tests: `tests/hostile-issues-test.mjs`, for the reasons `tests/reasons-said-test.mjs`, for the take-out `tests/issue-terms-test.mjs`, for the lease
+     hostile tests: `tests/hostile-issues-test.mjs`, for the reasons `tests/reasons-said-test.mjs`, for assignment
+     and the take-out `tests/look-assignment-test.mjs` and `tests/issue-terms-test.mjs`, for the lease
      `tests/lease-test.mjs`, `tests/lease-wake-test.mjs` and `tests/lease-builder-starts-test.mjs`, for the commits `tests/built-itself-test.mjs` and `tests/queue-only-look-test.mjs`, for the ideas missed
      `tests/stand-in-missed-test.mjs`, for comment pages `tests/comment-pages-test.mjs`, and for the bugs' age `tests/bug-age-test.mjs`.
    - the open Dependabot alerts' fields (never an advisory's text), the open pull requests' titles, branches, descriptions

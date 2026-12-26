@@ -3,6 +3,8 @@
 import { spawnSync } from "node:child_process";
 import { aLogin, parseBounded } from "./guards.mjs";
 import { ownerOf } from "./releases.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 export function send(method, route, payload) {
   const r = spawnSync("gh", ["api", "-X", method, route, "--input", "-"], { input: JSON.stringify(payload), encoding: "utf8", maxBuffer: 1 << 24 });
