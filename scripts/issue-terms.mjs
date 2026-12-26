@@ -38,7 +38,7 @@ import path from "node:path";
 import { aLogin, opener as annotation } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
-import { assignOwner, currentIssue, filedByUs, held, preferred, recipient, send as writeNotice } from "./issue-assignment.mjs";
+import { assignOwner, currentIssue, filedByUs, held, preferred, recipient, savedNotice, send as writeNotice } from "./issue-assignment.mjs";
 import { EDITED } from "./owner-yes.mjs";
 import { readOwn } from "./own-read.mjs";
 import { writersOf } from "./review-writers.mjs";
@@ -267,6 +267,15 @@ function priorNotice({ repo, owner }, gh) {
   });
   return notices.reduce(preferred, null);
 }
+
+function noticeStatus(ctx, result, prior, send) {
+  const gap = !prior && !savedNotice(result) ? annotation("warning") + "Private run labels unconfirmed. Verify the live request." : "";
+  if (held(result)) return [gap, "The owner's private run is due. Keep the hold."].filter(Boolean).join(" ");
+  const verified = ctx.owner && assignOwner(ctx, result, send);
+  const status = gap || `The issue for the owner's private run is ${prior ? "updated" : "opened"}.`;
+  return status + (verified ? "" : " Could not verify assignment. Check the responsible person.");
+}
+
 export function owe(repo, { changed, refused, carrier = "core/" }, { gh = ghApi, send = writeNotice, account = null, top = null } = {}) {
   const body = `This is the issue's current text.\n\nThe daily job took a personal term out of ${changed} texts${refused ? `, and found ${refused} that hold one its token may not edit` : ""} (\`${carrier}scripts/issue-terms.mjs\`). GitHub keeps each earlier version of an edited text, term and all, shown to every reader, and only someone with write access can delete it, by hand.\n\nWhat to do: ${privateRun({ CORE_AT: carrier })} Then close this issue.\n\nFound while: the daily job's take-out of the personal terms.\n`;
   const ctx = noticeContext(repo, account, top);
@@ -279,11 +288,7 @@ export function owe(repo, { changed, refused, carrier = "core/" }, { gh = ghApi,
   try {
     const result = prior ? send("PATCH", `repos/${repo}/issues/${prior.number}`, { body })
       : send("POST", `repos/${repo}/issues`, { title: OWED, body, labels: ["by:look", "needs-owner"] });
-    if (currentIssue(result, prior)) {
-      if (held(result)) return "The owner's private run is due. Keep the hold.";
-      const verified = ctx.owner && assignOwner(ctx, result, send);
-      return `The issue for the owner's private run is ${prior ? "updated" : "opened"}.${verified ? "" : " Could not verify assignment. Check the responsible person."}`;
-    }
+    if (currentIssue(result, prior)) return noticeStatus(ctx, result, prior, send);
   } catch { /* No host error or response in this job's output. */ }
   return annotation("warning") + `The issue for the owner's private run could not be ${prior ? "updated" : "opened"}.`;
 }

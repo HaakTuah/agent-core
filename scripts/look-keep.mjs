@@ -13,16 +13,12 @@ import { TITLES as dose } from "./dose.mjs";
 import { OWED } from "./issue-terms.mjs";
 import { TITLE as LEASE } from "./lease.mjs";
 import { logged, opener } from "./guards.mjs";
-import { assignOwner, BOT, currentIssue, held, keepLead, listed, send } from "./issue-assignment.mjs";
+import { assignOwner, BOT, confirmed, currentIssue, held, keepLead, LABELS, labelsFor, listed, OWNERS, savedNotice, send } from "./issue-assignment.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
-export { BOT };
-export const LABELS = ["queued", "by:look"];
+export { BOT, LABELS, OWNERS };
 export const RECORD = "The scheduled look's record";
-export const OWNERS = "needs-owner";
-
-const labelsFor = owner => (owner ? [OWNERS, ...LABELS.slice(1)] : LABELS);
 
 // The labels an issue the look keeps should carry where its state label is not the one that fits: the others as they
 // stand, and needs-owner or queued; null where they fit already, and where a session gave it another state (later,
@@ -52,13 +48,6 @@ export const updating = (issue, body, requeue = null) => {
   const labels = fresh ? relabelled(issue.labels, false) : null;
   return { body, ...(labels ? { labels } : {}) };
 };
-
-// GitHub can accept the request but omit a label. Check the returned state and sender.
-function confirmed(labels, owner) {
-  if (!Array.isArray(labels)) return false;
-  const names = labels.map(l => l?.name ?? l);
-  return labelsFor(owner).every(name => names.includes(name)) && !names.includes(owner ? LABELS[0] : OWNERS);
-}
 
 function relabel({ repo, dry, say }, issue, finding, write) {
   if (typeof finding.owner !== "boolean" || !issue || finding.what === null || finding.unread) return [];
@@ -216,6 +205,8 @@ function notice(ctx, issue, prior, finding, write) {
     return prompt;
   }
   const ref = `#${issue.number}`;
+  if (!prior && !savedNotice(issue))
+    ctx.say(opener("warning") + `Owner hand-off: labels unconfirmed for ${ref}. Verify the live request.`);
   if (held(prior) || held(issue)) return `${ref} stays on hold. ${prompt}`;
   const gap = !finding.unassigned && !assignOwner(ctx, issue, write);
   return `${ref}: ${prompt}${gap ? " Could not assign or verify. Check the responsible person." : ""}`;

@@ -87,6 +87,30 @@ keepIssues(job, new Map(), null, [{ title: blind, what: "A private fixture", own
 owe(repo, { changed: 1, refused: 0 }, { gh: () => "[]", account, top: dir, send });
 ok(attempts.join() === [1, 3].map(n => `repos/${repo}/issues/${n}/assignees`).join() &&
   rows[1]?.title === RECORD && rows[1].state === "closed", "a refusal and a silent omission leave the completed run and both tasks");
+// Both startup readers filter on by:look. A successful POST may omit either requested label.
+for (const saved of [[], ["by:look"], ["needs-owner"], ["by:look", "needs-owner"], ["by:look", "later"]]) {
+  const messages = [], requested = [], adds = [];
+  const save = (method, route, payload) => {
+    if (route.endsWith("/assignees")) {
+      adds.push(route);
+      if (!saved.length) throw new Error("private failure");
+      return { assignees: [] };
+    }
+    if (method !== "POST") return {};
+    requested.push(payload.labels);
+    return { ...payload, number: 17, state: "open", labels: saved.map(name => ({ name })), user: { login: BOT } };
+  };
+  keepIssues({ ...job, say: line => messages.push(line) }, new Map(), { number: 9 },
+    [{ title: TITLES.settings, what: "Private fixture", owner: true }], {}, save);
+  const status = owe(repo, { changed: 1, refused: 0 }, { gh: () => "[]", account, top: dir, send: save });
+  const warn = saved.length < 2;
+  ok(requested.length === 2 && requested.every(labels => labels.includes("by:look") && labels.includes("needs-owner")) &&
+    adds.length === (saved.includes("later") ? 0 : 2), `both writers respect returned holds with saved labels [${saved}]`, adds);
+  ok(messages.some(line => /::warning::.*owner.*#17.*(verify|check)/iu.test(line)) === warn &&
+    !/private/iu.test(messages.join("")), `the job warns when saved labels [${saved}] leave a new request unconfirmed`, messages);
+  ok(/::warning::.*private run.*(verify|check)/iu.test(status) === warn && !/#17|private failure|--private/u.test(status),
+    `a private notice with saved labels [${saved}] reports a gap without an address or payload`, status);
+}
 const held = { ...rows[0], title: TITLES.settings, number: 4, labels: ["later", "by:look"] };
 reach([...rows, held, { ...held, number: 5, user: { login: "stranger" } },
   { ...held, number: 6, title: "A private fixture" }, { ...held, number: 7, title: TITLES.scanning, state: "closed" }]);

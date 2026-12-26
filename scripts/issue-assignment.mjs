@@ -23,6 +23,21 @@ export function recipient({ repo, manifest, account = null }) {
 }
 
 export const BOT = "github-actions[bot]";
+export const LABELS = ["queued", "by:look"];
+export const OWNERS = "needs-owner";
+export const labelsFor = owner => (owner ? [OWNERS, ...LABELS.slice(1)] : LABELS);
+
+// GitHub can accept a creation or a label change but omit a label.
+export function confirmed(labels, owner) {
+  if (!Array.isArray(labels)) return false;
+  const names = labels.map(l => l?.name ?? l);
+  return labelsFor(owner).every(name => names.includes(name)) && !names.includes(owner ? LABELS[0] : OWNERS);
+}
+
+// A hold replaces the state label. The next session still needs the sender.
+export const savedNotice = issue => held(issue)
+  ? issue.labels.some(l => (l?.name ?? l) === "by:look")
+  : confirmed(issue.labels, true);
 
 // The label alone proves nothing. If the project's identity is unreadable, do not
 // open a replacement for a possible owner filing or change its state.
@@ -54,7 +69,7 @@ export function preferred(previous, issue) {
 }
 
 export function listed(i) {
-  return { number: i.number, state: i.state, body: i.body ?? "", created_at: i.created_at,
+  return { number: i.number, state: i.state, body: i.body, created_at: i.created_at,
     assignees: i.assignees, labels: (i.labels ?? []).map(l => l.name ?? l) };
 }
 
