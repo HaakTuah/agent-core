@@ -7,7 +7,7 @@
 // hours, from its timeline and its commits' checks, by what held it, each minute counted once, in this order: a wait on
 // the owner (the label needs-owner on it), its rounds of fixes (from a review's blocking answer to the next commit),
 // its wait for its reviews (from its marking ready and from each commit after it to the next review's answer), its
-// checks (on each commit, each check's own run, from its start to its end), its turn in the line (to the merge before
+// checks (on each commit, each check's own run, from its start to its end), its turn in the line (to the delivery before
 // it, as the merge line's measure takes a turn: merge-line-measure.mjs) and the rest. A review's answer, and whether it
 // blocks, is what the review rounds read (review-comments.mjs, reviewEvents): a review the owner's account posted, and
 // Codex's receipts and finds, a find of P0 or P1 blocking, its inline ones read from the pull request's comments; a
@@ -25,8 +25,8 @@ import { aCommit, aLogin, aRepository } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
 import { ghApi } from "./labels.mjs";
 import { defaultBranch, listPage } from "./pull-pages.mjs";
-import { COUNT, lastMerged, latest } from "./wait.mjs";
-import { firstReadyIn, json, readyIn, refuse, Refused, timeline } from "./merge-line-measure.mjs";
+import { COUNT, latest } from "./wait.mjs";
+import { deliveryOf, firstReadyIn, history, json, readyStart, refuse, Refused, timeline } from "./merge-line-measure.mjs";
 import { reviewEvents } from "./review-comments.mjs";
 import { rulesOf } from "./dose.mjs";
 import { notLinked, where } from "./shape-files.mjs";
@@ -64,21 +64,25 @@ function openNow(repo, gh) {
 export function measure({ repo, count = COUNT, gh = ghApi }) {
   if (!aRepository(repo)) refuse(`${JSON.stringify(String(repo)).slice(0, 80)} names no repository`, "name it as <owner>/<name>");
   const branch = defaultBranch(repo, gh);
-  const into = p => p.base.ref === branch;
-  const merged = lastMerged(repo, count + 1, gh, into).sort((a, b) => timeOf(a.merged_at) - timeOf(b.merged_at));
+  const { work, before, possiblyShared } = history(repo, branch, count, gh);
   const pulls = [];
-  merged.forEach((p, i) => {
-    if (i === 0 && merged.length > count) return;
+  for (const p of work) {
     const { rows, complete } = timeline(repo, p.number, gh), done = timeOf(p.merged_at), opened = timeOf(p.created_at);
-    const ready = readyIn(rows) ?? opened;
+    const ready = readyStart(p, rows, possiblyShared);
+    if (p.draft && ready === null) {
+      const transitions = ["ready_for_review", "convert_to_draft", "converted_to_draft"];
+      if (!complete || rows.some(e => !text(e.event) || transitions.includes(e.event)))
+        refuse(`unknown readiness for #${p.number}`, "check its draft timeline");
+      continue;
+    }
     if (ready === null || ready > done) refuse(`no valid start for #${p.number}`, "check its opening and ready times");
     // The first ready mark proves the pull request existed when its opening cannot be read.
     const spans = complete ? ownerSpans(rows, ready, done, opened ?? firstReadyIn(rows)) : null;
-    pulls.push({ number: p.number, ready, merged: done, before: i > 0 ? timeOf(merged[i - 1].merged_at) : null, hours: (done - ready) / HOUR, rows, ownerSpans: spans });
-  });
+    pulls.push({ number: p.number, ready, merged: done, before: before.get(deliveryOf(p)) ?? null, hours: (done - ready) / HOUR, rows, ownerSpans: spans });
+  }
   const hours = pulls.map(p => p.hours);
   const waits = pulls.map(p => (p.merged - p.ready - (p.ownerSpans?.reduce((sum, [a, b]) => sum + (b - a), 0) ?? 0)) / HOUR);
-  return { read: pulls.length, pulls, median: medianOf(hours), p90: p90Of(hours), laneMedian: medianOf(waits), open: openNow(repo, gh) };
+  return { read: pulls.length, sampled: work.length, pulls, median: medianOf(hours), p90: p90Of(hours), laneMedian: medianOf(waits), open: openNow(repo, gh) };
 }
 
 // The spans of a commit's checks, each the latest run of a check that ran, from its start to its end: [[from, to], ...],
@@ -198,10 +202,12 @@ export function markOf(root, manifest, key = "mergeWait", fallback = MERGE_WAIT)
 
 // The state report's line of the measure.
 export function line(m, mark) {
+  if (m?.sampled && !m.read) return "- the wait from ready to merge: no ready wait in the sample.";
   if (!m?.read) return "- the wait from ready to merge: not read (no merged pull request could be read).";
+  const sample = m.sampled > m.read ? `${m.read} ready waits among the last ${m.sampled}` : `of the last ${m.read}`;
   const unknown = m.pulls.filter(p => p.ownerSpans === null).map(p => `#${p.number}`);
   const note = unknown.length ? ` Incomplete timelines for ${unknown.join(", ")}. Elapsed time retained, owner time unknown.` : "";
-  return `- the wait from ready to merge: of the last ${m.read} merged pull requests, a median of ${m.median.toFixed(1)} h and a 90th percentile of ${m.p90.toFixed(1)} h from a pull request's last marking ready to its merge, a lane median of ${m.laneMedian.toFixed(1)} h excluding \`needs-owner\` against the mark of ${mark} h; open when read, ${m.open.ready} ready and ${m.open.draft} draft (\`merge-wait.mjs\`).${note}`;
+  return `- the wait from ready to merge: ${sample} merged pull requests, a median of ${m.median.toFixed(1)} h and a 90th percentile of ${m.p90.toFixed(1)} h from a pull request's last marking ready to its merge, a lane median of ${m.laneMedian.toFixed(1)} h excluding \`needs-owner\` against the mark of ${mark} h; open when read, ${m.open.ready} ready and ${m.open.draft} draft (\`merge-wait.mjs\`).${note}`;
 }
 
 // The state report's line, read through gh, which says "not read", and why, where GitHub did not answer.
@@ -238,6 +244,7 @@ export function dueIssue({ repo, manifest, owner }, read = r => measure({ repo: 
   const mark = markOf(root, manifest);
   let m;
   try { m = read(repo); } catch (e) { return { title: TITLE, body: null, unread: `the wait from ready to merge could not be read: ${String(e?.message ?? e).slice(0, 200)}` }; }
+  if (m?.sampled && !m.read) return { title: TITLE, body: null, unread: "no ready wait in the sample" };
   if (!m?.read || !(m.laneMedian > mark)) return { title: TITLE, body: null };
   let splits;
   try { splits = m.pulls.filter(p => p.hours > mark).map(p => ({ p, split: split({ ...p, inline: inline(p.number) }, span, owner ?? repo.split("/")[0]) })); }

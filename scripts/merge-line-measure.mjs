@@ -1,14 +1,14 @@
 // The merge line's measure (tasks/hosts.md, "Ready pull requests merge in a line"; #702), which the
 // monthly state report gives through merge-line.mjs --measure, beside this file: of the last merged pull requests into
-// the default branch, the pushes whose checks ran on each, and the minutes from its turn to its merge, its turn the
-// later of the merge before it and its last marking ready; and, which new-lane.mjs reads, the minutes from a draft's
+// the default branch, the pushes whose checks ran on each. For recent deliveries, minutes from turn to merge, the turn the
+// later of the delivery before it and its last marking ready; and, which new-lane.mjs reads, the minutes from a draft's
 // recorded start (its opening where no start is known) to its first marking ready. Apart from the host's facts and the cancelling, which it
 // shares nothing with but its refusal (#1345). gh and Node's own modules.
-import { aRepository, parseBounded } from "./guards.mjs";
+import { aCommit, aRepository, parseBounded } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
 import { ghApi } from "./labels.mjs";
 import { pullRepository, listPage } from "./pull-pages.mjs";
-import { COUNT, lastMerged, median } from "./wait.mjs";
+import { COUNT, mergedThrough, median } from "./wait.mjs";
 import { own } from "./own-mend.mjs";
 
 // A refusal, which merge-line.mjs prints as one with its mend, and the reading of what gh answers.
@@ -57,33 +57,103 @@ function pushesRun(repo, p, gh) {
   return shas.size;
 }
 
-// The measure of the last `count` merged pull requests into the default branch: { branch, read, pushes (counts, null for timingOnly),
-// minutes (from its turn to its merge), built (from start or opening to first ready), starts (lease evidence where read) }.
+// Only a full post-merge commit on this base can link PRs. A draft may have had
+// reviews and builds of its own, but cannot have carried the integration.
+export const deliveryOf = p => aCommit(p.merge_commit_sha) ? p.merge_commit_sha : p.number;
+const deliveries = rows => [...Map.groupBy(rows.filter(p => !p.draft), deliveryOf).values()];
+const oldest = (a, b) => timeOf(a.merged_at) - timeOf(b.merged_at);
+
+// No predecessor is different from one whose merge time cannot be established.
+function deliveryTime(group) {
+  if (!group) return null;
+  const done = timeOf(group[0].merged_at);
+  return group.every(p => timeOf(p.merged_at) === done) ? done : undefined;
+}
+
+export function history(repo, branch, count, gh, turns = false) {
+  function into(p) {
+    if (p.base.ref !== branch) return false;
+    if (p.draft !== undefined && typeof p.draft !== "boolean") throw new Error("GitHub gave an invalid draft status");
+    return !turns || typeof p.head?.ref === "string";
+  }
+  const { merged, complete } = mergedThrough(repo, gh, into, rows => turns ? deliveries(rows)[count]?.[0] : rows[count]);
+  const work = merged.slice(0, count).sort(oldest);
+  // The time cutoff proves which PRs to measure, not whether a companion
+  // shares their merge commit. Keep all identities on the pages already read.
+  const groups = deliveries(merged).slice(0, count + 1);
+  const before = new Map(), possiblyShared = new Set();
+  for (const [id, rows] of Map.groupBy(merged, deliveryOf)) {
+    if (rows.length > 1 || (!complete && aCommit(id))) possiblyShared.add(id);
+  }
+  for (const [i, group] of groups.entries()) {
+    const prior = deliveryTime(groups[i + 1]), done = deliveryTime(group);
+    // A PR's individual place within a tie is not known from update order.
+    if (!turns && (done === prior || done === deliveryTime(groups[i - 1]))) continue;
+    before.set(deliveryOf(group[0]), prior);
+  }
+  return { work, groups: groups.slice(0, count).reverse(), before, possiblyShared };
+}
+
+// Older standalone records can omit draft status. On a shared commit that omission
+// could hide a component that never became ready.
+export function readyStart(p, rows, possiblyShared) {
+  const marked = readyIn(rows);
+  if (marked !== null || p.draft || (p.draft === undefined && possiblyShared.has(deliveryOf(p)))) return marked;
+  return timeOf(p.created_at);
+}
+
+// Multiple possible carriers establish a turn only when their timings agree.
+// Keep reads bounded to the PR sample and at most one extra timeline per turn.
+function turnMinutes(group, done, before, ready) {
+  if (before === undefined) return null;
+  const starts = new Set();
+  for (const p of group) {
+    const start = ready.get(p.number);
+    if (start == null || start > done) return null;
+    starts.add(Math.max(start, before ?? 0));
+  }
+  return starts.size === 1 ? (done - [...starts][0]) / 60000 : null;
+}
+
+// Work stays per PR even when it shares a delivery. A timeline can serve both samples.
 export function measure({ repo, count = COUNT, gh = ghApi, timingOnly = false, readStarts = null, readRepository = pullRepository }) {
   if (!aRepository(repo)) refuse(`${JSON.stringify(String(repo)).slice(0, 80)} names no repository`, "name it as <owner>/<name>");
   const repository = readRepository(repo, gh), branch = repository.default_branch;
-  // (those into the default branch are kept before the sample is cut, so the merge before the oldest is one of them)
-  const into = p => Number.isSafeInteger(p.number) && p.base?.ref === branch && timeOf(p.merged_at) !== null && typeof p.head?.ref === "string";
-  const merged = lastMerged(repo, count + 1, gh, into)
-    .sort((a, b) => timeOf(a.merged_at) - timeOf(b.merged_at));
-  const pushes = timingOnly ? null : [], minutes = [], drafts = new Map();
-  merged.forEach((p, i) => {
-    if (i === 0 && merged.length > count) return;
-    const trace = timeline(repo, p.number, gh), ready = readyIn(trace.rows) ?? timeOf(p.created_at);
-    const draft = draftTiming(p, trace);
+  const { work, groups, before, possiblyShared } = history(repo, branch, count, gh, true);
+  const pushes = timingOnly ? null : [], minutes = [], drafts = new Map(), ready = new Map();
+  function read(p) {
+    const trace = timeline(repo, p.number, gh);
+    ready.set(p.number, readyStart(p, trace.rows, possiblyShared));
+    return trace;
+  }
+  for (const p of work) {
+    const draft = draftTiming(p, read(p));
     if (draft) drafts.set(p.number, draft);
-    const turn = Math.max(ready ?? 0, i > 0 ? timeOf(merged[i - 1].merged_at) : 0);
-    minutes.push(Math.max(0, (timeOf(p.merged_at) - turn) / 60000));
     if (pushes) pushes.push(pushesRun(repo, p, gh));
-  });
+  }
+  for (const group of groups) {
+    const [first] = group;
+    if (group.length === 1 && !ready.has(first.number)) read(first);
+  }
+  // A tied set of distinct commits has one first turn and the rest take zero
+  // recorded time. Count that first duration only if every possible order agrees.
+  for (const [done, tied] of Map.groupBy(groups, deliveryTime)) {
+    if (done === undefined) continue;
+    const duration = turnMinutes(tied.flat(), done, before.get(deliveryOf(tied[0][0])), ready);
+    if (duration !== null) minutes.push(duration);
+    for (let i = 1; i < tied.length; i++) minutes.push(0);
+  }
   const starts = readStarts?.(repository, drafts) ?? null;
   const built = [...drafts].map(([n, { opened, first }]) => (first - (starts?.times.get(n) ?? opened)) / 60000);
-  return { branch, read: minutes.length, pushes, minutes, built, starts };
+  return { branch, read: minutes.length, unknown: groups.length - minutes.length, pushes, minutes, built, starts };
 }
 
 // The state report's line of the measure.
 export function line(m) {
-  if (!m?.read) return "- the merge line: not read (no merged pull request could be read).";
-  const all = m.pushes.reduce((a, b) => a + b, 0), mins = median(m.minutes.map(x => Math.round(x * 10))) / 10;
-  return `- the merge line: of the last ${m.read} merged pull requests, ${all} pushes whose checks ran (a median of ${median(m.pushes)} each), and a median of ${mins.toFixed(1)} min from a pull request's turn to its merge, its turn the later of the merge before it and its last marking ready (\`merge-line.mjs --measure\`).`;
+  if (!m?.pushes?.length) return "- the merge line: not read (no merged pull request could be read).";
+  const all = m.pushes.reduce((a, b) => a + b, 0);
+  const mins = m.read ? (median(m.minutes.map(x => Math.round(x * 10))) / 10).toFixed(1) : null;
+  const timing = mins === null ? "turn time unknown" : `a median of ${mins} min from turn to merge across ${m.read} deliveries`;
+  const note = m.unknown ? ` (${m.unknown} more with unknown turn time)` : "";
+  return `- the merge line: of the last ${m.pushes.length} merged pull requests, ${all} pushes whose checks ran (a median of ${median(m.pushes)} each), and ${timing}${note}. A turn starts at the later of the previous delivery and the last marking ready (\`merge-line.mjs --measure\`).`;
 }
