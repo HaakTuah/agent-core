@@ -60,18 +60,25 @@ export function selfHosted(root = ".") {
 
 export const median = xs => { const s = [...xs].sort((a, b) => a - b), k = s.length >> 1; return s.length ? (s.length % 2 ? s[k] : Math.round((s[k - 1] + s[k]) / 2)) : null; };
 
-// The last `count` merged pull requests of `repo` that `kept` keeps, newest first, read through `gh`: GitHub's rows.
-// Also read by merge-line.mjs, beside this file, which keeps those into the default branch alone.
-export function lastMerged(repo, count, gh = ghApi, kept = () => true) {
-  // (newest updated first: a pull request is updated when it merges, so once a page's last update is older than the
-  // count-th newest merge read, no later page holds a newer one)
-  const merged = [], kth = () => merged.map(p => p.merged_at).sort().reverse()[count - 1];
+// A page is ordered by update, not merge. Different measures need a different cutoff:
+// all PRs for the work, distinct deliveries for the serial turns. Keep the boundary ties.
+export function mergedThrough(repo, gh, kept, cutoff, requireCutoff = true) {
+  const merged = [];
   for (let page = 1; page <= 10; page++) {
     const rows = closedPage(repo, page, gh);
     merged.push(...rows.filter(p => p.merged_at && kept(p)));
-    if (rows.length < 100 || (merged.length >= count && String(rows.at(-1).updated_at) < kth())) break;
+    merged.sort((a, b) => timeOf(b.merged_at) - timeOf(a.merged_at));
+    if (rows.length < 100) return merged;
+    const last = timeOf(rows.at(-1).updated_at), boundary = timeOf(cutoff(merged)?.merged_at);
+    if (boundary !== null && last !== null && last < boundary) return merged;
   }
-  return merged.sort((a, b) => b.merged_at.localeCompare(a.merged_at)).slice(0, count);
+  if (requireCutoff) throw new Error("merge history may be incomplete after ten pages");
+  return merged;
+}
+
+export function lastMerged(repo, count, gh = ghApi, kept = () => true) {
+  // The advisory check and bill sample takes up to ten pages even without a proven cutoff.
+  return mergedThrough(repo, gh, kept, rows => rows[count - 1], false).slice(0, count);
 }
 
 // The median wait of the last `count` merged pull requests of `repo`, read through `gh`, and their median billed

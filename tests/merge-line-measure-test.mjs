@@ -6,6 +6,8 @@
 //
 //   node tests/merge-line-measure-test.mjs
 import { Refused, json, line, measure } from "../scripts/merge-line-measure.mjs";
+import { dueIssue, measure as readyWait } from "../scripts/merge-wait.mjs";
+import { main as lane } from "../scripts/new-lane.mjs";
 import { main } from "../scripts/merge-line.mjs";
 
 let failed = 0, count = 0;
@@ -70,6 +72,128 @@ ok(json("") === null && json("[1]")[0] === 1, "what gh answers is read, nothing 
 const out = [];
 const code = main(["--repo", "o/n", "--measure", "--count", "2"], { gh: measured, say: l => out.push(l), warn: l => out.push(l) });
 ok(code === 0 && /of the last 2 merged pull requests/.test(out.join("\n")), "--measure reads the count it is given", out.join("\n"));
+
+// A delivery may close several PRs. Keep the per-PR costs and ready waits alongside its single turn.
+function history(rows, events = {}) {
+  return route => {
+    if (route.includes("state=closed")) {
+      const from = (Number(/&page=(\d+)/u.exec(route)[1]) - 1) * 100;
+      return JSON.stringify(rows.slice(from, from + 100));
+    }
+    if (route.includes("state=open")) return JSON.stringify([{ number: 500, draft: false, base: { ref: "main" } }]);
+    const n = /issues\/(\d+)\/timeline/u.exec(route)?.[1];
+    if (n) return JSON.stringify(events[n] ?? []);
+    return measured(route);
+  };
+}
+function forecast(gh, extra = []) {
+  let report;
+  const flags = ["--repo", "o/n", "--reviews", "2", "--ci", "2", "--lane", "30", ...extra];
+  const code = lane(flags, { gh, say: s => { report = s; } });
+  return { code, report };
+}
+const mark = min => ({ event: "ready_for_review", created_at: at(min) });
+const landed = Array.from({ length: 37 }, (_, i) => {
+  const minute = (37 - i) * 60;
+  return { ...pulls[0], number: 3 * i + 1, draft: false, created_at: at(minute - 60),
+    merged_at: at(minute), updated_at: at(minute), merge_commit_sha: (i + 1).toString(16).padStart(40, "0") };
+});
+const marks = Object.fromEntries(landed.map((p, i) => [p.number, [mark((37 - i) * 60 - 45)]]));
+const components = landed.flatMap(p => [...[2, 1].map(offset => {
+  const end = Date.parse(p.merged_at) + 15000 * offset, merged_at = new Date(end).toISOString();
+  return { ...p, number: p.number + offset, draft: true, merged_at, updated_at: merged_at,
+    created_at: new Date(end - 12 * 3600000).toISOString() };
+}), p]);
+// Recent updates put the thirtieth delivery across the page boundary.
+const closed = Array.from({ length: 12 }, (_, i) => ({ number: 300 + i, merged_at: null, updated_at: at(2400) }));
+for (const rows of [landed, [...closed, ...components]]) {
+  const gh = history(rows, marks);
+  const turns = measure({ repo: "o/n", timingOnly: true, gh });
+  const waits = readyWait({ repo: "o/n", gh });
+  const result = forecast(gh);
+  ok(turns.read === 30 && turns.minutes.every(n => n === 45), "thirty hourly deliveries still take 45 minutes each", turns.minutes);
+  ok(result.code === 1 && /finish work ahead.*45 min a merge \(median of 30\)/u.test(result.report),
+    "a 30-minute candidate cannot beat one delivery ahead", result.report);
+  ok(waits.read === (rows === landed ? 30 : 10) && waits.laneMedian === 0.8 && waits.p90 === 0.8,
+    "only real ready waits in the last thirty PRs enter the hold", waits.laneMedian);
+  const booked = forecast(gh, ["--merge-window", "30-60,45-75"]);
+  ok(booked.code === 1 && /merge turn committed/u.test(booked.report), "explicit bookings still hold", booked.report);
+}
+
+const delivered = { ...pulls[0], draft: false, merge_commit_sha: sha("d") };
+const member = { ...pulls[2], draft: true, merged_at: at(101), merge_commit_sha: sha("d") };
+const joint = history([member, delivered, pulls[3]], { 2: [mark(10)], 3: [mark(70)] });
+const work = measure({ repo: "o/n", gh: joint });
+ok(work.read === 2 && work.minutes.join() === "19,30" && work.built.join() === "70,5" && work.pushes.join() === "2,2,3",
+  "a redrafted member keeps its own build and pushes without another integration", work.minutes);
+ok(/3 merged pull requests, 7 pushes.*2 deliveries/u.test(line(work)), "report names both populations", line(work));
+const waited = readyWait({ repo: "o/n", gh: joint });
+ok(waited.read === 3 && waited.pulls[2].before === Date.parse(at(20)) && waited.pulls[2].hours === 91 / 60,
+  "the member retains its own ready wait, with no turn behind its delivery");
+const alone = p => measure({ repo: "o/n", gh: history([p]), timingOnly: true });
+ok(alone(member).read === 0 && readyWait({ repo: "o/n", gh: history([member]) }).read === 0,
+  "merging an unpromoted draft alone supplies no ready time");
+const peer = { ...member, draft: false, merged_at: delivered.merged_at };
+for (const commit of [sha("e"), null, undefined, "../a", "<b>", 1e20, [sha("d")], sha("d") + "e"]) {
+  const other = { ...peer, merge_commit_sha: commit };
+  const first = commit === sha("e") ? delivered : { ...delivered, merge_commit_sha: commit };
+  const distinct = measure({ repo: "o/n", timingOnly: true, gh: history([first, other], { 2: [mark(70)], 3: [mark(70)] }) });
+  ok(distinct.read === 2 && distinct.minutes.join() === "30,0", "tied merges without a proven shared commit stay separate", commit);
+}
+const tied = events => measure({ repo: "o/n", timingOnly: true, gh: history([peer, delivered], events) });
+ok(tied({ 2: [mark(70)], 3: [mark(70)] }).minutes.join() === "30", "matching readiness establishes one shared turn");
+ok(tied({ 2: [mark(50)], 3: [mark(70)] }).minutes.length === 0, "no arbitrary ready PR supplies an ambiguous turn");
+// The last thirty PRs supply build times and pushes, even when the turns reach farther back.
+const requests = [];
+const mixed = history(components, marks);
+const windowed = measure({ repo: "o/n", gh: route => { requests.push(route); return mixed(route); } });
+const traces = requests.filter(route => route.includes("/timeline"));
+ok(windowed.pushes.length === 30 && windowed.built.length === 10 && windowed.read === 30 &&
+  traces.length === 50 && new Set(traces).size === 50, "the PR and delivery windows reuse overlapping timelines");
+const noCalls = () => { throw new Error("no further checks or comments needed"); };
+const emptyWait = readyWait({ repo: "o/n", gh: history([member]) });
+const issue = dueIssue({ repo: "o/n" }, () => emptyWait, ".", noCalls, noCalls);
+ok(issue.unread && !issue.body, "an all-draft window cannot clear a standing hold");
+const orphan = readyWait({ repo: "o/n", gh: history([member, pulls[3]], { 2: [mark(10)] }) });
+ok(orphan.pulls[1].before === null, "a redrafted PR with no known delivery has no proven predecessor");
+const next = { ...pulls[3], merged_at: at(120) };
+const conflict = history([next, { ...peer, merged_at: at(101) }, delivered]);
+const uncertain = measure({ repo: "o/n", gh: conflict });
+ok(uncertain.unknown === 2 && uncertain.read === 0 && /turn time unknown/u.test(line(uncertain)) &&
+  readyWait({ repo: "o/n", gh: conflict }).pulls[2].before === null,
+  "conflicting times cannot start the next turn or prove a measured zero");
+
+for (const gh of [history([{ ...member, draft: "yes" }]), history([member], { 2: [null] }),
+  history([member], { 2: [{ event: "convert_to_draft", created_at: at(20) }] })]) {
+  let unknown;
+  try { readyWait({ repo: "o/n", gh }); } catch (e) { unknown = e; }
+  ok(unknown instanceof Error, "unreadable draft evidence cannot close a ready hold");
+}
+
+// Two distinct deliveries can share the host's whole-second timestamp. Later
+// updates can swap their positions across a page without changing either wait.
+const padding = Array.from({ length: 98 }, (_, i) => ({ number: 600 + i, merged_at: null, updated_at: at(130) }));
+const sibling = { ...peer, merge_commit_sha: sha("e") };
+for (const tie of [[delivered, sibling], [sibling, delivered]]) {
+  const gh = history([...padding, next, ...tie], { 2: [mark(99)], 1: [mark(118)] });
+  const sample = measure({ repo: "o/n", gh, timingOnly: true });
+  ok(sample.read + sample.unknown === 3 && sample.unknown >= 1 && sample.minutes.includes(2) &&
+    sample.minutes.every(n => n === 0 || n === 2), "a page tie cannot choose the first of two unequal starts", sample.minutes);
+}
+const unmarked = { ...peer, draft: undefined };
+const shared = history([unmarked, delivered], { 3: [mark(70)] });
+const status = dueIssue({ repo: "o/n" }, () => readyWait({ repo: "o/n", gh: shared }), ".", noCalls, noCalls);
+ok(status.unread && !status.body, "a possible component without draft status or a ready event cannot decide a hold");
+const explicit = readyWait({ repo: "o/n", gh: history([unmarked, delivered], { 2: [mark(80)], 3: [mark(70)] }) });
+ok(explicit.read === 2 && explicit.laneMedian === 0.4, "a dated ready mark still establishes the member's wait");
+const crowded = Array.from({ length: 1000 }, (_, i) => ({
+  ...pulls[0], number: 1000 + i, merged_at: at(1000 - i), updated_at: at(1200)
+}));
+for (const read of [measure, readyWait]) {
+  let error;
+  try { read({ repo: "o/n", timingOnly: true, gh: history(crowded) }); } catch (e) { error = e; }
+  ok(/incomplete/u.test(error?.message), "ten busy pages cannot prove which merges were latest");
+}
 
 console.log(`${count - failed} of ${count} passed`);
 process.exitCode = failed ? 1 : 0;
