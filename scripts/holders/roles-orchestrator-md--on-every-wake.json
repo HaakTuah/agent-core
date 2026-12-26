@@ -11,8 +11,10 @@
     "#2322",
     "#2356",
     "#2682",
-    "#3063"
+    "#3063",
+    "#3315"
   ],
   "moment": "start",
-  "noCheck": "a public check cannot inspect private notes or tell which of them a session treated as work"
+  "number": "findings; outcome: usable",
+  "noCheck": "a public check cannot inspect private notes or tell which of them a session treated as work, or verify a briefing"
 }

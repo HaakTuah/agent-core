@@ -61,11 +61,11 @@ const byRoute = { "repos/o/r/issues/1": issue, "repos/o/r/issues/2": clean, "rep
 const rights = { "writer-a": "write", "reader-m": "read" };
 let owing = [];
 const owed = [];
-function github({ versions = {}, now = {}, extra = [], pages = {} } = {}) {
+function github({ account, versions = {}, now = {}, extra = [], pages = {} } = {}) {
   const asked = [];
   const gh = (...args) => {
     asked.push(args.join(" "));
-    if (args[0] === "repos/o/r" || args[0] === "repos/O/R") return JSON.stringify({ full_name: "o/r" });
+    if (args[0] === "repos/o/r" || args[0] === "repos/O/R") return JSON.stringify({ full_name: "o/r", owner: account });
     const right = /^repos\/o\/r\/collaborators\/([^/]+)\/permission$/.exec(args[0]);
     if (right) { const login = right[1], role = rights[login]; if (!role) throw new Error("no"); return JSON.stringify({ role_name: role, permission: role === "maintain" ? "write" : role, user: { login, type: "User", permissions: { push: role !== "read" && role !== "triage" } } }); }
     if (args[0].startsWith("repos/o/r/issues?state=open&labels=")) { owed.push(args[0]); return JSON.stringify(/[?&]page=1$/.test(args[0]) ? owing : []); }
@@ -84,12 +84,19 @@ function github({ versions = {}, now = {}, extra = [], pages = {} } = {}) {
   };
   return { gh, asked };
 }
-const run = (argv, { env = { TERMS, GITHUB_ACTIONS: "true" }, refuse = () => false, versions, now, extra, at = repo, top = null, pages } = {}) => {
-  const { gh, asked } = github({ versions, now, extra, pages });
+const run = (argv, { account, answer, updatedLabels, env = { TERMS, GITHUB_ACTIONS: "true" }, refuse = () => false, versions, now, extra, at = repo, top = null, pages } = {}) => {
+  const { gh, asked } = github({ account, versions, now, extra, pages });
   const edits = [], lines = [], errors = [];
   const error = console.error; console.error = m => errors.push(m);
   try {
-    const status = main(argv, { env, gh, now: NOW, repo: at, top, say: m => lines.push(m), edit: (method, route, payload) => { edits.push({ method, route, payload }); return !refuse(route); } });
+    const status = main(argv, { env, gh, now: NOW, repo: at, top, say: m => lines.push(m), edit: (method, route, payload) => {
+      edits.push({ method, route, payload });
+      if (refuse(route)) return false;
+      if (route.endsWith("/issues")) return { number: 42, assignees: [] };
+      if (route.endsWith("/assignees")) return answer;
+      if (route === "repos/o/r/issues/41") return { number: 41, labels: updatedLabels, assignees: [{ login: "helper" }] };
+      return true;
+    } });
     return { status, edits, asked, out: [...lines, ...errors].join("\n") };
   } finally { console.error = error; }
 };
@@ -193,13 +200,111 @@ const told = run([]);
 const opened = told.edits.find(e => e.method === "POST" && e.route === "repos/o/r/issues");
 ok(opened && opened.payload.title === OWED && JSON.stringify(opened.payload.labels) === JSON.stringify(["by:look", "needs-owner"]) && /took a personal term out of 6 texts/.test(opened.payload.body), "where it took a term out, it opens one issue labelled needs-owner for the owner's private run", JSON.stringify(opened));
 ok(!leaks(opened?.payload.body ?? "") && /--days 36500/.test(opened?.payload.body ?? "") && /never typed into a chat/.test(opened?.payload.body ?? ""), "the issue holds counts and the private run alone, its window reaching back however late it runs", opened?.payload.body);
-owing = [{ number: 40, title: OWED, labels: [], user: { login: "someone-else" } }];
-const planted = run([]);
+owing = [{ number: 40, title: OWED, labels: ["by:look", "needs-owner"], user: { login: "someone-else" } }];
+const planted = run([], { top: tmp, account: { login: "o", type: "User" } });
 ok(!planted.edits.some(e => e.route === "repos/o/r/issues/40") && planted.edits.some(e => e.method === "POST"), "an issue of that title and those labels that someone else opened is left alone, and one of the job's opened");
-owing = [{ number: 41, title: OWED, labels: [], user: { login: "github-actions[bot]" } }];
+owing = [{ number: 41, title: OWED, labels: ["by:look", "needs-owner"], user: { login: "github-actions[bot]" } }];
 const again = run([]);
 ok(again.edits.some(e => e.method === "PATCH" && e.route === "repos/o/r/issues/41") && !again.edits.some(e => e.method === "POST"), "a second run updates that issue and opens none", JSON.stringify(again.edits.map(e => `${e.method} ${e.route}`)));
+// #3315. The private-run issue and its mend survive a refused or silently ignored assignment.
+// Only the verified repository holder or an explicit project recipient can receive it.
+for (const prior of [owing, []]) {
+  owing = prior;
+  const number = prior.length ? 41 : 42;
+  const account = { login: "O", type: "User" };
+  const assigned = { assignees: [{ login: "o" }] };
+  const route = `repos/o/r/issues/${number}/assignees`;
+  for (const [recipient, answer] of [[account, assigned], [account, { assignees: [] }], [account, false], [undefined, assigned], [{ ...account, type: "Organization" }, assigned]]) {
+    const r = run([], { top: tmp, account: recipient, answer, refuse: path => path === route && !answer });
+    const add = r.edits.filter(e => e.route === route);
+    ok((recipient === account ? add.length === 1 && add[0].method === "POST" && add[0].payload.assignees.join() === "O" : !add.length)
+      && r.edits.some(e => e.route === (prior.length ? "repos/o/r/issues/41" : "repos/o/r/issues") && e.payload.body.includes("--private"))
+      && /brief|notify/iu.test(r.out) && /could not verify assignment/iu.test(r.out) === !(recipient === account && answer === assigned)
+      && !leaks(r.out), "private cleanup keeps its notice and reports assignment gaps without exposing the item", r.out);
+  }
+}
+owing = [{ number: 41, title: OWED, labels: ["by:look", "needs-owner"], user: { login: "github-actions[bot]" }, assignees: [{ login: "o" }] }];
+const privateJob = { top: tmp, account: { login: "o", type: "User" } };
+const changedClaim = run([], { ...privateJob, answer: { assignees: [] } });
+ok(changedClaim.edits.some(e => e.route === "repos/o/r/issues/41/assignees" && e.method === "POST") &&
+  /could not verify assignment/iu.test(changedClaim.out) && !leaks(changedClaim.out),
+  "the private run checks the update's missing owner even if the earlier listing showed one", changedClaim.out);
+const keepHold = "private run is due. Keep the hold. Notify the owner";
+const deferred = run([], { ...privateJob, updatedLabels: ["by:look", { name: "later" }] });
+ok(deferred.edits.some(e => e.method === "PATCH" && e.route === "repos/o/r/issues/41") &&
+  !deferred.edits.some(e => e.method === "POST" || e.route.endsWith("/assignees") || "assignees" in e.payload) &&
+  deferred.out.includes(keepHold) && !leaks(deferred.out),
+  "a hold returned on update stops assignment and keeps the private briefing", deferred.out);
+for (const updatedLabels of [["later"], ["needs-owner"], [], ["by:look", "needs-owner"], ["by:look", "later"]]) {
+  const r = run([], { ...privateJob, updatedLabels, answer: { assignees: [privateJob.account] } });
+  const paused = updatedLabels.includes("later");
+  ok(r.edits.some(e => e.method === "PATCH" && e.route === "repos/o/r/issues/41" && !("assignees" in e.payload)) &&
+    r.edits.some(e => e.route.endsWith("/assignees")) === !paused && r.out.includes(keepHold) === paused &&
+    /::warning::.*private run.*verify.*Notify the owner/iu.test(r.out) === !updatedLabels.includes("by:look") && !leaks(r.out),
+    `a private update with [${updatedLabels}] respects the hold and reports a missing sender privately`, r.out);
+}
+for (const labels of [["by:look", { name: "on-hold" }], null]) {
+  owing = [{ ...owing[0], labels }];
+  const r = run([], privateJob);
+  ok(r.asked.some(q => q.includes("labels=by%3Alook&")) && !r.edits.some(e => e.method === "POST" || e.route.endsWith("/41")) &&
+    (labels ? r.out.includes(keepHold) : /::warning::.*private run could not be read.*Notify the owner/u.test(r.out)) && !leaks(r.out),
+    "a held or unread private notice is neither lost nor duplicated", r.out);
+}
 owing = [];
+const lost = run([], { refuse: route => route === "repos/o/r/issues" });
+ok(lost.status === 0 && /::warning::.*private run/iu.test(lost.out) && !leaks(lost.out),
+  "a failed notice write leaves the job a private-run warning without naming anything it cleaned", lost.out);
+{
+  const project = path.join(tmp, "core-manifest.md");
+  const account = { login: "o", type: "User" };
+  const org = { ...account, type: "Organization" };
+  const row = "| *owner's account* | `project-owner` |";
+  const answer = { assignees: [{ login: "project-owner", type: "User" }] };
+  const missing = run([], { account, answer });
+  ok(!missing.edits.some(e => e.route.endsWith("/assignees")) && /could not verify assignment/iu.test(missing.out),
+    "an unreadable project root gives no identity fallback");
+  for (const [manifest, host] of [
+    ["| *owner's account* | missing-ticks |", account], [row + "\n" + row, account],
+    ["", { ...account, login: "different" }], [row.replace("project-owner", "o"), org], [row, org],
+  ]) {
+    fs.writeFileSync(project, manifest);
+    const r = run([], { top: tmp, account: host, answer });
+    const add = r.edits.find(e => e.route.endsWith("/assignees"));
+    ok((manifest === row ? add?.payload.assignees.join() === "project-owner" : !add)
+      && /could not verify assignment/iu.test(r.out) === !add && /notify/iu.test(r.out)
+      && !r.out.includes("project-owner") && !leaks(r.out),
+      "the job honours a named person in an organisation and never guesses past a bad recipient", r.out);
+  }
+  // The organisation holds the repository. Its named owner can also file a notice by hand.
+  fs.writeFileSync(project, row);
+  const claim = { number: 41, title: OWED, labels: ["by:look", "needs-owner"], user: { login: "PROJECT-OWNER" } };
+  const later = { ...claim, number: 39, labels: ["by:look", { name: "later" }], assignees: [{ login: "helper" }] };
+  const team = { top: tmp, account: org, answer };
+  const noticeWrite = e => e.method === "POST" || /\/issues\/(39|41)$/u.test(e.route);
+  for (const existing of [[later], [claim, later], [later, claim]]) {
+    owing = existing;
+    const r = run([], team);
+    ok(!r.edits.some(noticeWrite) && r.out.includes(keepHold) && !leaks(r.out),
+      "the team owner's deferred private notice survives even beside another open notice", r.out);
+  }
+  owing = [claim];
+  const named = run([], team);
+  ok(named.edits.some(e => e.route === "repos/o/r/issues/41" && e.method === "PATCH") &&
+    named.edits.some(e => e.route === "repos/o/r/issues/41/assignees" && e.payload.assignees.join() === "project-owner") &&
+    !named.edits.some(e => e.route.endsWith("/issues")) && !leaks(named.out),
+    "the team owner's active notice is updated and assigned in place", named.out);
+  owing = [{ ...claim, user: { login: "o" } }];
+  const namespace = run([], team);
+  ok(!namespace.edits.some(e => e.route.includes("/issues/41")) && !leaks(namespace.out),
+    "the organisation's name cannot identify a notice filed by a person", namespace.out);
+  fs.writeFileSync(project, row + "\n" + row);
+  owing = [later];
+  const uncertain = run([], team);
+  ok(!uncertain.edits.some(noticeWrite) && /::warning::.*private run.*Notify the owner/iu.test(uncertain.out) && !leaks(uncertain.out),
+    "unreadable filing identity leaves a warning instead of risking another private notice", uncertain.out);
+  fs.writeFileSync(project, row);
+  owing = [];
+}
 ok(!run(["--dry"]).edits.length && !run([], { extra: [], now: Object.fromEntries(Object.keys(byRoute).map(r => [r, { ...byRoute[r], title: "Plain", body: "Plain." }])) }).edits.some(e => e.method === "POST"), "a dry run, or one that took nothing out, opens no issue");
 
 // a row of GitHub's answers not of its shape is left out (floor topic 5)

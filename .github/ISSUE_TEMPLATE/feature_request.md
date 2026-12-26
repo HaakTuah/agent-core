@@ -3,7 +3,6 @@ name: Idea for the core
 about: A rule, hook or check the core lacks, or one that would hold better written another way
 title: ''
 labels: enhancement
-assignees: HaakTuah
 
 ---
 

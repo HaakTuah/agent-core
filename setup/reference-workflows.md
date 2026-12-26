@@ -17,7 +17,7 @@ The [workflow call](../README.md#how-a-project-takes-the-core) gives the pin and
   `signatures.yml` and `nuget.yml` run the same steps, each in a job of its own, for a project that calls them.
 - **A project whose orchestrator does not wake every day** also has a `look.yml` of its own, as its template has it
   (a daily schedule or a start by hand, and one job that may read the repository, its pull requests, checks and
-  statuses, and write issues), calling the core's `look.yml`: it keeps one issue open for the owner while the core has
+  statuses, and write issues), calling the core's `look.yml`: it opens an unassigned issue while the core has
   moved past the project's pin ([point 1](reference-adoption.md#how-a-project-takes-the-core); `core/scripts/core-moved.mjs`), then runs the scheduled look
   (`core/scripts/look.mjs`, `roles/orchestrator.md`), and opens no pull request, since one a workflow opens gets
   no checks. Once a month, with the state report, the look asks the registries again of every package the project
@@ -29,6 +29,9 @@ The [workflow call](../README.md#how-a-project-takes-the-core) gives the pin and
   session started with no orchestrator asks the same at its start
   (`core/scripts/core-moved.mjs`, with `--dry`) and syncs first where the core has moved ("Sessions" in
   `roles/shared/work-flow.md`), so that issue is the backstop for the days no session starts.
+  The same dry command checks open notices without writing, even after a successful daily job.
+  Verify new requests, gaps and job warnings privately against pending and reported decisions
+  (`tasks/tools.md`, "Owner decisions"). An assignment or job log cannot confirm a briefing.
 - **Only a sync PR moves those pins.** For existing calls the sync first compares the reusable workflows.
   When one workflow calls both `queue-only.yml` and `security-review.yml`,
   a change to either moves both pins together. A standalone call moves to the new pin only if its workflow

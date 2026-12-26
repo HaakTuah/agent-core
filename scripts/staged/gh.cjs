@@ -168,6 +168,16 @@ if ((m = /^issues\/(\d+)\/comments$/.exec(rest))) {
   if (method === "GET") out(page(state.comments.filter(c => c.issue === i.number)));
   if (method === "POST") { const c = { id: next() * 1000, issue: i.number, user, body: String(body.body ?? ""), created_at: now(), updated_at: now() }; state.comments.push(c); record(i, c.id); out(c); }
 }
+if ((m = /^issues\/(\d+)\/assignees$/.exec(rest)) && method === "POST") {
+  const i = issueByNumber(Number(m[1]));
+  if ("assignees" in body && Array.isArray(body.assignees)) {
+    const logins = new Set([...(i.assignees ?? []).map(a => a.login), ...body.assignees]);
+    i.assignees = [...logins].map(login => ({ login }));
+    record(i);
+    out(asIssue(i));
+  }
+  fail(422, "Expected a list of assignees");
+}
 if ((m = /^issues\/(\d+)\/labels(?:\/(.+))?$/.exec(rest))) {
   const i = issueByNumber(Number(m[1]));
   const sync = () => { const p = state.pulls.find(x => x.number === i.number); if (p) p.labels = i.labels; };

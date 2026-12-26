@@ -140,7 +140,7 @@ ok(cameOn("") === SINCE && cameOn("2026-11-10T09:00:00+00:00") === SINCE && came
   "items and comments are read from the day the project's copy gained the check, never before the rule came", cameOn("2027-02-01T10:00:00+01:00\n2027-01-05T08:00:00Z"));
 ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One state label")).what), "the state's mend names one for another account's issue too");
 
-// (an issue the owner's account filed, labelled bug or enhancement, has a heading of its template and an assignee; #554)
+// (template headings for owner-filed bugs and enhancements, unread assignees, #554 and #3315)
 {
   const tmp = scratchDir("labels-templates-");
   try {
@@ -187,9 +187,9 @@ ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One
       issue(58, "No headings.", ["bug"], { user: other, assignees: [] }),
       issue(59, "No headings.", ["BUG"]),
     ] }).find(f => f.what.startsWith("The headings of its template"));
-    ok(listed?.items.join() === "#51 (no heading of its template),#53 (no heading of its template),#54 (no heading of its template),#55 (no assignee),#56 (no heading of its template, no assignee),#59 (no heading of its template)",
-      "an issue labelled bug (its label in any case) with none of its template's headings is listed, one in a comment or of another template's counting for none; one with no assignee too; another kind and another account's issue are not read", JSON.stringify(listed));
-    ok(/\.github\/ISSUE_TEMPLATE\//.test(listed?.what) && /assign it to the owner's account/.test(listed?.what), "its mend names the templates' folder and the assignee to set");
+    ok(listed?.items.join() === "#51 (no heading of its template),#53 (no heading of its template),#54 (no heading of its template),#56 (no heading of its template),#59 (no heading of its template)",
+      "bug labels ignore case. Missing headings are flagged regardless of assignment. Hidden or unrelated headings cannot satisfy the check", JSON.stringify(listed));
+    ok(/\.github\/ISSUE_TEMPLATE\//.test(listed?.what) && !/assign it/.test(listed?.what), "its mend names the templates' folder without prescribing blanket assignment");
     ok(check({ owner, have: all, issues: [issue(51, "No headings.", ["bug"])] }).every(f => !f.what.startsWith("The headings of its template")), "where no template gives the label, no heading is asked");
     // #2008: use the checked-out templates and all of the issue's assignees, even for older open issues.
     const reading = templatesIn();
@@ -197,13 +197,23 @@ ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One
       .find(f => f.what.startsWith("The headings of its template"));
     const ideaHeading = "**What it is**\nAn idea.", bugHeading = "**What happened**\nIt broke.";
     const ownRead = `${ideaHeading}\n\n### WHAT TO READ: ###`;
-    const assignment = ownerIssues([
-      issue(75, ownRead, ["enhancement"], { assignees: [other, me], assignee: other }),
-      issue(76, ownRead, ["enhancement"], { assignees: [other], assignee: me }),
-      issue(77, ownRead, ["enhancement"], { assignees: [], assignee: me }),
-    ]);
-    ok(assignment?.items.join() === "#76 (owner's account is not an assignee),#77 (no assignee)",
-      "all assignees are checked, ignoring case and the singular assignee field", JSON.stringify(assignment));
+    const decision = (n, assignees, extra = {}) => issue(n, ownRead, [], {
+      labels: L("needs-owner", "by:owner", "question"), assignees, assignee: me, ...extra,
+    });
+    const assignment = check({ owner, have: all, templates: reading, issues: [
+      decision(75, [other, me], { assignee: other }),
+      decision(76, [other], { labels: L("needs-owner", "by:owner", "enhancement") }),
+      decision(77, []), decision(78, [], { user: other, labels: L("needs-owner") }),
+      decision(79, [null]), decision(80, [], { labels: L("on-hold", "by:owner", "enhancement") }),
+      decision(81, [other], { labels: L("queued", "by:owner", "enhancement") }),
+      decision(82, undefined, { labels: L("needs-owner", "by:look", "enhancement") }),
+      decision(83, [me, { login: [owner] }], { user: other, labels: L("needs-owner") }),
+    ] });
+    const advice = report(assignment, "someone/example");
+    ok(assignment.flatMap(f => f.items).join() === "#79 (issue assignees unread),#82 (issue assignees unread),#83 (issue assignees unread)" &&
+      /personal decision/iu.test(advice) && /assign the responsible owner/iu.test(advice) && /notify|tell|brief/iu.test(advice),
+      "needs-owner alone says nothing about assignment. Report unread assignees across senders and preserve personal guidance", advice);
+    ok(!/among its assignees/u.test(report([], "someone/example")), "a clean report makes no claim of universal assignment");
     const headings = ownerIssues([
       issue(78, bugHeading, ["BUG"], { created_at: early }),
       issue(79, `${ideaHeading}\n\n<!--\n**What to read**\n-->\n\n~~~\n## What to read\n~~~\n\n> **What to read**`, ["enhancement"]),
@@ -219,15 +229,15 @@ ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One
     ok(malformedHeadings?.items.join() === '#100 (no "What to read" heading),#101 (no "What to read" heading),#102 (no "What to read" heading),#103 (no "What to read" heading)'
       && asked(readingCases[0].body).length === 0 && readingCases.slice(-3).every(i => asked(i.body).join() === "test"),
       "the required heading must render as bold or ATX Markdown and the normal forms deliver their kind to the reader", JSON.stringify(malformedHeadings));
-    ok(/add "What to read" with the kinds/.test(headings?.what) && /assign it to the owner's account/.test(headings?.what),
-      "the report gives the mend for both findings", headings?.what);
+    ok(/add "What to read" with the kinds/.test(headings?.what) && !/assign it/.test(headings?.what),
+      "the heading mend asks for the missing reading only", headings?.what);
     const unread = ownerIssues([
       issue(83, undefined, ["enhancement"], { assignees: [] }),
       issue(84, null, ["enhancement"], { assignees: [null, other] }),
       issue(85, ownRead, ["enhancement"], { assignees: undefined, assignee: me }),
       issue(86, 1234, ["enhancement"], { assignees: "someone" }),
     ]);
-    ok(unread?.items.join() === '#83 (issue body unread, no assignee),#84 (no heading of its template, no "What to read" heading, issue assignees unread),#85 (issue assignees unread),#86 (issue body unread, issue assignees unread)',
+    ok(unread?.items.join() === '#83 (issue body unread),#84 (no heading of its template, no "What to read" heading, issue assignees unread),#85 (issue assignees unread),#86 (issue body unread, issue assignees unread)',
       "unread REST fields are identified apart from readable fields; a null body is empty", JSON.stringify(unread));
     const data = [
       issue(90, { toString: 0 }, ["enhancement"], { assignees: [], labels: L("later", "by:owner", "enhancement") }),
@@ -240,7 +250,7 @@ ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One
     let output;
     try { output = report(check({ ...snapshot, owner, have: all }), "someone/example"); }
     catch (e) { output = e.name; }
-    ok(output.includes('#90 (issue body unread, no assignee), #91 (issue author unread), #92 (issue author unread), #93 (no "What to read" heading, owner\'s account is not an assignee), #94 (issue assignees unread)')
+    ok(output.includes('#90 (issue body unread), #91 (issue author unread), #92 (issue author unread), #93 (no "What to read" heading), #94 (issue assignees unread)')
       && output.includes("nothing fails") && !output.includes("toString"),
       "a malformed REST field is unread without losing another field or an adjacent issue", output);
     // (a bug says how to make it happen, under its template's heading, in words other than the template's own)

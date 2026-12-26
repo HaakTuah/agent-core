@@ -12,8 +12,8 @@
 //     not "The session's view (not a decision)";
 //   - an open issue the *owner's account* filed, labelled `enhancement` or `bug`, with none of the headings of the
 //     template that gives that label (.github/ISSUE_TEMPLATE/, read as text: a Markdown heading or a line wholly in
-//     bold), without its "What to read" heading where the template asks for it, or without the owner's account among
-//     its assignees (#554, #2008). It reports unread issue fields and templates. Which kinds to read and whether
+//     bold), or without its "What to read" heading where asked (#554, #2008). Report unread templates
+//     and issue fields, including unread assignees on needs-owner issues (#3315). Which kinds to read and whether
 //     the issue was searched for first still take a reading;
 //   - from REPLAY_SINCE, an open bug the owner's account filed with no text under its template's heading that asks how
 //     to make it happen (labels.json's "replay") other than the template's own (tasks/bugs.md, "A bug report says how
@@ -96,7 +96,7 @@ const headings = body => lines(body).map(heading).filter(Boolean);
 export const strayViews = body => headings(body).filter(h => /\bviews?\b/i.test(h) && h !== LIST.headings.view);
 // A heading as the template check compares it: its case, its spaces and a colon at its end left aside.
 export const norm = h => h.toLowerCase().replace(/\s+/g, " ").replace(/:$/, "").trim();
-// The kinds of issue whose template's headings and assignee are read (roles/shared/inbox.md, "Issues are the way in").
+// The kinds of issue whose template's headings are read (roles/shared/inbox.md, "Issues are the way in").
 export const TEMPLATED = ["enhancement", "bug"];
 const READING_HEADING = "What to read";
 const readingHeading = norm(READING_HEADING);
@@ -259,7 +259,7 @@ export function check({ issues, comments = [], notes = new Map(), owner, have, s
   const count = (i, list) => names(i).filter(n => list.includes(n)).length;
   const fresh = at => String(at ?? "") >= since;
   const ctx = { issues, comments, notes, have, mine, names, count, fresh, templates, ...threadEvidence(comments, notes, mine) };
-  const found = [listedLabels, stateLabels, senderLabels, templateHeadings, replaySteps, unreadTemplates, foundLines, commentOpeners, strayViewItems, ...(core ? [] : [standInMarks]), verdictSureness, standInNo, currentTexts]
+  const found = [listedLabels, stateLabels, senderLabels, templateHeadings, unreadAssignments, replaySteps, unreadTemplates, foundLines, commentOpeners, strayViewItems, ...(core ? [] : [standInMarks]), verdictSureness, standInNo, currentTexts]
     .map(part => part(ctx)).filter(f => f.items.length);
   found.push(...unmarked(ctx));
   if (ctx.unread.size) found.push({ what: "Issue or comment fields needed to check corrections or owner feedback were unread. Read these records on GitHub and run the check again before acting", items: [...ctx.unread] });
@@ -282,10 +282,12 @@ function senderLabels({ issues, mine, count }) {
     items: issues.filter(i => mine(i.user) && count(i, SENDERS) !== 1).map(i => `#${i.number}`) };
 }
 
-function assignmentProblem(assignees, mine) {
-  if (!Array.isArray(assignees) || assignees.some(u => !loginOf(u))) return "issue assignees unread";
-  if (assignees.some(mine)) return null;
-  return assignees.length ? "owner's account is not an assignee" : "no assignee";
+const assigneesUnread = i => !Array.isArray(i.assignees) || i.assignees.some(u => !loginOf(u));
+
+// Intake, debt advisories and personal requests share needs-owner. The label cannot establish responsibility.
+function unreadAssignments({ issues, names }) {
+  const items = issues.filter(i => names(i).includes("needs-owner") && assigneesUnread(i)).map(i => `#${i.number} (issue assignees unread)`);
+  return { what: `Read the assignees on GitHub before acting. Keep existing claims. For a personal decision or action, assign the responsible owner, verify and notify per "Owner decisions" even if assignment fails`, items };
 }
 
 function headingProblems(i, want) {
@@ -314,11 +316,10 @@ function templateHeadings({ issues, mine, names, templates }) {
     if (!mine(i.user)) continue;
     const want = new Set(labels.flatMap(k => [...(templates.labels.get(k) ?? [])]));
     const why = headingProblems(i, want);
-    const assignment = assignmentProblem(i.assignees, mine);
-    if (assignment) why.push(assignment);
+    if (!names(i).includes("needs-owner") && assigneesUnread(i)) why.push("issue assignees unread");
     if (why.length) items.push(`#${i.number} (${why.join(", ")})`);
   }
-  return { what: `The headings of its template (.github/ISSUE_TEMPLATE/, the one whose labels give it ${TEMPLATED.join(" or ")}) and the owner's account among its assignees, on each open issue the owner's account filed with either label (core/roles/shared/inbox.md, "Issues are the way in"): use the template's headings, add "${READING_HEADING}" with the kinds where the template asks for it, and assign it to the owner's account. Where a field is unread, run the check again where GitHub returns it`,
+  return { what: `The headings of its template (.github/ISSUE_TEMPLATE/, the one whose labels give it ${TEMPLATED.join(" or ")}) on each open issue the owner's account filed with either label (core/roles/shared/inbox.md, "Issues are the way in"): use the template's headings and add "${READING_HEADING}" with the kinds where the template asks for it. Where a field is unread, run the check again where GitHub returns it`,
     items };
 }
 
@@ -425,7 +426,7 @@ function currentTexts({ issues, notes, mine, names, complete }) {
 export const report = (found, repo) => found.length
   ? [`The labels and openers in ${repo} (core/scripts/labels.mjs): ${found.length} kind(s) to mend, each a task an agent takes alone; nothing fails or waits on it.`,
     ...found.map(f => `- ${f.what}: ${f.items.join(", ")}.`)].join("\n")
-  : `The labels and openers in ${repo}: every label of the list stands, each open issue has its state and sender, each idea or bug the owner's account filed has the owner's account among its assignees and the template headings checked where asked, each such bug says how to make it happen where asked, and each agent's item and comment since the rule came opens as the list says.`;
+  : `The labels and openers in ${repo}: every label of the list stands, each open issue has its state and sender, each idea or bug the owner's account filed has the template headings checked where asked, each such bug says how to make it happen where asked, and each agent's item and comment since the rule came opens as the list says.`;
 
 // The day the rule came for the copy here, as git's history holds it: the day the copy gained this file (the core's own
 // path, or a project's copy), never before SINCE. A shallow clone shows its oldest commits adding every file: an add

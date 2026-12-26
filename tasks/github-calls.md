@@ -43,7 +43,9 @@ its PR's "Readings taken":
 - issues: the inbox's files (`roles/shared/inbox.md`, `core/scripts/inbox.mjs`);
 - labels: in those files, the `State:` and `By:` lines above an item's headings; on GitHub, skipped and reported;
 - the daily job: the orchestrator's wake runs the look (`roles/orchestrator.md`); with no orchestrator, a
-  builder session runs `core/scripts/look.mjs` at its start, which does nothing where it ran within the day;
+  builder runs `core/scripts/look.mjs` at startup. Within 20 hours of a run it gives only the hand-off.
+  With a working job the usual `core/scripts/core-moved.mjs --dry` shows leads too.
+  Verify leads and gaps under "Owner decisions" (`tasks/tools.md`), including failed writes.
 - a review app: use a qualified independent session for any uncovered judgment the project allows it
   to supply (`tasks/reviews.md`, points 1 and 2). Leave disabled apps alone and wait for actual starts;
 - statuses and checks: the session runs the suites and the core's checks itself, from the project's root, and its
@@ -54,4 +56,4 @@ It does not mean a check guarding against harm is passed over: one that cannot r
 says, and the owner is told. A check that needs a secret of the host's or a run on the host itself (the
 personal-terms check first) has no stand-in: its PR waits unmerged until it passes there (floor rules 11 and
 12). Reason: a project whose host lacked one part stood still where the repository could
-carry it. Held by nothing yet: a part out of reach leaves no mark a check reads.
+carry it. Held in part by the startup and look tests. A part out of reach leaves no mark a check reads.
