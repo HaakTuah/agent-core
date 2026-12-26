@@ -32,6 +32,10 @@ git(core, "tag", "release-04", c4); // (not a release's name)
 git(core, "tag", "v9", c4);
 dir = fetched();
 ok(releasesIn(dir).map(r => `${r.name}@${r.sha}`).join() === `release-2@${c3},release-1@${c2}`, "the releases are the tags of that name on main's commits, the newest first", releasesIn(dir).map(r => r.name).join());
+let unread = "";
+try { releasesIn(dir, "refs/heads/missing"); } catch (e) { unread = e.message; }
+ok(unread.includes("release-1") && unread.includes("Mend:"), "an unreadable line of history gives no empty list of releases", unread);
+ok(releasesIn(dir, c2).map(r => r.name).join() === "release-1", "a readable earlier history excludes later tags");
 ok(newestRelease(c1, dir).name === "release-2" && newestRelease(c1, dir).sha === c3 && newestRelease(c1, dir).moved, "a pin before the newest release is behind it");
 ok(!newestRelease(c3, dir).moved && !newestRelease(c4, dir).moved, "a pin at the newest release, or past it on main, has nothing to take");
 ok(!newestRelease(side, dir).moved && !newestRelease("f".repeat(40), dir).moved, "a pin that is no commit of main moves nowhere (core.yml fails such a project by itself)");

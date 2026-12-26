@@ -17,6 +17,7 @@ import { aCommit, aRepository, logged } from "./guards.mjs";
 import { slotRows } from "./manifest-rows.mjs";
 import { repoOf } from "./inbox.mjs";
 import { MIB, ownText } from "./own-read.mjs";
+import { own } from "./own-mend.mjs";
 import { MODULES, THERE, leftOut } from "./reading.mjs";
 import { elsewhere, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -122,8 +123,10 @@ export function fetchCore(dir, url = `https://github.com/${CORE}`) {
   git(["fetch", "-q", "--no-tags", url, "+refs/heads/main:refs/heads/main", "+refs/tags/release-*:refs/tags/release-*"], dir);
 }
 
+const ancestry = (older, newer) => ["merge-base", "--is-ancestor", older, newer];
+
 // Whether the commit `older` is `newer` or one it came from; false too where either is no commit there.
-export const past = (older, newer, dir) => SHA.test(older) && holds(["merge-base", "--is-ancestor", older, newer], dir);
+export const past = (older, newer, dir) => SHA.test(older) && holds(ancestry(older, newer), dir);
 
 // The pins the manifest named before `pin`, read from the project's history at `rev` (the sync's HEAD, the proof's
 // base), newest first, `rev` itself first: each other commit of the core's main, fetched to `dir`, that a "Core:" line
@@ -141,13 +144,34 @@ export function pinsBefore(manifest, pin, dir, rev = "HEAD") {
   return pins;
 }
 
+const unreadable = name => new Error(own`Git could not verify the history of ${name}. Mend: check that main and the release tags were fetched with their full history, then try again.`);
+
+// Only an ordinary exit 1 can be a negative answer. Keep Git's own guard refusal and its mend intact.
+function readHistory(dir, name, args) {
+  try { return git(args, dir); }
+  catch (e) {
+    if (e.refused) throw e;
+    if (e.status === 1 && !e.signal && !e.code) return null;
+    throw unreadable(name);
+  }
+}
+
+function releaseCommit(dir, name) {
+  const ref = `refs/tags/${name}`;
+  const sha = readHistory(dir, name, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+  if (sha && SHA.test(sha)) return sha;
+  // A failed commit lookup alone cannot distinguish a noncommit tag from a missing object.
+  if (sha === null && ["tree", "blob"].includes(readHistory(dir, name, ["cat-file", "-t", `${ref}^{}`]))) return null;
+  throw unreadable(name);
+}
+
 // Every tag there with a release's name, by its number, lowest first, with the commit it stands on: followed through
 // to a commit however the tag was made (a tag of a tag too), so a release is never anything but a commit; null where
 // it leads to none.
 export function namedReleases(dir) {
   return git(["for-each-ref", "--format=%(refname:strip=2)", "refs/tags/"], dir).split("\n")
     .map(name => ({ name, n: Number(RELEASE.exec(name)?.[1]) })).filter(r => Number.isSafeInteger(r.n))
-    .map(r => { let sha = null; try { sha = git(["rev-parse", "--verify", "--quiet", `refs/tags/${r.name}^{commit}`], dir); } catch { /* (no commit) */ } return { ...r, sha: SHA.test(sha ?? "") ? sha : null }; })
+    .map(r => ({ ...r, sha: releaseCommit(dir, r.name) }))
     .sort((a, b) => a.n - b.n);
 }
 
@@ -155,11 +179,13 @@ export function namedReleases(dir) {
 // counts only where its name is a release's, its commit is one of `line` (main, or another commit whose history is
 // read, as adoption.mjs reads a commit measured), and it is at or past the release numbered before it: a tag on
 // anything else, or one numbered high on an older commit by mistake, is no release, so the newest by number is always
-// the newest in that history too.
+// the newest in that history too. Unlike a project pin, each release's history must be readable.
 export function releasesIn(dir, line = "refs/heads/main") {
   const kept = [];
   for (const r of namedReleases(dir)) {
-    if (r.sha && past(r.sha, line, dir) && (!kept.length || past(kept.at(-1).sha, r.sha, dir))) kept.push(r);
+    if (!r.sha || readHistory(dir, r.name, ancestry(r.sha, line)) === null) continue;
+    if (kept.length && readHistory(dir, r.name, ancestry(kept.at(-1).sha, r.sha)) === null) continue;
+    kept.push(r);
   }
   return kept.reverse();
 }

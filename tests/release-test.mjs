@@ -7,7 +7,8 @@
 // modules only.
 //
 //   node tests/release-test.mjs
-import { spawnSync } from "node:child_process";
+import child, { spawnSync } from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,6 +47,41 @@ git(core, "tag", "v9", c4);
 dir = fetched();
 const coming = next(dir);
 ok(coming.name === "release-4" && coming.sha === c4 && coming.before.name === "release-2" && coming.asks.length === 0, "the next release stands on main's newest commit, numbered after every tag with a release's name, the one that is no release too, so its name is never taken");
+
+// If a single read loses release-2, its own commit looks eligible for a new tag.
+const onMain = ["--is-ancestor", c3, "refs/heads/main"], peel = ["refs/tags/release-2^{commit}"];
+for (const [what, tail, fault] of [
+  ["failed main ancestry check", onMain, { status: 128 }],
+  ["failed release order check", ["--is-ancestor", c2, c3], { status: 128 }],
+  ["signal", onMain, { status: 1, signal: "SIGTERM" }],
+  ["process error", onMain, { status: 1, code: "ETIMEDOUT" }],
+  ["Git guard refusal", onMain, { refused: true }],
+  ["missing tag target", peel, { status: 1 }],
+  ["failed tag lookup", peel, { status: 128 }],
+  ["truncated commit ID", peel, null],
+]) {
+  const run = child.execFileSync, failure = Object.assign(new Error("unreadable history"), fault);
+  let injected = false, error, plan;
+  try {
+    child.execFileSync = (cmd, args, options) => {
+      if (!injected && cmd === "git" && tail.every((arg, i) => args.at(i - tail.length) === arg)) {
+        injected = true;
+        if (!fault) return "truncated\n";
+        throw failure;
+      }
+      return run(cmd, args, options);
+    };
+    syncBuiltinESMExports();
+    plan = next(dir, c3);
+  } catch (e) { error = e; }
+  finally { child.execFileSync = run; syncBuiltinESMExports(); }
+  const refused = fault?.refused ? error === failure : error?.message.includes("release-2") && ownMendOf(error.message)?.includes("history");
+  ok(injected && refused, `a ${what} stops the plan before it can repeat release-2`, error?.message || JSON.stringify(plan));
+}
+git(dir, `--git-dir=${dir}`, "tag", "release-4", `${c3}:n`);
+const recovered = next(dir, c4);
+ok(next(dir, c3) === null && recovered.before.name === "release-2" && recovered.name === "release-5",
+  "a fresh read recognises the released commit and reserves even a blob tag's number");
 
 // a tag of a tag, and a number out of main's order
 git(core, "tag", "-a", "-m", "inner", "inner", c4);
