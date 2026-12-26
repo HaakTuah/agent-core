@@ -59,6 +59,8 @@ const root = path.dirname(path.dirname(fileURLToPath(new URL("../scripts/before-
     const result = check(ref);
     ok(result.status === 1 && result.out.includes(`${sample}:1 reads past the one reader`) && mended(result.out),
       `the reader catches a nested script when ${why}`, result.out);
+    ok(result.out.includes("tests/git-guard-test.mjs is missing or unsafe") === (ref !== note),
+      `only uncertain scope also requires the missing process check when ${why}`, result.out);
   }
   put(sample, 'import { ownText } from "../own-read.mjs"; ownText("x");');
   commit();
@@ -104,7 +106,7 @@ function linkForCase(target, file, proof) {
   }
 }
 
-// Start empty. The two checks need the actual scripts, hook settings and tests, never checkout links.
+// Start empty. The checks need the actual scripts, hook settings and tests, never checkout links.
 {
   const { fresh, env, git, run, tmp } = scratchRepositories("ready-writers-");
   const core = fresh("core");
@@ -123,12 +125,51 @@ function linkForCase(target, file, proof) {
     if (name.endsWith("-test.mjs") && name !== "mend-test.mjs") copy(`tests/${name}`);
   }
   const commit = () => { git(core, "add", "-A"); git(core, "commit", "-qm", "change"); return git(core, "rev-parse", "HEAD"); };
-  const check = base => { env.BASE_SHA = base; return run(core, path.join(root, "core-changes/ready-inventory.mjs")); };
+  const check = (base, dir = core) => { env.BASE_SHA = base; return run(dir, path.join(root, "core-changes/ready-inventory.mjs")); };
   const sample = path.join(core, "scripts/sample.mjs");
   createFixtureFile(sample, "// no writes");
   createFixtureFile(path.join(core, "tests/mend-test.mjs"), "// inventory");
   createFixtureFile(path.join(core, "README.md"), "note");
   const base = commit();
+  // A Git caller need not import child_process directly. Inspect its source without running it.
+  const caller = 'import { gitSync } from "./git-entry.mjs";\n';
+  const guard = 'import { guardProcess } from "./revision.mjs";\n';
+  const body = 'throw new Error("do not run the sample");\n';
+  fs.writeFileSync(sample, caller + body);
+  const omitted = commit();
+  const missingGuard = check(base);
+  ok(missingGuard.status === 1 && missingGuard.out.includes("sample.mjs") && missingGuard.out.includes("./revision.mjs")
+    && missingGuard.out.includes("guardProcess();") && mended(missingGuard.out),
+    "a script using the Git entry without the guard gets the import and call to add", missingGuard.out);
+  fs.appendFileSync(path.join(core, "README.md"), "\n");
+  const noteOnly = commit();
+  const unrelated = check(omitted);
+  ok(unrelated.status === 0 && unrelated.out === "", "a note alone does not run the process check", unrelated.out);
+  fs.writeFileSync(sample, caller + guard + body + "guardProcess();");
+  const late = commit();
+  const order = check(noteOnly);
+  ok(order.status === 1 && order.out.includes("sample.mjs") && order.out.includes("first statement") && mended(order.out),
+    "calling the guard after other code still fails before ready", order.out);
+  fs.writeFileSync(sample, caller + guard + "guardProcess();\n" + body);
+  commit();
+  const guarded = check(late);
+  ok(guarded.status === 0 && guarded.out === "", "a guard immediately after the imports passes quietly", guarded.out);
+  // A fresh checkout can write a link's target ("note") as an ordinary file, even without link privileges.
+  const target = git(core, "hash-object", "-w", "README.md");
+  for (const proof of ["scripts/sample.mjs", "tests/git-guard-test.mjs"]) {
+    git(core, "update-index", "--cacheinfo", `120000,${target},${proof}`);
+    const tree = git(core, "write-tree");
+    git(core, "restore", "--staged", "--", proof);
+    const linked = git(core, "commit-tree", tree, "-p", "HEAD", "-m", "linked input");
+    const plain = path.join(tmp, `plain-${path.basename(proof)}`);
+    git(core, "-c", "core.symlinks=false", "worktree", "add", "-q", "--detach", plain, linked);
+    ok(git(plain, "ls-tree", "HEAD", "--", proof).startsWith("120000 ") && fs.lstatSync(path.join(plain, proof)).isFile(),
+      `Git checked out the committed link at ${proof} as a plain file`);
+    const result = check(late, plain);
+    const reason = proof.startsWith("tests/") ? "is missing or unsafe" : "without links";
+    ok(result.status === 1 && result.out.includes(proof) && result.out.includes(reason) && mended(result.out),
+      `the process check refuses a committed link at ${proof} even as a plain file`, result.out);
+  }
   fs.writeFileSync(sample, 'import fs from "node:fs"; fs.writeFileSync("scratch", "test");');
   const changed = commit();
   const result = check(base);
@@ -146,6 +187,8 @@ function linkForCase(target, file, proof) {
     const linked = check(listed);
     ok(linked.status === 1 && linked.out.includes(`${proof} is missing or unsafe`) && mended(linked.out),
       `a link outside the committed core cannot supply ${proof} to the writer list`, linked.out);
+    if (proof === "scripts/sample.mjs") ok(linked.out.includes("the process check") && linked.out.includes("without links"),
+      "the process check also refuses a linked script", linked.out);
     git(core, "restore", "--source", listed, "--", proof);
   }
   for (const text of ["// silent", 'console.log("ok   partial");', 'console.log("ok   0 assertions on the list of the core\'s writers");',
