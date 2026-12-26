@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Last line: yes
+# Done: Never run or install downloaded Node unless its SHA-256 matches the checksum for the pinned version and this machine's architecture.
 # The Node every project's cloud machines run the core's scripts on ("Node" in tasks/updates.md). The machine's own is
 # kept where it is at or above the least long-term line, the major version in the core's `.node-least`
 # (`core/.node-least` in a project), on which the core's suites run beside the pin (#526); otherwise the exact version in
