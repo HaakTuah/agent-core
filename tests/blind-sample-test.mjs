@@ -5,7 +5,9 @@
 //
 //   node tests/blind-sample-test.mjs
 import { HEADING, lines, measure, outcomesFrom } from "../scripts/outcomes.mjs";
-import { COUNT, LINES, TITLE as BLIND_TITLE, answersOf, bodyOf, draw, drawOf, earlierOf, laidOut, line as blindLine, reader as blindReader, shareOf } from "../scripts/blind-sample.mjs";
+import { COUNT, LINES, TITLE as BLIND_TITLE, answersOf, bodyOf, draw, drawOf, earlierOf, laidOut, line as blindLine, reader as blindReader, shareNow, shareOf } from "../scripts/blind-sample.mjs";
+import { keepIssues, mine } from "../scripts/look-keep.mjs";
+import { dueNow } from "../scripts/look.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1200)}`}`); } };
@@ -54,12 +56,80 @@ const ghOf = issues => route => (route.includes("/issues?") ? (route.includes("p
 const fresh = blindReader({ repo: "o/n", at: "2026-11-01T05:12:34.567Z", gh: ghOf([]) });
 ok(fresh.title === BLIND_TITLE && fresh.owner === true && drawOf(fresh.body)?.month === "2026-10" && drawOf(fresh.body).drawn === "2026-11-01T05:12:34Z" && drawOf(fresh.body).pulls.length === 2,
   "the look's reader lays out the month before's draw on the month's first run, needs-owner, drawn at that run", fresh.body?.slice(-120));
-const rolled = blindReader({ repo: "o/n", at: "2026-12-01T05:00:00Z", gh: ghOf([{ number: 3, title: BLIND_TITLE, body: fresh.body }]) });
+const kept = { number: 3, title: BLIND_TITLE, body: fresh.body, user: { login: "github-actions[bot]" },
+  state: "open", labels: [{ name: "by:look" }, { name: "needs-owner" }] };
+const rolled = blindReader({ repo: "o/n", at: "2026-12-01T05:00:00Z", gh: ghOf([kept]) });
 ok(drawOf(rolled.body)?.month === "2026-11" && earlierOf(rolled.body).map(d => d.month).join() === "2026-10", "the next month's draw keeps the one it replaces noted", rolled.body?.slice(-200));
-const stands = blindReader({ repo: "o/n", at: "2026-11-09T05:00:00Z", gh: ghOf([{ number: 3, title: BLIND_TITLE, body: fresh.body }]) });
+const stands = blindReader({ repo: "o/n", at: "2026-11-09T05:00:00Z", gh: ghOf([kept]) });
 ok(stands.unread && !stands.body && blindReader({ repo: "o/n", at: "2026-11-09T05:00:00Z", gh: () => { throw new Error("403"); } }).unread && blindReader({ at: "2026-11-09T05:00:00Z" }) === null,
   "on later runs of the month the issue stands as it is; where GitHub does not answer, nothing is changed", JSON.stringify(stands));
 
+// The answer came after the first draw and before the next ordinary run.
+const live = { ...kept, number: 7, user: me, body: sample };
+const old = { ...kept, number: 8, state: "closed", body: bodyOf("2026-09", "2026-10-01T05:00:00Z", [3], () => []) };
+const again = issues => blindReader({ repo: "o/n", owner: me.login, at: at(7), gh: ghOf(issues) });
+for (const twin of [old, { ...old, state: "open", user: { login: "someone" } }]) {
+  const result = again([twin, live]);
+  const after = shareOf({ body: result.body ?? live.body }, said, me.login);
+  ok(/the draw of 2026-10 stands/u.test(result.unread) && !result.body && after?.answered === 2 &&
+    after.no.map(n => n.pull).join() === "7,9",
+    `a newer ${twin.state === "closed" ? "closed" : "outsider's"} copy cannot reset the draw or discard the owner's answers`, result);
+}
+// Reopen #7 after #8 closed. Write the first draw, answer it and run the same look again.
+const reopened = { ...old, number: 7, state: "open", user: me, assignees: [{ login: me.login }] };
+const repo = "o/n", owner = me.login, manifest = "| *owner's account* | `owner` |";
+const issues = [old, reopened], writes = [];
+function look(day) {
+  const context = { repo, owner, manifest, at: at(day), carrier: "a session's run", say: () => {} };
+  const found = dueNow(context, [c => blindReader({ ...c, gh: ghOf(issues) })]);
+  keepIssues(context, mine(issues, owner), { number: 9 }, found, {}, (method, route, payload) => {
+    if (route.endsWith("/issues/9")) return {};
+    writes.push([method, route]);
+    if (method === "PATCH" && route.endsWith("/issues/7")) return Object.assign(reopened, payload);
+  });
+}
+look(1);
+const answer = [{ user: me, created_at: at(2), body: "1: yes" }];
+const comments = route => JSON.stringify(route.includes("/issues/7/comments?") ? answer : []);
+// A partial listing says nothing about the draw still stored on #7.
+for (const body of [undefined, null, {}, [sample], "", "lost marker", sample.replace("05:00", "99:00")]) {
+  const listed = [old, { ...reopened, body }];
+  const notices = { owner, kept: mine(listed, owner) };
+  const next = blindReader({ repo, at: at(7), owner, notices, gh: ghOf(listed) });
+  const after = shareNow(repo, { ...reopened, body: next.body ?? reopened.body }, owner, comments);
+  ok(next.unread && !next.body && !again(listed).body && after?.approved === 1 &&
+    shareNow(repo, notices.kept.get(BLIND_TITLE), owner, comments) === undefined,
+    "an unread listing cannot replace the live draw, restart its clock or claim a measurement", next.unread);
+}
+look(7);
+const selected = mine(issues, owner).get(BLIND_TITLE);
+const reported = shareNow(repo, selected, owner, comments);
+const report = rows => shareNow(repo, selected, owner, () => JSON.stringify(rows));
+const personal = report([{ ...answer[0], user: { ...me, type: "User" } }]);
+ok(personal?.answered === 1 && personal.approved === 1, "a confirmed User can answer the draw", personal);
+for (const row of [null, { user: me, body: "1: no" }, { ...answer[0], created_at: "2026-11-31T00:00:00Z" },
+  { ...answer[0], created_at: [at(6)] }, { body: "1: no", created_at: at(6) }, { user: me, created_at: at(6) },
+  { user: { ...me, type: "Bot" }, created_at: at(6), body: "1: no" },
+  { user: { ...me, type: "Organization" }, created_at: at(6), body: "1: no" },
+  { ...answer[0], body: ["1: no"] }]) {
+  const unread = report([...answer, row]);
+  ok(unread === undefined && !/none of|answered/iu.test(blindLine(unread)),
+    "a partial comment that could change an answer makes the share unknown", unread);
+}
+const dated = { user: { login: "OWNER" }, body: "1: no", created_at: "2026-11-01T23:00:00-02:00" };
+const known = report([dated, ...answer, { user: { login: "someone" } }, { user: me, body: "2026-09 1: yes" }]);
+ok(known?.answered === 1 && known.approved === 0 && report([])?.answered === 0,
+  "use actual times for the latest answer, leave unrelated rows out and recognise a complete empty list", known);
+ok(writes.length === 1 && writes[0].join() === "PATCH,repos/o/n/issues/7" && drawOf(selected.body)?.drawn === at(1) &&
+  /1 .*of 1 answered, 100%/u.test(blindLine(reported)), "a second look retains the first draw and the report counts an intervening answer", writes);
+for (const missing of [shareNow(repo, selected, null, comments), shareNow(repo, selected, owner, () => { throw new Error("403"); })]) {
+  ok(!missing && !/none drawn|none of/iu.test(blindLine(missing)), "an unverified answer or failed comment read is distinct from an unanswered or absent draw");
+}
+const second = { ...old, state: "open" };
+for (const blocked of [[{ ...old, state: "unknown" }], [live, second], [{ ...second, labels: ["by:look", "later"] }]]) {
+  const uncertain = again(blocked);
+  ok(uncertain.unread && !uncertain.body, "an unknown state, conflict or hold is no permission to replace the draw", uncertain);
+}
 
 console.log(`\n${count - failed} of ${count} passed`);
 if (failed) process.exit(1);

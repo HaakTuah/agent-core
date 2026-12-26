@@ -1,6 +1,6 @@
 # The versions check ("The newest stable version, unless there is a reason" in tasks/updates.md): each version a
 # config names is compared with its registry's (npm's or PyPI's) newest stable release old enough to take
-# (scripts/versions.mjs), and each one behind gets an enhancement issue for the owner, unless one it opened is still
+# (scripts/versions.mjs), and each one behind gets an unassigned enhancement issue, unless one it opened is still
 # open. A project calls it (workflow_call) from a monthly schedule of its own, with its config, pinned to a full commit
 # SHA, from a job that grants `contents: read` and `issues: write`; the core runs it on its own schedule for the pins it
 # holds (.github/versions.json). Nothing is checked out but the repository it runs for, and no untrusted text is written
@@ -66,10 +66,6 @@ jobs:
         run: |
           set -euo pipefail
           behind="$RUNNER_TEMP/behind.json"
-          # the issues go to the manifest's *owner's account* (core.yml checks its form); the core itself has no
-          # manifest, and its own go to its repository's owner
-          assignee=$( (grep -E "^\| \*owner's account\* \| \`[A-Za-z0-9-]+\` \|$" core-manifest.md 2>/dev/null || true) | head -1 | cut -d'`' -f2)
-          assignee=${assignee:-$GITHUB_REPOSITORY_OWNER}
           # only the issues this workflow opened count: an outsider's idea with the same title must not silence one
           open=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&labels=enhancement&per_page=100" \
             --jq '.[] | select(.user.login == "github-actions[bot]") | .title')
@@ -77,5 +73,5 @@ jobs:
             title=$(jq -r ".[$i].title" "$behind")
             if grep -qF -- "$(jq -r ".[$i].key" "$behind")" <<<"$open"; then echo "already open: $title"; continue; fi
             jq -r ".[$i].body" "$behind" > "$RUNNER_TEMP/body.md"
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/body.md" --label enhancement --assignee "$assignee"
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/body.md" --label enhancement
           done

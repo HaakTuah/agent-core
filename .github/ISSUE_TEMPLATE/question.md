@@ -3,7 +3,6 @@ name: Question about the core
 about: A rule that can be read two ways, or that does not say what to do in your case
 title: ''
 labels: question
-assignees: HaakTuah
 
 ---
 

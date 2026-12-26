@@ -197,6 +197,20 @@
      unread for the two records, missed ideas and `scripts/pruning-read.mjs`), for the take-out 1,048,576 characters of a text, past
      which it is left unread, and the first 100 edits of its history, and for the lease 16 MB of an answer, 10 pages of
      30 comments from the newest and 60 s a call. Lease records take only unedited comments up to 4,000 characters.
+     For personal tasks, `scripts/issue-assignment.mjs` takes one login (up to 39 characters) from
+     `core-manifest.md` (64 MiB in the look, 1 MiB without links in the take-out) or, absent an owner row,
+     the repository holder. GitHub must identify the holder as a matching `User` to assign them.
+     Given a positive safe issue number, the helper verifies the login in the issue's assignees
+     or in the assignees returned by the add request. A reported type for the match must be `User`.
+     Updates use the returned issue with the same number. Session looks check open tasks by fixed
+     titles in the existing `by:look` list, reporting no issue text. Both this list and the private-run
+     lookup reject incomplete reads at 500 full pages of 100. On this path `gh` allows 256 MiB per
+     repository or issue list reply and 16 MiB per write reply, with no explicit timeout.
+     The dry sync check (`scripts/core-moved.mjs`) reads only open notices from the clone's
+     GitHub origin. It allows 10 seconds across issue pages (16 MiB each), including any
+     repository owner check (5 seconds, 1 MiB). It never writes. Only the job or the verified
+     person can file a personal notice. Preserve open claims and holds across newer copies.
+     Injected readers and writers have their own limits.
      For hand-off size alone, `scripts/lease.mjs` reads the description or gathered note from those answers,
      up to 65,536 UTF-16 code units per text. It reports an unknown size if it cannot establish the current text.
      For a pending wake or claim, `scripts/lease-wake.mjs` reads a UTC second (20 characters) on the lease
@@ -218,7 +232,8 @@
      hashes it reads the paths changed since their merge base and, for the progress file alone,
      non-merge commits outside the base. It prints only positive safe pull request numbers.
      Missing history or an incomplete list cannot close the issue;
-     hostile tests: `tests/hostile-issues-test.mjs`, for the reasons `tests/reasons-said-test.mjs`, for the take-out `tests/issue-terms-test.mjs`, for the lease
+     hostile tests: `tests/hostile-issues-test.mjs`, for the reasons `tests/reasons-said-test.mjs`, for assignment
+     and the take-out `tests/look-assignment-test.mjs`, `tests/look-monthly-test.mjs` and `tests/issue-terms-test.mjs`, for the lease
      `tests/lease-test.mjs`, `tests/lease-wake-test.mjs` and `tests/lease-builder-starts-test.mjs`, for the commits `tests/built-itself-test.mjs` and `tests/queue-only-look-test.mjs`, for the ideas missed
      `tests/stand-in-missed-test.mjs`, for comment pages `tests/comment-pages-test.mjs`, and for the bugs' age `tests/bug-age-test.mjs`.
    - the open Dependabot alerts' fields (never an advisory's text), the open pull requests' titles, branches, descriptions
@@ -260,7 +275,8 @@
      reader, a repository's default branch and the pull requests merged into it in the days asked, at most 3,650, with
      the files each added lines to, by the reader of busy records (`scripts/busy-records.mjs`, each answer refused where
      it is not of the form read, a file's name printed on one line), and a pull request's one file and the issues its lines name, by `scripts/queue-only.mjs`; limits: 1 MB of
-     an answer to `core-moved.mjs`, `releases.mjs` and `tools-offer.mjs`, 64 MB or 256 MB to the others, 30 commits and
+     an answer to `core-moved.mjs` (except the open notices above), `releases.mjs` and `tools-offer.mjs`,
+     64 MB or 256 MB to the others, 30 commits and
      30 s each for the green main of `releases.mjs`, 30 merged pull requests for the wait, 50 pages and, a lane, 11 commits for the
      stalled look, 200 for the cost, 10 for the merge line, 10 pages of 100 open PRs for lane starts, 50 pages of 100 of the merged pull requests and 500 of a
      pull request's files for the busy records, and for the wait from ready to merge 31 merged pull requests, 10 pages of a timeline, of the open ones or of a pull request's inline comments and 10 commits' checks a pull request, 20 s for the tools' offer, 30 s for the host's account, 16 MB and 30 s

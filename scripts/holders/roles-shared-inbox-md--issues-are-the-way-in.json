@@ -1,5 +1,9 @@
 {
   "rule": "roles/shared/inbox.md: Issues are the way in",
-  "holder": ["check: scripts/labels.mjs, in part", "check: tests/labels-test.mjs, in part"],
-  "behind": [216]
+  "holder": ["check: scripts/labels.mjs, in part", "check: tests/labels-test.mjs, in part",
+    "check: tests/look-assignment-test.mjs, in part", "check: tests/init-test.mjs, in part",
+    "check: tests/look-monthly-test.mjs, in part", "check: tests/issue-terms-test.mjs, in part"],
+  "behind": [216, "#3315"],
+  "moment": "start",
+  "number": "findings; outcome: usable"
 }

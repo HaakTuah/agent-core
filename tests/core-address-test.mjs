@@ -1,6 +1,6 @@
 // Tests that the core's address stands in one place (core-address.mjs): no other script holds it, the one workflow that
 // must (core.yml, which may not read it from the copy it checks) holds the same, and each place where GitHub needs it
-// written out follows it: the *owner's account* in AGENTS.md, the issue templates' assignee, and each link, call or
+// written out follows it: the *owner's account* in AGENTS.md, and each link, call or
 // manifest line in the README and the templates, found by its form and held to the whole address. Run by GitHub in the
 // core's own repository, it also fails where that repository is not the one named: after the account or the repository
 // is renamed, the address is changed once, and this test names what else must follow. Reads only; Node's own modules.
@@ -39,8 +39,7 @@ const templates = list(".github/ISSUE_TEMPLATE");
 const slot = withHidden(root, "AGENTS.md").match(/\*owner's account\*: `([^`]+)`/u)?.[1];
 ok(slot === OWNER, `AGENTS.md fills the *owner's account* with ${slot}, core-address.mjs says ${OWNER}`);
 for (const f of templates.filter(f => f.endsWith(".md"))) {
-  const assignee = read(f).match(/^assignees: (.+?)\r?$/mu)?.[1];
-  ok(assignee === OWNER, `${f} assigns to ${assignee}, core-address.mjs says ${OWNER}`);
+  ok(!/^assignees:/mu.test(read(f)), `${f} leaves the issue unassigned (#3315)`);
 }
 // (each written address is found by its form, whatever it names, so one a rename left behind is found too, and each
 // is the whole address)

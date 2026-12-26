@@ -13,12 +13,16 @@
 //   import { reader, shareOf, line } from "./blind-sample.mjs";
 import crypto from "node:crypto";
 import { after, mergedIn } from "./cited.mjs";
+import { aLogin } from "./guards.mjs";
+import { held, keepLead } from "./issue-assignment.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
+import { timeOf } from "./moment.mjs";
 import { BLIND as LABEL, KINDS, counted } from "./outcomes.mjs";
 import { byAgent } from "./stand-in-record.mjs";
 
 export const TITLE = "The blind sample";
 export const COUNT = 10, LINES = 60, FILES = 20, WIDE = 200, BODY = 60000;
+const readable = text => typeof text === "string" && text.length <= 65536;
 const MARK = /<!-- blind-sample (\d{4}-\d\d) drawn (\d{4}-\d\d-\d\dT[\d:]+Z) pulls ([\d ]*) -->/u;
 const ANSWER = new RegExp(`^\\s*(?:(\\d{4}-\\d\\d)\\s+)?(\\d{1,2})\\s*[:.)]\\s*(yes|no)\\b(?:\\s*[,;:-]\\s*(${KINDS.join("|")}))?`, "iu");
 
@@ -67,23 +71,37 @@ export const earlierOf = body => [...String(body ?? "").matchAll(/<!-- blind-sam
 
 // The draw an issue's text holds: { month, drawn, pulls } or null.
 export function drawOf(body) {
+  if (!readable(body)) return null;
   // (the last mark: the draw's own stands at the text's end, after every diff)
-  const m = [...String(body ?? "").matchAll(new RegExp(MARK.source, "gu"))].at(-1);
-  return m ? { month: m[1], drawn: m[2], pulls: m[3].trim() ? m[3].trim().split(" ").map(Number) : [] } : null;
+  const m = [...body.matchAll(new RegExp(MARK.source, "gu"))].at(-1);
+  if (!m || timeOf(m[2]) === null || before(m[2].slice(0, 7)) !== m[1]) return null;
+  const pulls = m[3].trim() ? m[3].trim().split(" ").map(Number) : [];
+  if (pulls.length > COUNT || pulls.some(n => !Number.isSafeInteger(n) || n <= 0)) return null;
+  return { month: m[1], drawn: m[2], pulls };
 }
+
+const forDraw = (draw, m) => m && (!m[1] || m[1] === draw.month) && Number(m[2]) >= 1 && Number(m[2]) <= draw.pulls.length;
 
 // The owner's answers to a draw: the owner's own comments (no agent's), made since it was drawn, a line each, its place
 // alone or after the draw's month ("2026-10 3: yes"), one naming another month left out; the last answer to a place
-// wins. { place: { yes, kind, pull } }.
+// wins. An unread row that could change an answer leaves the share unknown.
 export function answersOf(draw, comments, owner) {
-  const out = {};
-  const own = comments.filter(c => String(c.user?.login ?? "").toLowerCase() === String(owner).toLowerCase() && !byAgent(c.body ?? "") && String(c.created_at) >= draw.drawn)
-    .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
-  for (const c of own) for (const l of String(c.body ?? "").split(/\r?\n/u)) {
-    const m = ANSWER.exec(l);
-    // (an answer that names another month's draw is to that one, never to this)
-    if (!m || (m[1] && m[1] !== draw.month) || Number(m[2]) < 1 || Number(m[2]) > draw.pulls.length) continue;
-    out[Number(m[2])] = { yes: m[3].toLowerCase() === "yes", kind: m[4] ? m[4].toLowerCase() : null, pull: draw.pulls[Number(m[2]) - 1] };
+  const out = {}, latest = {}, drawn = timeOf(draw.drawn);
+  for (const c of comments) {
+    const login = c?.user?.login, at = timeOf(c?.created_at);
+    if (aLogin(login) && login.toLowerCase() !== owner.toLowerCase()) continue;
+    if (at !== null && at < drawn) continue;
+    if (!readable(c?.body)) return;
+    if (byAgent(c.body)) continue;
+    for (const l of c.body.split(/\r?\n/u)) {
+      const m = ANSWER.exec(l);
+      if (!forDraw(draw, m)) continue;
+      if (!aLogin(login) || at === null || ("type" in c.user && c.user.type !== "User")) return;
+      const place = Number(m[2]);
+      if (latest[place] > at) continue;
+      latest[place] = at;
+      out[place] = { yes: m[3].toLowerCase() === "yes", kind: m[4]?.toLowerCase() ?? null, pull: draw.pulls[place - 1] };
+    }
   }
   return out;
 }
@@ -92,36 +110,53 @@ export function answersOf(draw, comments, owner) {
 export function shareOf(issue, comments, owner) {
   const d = drawOf(issue?.body);
   if (!d) return null;
-  const a = Object.values(answersOf(d, comments, owner));
+  const answers = answersOf(d, comments, owner);
+  if (!answers) return;
+  const a = Object.values(answers);
   return { month: d.month, drawn: d.pulls.length, answered: a.length, approved: a.filter(x => x.yes).length, no: a.filter(x => !x.yes).map(x => ({ pull: x.pull, kind: x.kind })) };
 }
 
 // The state report's line, among the outcomes (outcomes.mjs holds its label and reads its words).
 export function line(s) {
+  if (s === undefined) return `- ${LABEL}: not read here.`;
   if (!s) return `- ${LABEL}: not read, none drawn yet.`;
   if (!s.answered) return `- ${LABEL}: not read, none of ${s.drawn} drawn from ${s.month} answered.`;
   return `- ${LABEL}: ${counted(s.approved)} of ${s.answered} answered, ${Math.round((100 * s.approved) / s.answered)}%, of ${s.drawn} drawn from ${s.month}.`;
 }
 
 // The share of the draw the issue held before this run, read through gh: the look's state report calls it with the issue
-// it keeps under TITLE (or none); null where there is none, or GitHub did not answer.
+// it keeps under TITLE. Null means no issue. An uncertain draw, owner or read gives no measurement.
 export function shareNow(repo, issue, owner, gh = ghApi) {
-  if (!issue) return null;
-  try { return shareOf(issue, pagesOf(`repos/${repo}/issues/${issue.number}/comments`, gh), owner); } catch { return null; }
+  if (issue === null) return null;
+  if (!issue || !aLogin(owner)) return;
+  try {
+    // A null projection drops a row. Keep an unread row for answersOf to judge.
+    const comments = pagesOf(`repos/${repo}/issues/${issue.number}/comments`, gh, c => c ?? {});
+    return shareOf(issue, comments, owner) ?? undefined;
+  } catch { return; }
 }
 
-// The issue the look keeps under TITLE, as GitHub gives it, or null.
-export function keptIssue(repo, gh = ghApi) {
-  return pagesOf(`repos/${repo}/issues?state=all&labels=by%3Alook`, gh).filter(i => i.title === TITLE && !i.pull_request).sort((a, b) => b.number - a.number)[0] ?? null;
+// Reuse the look's exact selection. A standalone reader applies the same filing and conflict checks.
+export const selected = kept => !kept || kept.uncertain?.has(TITLE) ? undefined : kept.get(TITLE) ?? null;
+export function keptIssue(repo, gh = ghApi, owner = null) {
+  const kept = Object.assign(new Map(), { uncertain: new Set() });
+  for (const row of pagesOf(`repos/${repo}/issues?state=all&labels=by%3Alook`, gh, i => i)) {
+    if (row.title === TITLE) keepLead(kept, row, owner);
+  }
+  return selected(kept);
 }
 
 // The look's reader (look.mjs, DUE): on the first run of a month, the draw of the month before, laid out, drawn at
 // that run's time (`at`), so only answers after it count; on later runs that month, the issue as it stands.
-export function reader({ repo, at, gh = ghApi }) {
+export function reader({ repo, at, gh = ghApi, owner, notices = { owner, kept: null } }) {
   if (!repo) return null;
   const month = before(String(at).slice(0, 7)), drawn = String(at).replace(/\.\d+Z$/u, "Z");
   try {
-    const kept = keptIssue(repo, gh)?.body, was = drawOf(kept);
+    const issue = notices.kept ? selected(notices.kept) : keptIssue(repo, gh, notices.owner);
+    if (issue === undefined || (issue?.state === "open" && held(issue)))
+      return { title: TITLE, unread: "check the draw's filing, copies and holds", owner: true };
+    const kept = issue?.body, was = drawOf(kept);
+    if (issue && (!was || was.month > month)) return { title: TITLE, unread: "verify the saved draw", owner: true };
     if (was?.month === month) return { title: TITLE, unread: `the draw of ${month} stands`, owner: true };
     const numbers = draw(mergedIn(repo, `${month}-01T00:00:00Z`, `${after(month)}-01T00:00:00Z`, gh), repo, month);
     const files = n => pagesOf(`repos/${repo}/pulls/${n}/files`, gh);

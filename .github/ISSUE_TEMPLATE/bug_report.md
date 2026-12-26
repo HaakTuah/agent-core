@@ -3,7 +3,6 @@ name: Bug in the core
 about: A rule, hook, check or script of the core that stopped work it should not have, or let through what it should stop
 title: ''
 labels: bug
-assignees: HaakTuah
 
 ---
 

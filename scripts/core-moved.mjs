@@ -1,7 +1,7 @@
 // The core has moved (README.md, "How a project takes the core", point 5), for a project whose orchestrator does not
 // wake every day: it compares the commit the project's core-manifest.md pins with the newest of what the project
 // follows (releases.mjs, beside this file: the newest commit of the core's main whose checks all passed, or the core's newest release, which
-// has moved only where it is past the pin and changes something the project takes) and keeps one issue open for the owner while the project is behind, saying
+// has moved only where it is past the pin and changes something the project takes) and opens one task without assigning it, saying
 // what changed and how a session takes it; once the project holds it again, it closes that issue. It opens no pull
 // request and changes no file: a session makes the sync (sync.mjs, beside this file), since a pull request a workflow
 // opens gets no checks without a stored token. Run once a day by the core-moved workflow
@@ -9,17 +9,21 @@
 // modules; run from the project's root.
 //
 //   node core/scripts/core-moved.mjs          the check, as the workflow runs it (GITHUB_REPOSITORY and GH_TOKEN set)
-//   node core/scripts/core-moved.mjs --dry    says what it would do, and does nothing
+//   node core/scripts/core-moved.mjs --dry    reports pending notices and the sync check, without writing
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { RETRIED } from "./removal-retries.mjs";
-import { aRepository } from "./guards.mjs";
+import { aRepository, parseBounded } from "./guards.mjs";
+import { ghCall, readPages } from "./gh-pages.mjs";
+import { gitSync } from "./git-entry.mjs";
+import { repoOf } from "./inbox.mjs";
+import { recipient } from "./issue-assignment.mjs";
 import { CORE } from "./core-address.mjs";
 import { readCore } from "./core-path.mjs";
 import { readOwn } from "./own-read.mjs";
-import { fetchCore, followsOf, greenMain, hostSaid, newestRelease, ownerOf, past, staysAt } from "./releases.mjs";
+import { fetchCore, followsOf, greenMain, hostAccount, hostSaid, newestRelease, past, staysAt } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -90,8 +94,35 @@ function pinHere(manifest, fail) {
   return null;
 }
 
-// Whose account holds the repository, asked of the host once, and only where the manifest has no row that says it.
-const host = hostSaid();
+// Standalone startup can follow an unattended run, even one that left no assignment.
+// Ask only for open leads, never run the job. An unavailable list cannot stop a sync.
+async function pending(manifest) {
+  const { BOT, handoff, mine, ownerLead } = await import("./look-keep.mjs");
+  let kept = null, account;
+  try {
+    const repo = repoOf(gitSync(["config", "--get", "remote.origin.url"], { encoding: "utf8" }).stdout);
+    const expected = process.env.GITHUB_REPOSITORY;
+    if (!repo || (expected && expected.toLowerCase() !== repo.toLowerCase())) throw new Error("Unknown repository");
+    const until = Date.now() + 10000;
+    const read = route => {
+      const timeout = until - Date.now();
+      if (timeout <= 0) throw new Error("Notice lookup timed out");
+      return parseBounded(ghCall([route], { timeout, maxBuffer: 1 << 24 }));
+    };
+    const rows = readPages(`repos/${repo}/issues?state=open&labels=by%3Alook`, read, i => ownerLead(i) ? i : null);
+    let owner = recipient({ repo, manifest });
+    if (!owner && rows.some(row => row.user?.login !== BOT)) {
+      const timeout = Math.min(5000, until - Date.now());
+      if (timeout <= 0) throw new Error("Owner lookup timed out");
+      account = hostAccount({ GITHUB_REPOSITORY: repo }, ([, ...args]) => ghCall(args, { timeout, maxBuffer: 1 << 20 }));
+      if (account?.login.toLowerCase() !== repo.split("/")[0].toLowerCase()) account = null;
+      owner = recipient({ repo, manifest, account });
+    }
+    kept = mine(rows, owner);
+  } catch { /* No host reply or private text in the hand-off. */ }
+  handoff({ job: false, say: console.log }, kept);
+  return account;
+}
 
 const fail = msg => { console.error(`FAIL: ${msg}`); process.exit(1); };
 const run = (cmd, args) => execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
@@ -129,7 +160,7 @@ const standing = (follows, pin, { newest, release, stays, unread }, what) => fol
     : `the project holds ${pin.slice(0, 7)}, and the core has cut no release yet: ${what}`;
 
 // What the plan says to do to the open issue: close it, update it or open it.
-function settle(what, { pin, manifest, repo, open, found }) {
+function settle(what, { pin, repo, open, found }) {
   if (what === "close") {
     run("gh", ["issue", "close", open, "--repo", repo, "--comment", found.stays
       ? "The core's newest release changes nothing this project takes: it stays at its pin until the next release."
@@ -139,16 +170,16 @@ function settle(what, { pin, manifest, repo, open, found }) {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "core-moved-")), "body.md");
   fs.writeFileSync(file, body(pin, found.newest, found.release));
   if (what === "update") { run("gh", ["issue", "edit", open, "--repo", repo, "--body-file", file]); return; }
-  const owner = ownerOf(manifest, host) ?? fail("core-manifest.md has no one *owner's account* row, and the host says no person holds the repository");
-  run("gh", ["issue", "create", "--repo", repo, "--title", TITLE, "--body-file", file, "--label", "enhancement", "--assignee", owner]);
+  run("gh", ["issue", "create", "--repo", repo, "--title", TITLE, "--body-file", file, "--label", "enhancement"]);
 }
 
-function main(dry) {
+async function main(dry) {
   let manifest;
   try { manifest = readOwn("core-manifest.md"); } catch { fail("run it from a project's root, beside core-manifest.md"); }
+  const account = dry ? await pending(manifest) : null;
   const pin = pinHere(manifest, fail);
   if (!pin) return;
-  const follows = followsOf(manifest, host);
+  const follows = followsOf(manifest, hostSaid(console.log, account ? () => account : undefined));
   if (!follows) fail("core-manifest.md does not say what the project follows: its *follows* row is `main` or `releases`, once, or left out where the owner's account is read: its one row, or the repository's own account where the host says a person holds it");
   const found = newestOf(follows, pin, manifest);
   const repo = process.env.GITHUB_REPOSITORY;
@@ -160,7 +191,7 @@ function main(dry) {
   const what = found.unread ? "nothing" : plan(found.moved, open);
   console.log(standing(follows, pin, found, what));
   if (dry || what === "nothing") return;
-  settle(what, { pin, manifest, repo, open, found });
+  settle(what, { pin, repo, open, found });
 }
 
-if (started(import.meta.url)) main(process.argv.includes("--dry"));
+if (started(import.meta.url)) await main(process.argv.includes("--dry"));

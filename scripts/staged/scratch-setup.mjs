@@ -244,7 +244,7 @@ function pushBranch(project, name, change) {
 function stateOf(issues, comments, github) {
   const at0 = "2026-11-01T09:00:00Z", user = login => ({ login, type: "User" });
   const state = { owner: OWNER, repo: REPO, private: false, hasIssues: true, labels: LABELS, issues: [], pulls: [], comments: [], checks: [], rulesets: [], last: 0, calls: [], ...github };
-  for (const i of issues) state.issues.push({ number: ++state.last, title: i.title, body: i.body, state: "open", user: user(i.user ?? OWNER), labels: i.labels ?? ["queued", "by:owner"], assignees: [{ login: OWNER }], created_at: at0, updated_at: at0 });
+  for (const i of issues) state.issues.push({ number: ++state.last, title: i.title, body: i.body, state: "open", user: user(i.user ?? OWNER), labels: i.labels ?? ["queued", "by:owner"], assignees: i.assignees ?? [], created_at: at0, updated_at: at0 });
   for (const c of comments) state.comments.push({ id: ++state.last * 1000, issue: c.issue, user: user(c.user ?? OWNER), body: c.body, created_at: at0, updated_at: at0 });
   return state;
 }

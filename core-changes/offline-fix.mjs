@@ -33,7 +33,7 @@ const spans = {
   "roles/builder.md": ["4962935b896d3db1", ["**Read by task", "**Points of one issue"], ["**Hands over"]],
   "roles/shared/work-flow.md": ["c650c594df6f7a2f", ["**Sessions:", "- A builder no orchestrator"],
     ["## Git and GitHub", "- A PR's headings"]],
-  "tasks/github-calls.md": ["da7f8a3d919a3525", ["**One plain command", "## Cloud calls"]],
+  "tasks/github-calls.md": ["b480002c987b9d2c", ["**One plain command", "## Cloud calls"]],
   "core-changes/projects.md": ["22fcc7d8cedaee34", ["Read in the core", "- **One process"],
     ["- **The core's checks", "- **The host is read"], ["- **A check that fails"]],
   "core-changes/parts.md": ["c62c2db9532c52fd", ["- **A part is asked again"]],

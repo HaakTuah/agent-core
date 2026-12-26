@@ -6,8 +6,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { current, newest, issue, npmView, pypiTimes } from "../scripts/versions.mjs";
-import { linkedAway, inTime, scratchDir } from "../scripts/scratch-core.mjs";
+import { parseYaml } from "../scripts/parse-yaml.mjs";
+import { runWorkflow } from "../scripts/workflow-run.mjs";
+import { linkedAway, inTime, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
@@ -41,6 +44,42 @@ ok(newest(times, { days: 7, sameMajor: true, version: "1.5.4" }, now) === "1.5.1
 ok(newest({ "1.0.0": ago(2) }, { days: 7, version: "1.0.0" }, now) === null, "nothing old enough, nothing asked for");
 const i = issue({ name: "mossgrip", file: "pin.txt", version: "1.5.4", days: 14, how: "Bump it." }, "2.0.0", "tools/versions.json");
 ok(i.title.startsWith(i.key) && /\*\*Describe the solution you'd like\*\*\nBump it\./.test(i.body), "an issue's title starts with its key (so one already open is found) and its body has the template's headings");
+
+const workflow = fs.readFileSync(path.join(core, ".github/workflows/versions.yml"), "utf8");
+// Exercise Bash's actual argument splitting on a single update. The stand-in returns no open issues.
+const create = parseYaml(workflow).jobs.check.steps.at(-1).run;
+function unassigned(step) {
+  const run = `gh() { jq -cn --args '$ARGS.positional' -- "$@" >> calls; }
+printf '%s' "$UPDATE" > "$RUNNER_TEMP/behind.json"
+${step}`;
+  const calls = path.join(root, "calls");
+  fs.writeFileSync(calls, "");
+  const [job] = runWorkflow(JSON.stringify({ jobs: { check: { steps: [{ run }] } } }),
+    { github: { repository: "sample/project" }, base: { ...scratchEnv(root, root), UPDATE: JSON.stringify([i]) },
+      workspace: () => root, temp: root });
+  const actions = fs.readFileSync(calls, "utf8").split("\n").filter(Boolean).map(line => JSON.parse(line))
+    .filter(([command, ...args]) => command !== "api" || !issueList(args));
+  if (!job.passed || actions.length !== 1) return false;
+  const [command, action, ...args] = actions[0];
+  const { values } = parseArgs({ args, strict: false, options: {
+    label: { type: "string", short: "l", multiple: true }, assignee: { type: "string", short: "a" },
+  } });
+  return command === "issue" && action === "create" && values.label?.includes("enhancement") && !("assignee" in values);
+}
+
+function issueList(args) {
+  const { values, positionals } = parseArgs({ args, options: {
+    paginate: { type: "boolean" }, jq: { type: "string", short: "q" }, method: { type: "string", short: "X" },
+  }, strict: false });
+  return (values.method ?? "GET") === "GET" && positionals.some(a => /^\/?repos\/sample\/project\/issues\?/u.test(a))
+    && Object.keys(values).every(key => ["paginate", "jq", "method"].includes(key));
+}
+ok(unassigned(create), "version updates open as unassigned enhancements");
+const update = "gh issue create --title update --body details";
+for (const label of ["-l enhancement", "--label=enhancement"])
+  ok(unassigned(`${update} ${label}`), `the stand-in accepts ${label}`);
+const assign = "gh api repos/sample/project/issues/1/assignees -X POST -f 'assignees[]=someone'";
+ok(!unassigned(`${update} --label enhancement\n${assign}`), "a separate API assignment fails the workflow check");
 
 const py = { name: "mossgrip", registry: "pypi", file: "pin.txt", pattern: "mossgrip==(\\d+\\.\\d+\\.\\d+)", days: 7, how: "Bump it." };
 fs.writeFileSync(path.join(root, "pin.txt"), "needs mossgrip==1.5.4\n");

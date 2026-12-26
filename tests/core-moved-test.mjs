@@ -89,7 +89,7 @@ else {
   r = program(c3, "", "", [], undefined, main, "", undefined, { [c3]: green });
   ok(r.status === 0 && r.out.includes("nothing") && !/gh issue/.test(r.calls) && /^git --git-dir=\S+ fetch /m.test(r.calls) && !/ls-remote/.test(r.calls), "at main's newest commit, which passed, and no issue: nothing is done, and the core is fetched", r.out + r.calls);
   r = program(c1, "", "", [], undefined, main, "", undefined, { [c3]: green });
-  ok(r.status === 0 && /gh issue create --repo someone\/project --title The core has moved past this project's copy --body-file \S+ --label enhancement --assignee someone/.test(r.calls), "behind main's newest commit, which passed, and no issue: one is opened for the owner", r.out);
+  ok(r.status === 0 && /gh issue create --repo someone\/project --title The core has moved past this project's copy --body-file \S+ --label enhancement$/m.test(r.calls) && !r.calls.includes("--assignee"), "behind main's newest commit, which passed, and no issue: one is opened unassigned", r.out + r.calls);
   r = program(c1, "", line(12, BOT, TITLE), [], undefined, main, "", undefined, { [c3]: green });
   ok(r.status === 0 && /gh issue edit 12 --repo someone\/project --body-file/.test(r.calls) && !/issue create/.test(r.calls), "behind and an issue open: it is brought up to date, no second one");
   r = program(c3, "", line(12, BOT, TITLE), [], undefined, main, "", undefined, { [c3]: green });

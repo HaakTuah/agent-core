@@ -35,9 +35,10 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { aLogin } from "./guards.mjs";
+import { aLogin, opener as annotation } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
+import { assignOwner, currentIssue, filedByUs, held, preferred, recipient, savedNotice, send as writeNotice } from "./issue-assignment.mjs";
 import { EDITED } from "./owner-yes.mjs";
 import { readOwn } from "./own-read.mjs";
 import { writersOf } from "./review-writers.mjs";
@@ -242,7 +243,10 @@ const workTree = () => { const r = gitSync(["rev-parse", "--show-toplevel"], { e
 // origin written in another case, or before a rename, would leave every row out and the run read as clean. Null where
 // GitHub does not say.
 function canonical(at, gh) {
-  try { const name = JSON.parse(gh(`repos/${at}`))?.full_name; return typeof name === "string" && /^[\w.-]+\/[\w.-]+$/u.test(name) ? name : null; } catch { return null; }
+  try {
+    const { full_name: name, owner: account } = JSON.parse(gh(`repos/${at}`));
+    return typeof name === "string" && /^[\w.-]+\/[\w.-]+$/u.test(name) ? { at: name, account } : null;
+  } catch { return null; }
 }
 
 // The owner's private run, as the job's mend and its issue word it: a window wide enough to reach the job's edits
@@ -251,29 +255,65 @@ const privateRun = env => `the owner, in a terminal of the owner's own with gh s
 
 // The issue that tells the owner the private run is due, since only the owner can delete a kept version (core-changes/projects.md,
 // "Nothing locks a project": what only the owner can do is reported and labelled needs-owner): one, kept open by its
-// title among the open issues labelled by:look and needs-owner that this job or the owner opened; its body the
+// title among the open issues labelled by:look (even if deferred) that this job or the owner opened; its body the
 // counts and the run alone, never a text or an address. The job never closes it: the owner, or the session that runs the
 // private run for the owner, closes it once that run is made. What was done, as a line.
 export const OWED = "Personal terms: the owner's private run is due";
-// (one this job or the repository's owner opened, as the look's own issues are found: a template's labels or a triage
-// role can put both labels on an outsider's issue)
-const opener = (issue, repo) => ["github-actions[bot]", repo.split("/")[0].toLowerCase()].includes(String(issue?.user?.login ?? "").toLowerCase());
-export function owe(repo, { changed, refused, carrier = "core/" }, { gh = ghApi, send = editGh } = {}) {
+function priorNotice({ repo, owner }, gh) {
+  const notices = pagesOf(`repos/${repo}/issues?state=open&labels=by%3Alook`, gh, i => {
+    if (i?.title !== OWED || !filedByUs(i, owner)) return null;
+    if (i.state !== undefined && i.state !== "open") throw new Error("Unexpected notice state");
+    return i;
+  });
+  return notices.reduce(preferred, null);
+}
+
+function noticeStatus(ctx, result, prior, send) {
+  const gap = savedNotice(result) ? "" : annotation("warning") + "Private run labels unconfirmed. Verify the live request.";
+  if (held(result)) return [gap, "The owner's private run is due. Keep the hold."].filter(Boolean).join(" ");
+  const verified = ctx.owner && assignOwner(ctx, result, send);
+  const status = gap || `The issue for the owner's private run is ${prior ? "updated" : "opened"}.`;
+  return status + (verified ? "" : " Could not verify assignment. Check the responsible person.");
+}
+
+export function owe(repo, { changed, refused, carrier = "core/" }, { gh = ghApi, send = writeNotice, account = null, top = null } = {}) {
   const body = `This is the issue's current text.\n\nThe daily job took a personal term out of ${changed} texts${refused ? `, and found ${refused} that hold one its token may not edit` : ""} (\`${carrier}scripts/issue-terms.mjs\`). GitHub keeps each earlier version of an edited text, term and all, shown to every reader, and only someone with write access can delete it, by hand.\n\nWhat to do: ${privateRun({ CORE_AT: carrier })} Then close this issue.\n\nFound while: the daily job's take-out of the personal terms.\n`;
-  let open = [];
-  try { open = pagesOf(`repos/${repo}/issues?state=open&labels=by%3Alook,needs-owner`, gh).filter(i => i?.title === OWED && whole(i?.number) && !i.pull_request && opener(i, repo)); } catch { return "The issue for the owner's private run could not be read, so none was opened or updated."; }
-  if (open.length) return send("PATCH", `repos/${repo}/issues/${open[0].number}`, { body }) ? "The issue for the owner's private run is updated." : "The issue for the owner's private run could not be updated.";
-  return send("POST", `repos/${repo}/issues`, { title: OWED, body, labels: ["by:look", "needs-owner"] }) ? "An issue for the owner's private run is opened, labelled needs-owner." : "The issue for the owner's private run could not be opened.";
+  const ctx = noticeContext(repo, account, top);
+  let prior;
+  try { prior = priorNotice(ctx, gh); }
+  catch { return annotation("warning") + "The issue for the owner's private run could not be read, so none was opened or updated."; }
+  if (held(prior)) return "The owner's private run is due. Keep the hold.";
+  if (prior && !prior.labels.some(l => (l?.name ?? l) === "needs-owner"))
+    return annotation("warning") + "Verify the existing private run issue's state. No issue was opened or updated.";
+  try {
+    const result = prior ? send("PATCH", `repos/${repo}/issues/${prior.number}`, { body })
+      : send("POST", `repos/${repo}/issues`, { title: OWED, body, labels: ["by:look", "needs-owner"] });
+    if (currentIssue(result, prior)) return noticeStatus(ctx, result, prior, send);
+  } catch { /* No host error or response in this job's output. */ }
+  return annotation("warning") + `The issue for the owner's private run could not be ${prior ? "updated" : "opened"}.`;
+}
+
+// Only read a project's own manifest, and never fall back past an unreadable one.
+function noticeContext(repo, account, top) {
+  const ctx = { repo, account, manifest: null, owner: null };
+  if (!top) return ctx;
+  try { ctx.manifest = readOwn(path.join(top, "core-manifest.md"), { root: top, linked: false }); }
+  catch (e) { if (e.code !== "ENOENT") return ctx; }
+  ctx.owner = recipient(ctx);
+  return ctx;
 }
 
 // In a job, where it took a term out or could not: the mend, and the issue that tells the owner.
-function told({ at, changed, refused, dry, env, gh, edit, say }) {
+function told({ at, account, top, changed, refused, dry, env, gh, edit, say }) {
   if (!changed.length && !refused.length) return;
   say(ownMend`GitHub keeps each earlier version of a text edited, shown to every reader. Mend: ${privateRun(env)}`);
-  if (!dry) say(owe(at, { changed: changed.length, refused: refused.length, carrier: env.CORE_AT ?? "core/" }, { gh, send: edit }));
+  if (!dry) {
+    const status = owe(at, { changed: changed.length, refused: refused.length, carrier: env.CORE_AT ?? "core/" }, { gh, send: edit, account, top });
+    say(`${status} Notify the owner per "Owner decisions".`);
+  }
 }
 
-export function main(argv, { env = process.env, gh = ghApi, edit = editGh, now = new Date(), repo = undefined, say = console.log, top = workTree() } = {}) {
+export function main(argv, { env = process.env, gh = ghApi, edit = undefined, now = new Date(), repo = undefined, say = console.log, top = workTree() } = {}) {
   const options = optionsOf(argv, env);
   if (options.refused) { console.error(options.refused); return 1; }
   const { days, own, dry, file } = options;
@@ -283,7 +323,7 @@ export function main(argv, { env = process.env, gh = ghApi, edit = editGh, now =
   if (!terms.length) { say("Personal terms in issues and comments: no terms are given here (TERMS, the Actions secret PERSONAL_TERMS passed to the daily job, or --terms-file), so nothing was read."); return 0; }
   const origin = repo === undefined ? repository() : repo;
   if (!origin) { console.error(ownMend`FAIL issue-terms.mjs found no GitHub repository to read here. Mend: run it from a clone whose origin is on GitHub, or in GitHub's job.`); return 1; }
-  const at = canonical(origin, gh);
+  const { at, account } = canonical(origin, gh) ?? {};
   if (!at) { say(ownMend`Personal terms in issues and comments: GitHub did not say what the repository is named, so nothing was read. Mend: run it again where gh answers for an account that may read the repository.`); return 0; }
   const since = new Date(now.getTime() - days * 86400000).toISOString().replace(/\.\d{3}Z$/u, "Z");
   let all;
@@ -292,7 +332,7 @@ export function main(argv, { env = process.env, gh = ghApi, edit = editGh, now =
   const { changed, refused } = clean(all, terms, { edit, dry, gh });
   say(`Personal terms in issues and comments: read ${all.length} texts written or edited in the last ${days} days; ${dry ? "would take a term out of" : "took a term out of"} ${changed.length}${refused.length ? `; ${refused.length} that hold one this account may not edit` : ""}.`);
   if (own) named({ all, changed, refused, terms, dry, gh, say });
-  else told({ at, changed, refused, dry, env, gh, edit, say });
+  else told({ at, account, top, changed, refused, dry, env, gh, edit, say });
   return 0;
 }
 

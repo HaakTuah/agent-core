@@ -20,7 +20,7 @@
 //                                     [--npm <the folder of package-lock.json>] [--nuget <the folder of the solution>]
 //                                     [--private] [--game] [--writers <n>] [--pages <its build workflow's name>] [--versions] [--outline]
 //
-//   --owner    the owner's GitHub login: the *owner's account* (floor rule 4), the issue forms' assignee
+//   --owner    the owner's GitHub login: the *owner's account* (floor rule 4)
 //   --name     the project's name in its rule files; left out, its folder's
 //   --at       the commit of the core's main the project starts from; left out, the clone's own HEAD
 //   --npm      its packages come from npm: the signature check and Dependabot's npm updates, for that folder

@@ -168,7 +168,10 @@ if (p.status === 0) {
   ok(has(PAGE) && new RegExp(`^  ${PAGE}:[0-9]+: under each heading`, "mu").test(p.out), "with --outline, its purpose page is written and named in what is left (#1867, point 2)", p.out.slice(0, 1500));
   const manifest = read("core-manifest.md");
   ok(new RegExp(`^Core: ${CORE_SOURCE} at ${pin}, copied whole under core/`, "m").test(manifest) && /^\| \*owner's account\* \| `someone-else` \|$/m.test(manifest), "the manifest pins the commit and names the owner's account, as core.yml reads them");
-  ok(read("AGENTS.md").startsWith("# a-project\n") && read(".github/workflows/signatures.yml").includes('directory: "tools"') && read(".github/dependabot.yml").includes('directory: "/tools"') && read(".github/ISSUE_TEMPLATE/bug_report.md").includes("assignees: someone-else"), "the project's name is its folder's, and the npm folder and the owner are where they belong");
+  ok(read("AGENTS.md").startsWith("# a-project\n") && read(".github/workflows/signatures.yml").includes('directory: "tools"') && read(".github/dependabot.yml").includes('directory: "/tools"'), "the project's name is its folder's, and the workflows use its npm folder");
+  for (const file of ["bug_report.md", "feature_request.md"]) {
+    ok(!/^assignees:/mu.test(read(".github/ISSUE_TEMPLATE/" + file)), `the kit leaves ${file} unassigned`);
+  }
   ok(JSON.parse(read(".claude/settings.json")).hooks.PreToolUse[0].hooks[0].command.includes("core/scripts/helper-call.mjs") && JSON.parse(read("checks/licences-audit.json")).entries.length === 0, "the settings and the audit are JSON, and the hooks are the core's");
   ok(git(p.dir, "status", "--porcelain").split("\n").every(l => l.startsWith("A  ")), "everything it wrote is staged, and nothing else is touched");
   git(p.dir, "commit", "-q", "-m", "the starter kit");
