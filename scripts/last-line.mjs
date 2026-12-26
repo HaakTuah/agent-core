@@ -38,6 +38,8 @@ function settingsAt(root) {
 function argsOf(command) {
   if (command.startsWith("bash ")) {
     const args = command.slice(command.lastIndexOf('"') + 1, -1).trim().split(" ");
+    // Node consumes one option terminator after -e, but passes it through after a script path.
+    if (args[0] === "--" && command.includes('node --input-type=module -e "$f"')) return args.slice(1);
     return command.includes('bash -c "$f"') ? args.slice(1) : args;
   }
   const words = /\[p\.join\(d,'[\w.-]+'\)([^[\]]*)\]/u.exec(command)?.[1] ?? "";
@@ -99,7 +101,10 @@ export const openingOf = text => {
 function guardsOf(file, modes) {
   const names = new Set(modes);
   if (file === "work-saved.sh") { names.delete("start"); names.delete("compact"); }
-  if (file === "merge-report.mjs" && names.delete("")) names.add("stop");
+  if (file === "merge-report.mjs") {
+    // A literal -- reaching the script leaves its default guard in effect.
+    for (const mode of ["", "--"]) if (names.delete(mode)) names.add("stop");
+  }
   if (file === "tool-hooks.mjs") {
     if (modes.has("commit")) names.add("allowed calls");
     if (modes.has("stop")) names.add("commit"); // Both call madeAll, but only commit checks allowed calls.

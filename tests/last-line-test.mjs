@@ -86,14 +86,14 @@ const LINES = "// Last line: no, behind it: the host's protection of main. Done:
 
 // A single hook reveals missing guards that another hook could supply in the full settings.
 {
-  const script = "core/scripts/tool-hooks.mjs", codex = ".codex/hooks.json", kiro = ".kiro/hooks/x.json";
+  const tool = "core/scripts/tool-hooks.mjs", codex = ".codex/hooks.json", kiro = ".kiro/hooks/x.json";
   const { hooks } = JSON.parse(fs.readFileSync(path.join(root, "setup/template/codex-hooks.json.tmpl"), "utf8"));
   const [edit, commit] = hooks.PreToolUse.map(group => group.hooks[0]);
   const stop = hooks.Stop[0].hooks[1].command;
   const action = { type: "command", command: stop };
   const pair = name => `// - ${name}. Last line: yes. Done: a refusal.\n`;
   const scanning = pair("stop") + pair("commit");
-  const check = (why, file, settings, opening, missing = "") => {
+  const check = (why, file, settings, opening, missing = "", script = tool) => {
     const dir = scratchDir("last-line-single-");
     write(dir, file, JSON.stringify(settings));
     write(dir, script, opening);
@@ -118,6 +118,16 @@ const LINES = "// Last line: no, behind it: the host's protection of main. Done:
   }
   check("a command outside a Kiro action or confirmation names no extra guard", kiro,
     { hooks: [{ trigger: "Stop", action, run: edit.command }] }, scanning);
+
+  const merge = "scripts/merge-report.mjs", original = fs.readFileSync(path.join(root, merge), "utf8");
+  const evaluated = args => single({ command: hook(merge).slice(0, -1) + " " + args + "'" });
+  check("Node consumes -- before the evaluated commit guard", codex, evaluated("-- commit"), original, "", merge);
+  check("the stop declaration cannot cover -- commit", codex, evaluated("-- commit"),
+    original.split("// Its second guard,")[0], "commit", merge);
+  check("a lone -- leaves the evaluated default guard", codex, evaluated("--"), pair("commit"), "stop", merge);
+  const fromFile = stop.replaceAll("tool-hooks.mjs", "merge-report.mjs").replace(" stop'", " -- commit'");
+  check("a script file receives -- as its first argument and runs stop", codex, single({ command: fromFile }),
+    pair("commit"), "stop", "core/" + merge);
 }
 
 done("the guards' two lines");
