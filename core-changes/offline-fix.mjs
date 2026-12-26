@@ -34,9 +34,6 @@ const spans = {
   "roles/shared/work-flow.md": ["c650c594df6f7a2f", ["**Sessions:", "- A builder no orchestrator"],
     ["## Git and GitHub", "- A PR's headings"]],
   "tasks/github-calls.md": ["da7f8a3d919a3525", ["**One plain command", "## Cloud calls"]],
-  "roles/shared/inbox.md": ["fe6ccbe0f20627a0", ["- **Nothing goes", "- **The stand-in"],
-    ["  - In an item", "- **The *progress"], ["- **Bugs don't", "- **The core itself"],
-    ["- **Read every comment", "- **An order"]],
   "core-changes/projects.md": ["22fcc7d8cedaee34", ["Read in the core", "- **One process"],
     ["- **The core's checks", "- **The host is read"], ["- **A check that fails"]],
   "core-changes/parts.md": ["c62c2db9532c52fd", ["- **A part is asked again"]],
@@ -254,7 +251,8 @@ export function guide(dir, args) {
   const task = files(docs.filter(d => !d.start && !d.trigger && !d.advice));
   const also = conditional.length ? " | Read now unless explicitly excluded: " + files(conditional) : "";
   const advice = docs.some(d => d.advice) ? [sizeAdvice(dir, paths)] : [];
-  return ["Verify issue and offline scope. Keep all arguments. Append --read FILE to the original command for listed files missing from context. " +
+  return ["Verify issue and offline scope. For listed files missing from context, append --read FILE to the original command " +
+    "with all arguments. Repeat the flag in one run only if all output fits. " +
     "Open other required rules directly on the trusted base, even on resume.",
     "Start: " + files(docs.filter(d => d.start)),
     "Task: " + task + also, ...conditional.map(d => d.trigger), ...advice, ""].join("\n");
