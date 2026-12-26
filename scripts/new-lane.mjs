@@ -248,7 +248,7 @@ function timing(v, work, history) {
   const wait = turn > 0 ? `${remaining} × ${turn} min a merge (median of ${m.read})${merge.text ? " around existing bookings" : ""} = ${ahead} min ahead` : "merge time unknown";
   const unknown = m.unknown ? `, ${m.unknown} deliveries with unknown turn time` : "";
   const duration = v.lane ? `${lane} min to ready (--lane)` : measuredDuration(lane, floor, m.starts);
-  return { arrival, ahead, merge, text: `${wait}${unknown}, ${duration}${merge.text}` };
+  return { arrival, ahead, merge, text: `${wait}${unknown}${m.window}, ${duration}${merge.text}` };
 }
 
 function measuredDuration(lane, floor, starts) {

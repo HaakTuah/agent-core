@@ -33,6 +33,7 @@ import { notLinked, where } from "./shape-files.mjs";
 import { MERGE_WAIT, parseConfig } from "./shape-config.mjs";
 import { readOwn } from "./own-read.mjs";
 import { started } from "./started.mjs";
+import { own } from "./own-mend.mjs";
 import { named as asNamed } from "./mend.mjs";
 
 export const TITLE = "Ready pull requests wait past the mark";
@@ -78,7 +79,10 @@ export function measure({ repo, count = COUNT, gh = ghApi }) {
     if (ready === null || ready > done) refuse(`no valid start for #${p.number}`, "check its opening and ready times");
     // The first ready mark proves the pull request existed when its opening cannot be read.
     const spans = complete ? ownerSpans(rows, ready, done, opened ?? firstReadyIn(rows)) : null;
-    pulls.push({ number: p.number, ready, merged: done, before: before.get(deliveryOf(p)) ?? null, hours: (done - ready) / HOUR, rows, ownerSpans: spans });
+    // A member's merge can be reported earlier than its carrier's.
+    const prior = before.get(deliveryOf(p));
+    pulls.push({ number: p.number, ready, merged: done, before: prior != null && prior < done ? prior : null,
+      hours: (done - ready) / HOUR, rows, ownerSpans: spans });
   }
   const hours = pulls.map(p => p.hours);
   const waits = pulls.map(p => (p.merged - p.ready - (p.ownerSpans?.reduce((sum, [a, b]) => sum + (b - a), 0) ?? 0)) / HOUR);
@@ -267,5 +271,9 @@ function main(argv) {
 
 if (started(import.meta.url)) {
   try { process.exitCode = main(process.argv.slice(2)); }
-  catch (e) { if (!(e instanceof Refused)) throw e; console.error(e.message); process.exitCode = 1; }
+  catch (e) {
+    console.error(e instanceof Refused ? e.message :
+      own`FAIL: GitHub did not provide an unambiguous merge history. Mend: verify pull request access, draft status and merge times, then retry with a complete sample`);
+    process.exitCode = 1;
+  }
 }

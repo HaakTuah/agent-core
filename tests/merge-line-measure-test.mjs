@@ -217,6 +217,41 @@ const unresolved = dueIssue({ repo: "o/n" }, partial, ".", noCalls, noCalls);
 ok(unresolved.unread && asked.filter(r => r.includes("state=closed")).length === 1,
   "a companion beyond the proven cutoff leaves readiness unknown without a history scan");
 
+// A conflicting commit straddles a delivery that could have followed either
+// the merge at 70 or the one at 80. Neither ordering is established.
+const crossing = history([delivered, { ...sibling, merged_at: at(90) },
+  { ...peer, number: 4, merged_at: at(80) }, { ...next, created_at: at(40), merged_at: at(70) }]);
+const through = measure({ repo: "o/n", gh: crossing, timingOnly: true });
+ok(through.unknown === 2 && through.minutes.join() === "30" &&
+  readyWait({ repo: "o/n", gh: crossing }).pulls.every(p => p.before === null),
+  "an intervening delivery has no proven predecessor or duration");
+
+// The thirty turns and their predecessor define the forecast period.
+// Updating a much older report changes its page, never its merge time.
+const sequence = landed.slice(0, 31).map((p, i) => {
+  const end = 1800 - i * 60;
+  return { ...p, created_at: at(end - (i < 14 || i === 29 ? 15 : 45)), merged_at: at(end), updated_at: at(end) };
+});
+const pad = padding.slice(0, 68).map(p => ({ ...p, updated_at: at(2400) }));
+for (const visible of [true, false]) {
+  const legacy = sequence.map((p, i) => i === 1 ? { ...p, draft: undefined } : p);
+  const list = [...pad, ...legacy, { merged_at: null, updated_at: at(-1) },
+    { ...other, created_at: at(-15), merged_at: at(-2), updated_at: at(visible ? 2000 : -2) }]
+    .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+  const missing = forecast(history(list)), marked = forecast(history(list, { 4: [mark(1725)] }));
+  ok(missing.code === 1 && /45 min a merge/u.test(missing.report) && marked.code === 0,
+    "an unrelated edit cannot supply missing draft history for a forecast", missing.report);
+  for (const [position, early] of [[30, false], [30, true], [14, false], [14, true]]) {
+    const older = { ...sequence[position], number: 999, created_at: at(-90), merged_at: at(-2), updated_at: at(visible ? 2000 : -2) };
+    const rows = sequence.map((p, i) => early && i === 29 ? { ...p, created_at: at(-10) } : p);
+    const gh = history([...pad, ...rows, { merged_at: null, updated_at: at(-1) }, older]
+      .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)));
+    const timed = measure({ repo: "o/n", gh, timingOnly: true }), verdict = forecast(gh);
+    ok(timed.read === (early ? 29 : 30) && timed.unknown === Number(early) && verdict.code === Number(early) &&
+      /period|window/u.test(verdict.report), "older evidence cannot change the forecast by moving pages", verdict.report);
+  }
+}
+
 const crowded = Array.from({ length: 1000 }, (_, i) => ({
   ...pulls[0], number: 1000 + i, merged_at: at(1000 - i), updated_at: at(1200)
 }));
