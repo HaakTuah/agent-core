@@ -169,8 +169,8 @@ export function follows(f) {
   // (where users get each merge, its publishing waits on no green branch yet: the step of the sync notes makes it, and
   // the row *users get* then says releases; #733, point 8; a red default branch is fixed first all the same)
   const pub = "Its users get each merge, published on a merge alone: a pull request is brought up to date first, until its agents make its publishing wait on a green default branch, a step of the core's sync notes, and the manifest's row *users get* then says `releases` (floor rule 12; the core's tasks/hosts.md)." + red;
-  if (f.upToDate === false) return `${pub} The host does not require an update or a merge line. The builder must still bring the pull request up to date with the default branch before merging.`;
   if (f.queue === "on") return `${pub} The host's merge queue keeps the line: bringing branches up to date by hand has nothing to act on.`;
+  if (f.upToDate === false) return `${pub} The host does not require an update or a merge line. The builder must still bring the pull request up to date with the default branch before merging.`;
   const line = `${pub} The line is kept by hand, as the core's tasks/hosts.md says: only the first ready pull request is brought up to date.`;
   return f.queue === "offered" ? `${line} The host offers a merge queue for this repository, a setting of the default branch's rules only the owner makes, which would keep the line: where no open issue names it, file one for the owner, labelled needs-owner, and nothing waits on it. (A queue set in the branch's classic protection is not read here; the owner's settings show it.)` : line;
 }
