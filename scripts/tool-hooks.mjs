@@ -96,6 +96,8 @@
 //   auto mode's classifier. Done: refuse any step matching a project allow entry outside its kind's plain form.
 //   Check both the working tree's settings and main's, regardless of what the tool loaded. Refuse every command
 //   where the working tree's settings stand but cannot be read in full.
+// - message. Last line: yes, a message reaches another session before any review. Done: refuse a call whose
+//   fields named in MESSAGE_FIELDS together exceed MESSAGE_BYTES.
 // - checkin. Last line: yes, no host check can prevent a scheduled wake. Done: for CHECKIN_TOOLS and a readable
 //   record identifying a builder, while subscribed refuse a possible second check-in and any proposal without a
 //   single confirmed future one-shot time. Without a subscription refuse a readable one-shot under CHECKIN_MINUTES
@@ -5338,10 +5340,11 @@ function checkin(input) {
 }
 
 const HOOKS = { edit, commit, stop, message, checkin };
+export const firstHook = args => args.find(a => Object.hasOwn(HOOKS, a));
 if (process.argv[2] === "--quick-rules" && process.argv[1] === fileURLToPath(import.meta.url)) renderQuick().catch(() => { process.exitCode = 1; });
 // (only where this file was started itself, as every hook's command starts it, by its own name: a script that imports
 // it, as bug-fails-first.mjs does, starts no hook, whatever its own arguments)
-const which = path.basename(process.argv[1] ?? "") === "tool-hooks.mjs" ? process.argv.slice(2).find(a => Object.hasOwn(HOOKS, a)) : undefined;
+const which = path.basename(process.argv[1] ?? "") === "tool-hooks.mjs" ? firstHook(process.argv.slice(2)) : undefined;
 if (which && Object.hasOwn(BUDGET, which) && !process.argv.includes("--within")) {
   try { guarded(which, inputBytes()); }
   catch { say(2, `The core's ${which} hook stopped on a fault of its own outside its work, where it can keep no mark, so it could not check this call and refuses it every time (floor rules 1, 3 and 11): check it yourself and say so to whoever started you, who reports the fault to the core`); }
