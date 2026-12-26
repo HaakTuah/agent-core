@@ -6,7 +6,7 @@ import { bodyOf, TITLE as blind } from "../scripts/blind-sample.mjs";
 import { owe } from "../scripts/issue-terms.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { TITLE as lease } from "../scripts/lease.mjs";
-import { keepIssues } from "../scripts/look-keep.mjs";
+import { keepIssues, mine } from "../scripts/look-keep.mjs";
 import { BOT, RECORD, slug, TITLES } from "../scripts/look.mjs";
 import { ghStandIn, root, scratchEnv, scratchRepositories, tally } from "../scripts/scratch-core.mjs";
 
@@ -110,6 +110,23 @@ for (const saved of [[], ["by:look"], ["needs-owner"], ["by:look", "needs-owner"
     !/private/iu.test(messages.join("")), `the job warns when saved labels [${saved}] leave a new request unconfirmed`, messages);
   ok(/::warning::.*private run.*(verify|check)/iu.test(status) === warn && !/#17|private failure|--private/u.test(status),
     `a private notice with saved labels [${saved}] reports a gap without an address or payload`, status);
+}
+// A body edit can lose the sender, even as the host reports a hold. Only a confirmed PUT repairs it.
+for (const [saved, repair] of [[["later"], false], [["needs-owner"], false], [[], false],
+  [["by:look", "later"], false], [["by:look", "needs-owner"], false], [["needs-owner"], true]]) {
+  const prior = { ...rows[0], labels: [repair ? "queued" : "needs-owner", "by:look"], assignees: [account, { login: "helper" }] };
+  const lines = [], methods = [];
+  keepIssues({ ...job, say: line => lines.push(line) }, mine([prior], account.login), { number: 9 },
+    [{ title: prior.title, what: "New private fixture", owner: true }], {}, (method, route, payload) => {
+      if (route.endsWith("/9")) return {};
+      methods.push("assignees" in payload ? "reassigned" : method);
+      if (method === "PUT") return payload.labels.map(name => ({ name }));
+      return { ...prior, ...payload, labels: saved.map(name => ({ name })) };
+    });
+  const output = lines.join("\n");
+  ok(methods.join() === (repair ? "PATCH,PUT" : "PATCH") && /stays on hold/u.test(output) === saved.includes("later") &&
+    /::warning::.*owner.*#1.*verify/iu.test(output) === (!repair && !saved.includes("by:look")) && !/private fixture/iu.test(output),
+    `an update with [${saved}] keeps claims and checks the sender ${repair ? "after repair" : "on the issue"}`, output);
 }
 const held = { ...rows[0], title: TITLES.settings, number: 4, labels: ["later", "by:look"] };
 reach([...rows, held, { ...held, number: 5, user: { login: "stranger" } },

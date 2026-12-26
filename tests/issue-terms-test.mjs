@@ -235,6 +235,14 @@ ok(deferred.edits.some(e => e.method === "PATCH" && e.route === "repos/o/r/issue
   !deferred.edits.some(e => e.method === "POST" || e.route.endsWith("/assignees") || "assignees" in e.payload) &&
   deferred.out.includes(keepHold) && !leaks(deferred.out),
   "a hold returned on update stops assignment and keeps the private briefing", deferred.out);
+for (const updatedLabels of [["later"], ["needs-owner"], [], ["by:look", "needs-owner"], ["by:look", "later"]]) {
+  const r = run([], { ...privateJob, updatedLabels, answer: { assignees: [privateJob.account] } });
+  const paused = updatedLabels.includes("later");
+  ok(r.edits.some(e => e.method === "PATCH" && e.route === "repos/o/r/issues/41" && !("assignees" in e.payload)) &&
+    r.edits.some(e => e.route.endsWith("/assignees")) === !paused && r.out.includes(keepHold) === paused &&
+    /::warning::.*private run.*verify.*Notify the owner/iu.test(r.out) === !updatedLabels.includes("by:look") && !leaks(r.out),
+    `a private update with [${updatedLabels}] respects the hold and reports a missing sender privately`, r.out);
+}
 for (const labels of [["by:look", { name: "on-hold" }], null]) {
   owing = [{ ...owing[0], labels }];
   const r = run([], privateJob);

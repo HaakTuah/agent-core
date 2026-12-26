@@ -49,20 +49,22 @@ export const updating = (issue, body, requeue = null) => {
   return { body, ...(labels ? { labels } : {}) };
 };
 
-function relabel({ repo, dry, say }, issue, finding, write) {
-  if (typeof finding.owner !== "boolean" || !issue || finding.what === null || finding.unread) return [];
+// Keep the latest label reply with the issue. A confirmed PUT can repair a missing sender on PATCH.
+function relabel({ repo, dry }, issue, current, finding, write, did) {
+  if (typeof finding.owner !== "boolean" || !issue || finding.what === null || finding.unread || held(current)) return current;
   const labels = relabelled(issue.labels, finding.owner);
-  if (!labels) return [];
+  if (!labels) return current;
   if (!dry) {
     let reply;
     try { reply = write("PUT", `repos/${repo}/issues/${issue.number}/labels`, { labels }); } catch { /* unconfirmed */ }
+    current = { ...current, labels: reply };
     if (!confirmed(reply, finding.owner)) {
-      const gap = `Label change unconfirmed for #${issue.number}. Verify the live request.`;
-      if (finding.owner) say(opener("warning") + "Owner hand-off: " + gap);
-      return [gap];
+      did.push(`Label change unconfirmed for #${issue.number}. Verify the live request.`);
+      return current;
     }
   }
-  return [`${finding.title}: labelled ${finding.owner ? OWNERS : LABELS[0]} (#${issue.number})`];
+  did.push(`${finding.title}: labelled ${finding.owner ? OWNERS : LABELS[0]} (#${issue.number})`);
+  return current;
 }
 
 // The time of the last run its record holds, or null.
@@ -205,7 +207,7 @@ function notice(ctx, issue, prior, finding, write) {
     return prompt;
   }
   const ref = `#${issue.number}`;
-  if (!prior && !savedNotice(issue))
+  if (!savedNotice(issue))
     ctx.say(opener("warning") + `Owner hand-off: labels unconfirmed for ${ref}. Verify the live request.`);
   if (held(prior) || held(issue)) return `${ref} stays on hold. ${prompt}`;
   const gap = !finding.unassigned && !assignOwner(ctx, issue, write);
@@ -235,9 +237,9 @@ export function keepIssues(ctx, kept, record, findings, { reportTitle, monthly }
     const issue = kept.get(f.title);
     if (preserve(kept, f.title, issue, say, did)) continue;
     const body = f.what === null ? null : text(f.what, carrier, f.owner && advisories.includes(f.title));
-    const current = act(ctx, write, did, f.title, body, issue, f.unread,
+    const result = act(ctx, write, did, f.title, body, issue, f.unread,
       { closes: f.title !== TITLES.missed, labels: labelsFor(f.owner), requeue: f.requeue });
-    if (!held(current)) did.push(...relabel(ctx, issue, f, write));
+    const current = relabel(ctx, issue, result, f, write, did);
     if (f.owner && !dry && !f.unread && f.what !== null) {
       did.push(notice(ctx, current, issue, f, write));
     }

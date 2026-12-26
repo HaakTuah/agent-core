@@ -105,6 +105,8 @@ look(7);
 const selected = mine(issues, owner).get(BLIND_TITLE);
 const reported = shareNow(repo, selected, owner, comments);
 const report = rows => shareNow(repo, selected, owner, () => JSON.stringify(rows));
+const personal = report([{ ...answer[0], user: { ...me, type: "User" } }]);
+ok(personal?.answered === 1 && personal.approved === 1, "a confirmed User can answer the draw", personal);
 for (const row of [null, { user: me, body: "1: no" }, { ...answer[0], created_at: "2026-11-31T00:00:00Z" },
   { ...answer[0], created_at: [at(6)] }, { body: "1: no", created_at: at(6) }, { user: me, created_at: at(6) },
   { user: { ...me, type: "Bot" }, created_at: at(6), body: "1: no" },

@@ -269,7 +269,7 @@ function priorNotice({ repo, owner }, gh) {
 }
 
 function noticeStatus(ctx, result, prior, send) {
-  const gap = !prior && !savedNotice(result) ? annotation("warning") + "Private run labels unconfirmed. Verify the live request." : "";
+  const gap = savedNotice(result) ? "" : annotation("warning") + "Private run labels unconfirmed. Verify the live request.";
   if (held(result)) return [gap, "The owner's private run is due. Keep the hold."].filter(Boolean).join(" ");
   const verified = ctx.owner && assignOwner(ctx, result, send);
   const status = gap || `The issue for the owner's private run is ${prior ? "updated" : "opened"}.`;
