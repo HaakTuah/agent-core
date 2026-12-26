@@ -778,7 +778,7 @@ export function listed(body) {
 export function lineMend(body, called, command) {
   const has = listed(body) ?? [], lacks = called.filter(c => !has.includes(c.file));
   if (!lacks.length) return null;
-  return ownMend`the description's line "${READ_LINE}" ${listed(body) ? "does not list" : "is missing; it must list"} ${lacks.map(c => `\`${displayedPath(c.file)}\` (${c.why})`).join(", ")}, which the changed paths call for. Mend: read each of those files whole, check the change against it, then add it in backticks to a line "${READ_LINE} ..." of the description (${command} prints the line)`;
+  return ownMend`the description's line "${READ_LINE}" ${listed(body) ? "does not list" : "is missing; it must list"} ${lacks.map(c => `\`${displayedPath(c.file)}\` (${c.why})`).join(", ")}, which the changed paths call for. Mend: Read each file in full unless you're sure you've done so for this task and still have its complete, current text in context. Check the change against each file, then add it in backticks to a line "${READ_LINE} ..." of the description (${command} prints the line)`;
 }
 
 // git, read only: its output, or null where it fails. The settings that run commands (fsmonitor, hooks) are turned
