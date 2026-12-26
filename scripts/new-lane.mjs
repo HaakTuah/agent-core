@@ -202,12 +202,13 @@ function earliestMerge(v, lane) {
   return Math.max(lane ?? 0, v.reviewWindow?.end ?? 0, v.ciWindow?.end ?? 0);
 }
 
-// A missing estimate cannot rule out a conflict with a booking that has not cleared on arrival.
-function mergeForecast(v, total, arrival, turn) {
+// A stage ending can rule out earlier bookings. Without a lane estimate
+// only an explicit merge window establishes when the turn will end.
+function mergeForecast(v, total, arrival, turn, lane = null) {
   const jobs = v.jobs.mergeWindow, window = v.mergeWindow;
   if (jobs.length > total) refuse("Merge needs at most one window per active commitment", usage);
   const unknown = total - jobs.length;
-  const end = window?.end ?? (arrival !== null && turn > 0 ? arrival + turn : null);
+  const end = window?.end ?? (lane !== null && turn > 0 ? arrival + turn : null);
   const overlap = jobs.some(job => (arrival === null || job.end > arrival) && (end === null || job.start < end));
   const text = window ? `. Merge ${Number(overlap)} overlap at ${arrival}-${window.end} min (${unknown} unplaced)` :
     jobs.length ? `. Merge ${jobs.length} booked (${unknown} unplaced)` : "";
@@ -253,7 +254,7 @@ function timing(v, work, history) {
   const lane = v.lane ?? medianOf(m.built, floor ? lowerTenth : undefined);
   const earliest = earliestMerge(v, lane);
   const arrival = v.mergeWindow?.start ?? (earliest > 0 ? earliest : lane);
-  const merge = mergeForecast(v, total, arrival, turn);
+  const merge = mergeForecast(v, total, arrival, turn, lane);
   const remaining = merge.unknown + (work.observed ? 0 : work.shared);
   const ahead = turn > 0 ? finishAhead(v.jobs.mergeWindow, arrival, remaining, turn) : null;
   const wait = turn > 0 ? `${remaining} × ${turn} min a merge (${basis})${merge.text ? " around existing bookings" : ""} = ${ahead} min ahead` : "merge time unknown";

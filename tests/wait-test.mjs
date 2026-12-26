@@ -187,7 +187,7 @@ function admits(rows, minutes, flags = [], candidate = 0) {
     if (!id) return closed(route);
     reads++;
     const p = rows.find(r => r.number === Number(id));
-    return JSON.stringify(p.draft ? [] : [{ event: "ready_for_review", created_at: p.ready }]);
+    return JSON.stringify(p.draft || !p.ready ? [] : [{ event: "ready_for_review", created_at: p.ready }]);
   };
   lane(["--repo", "o/n", "--reviews", "3", "--ci", "3", "--lane", String(minutes), ...flags],
     { gh, say: line => lines.push(line) });
@@ -213,6 +213,11 @@ for (const fast of [false, true]) {
     const p = carrier(i, shortTurn ? 15 : 60);
     return [p, { ...p, number: p.number + 100 }];
   }).flat();
+  if (fast) {
+    const openedReady = pairs.map(p => ({ ...p, created_at: p.ready, ready: null }));
+    ok(!admits(openedReady, 30, ["--merge-window", "30-40,0-5", "--next", "?,6-10,?,?"], 1),
+      "a missing build history cannot establish an early gap");
+  }
   for (const extra of [[], drafts]) {
     const rows = [...extra, ...pairs];
     ok(admits(rows, 30) === fast && admits(rows, 30, next) === fast,
@@ -221,6 +226,16 @@ for (const fast of [false, true]) {
     // With two 15-minute turns ahead, a measured 30-minute build fits exactly.
     if (fast) ok(admits(rows, 30, next, 1) === !extra.length,
       "a measured successor starts only with room for all its build evidence");
+    if (!fast) continue;
+    // A stage alone gives only the earliest possible merge.
+    const booked = (candidate, ...tail) =>
+      admits(rows, 30, ["--merge-window", "30-40,0-5", "--next", candidate, ...tail], 1);
+    for (const candidate of ["?,6-10,?,?", "?,?,6-10,?", "30,6-10,?,?"])
+      ok(!booked(candidate), "a possible collision at minute 30 preserves the booking", candidate);
+    ok(!admits(rows, 30, ["--merge-window", "30-40", "--next", "?,6-15,?,?"], 1),
+      "an unplaced turn also leaves the later booking protected");
+    ok(booked("?,35-40,?,?") && booked("?,6-10,?,65-78") && booked("15,6-10,?,?", ...next),
+      "the booking clears by arrival, a later window or an exact earlier fit");
   }
 }
 const disputed = [carrier(0, 15), { ...carrier(0, 60), number: 2 }];
