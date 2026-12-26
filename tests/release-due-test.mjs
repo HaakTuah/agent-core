@@ -44,14 +44,15 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
   ok(ran.trialed === tried && ran.tip === git(["rev-parse", "HEAD"]) && Date.parse(ran.since) === Date.parse("2026-11-13T11:00:00Z"), "a trial's record past the release that holds no cut is read as a trial that has run, with main's newest commit and the time the record changed, which faultOf reads", JSON.stringify(ran));
   // The same successful push can be rerun after its record merged. Only a fresh reading can qualify it.
   const repo = { id: CORE_ID, full_name: CORE }, passed = { status: "completed", conclusion: "success" };
-  const push = { ...passed, repository: repo, head_repository: repo, head_branch: "main", head_sha: tried,
+  const times = { started_at: "2026-11-13T12:00:01Z", completed_at: "2026-11-13T12:02:11Z" };
+  const push = { ...passed, run_started_at: "2026-11-13T12:00:00Z", repository: repo, head_repository: repo, head_branch: "main", head_sha: tried,
     event: "push", path: ".github/workflows/tests.yml", id: 11, run_attempt: 2 };
   const route = `repos/${CORE}/actions/workflows/tests.yml/runs?head_sha=${tried}&branch=main&event=push&per_page=100`;
   const host = (changes = {}, parts = PARTS) => query => {
     if (query === route) return JSON.stringify({ total_count: 1, workflow_runs: [{ ...push, ...changes }] });
     if (query.endsWith("/runs/11/attempts/2/jobs?per_page=100")) return JSON.stringify({
-      total_count: parts.length, jobs: parts.map((part, i) => ({ ...passed, id: i + 1, run_id: 11, run_attempt: 2, head_sha: tried,
-        name: `upgrade (ubuntu-latest, ${part})`, steps: [{ ...passed, name: STEP }] })) });
+      total_count: parts.length, jobs: parts.map((part, i) => ({ ...passed, ...times, id: i + 1, run_id: 11, run_attempt: 2, head_sha: tried,
+        name: `upgrade (ubuntu-latest, ${part})`, steps: [{ ...passed, ...times, name: STEP }] })) });
     throw new Error("unread");
   };
   const look = ask => dueIssue({ manifest: null, at: ran.since, repo: CORE }, () => ran,
