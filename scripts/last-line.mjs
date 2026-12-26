@@ -40,7 +40,7 @@ function argsOf(command) {
     const args = command.slice(command.lastIndexOf('"') + 1, -1).trim().split(" ");
     return command.includes('bash -c "$f"') ? args.slice(1) : args;
   }
-  const words = /\[p\.join\(d,'[\w.-]+'\)([^\]]*)\]/u.exec(command)?.[1] ?? "";
+  const words = /\[p\.join\(d,'[\w.-]+'\)([^[\]]*)\]/u.exec(command)?.[1] ?? "";
   return [...words.matchAll(/'([\w.-]+)'/gu)].map(m => m[1]);
 }
 
