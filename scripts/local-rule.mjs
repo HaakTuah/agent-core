@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { workerData } from "node:worker_threads";
 
 // Give a slow pipe time to drain within the caller's deadline. A project can supply large
-// slot values. Even the broadest current lookup in the core takes less than 100 KiB.
+// slot values.
 function write(text, signal) {
   const bytes = Buffer.from(Buffer.byteLength(text) > 256 * 1024
     ? "The rules exceed 256 KiB. Read them with rule.mjs --check and the check's path.\n" : text + "\n");

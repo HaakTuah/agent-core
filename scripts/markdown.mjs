@@ -194,3 +194,11 @@ export function pointersIn(text, all = atoms(text)) {
   });
   return groups;
 }
+
+// The title qualifying a numbered point in a pointer group. A following title
+// needs "of", so 'rule 8 and "..."' keeps two independent references.
+export function pointTitle(text, group, i) {
+  const before = group[i - 1], after = group[i + 1];
+  if (before?.title) return before;
+  return after?.title && /^\s+of\s+$/u.test(text.slice(group[i].end, after.start)) ? after : null;
+}

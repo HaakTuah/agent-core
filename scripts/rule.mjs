@@ -12,6 +12,7 @@ import { corePath, DEFAULT, manifestText, MANIFEST } from "./core-path.mjs";
 import { parseBounded, seen } from "./guards.mjs";
 import { declaredChoice } from "./manifest-reads.mjs";
 import { slotEntries } from "./manifest-rows.mjs";
+import { atoms, pointersIn, pointTitle } from "./markdown.mjs";
 import { ownerOf } from "./releases.mjs";
 import { withHidden } from "./hidden.mjs";
 import { named } from "./holders.mjs";
@@ -28,7 +29,7 @@ import { own as ownMend } from "./own-mend.mjs";
 // check has, or a folder.
 const FILE_REF = "`[\\w.-]+(?:/[\\w.-]+)*(?:\\.(?:md|mjs|js|json|yml|yaml|sh|tmpl)|/)`(?:'s)?";
 // The other pointers: an issue (with its point), the archive's number, a rule, topic, point, part or step by number.
-const OTHER_REF = "#\\d+(?:'s)?|(?:the core's |core )?archive(?: item)? #?\\d+(?:\\.\\d+)?|(?:floor )?(?:rules?|topics?) \\d+|" +
+const OTHER_REF = "#\\d+(?:'s)?|(?:the core's |core )?archive(?: item)? #?\\d+(?:\\.\\d+)?|(?:floor )?topics? \\d+|" +
   "points? \\d+(?:(?: to |, | and )\\d+)*|parts? [A-Z0-9]\\b|steps? \\d+|(?:the core's )?(?:README|AGENTS|SECURITY|CLAUDE)\\.md";
 const QUOTE = /"([^"]+)"|“([^“”]+)”/gu;
 // (a title or a rule's name as it is matched: its italics, its closing stop and its case left out)
@@ -41,11 +42,26 @@ export function titlesOf(all, texts = []) {
   return out;
 }
 
+const ruleNumbers = p => p.floor ?? (/^rules?$/u.test(p.word) ? p.points : null);
+
+// Ignore only the span of a numeric reference when judging the rest of a bracket.
+// The pointer reader leaves an invalid range as text, not a list of numbers.
+function withoutRuleNumbers(text) {
+  let rest = "", from = 0;
+  for (const p of atoms(text)) {
+    if (!ruleNumbers(p)?.every(Number.isSafeInteger)) continue;
+    rest += text.slice(from, p.start) + " ";
+    from = p.end;
+  }
+  return rest + text.slice(from);
+}
+
 /** Whether a bracket's content `inner` holds only citations: pointers joined by commas, semicolons or "and", and a quoted
  *  part only where it names a title of `titles` or follows a file's path in the same bracket. */
 export function citation(inner, titles) {
   const hasFile = new RegExp(FILE_REF, "u").test(inner);
   let rest = inner.replace(QUOTE, (q, a, b) => (hasFile || titles.has(key(a ?? b)) ? " " : q));
+  if (rest.includes("rule")) rest = withoutRuleNumbers(rest);
   rest = rest.replace(new RegExp(`(?:the core's |core )?(?:${FILE_REF}|${OTHER_REF})`, "gu"), " ");
   return /[^\s]/u.test(inner) && !/[^\s,;]/u.test(rest.replace(/\band\b|\bthe core's\b|\bin\b/gu, " "));
 }
@@ -188,37 +204,74 @@ export function joined(text) {
   return out.map((l, i) => (i ? l.slice(Math.min(indent, /^\s*/u.exec(l)[0].length)) : l.trim().replace(/^[-*]\s+/u, "")));
 }
 
-const POINTER = /`([\w.-]+(?:\/[\w.-]+)*\.md)`(?:'s)?,? (?:"([^"]+)"|“([^“”]+)”)|(?:"([^"]+)"|“([^“”]+)”)(?:, | in )(?:the core's )?`([\w.-]+(?:\/[\w.-]+)*\.md)`|\bfloor rule (\d+)\b/gu;
+const POINTER = /`([\w.-]+(?:\/[\w.-]+)*\.md)`(?:'s)?,? (?:"([^"]+)"|“([^“”]+)”)|(?:"([^"]+)"|“([^“”]+)”)(?:, | in )(?:the core's )?`([\w.-]+(?:\/[\w.-]+)*\.md)`/gu;
+
+// As in pointers.mjs, only a bold numbered paragraph names a floor rule.
+// Index once even for a range. A topic can elaborate a startup rule (3 and 8)
+// without replacing it, and two topics alone give no arbitrary winner.
+function floorIndex(all) {
+  const startup = new Map(), topics = new Map();
+  for (const r of all) {
+    if (!r.file.startsWith("floor/")) continue;
+    const number = /^\*\*(\d+)\. /u.exec(r.text)?.[1];
+    if (!number) continue;
+    const index = r.file === "floor/security.md" ? startup : topics;
+    index.set(number, index.has(number) ? null : r);
+  }
+  return new Map([...topics, ...startup]);
+}
+
+function bareRules(text, parts) {
+  const groups = pointersIn(text, parts), refs = [];
+  for (const [i, group] of groups.entries()) {
+    if (group.some(p => p.file)) continue;
+    // A filing location like "`SECURITY.md`, under rule 9" spans two groups.
+    const before = groups[i - 1]?.at(-1);
+    if (before?.file?.endsWith(".md") && /^,?\s+under\s+$/u.test(text.slice(before.end, group[0].start))) continue;
+    for (const [k, p] of group.entries()) {
+      if (ruleNumbers(p) && !pointTitle(text, group, k)) refs.push(p);
+    }
+  }
+  return refs;
+}
+
+// Explicit floor references stand alone even next to a file or a title.
+function numbered(file, text, all) {
+  const parts = atoms(text);
+  const explicit = parts.filter(p => "floor" in p);
+  const refs = file.startsWith("floor/") ? explicit.concat(bareRules(text, parts)) : explicit;
+  if (!refs.length) return [];
+  const index = floorIndex(all);
+  return refs.map(p => ({ start: p.start, rules: ruleNumbers(p).map(n => index.get(String(n))) }));
+}
+
 /** The rules among `all` that the text `text` of the rule `rule` names, in its running text or in a citation, in their
  *  order, each once and never the rule itself: by a file's path and a quoted lead, by a quoted lead of its own file or
- *  one rule alone has, or a rule of the floor by its number ("floor rule 8"; in the floor's own file, "rule 8"). A
+ *  one rule alone has, or a rule of the floor by its number ("floor rule 8"; in the floor's own files, "rule 8"). A
  *  pointer to a file or a heading alone names none. Omitted rules can supply a match from `references` if no bundled
  *  rule has that name. */
 export function pointed(rule, text, all, references = []) {
   const out = [];
   const add = r => { if (r && r.key !== rule.key && !out.includes(r)) out.push(r); };
-  const byNumber = n => all.find(r => r.file === "floor/security.md" && r.lead.startsWith(`${n}. `));
-  const rest = String(text).replace(POINTER, (_, fileBefore, a, b, c, d, fileAfter, number) => {
-    if (number) add(byNumber(number));
-    else {
-      const file = fileBefore ?? fileAfter, title = key(a ?? b ?? c ?? d);
-      const matches = at => r => r.file === at && key(r.lead) === title;
-      const exact = all.find(matches(file)) ?? references.find(matches(file));
-      if (exact) add(exact);
-      else if (file.startsWith(DEFAULT)) {
-        const bundled = matches(file.slice(DEFAULT.length));
-        add(all.find(r => bundled(r) && !ownFile(r.file)));
-      }
+  const explicit = numbered(rule.file, String(text), all);
+  const rest = String(text).replace(POINTER, (_, fileBefore, a, b, c, d, fileAfter, start) => {
+    const file = fileBefore ?? fileAfter, title = key(a ?? b ?? c ?? d);
+    const matches = at => r => r.file === at && key(r.lead) === title;
+    let target = all.find(matches(file)) ?? references.find(matches(file));
+    if (!target && file.startsWith(DEFAULT)) {
+      const bundled = matches(file.slice(DEFAULT.length));
+      target = all.find(r => bundled(r) && !ownFile(r.file));
     }
+    explicit.push({ start, rules: [target] });
     return " ";
   });
+  for (const ref of explicit.sort((a, b) => a.start - b.start)) ref.rules.forEach(add);
   for (const m of rest.matchAll(QUOTE)) {
     const asked = key(m[1] ?? m[2]), mine = all.find(r => r.file === rule.file && key(r.lead) === asked);
     const bundled = all.filter(r => key(r.lead) === asked);
     const anywhere = bundled.length ? bundled : references.filter(r => key(r.lead) === asked);
     add(mine ?? (anywhere.length === 1 ? anywhere[0] : null));
   }
-  if (rule.file === "floor/security.md") for (const m of rest.matchAll(/\brules? (\d+)\b/gu)) add(byNumber(m[1]));
   return out;
 }
 
