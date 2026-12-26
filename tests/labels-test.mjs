@@ -140,7 +140,7 @@ ok(cameOn("") === SINCE && cameOn("2026-11-10T09:00:00+00:00") === SINCE && came
   "items and comments are read from the day the project's copy gained the check, never before the rule came", cameOn("2027-02-01T10:00:00+01:00\n2027-01-05T08:00:00Z"));
 ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One state label")).what), "the state's mend names one for another account's issue too");
 
-// (template headings for owner-filed bugs and enhancements, assignment for personal decisions, #554 and #3315)
+// (template headings for owner-filed bugs and enhancements, unread assignees, #554 and #3315)
 {
   const tmp = scratchDir("labels-templates-");
   try {
@@ -206,11 +206,13 @@ ok(/another account's issue needs-owner/.test(got.find(f => f.what.includes("One
       decision(77, []), decision(78, [], { user: other, labels: L("needs-owner") }),
       decision(79, [null]), decision(80, [], { labels: L("on-hold", "by:owner", "enhancement") }),
       decision(81, [other], { labels: L("queued", "by:owner", "enhancement") }),
+      decision(82, undefined, { labels: L("needs-owner", "by:look", "enhancement") }),
+      decision(83, [me, { login: [owner] }], { user: other, labels: L("needs-owner") }),
     ] });
     const advice = report(assignment, "someone/example");
-    ok(assignment.flatMap(f => f.items).map(i => i.split(" ")[0]).sort().join() === "#76,#77,#79" &&
-      advice.includes("issue assignees unread") && /assign/iu.test(advice) && /notify|tell|brief/iu.test(advice),
-      "a personal decision needs assignment and notice, across templates and all assignees. Intake and contributor claims stay distinct", advice);
+    ok(assignment.flatMap(f => f.items).join() === "#79 (issue assignees unread),#82 (issue assignees unread),#83 (issue assignees unread)" &&
+      /personal decision/iu.test(advice) && /assign the responsible owner/iu.test(advice) && /notify|tell|brief/iu.test(advice),
+      "needs-owner alone says nothing about assignment. Report unread assignees across senders and preserve personal guidance", advice);
     ok(!/among its assignees/u.test(report([], "someone/example")), "a clean report makes no claim of universal assignment");
     const headings = ownerIssues([
       issue(78, bugHeading, ["BUG"], { created_at: early }),

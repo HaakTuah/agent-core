@@ -3,6 +3,7 @@
 import { BOT, keepIssues, mine, text, toFolder } from "../scripts/look-keep.mjs";
 import { dueNow, TITLES } from "../scripts/look.mjs";
 import { auditBody, TITLES as dose } from "../scripts/dose.mjs";
+import { check, toMake } from "../scripts/labels.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -16,6 +17,7 @@ const existing = { number: 7, title: setting.title, state: "open", user: { login
 function run({ findings = [setting], prior, answer = "accept", options, report = {} } = {}) {
   const lines = [], writes = [], created = [];
   const assigned = new Set(prior?.assignees.map(a => a.login));
+  const issue = () => ({ number: 7, assignees: [...assigned].map(login => ({ login })) });
   const write = (method, route, data) => {
     if (route.endsWith("/issues/9")) return {};
     writes.push({ method, route, data });
@@ -25,10 +27,10 @@ function run({ findings = [setting], prior, answer = "accept", options, report =
       if (!route.endsWith("/assignees")) assigned.clear();
       for (const login of data.assignees) assigned.add(login);
     }
-    return { number: 7, assignees: [...assigned].map(login => ({ login })) };
+    return issue();
   };
   keepIssues({ ...ctx, say: line => lines.push(line), ...options }, mine(prior ? [prior] : [], owner), { number: 9 }, findings, report, write);
-  return { created, writes, assigned: [...assigned].sort().join(), summary: lines.join("\n") };
+  return { created, writes, issue: { ...created[0], ...issue() }, assigned: [...assigned].sort().join(), summary: lines.join("\n") };
 }
 
 const routine = run({ findings: [task], report: { reportTitle: "Monthly report", monthly: "Progress" } });
@@ -38,12 +40,28 @@ ok(routine.created.length === 2 && routine.created.every(i => i.labels.join() ==
 const notice = s => /notify|tell|brief/iu.test(s) && s.includes("#7");
 const debt = { state: "in debt", read: 10, listed: 2, config: { baseline: "baseline.json" },
   baseline: { audited: { day: "2026-10-01", read: 10, listed: 2 } } };
-const audit = run({ findings: dueNow(ctx, [() => ({ title: dose.audit, ...auditBody(debt, ctx.at, "core/") })]) });
+const findings = dueNow(ctx, [() => ({ title: dose.audit, ...auditBody(debt, ctx.at, "core/") })]);
+const audit = run({ findings });
 ok(audit.created[0]?.labels.includes("needs-owner") && !audit.assigned && notice(audit.summary),
   "the owner still sees a debt warning without being assigned the auditor's work", audit.summary);
 const opened = run();
 ok(opened.created.length === 1 && opened.created[0].labels.join() === "needs-owner,by:look" &&
   opened.assigned === owner && notice(opened.summary), "a personal setting goes to the project's owner with a separate notice", opened.summary);
+
+// The next look reads both kinds of issue under the same state and sender.
+for (const login of [owner, BOT]) {
+  const options = { carrier: login === owner ? carrier : "GitHub's daily job" };
+  const advisory = login === owner ? audit : run({ findings, options });
+  const request = login === owner ? opened : run({ options });
+  const refused = run({ options, answer: "refuse" });
+  for (const { issue } of [advisory, request]) {
+    const found = check({ owner, have: toMake([]), issues: [{ ...issue, user: { login }, created_at: ctx.at }] });
+    ok(!found.length, `the next label check accepts ${issue.title} filed by ${login}`, JSON.stringify(found));
+  }
+  ok(!advisory.assigned && notice(advisory.summary) && request.assigned === owner && notice(request.summary) &&
+    refused.writes.some(w => w.route.endsWith("/assignees")) && !refused.assigned && notice(refused.summary) &&
+    /could not assign/iu.test(refused.summary), "the look still verifies personal assignments and reports a refusal", refused.summary);
+}
 
 for (const prior of [existing, { ...existing, body: "earlier" }, { ...existing, state: "closed" }]) {
   const r = run({ prior });
