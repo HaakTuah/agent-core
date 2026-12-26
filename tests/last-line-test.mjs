@@ -44,4 +44,44 @@ const LINES = "// Last line: no, behind it: the host's protection of main. Done:
   ok(mended(failures(dir).join("\n"), { from: root }), "each failure says its mend", failures(dir).join("\n"));
 }
 
+// #2363: use the issued commands, including both ways the kit runs tool-hooks, and the actual opening.
+{
+  const dir = scratchDir("last-line-issued-"), settings = ".claude/settings.json", tool = "scripts/tool-hooks.mjs";
+  const read = file => fs.readFileSync(path.join(root, file), "utf8");
+  write(dir, settings, read(settings));
+  for (const script of hookScripts(dir)) write(dir, script, read(script));
+  const check = (script, text, guard, line) => {
+    write(dir, script, text);
+    const got = failures(dir);
+    ok(got.some(f => f.includes(script) && f.includes(guard) && f.includes(line)) && mended(got.join("\n"), { from: root }),
+      `${guard} needs its own ${line} in ${script}, with a mend`, got.join("\n"));
+  };
+  const original = read(tool);
+  check(tool, original.replace("// - message.", "// - messages."), "message", "Last line:");
+  check(tool, original.replace("// - allowed calls", "// - other calls"), "allowed calls", "Done:");
+  check(tool, original.replace("// - edit. Last line: yes", "// - edit. Last line: no."), "edit", "Last line:");
+  write(dir, tool, original);
+  const merge = "scripts/merge-report.mjs";
+  check(merge, read(merge).replace("Done: a command", "A command"), "commit", "Done:");
+  check(merge, read(merge).replace("Done: the", "The"), "stop", "Done:");
+}
+
+{
+  const dir = scratchDir("last-line-modes-"), script = "scripts/pair.mjs";
+  const command = mode => hook(script).slice(0, -1) + " " + mode + "'";
+  const settings = mode => write(dir, ".codex/hooks.json", JSON.stringify({ hooks: { Stop: [{ hooks:
+    ["first", mode, "first"].map(name => ({ type: "command", command: command(name) })) }] } }));
+  const pairs = "// - first. Last line: yes. Done:\n//   an early end.\n// - next. Last line: yes. Done: a late start.\n";
+  write(dir, script, pairs);
+  settings("next");
+  ok(!failures(dir).length, "a repeated command needs one pair and Done: can wrap", failures(dir).join("\n"));
+  write(dir, script, pairs.replace("//   an early end.\n", ""));
+  ok(failures(dir).some(f => f.includes("first") && f.includes("Done:")), "Done: cannot borrow the next guard's text");
+  write(dir, script, pairs);
+  settings("other");
+  const got = failures(dir);
+  ok(got.some(f => f.includes(script) && f.includes("other")) && mended(got.join("\n"), { from: root }),
+    "changing just the called guard exposes a missing pair even with the same number of pairs", got.join("\n"));
+}
+
 done("the guards' two lines");

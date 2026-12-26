@@ -96,6 +96,8 @@
 //   auto mode's classifier. Done: refuse any step matching a project allow entry outside its kind's plain form.
 //   Check both the working tree's settings and main's, regardless of what the tool loaded. Refuse every command
 //   where the working tree's settings stand but cannot be read in full.
+// - message. Last line: yes, a message reaches another session before any review. Done: refuse a call whose
+//   fields named in MESSAGE_FIELDS together exceed MESSAGE_BYTES.
 // - checkin. Last line: yes, no host check can prevent a scheduled wake. Done: for CHECKIN_TOOLS and a readable
 //   record identifying a builder, while subscribed refuse a possible second check-in and any proposal without a
 //   single confirmed future one-shot time. Without a subscription refuse a readable one-shot under CHECKIN_MINUTES
