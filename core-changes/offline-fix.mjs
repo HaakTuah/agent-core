@@ -19,10 +19,12 @@ import { started } from "../scripts/started.mjs";
 const testProof = ["When adding or reviewing", "How a test is written"];
 const testSelection = ["- **A pull request", "- **A time mark"];
 const testFailures = ["- **A test that fails", "- **A long measurement"];
+// Both roles need the project settings to judge whether each step can ship on its own.
+const projectSettings = ["The slots here", "## The queue"];
 const cleaning = "tasks/cleaning.md";
 const spans = {
   [cleaning]: ["7398d2c9787a2764", ["- **Size asks"]],
-  "AGENTS.md": ["f99360925cad1cda", ["The slots here", "## The queue"],
+  "AGENTS.md": ["f99360925cad1cda", projectSettings,
     ["- **Whose words", "- **Who builds"], ["  - To plan, delegate", "  - Apply \"Owner decisions"],
     ["## How changes are made here"]],
   "tools/codex.md": ["92cc39faaa2bc855", ["For direct sessions", "| Tier"], ["Use the existing task", "Asked for a review"],
@@ -50,8 +52,7 @@ const spans = {
 // An assigned reader needs the local review criteria and authority, but has no PR,
 // staffing or build to administer. Preserve the entire review guidelines and SECURITY.
 const reviewer = {
-  "AGENTS.md": [["the *owner's account*", "the *users get*"], ["the *design-checked PRs*", "the *tools*"],
-    ["Every file here", "## The queue"],
+  "AGENTS.md": [projectSettings,
     ["- **Whose words", "- **Who builds"], ["  - To plan, delegate", "  - Favour blockers"],
     ["- **This repository uses direct", "- **Reports from projects"], ["## Review guidelines"]],
   "tools/other-builders.md": [["- Report anything missing"]],

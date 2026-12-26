@@ -9,6 +9,7 @@ import { removeScratch, root, scratchRepositories } from "../scripts/scratch-cor
 
 // Source versions reviewed for excerpts. A new version must be delivered in full.
 const excerptSources = {
+  "AGENTS.md": "f99360925cad1cda2e3763d2df8e703c5047f08fb8680b79849cde4fc38a99ac",
   "tasks/cleaning.md": "7398d2c9787a276490779fe5c28a77ca24c499c28ce46935ba080de8ffd9303a",
   "tasks/tests.md": "546f0e1151a4bb78ad9ae8940d48db39d4549cd9bb814008ed1e408b032ec734",
   "core-changes/projects.md": "22fcc7d8cedaee346626fb56a463db0f854a4bd07b1e4dc0d5cdec2785902f74",
@@ -105,6 +106,20 @@ try {
     assert.doesNotMatch(plan, /tasks\/rules\.md/);
     assert.match(plan.split("\n")[0], /listed.*directly.*trusted base/i);
   };
+  // A stepped change needs the project's own rules for release and issue closure.
+  const projectSettings = args => {
+    const entry = "AGENTS.md";
+    const delivered = read(args, entry, entry);
+    const whole = source(entry);
+    if (!reviewed(entry)) return assert.equal(delivered, whole);
+    const lines = whole.split("\n");
+    for (const slot of ["progress file", "milestone", "releasable main", "hard work",
+      "owner's account", "design-checked PRs", "review reference"]) {
+      const line = lines.find(line => line.includes("*" + slot + "*:"));
+      assert.ok(line, slot);
+      assert.equal(delivered.split(line).length - 1, 1, args[0] + " needs the project setting once at start: " + slot);
+    }
+  };
   const inbox = "roles/shared/inbox.md";
   const firstRead = (args, plan) => {
     const instruction = plan.split("\n")[0];
@@ -113,6 +128,8 @@ try {
     assert.match(instruction, /missing from context/);
     assert.ok(![base, args[3], code, test].some(value => plan.includes(value)));
     const start = plan.match(/^Start: (.+)$/m)[1].split(" ");
+    assert.deepEqual(start.filter(file => file === "AGENTS.md"), ["AGENTS.md"]);
+    projectSettings(args);
     assert.deepEqual(start.filter(file => file === inbox), args[0] === "builder" ? [inbox] : []);
     const task = plan.match(/^Task: (.+)$/m)[1].split(" ");
     assert.deepEqual(start.filter(file => task.includes(file)), [], "Keep even conditional task files out of Start");
@@ -368,6 +385,7 @@ try {
   change("switch", "-c", "clean", base);
   const reader = ["reviewer", "offline", base, reportHead];
   assert.match(guide(dir, reader), /Task: .*floor\/topics\/licences.md .*\| Read now .*: tasks\/code-shape.md\n/);
+  projectSettings(reader);
   assert.equal(read(reader, licence), source(licence));
   const hostile = (name, files, reason) => {
     change("switch", "-c", name, head);
@@ -383,7 +401,8 @@ try {
   rejected([...builder, "--private"], /arguments/);
 
   // Changed guides reach both roles whole. Losing either pointer leaves the other intact.
-  for (const [file, removed] of [...pointers, ["tasks/reviews.md", "Review in the background."]]) {
+  for (const [file, removed] of [...pointers,
+    ["AGENTS.md", "*releasable main*: `yes`; "], ["tasks/reviews.md", "Review in the background."]]) {
     change("switch", "-c", "edit-" + path.basename(file), base);
     fs.writeFileSync(at(file), source(file).replace(removed, "") + "\nNew requirement.\n");
     const before = commit();
