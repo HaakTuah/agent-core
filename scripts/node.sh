@@ -26,8 +26,8 @@ if [ "${now#v}" != "$now" ] && digits "$least" && digits "$major" && [ "$major" 
   echo "node: $now present, at or above the least long-term line, $least (the checks run the pin, ${want:-none named})"; exit 0
 fi
 case "$want-$(uname -m)" in
-  26.14.0-x86_64) arch=x64 sum=60d8c15fd5297c82b93afb606a1031a05abff9d2b7d00dc7db1a280198a774bb ;;
-  26.14.0-aarch64) arch=arm64 sum=af8a513b7d886f8d673095537b603f7c0ab5084090daeaf5c554e95a0f6c211e ;;
+  26.15.1-x86_64) arch=x64 sum=6ed25b3b5f44fc7cc4802bd4e71535b0a55a0b693f4d60c7f134b0ee06042a33 ;;
+  26.15.1-aarch64) arch=arm64 sum=62ef2e996f2243b00e542354359321a1fad6325906847ae49f6df1db3c2b5f5b ;;
   *) echo "NOT INSTALLED: Node ${want:-(no core/.node-version)} (no checksum here for it on $(uname -m))"; exit 0 ;;
 esac
 if have node && have npm; then get() { npm pack --silent --ignore-scripts "node-linux-$arch@$want"; }
