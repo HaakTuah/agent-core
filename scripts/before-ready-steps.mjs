@@ -8,6 +8,8 @@ import { DONE, LAST, openingOf } from "./last-line.mjs";
 import { own } from "./own-mend.mjs";
 import { ownText } from "./own-read.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 // These direct suite commands can stop a step. Other modes can merely report.
 // Only a reading can identify every guard or judge its declarations (floor topic 9).
