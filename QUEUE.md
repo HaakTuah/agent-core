@@ -8,10 +8,11 @@ Each issue in a row gets its own PR.
 
 ## In order
 
-### Release 12
+### Releases 11.1 and 12
 
 |Issue|Who|Waits on|
 |---|---|---|
+|#3324|rule builder, pair||
 |#3193|rule builder, pair for publication safeguards||
 |#2965|rule builder, pair, reversible trial now, owner reviews the working implementation||
 |#3315|rule builder, pair||
@@ -20,19 +21,19 @@ Each issue in a row gets its own PR.
 
 |Issue|Who|Waits on|
 |---|---|---|
-| #692, points 2 to 5 | rule builder; rebuilt on `main` from the reading branch | |
-| #1968 | rule builder, #2642 | |
-| #1968 | rule builder, #2643 | #2642 |
+|#692, points 2 to 5|rule builder; rebuilt on `main` from the reading branch||
+|#1968|rule builder, #2642||
+|#1968|rule builder, #2643|#2642|
 
 ### Release 11's chain: #2537
 
 |Issue|Who|Waits on|
 |---|---|---|
-| #1968 | rule builder | worker proof |
-| #1113, #1116, #1119, #1121, #2256's 7, #2458's 1 | rule builder | |
-| #692, points 8 to 12 | rule builder; a PR a point, in order; point 8's moves past 8 December's wait for 13's trial | |
-| #692, point 13, then 7 | rule builder; 7 as 13's trial finds | #2537's 1, built |
-| #2265, point 1 | strongest builder at high | the splits and a trial verdict to include point 7 |
+|#1968|rule builder|worker proof|
+|#1113, #1116, #1119, #1121, #2256's 7, #2458's 1|rule builder||
+|#692, points 8 to 12|rule builder; a PR a point, in order; point 8's moves past 8 December's wait for 13's trial||
+|#692, point 13, then 7|rule builder; 7 as 13's trial finds|#2537's 1, built|
+|#2265, point 1|strongest builder at high|the splits and a trial verdict to include point 7|
 
 ### What sessions read, models and tools
 
