@@ -64,11 +64,11 @@ function openNow(repo, gh) {
 export function measure({ repo, count = COUNT, gh = ghApi }) {
   if (!aRepository(repo)) refuse(`${JSON.stringify(String(repo)).slice(0, 80)} names no repository`, "name it as <owner>/<name>");
   const branch = defaultBranch(repo, gh);
-  const { work, before, shared } = history(repo, branch, count, gh);
+  const { work, before, possiblyShared } = history(repo, branch, count, gh);
   const pulls = [];
   for (const p of work) {
     const { rows, complete } = timeline(repo, p.number, gh), done = timeOf(p.merged_at), opened = timeOf(p.created_at);
-    const ready = readyStart(p, rows, shared);
+    const ready = readyStart(p, rows, possiblyShared);
     if (p.draft && ready === null) {
       const transitions = ["ready_for_review", "convert_to_draft", "converted_to_draft"];
       if (!complete || rows.some(e => !text(e.event) || transitions.includes(e.event)))

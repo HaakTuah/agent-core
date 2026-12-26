@@ -186,6 +186,37 @@ const status = dueIssue({ repo: "o/n" }, () => readyWait({ repo: "o/n", gh: shar
 ok(status.unread && !status.body, "a possible component without draft status or a ready event cannot decide a hold");
 const explicit = readyWait({ repo: "o/n", gh: history([unmarked, delivered], { 2: [mark(80)], 3: [mark(70)] }) });
 ok(explicit.read === 2 && explicit.laneMedian === 0.4, "a dated ready mark still establishes the member's wait");
+// Only the newest thirty PRs supply waits. An older companion still matters
+// when opening time would otherwise stand in for missing draft history.
+const recent = landed.slice(0, 29);
+const edge = { ...unmarked, number: 30, created_at: at(-660), merged_at: at(60), updated_at: at(60) };
+const companion = { ...delivered, number: 330, merged_at: at(59), updated_at: at(59) };
+const other = { ...companion, number: 331, merge_commit_sha: sha("f") };
+function boundary(rows, last = edge, events = marks) {
+  const gh = history([...recent, ...padding.slice(0, 69), last, ...rows], events);
+  return () => readyWait({ repo: "o/n", gh });
+}
+for (const older of [[companion, other], [other, companion]]) {
+  const hold = dueIssue({ repo: "o/n" }, boundary(older), ".", noCalls, noCalls);
+  ok(hold.unread && !hold.body, "neither order across the page can clear the hold on a guessed twelve-hour wait");
+  const known = boundary(older, edge, { ...marks, 30: [mark(15)] })();
+  ok(known.read === 30 && known.pulls[0].hours === 0.75 && known.pulls[1].before === null,
+    "the dated wait survives and the shared commit's conflicting times cannot start another turn");
+  const draft = boundary(older, { ...edge, draft: true })();
+  ok(draft.read === 29 && draft.laneMedian === 0.8, "a known draft never borrows its opening time");
+}
+const singleton = boundary([other])();
+ok(singleton.read === 30 && singleton.pulls[0].hours === 12, "a complete standalone history retains the opening fallback");
+
+// The first page proves the time cutoff, but cannot prove a legacy PR stood alone.
+const tail = { ...companion, merged_at: at(57), updated_at: at(57) };
+const cutoff = history([...recent, ...padding.slice(0, 68), edge, other, { merged_at: null, updated_at: at(58) }, tail], marks);
+const asked = [];
+const partial = () => readyWait({ repo: "o/n", gh: route => { asked.push(route); return cutoff(route); } });
+const unresolved = dueIssue({ repo: "o/n" }, partial, ".", noCalls, noCalls);
+ok(unresolved.unread && asked.filter(r => r.includes("state=closed")).length === 1,
+  "a companion beyond the proven cutoff leaves readiness unknown without a history scan");
+
 const crowded = Array.from({ length: 1000 }, (_, i) => ({
   ...pulls[0], number: 1000 + i, merged_at: at(1000 - i), updated_at: at(1200)
 }));

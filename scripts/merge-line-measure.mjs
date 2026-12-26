@@ -76,26 +76,29 @@ export function history(repo, branch, count, gh, turns = false) {
     if (p.draft !== undefined && typeof p.draft !== "boolean") throw new Error("GitHub gave an invalid draft status");
     return !turns || typeof p.head?.ref === "string";
   }
-  const merged = mergedThrough(repo, gh, into, rows => turns ? deliveries(rows)[count]?.[0] : rows[count]);
+  const { merged, complete } = mergedThrough(repo, gh, into, rows => turns ? deliveries(rows)[count]?.[0] : rows[count]);
   const work = merged.slice(0, count).sort(oldest);
-  const sample = turns ? merged : merged.slice(0, count + 1);
-  const groups = deliveries(sample).slice(0, count + 1);
-  const before = new Map(), shared = new Set();
-  for (const [id, rows] of Map.groupBy(sample, deliveryOf)) if (rows.length > 1) shared.add(id);
+  // The time cutoff proves which PRs to measure, not whether a companion
+  // shares their merge commit. Keep all identities on the pages already read.
+  const groups = deliveries(merged).slice(0, count + 1);
+  const before = new Map(), possiblyShared = new Set();
+  for (const [id, rows] of Map.groupBy(merged, deliveryOf)) {
+    if (rows.length > 1 || (!complete && aCommit(id))) possiblyShared.add(id);
+  }
   for (const [i, group] of groups.entries()) {
     const prior = deliveryTime(groups[i + 1]), done = deliveryTime(group);
     // A PR's individual place within a tie is not known from update order.
     if (!turns && (done === prior || done === deliveryTime(groups[i - 1]))) continue;
     before.set(deliveryOf(group[0]), prior);
   }
-  return { work, groups: groups.slice(0, count).reverse(), before, shared };
+  return { work, groups: groups.slice(0, count).reverse(), before, possiblyShared };
 }
 
 // Older standalone records can omit draft status. On a shared commit that omission
 // could hide a component that never became ready.
-export function readyStart(p, rows, shared) {
+export function readyStart(p, rows, possiblyShared) {
   const marked = readyIn(rows);
-  if (marked !== null || p.draft || (p.draft === undefined && shared.has(deliveryOf(p)))) return marked;
+  if (marked !== null || p.draft || (p.draft === undefined && possiblyShared.has(deliveryOf(p)))) return marked;
   return timeOf(p.created_at);
 }
 
@@ -116,11 +119,11 @@ function turnMinutes(group, done, before, ready) {
 export function measure({ repo, count = COUNT, gh = ghApi, timingOnly = false, readStarts = null, readRepository = pullRepository }) {
   if (!aRepository(repo)) refuse(`${JSON.stringify(String(repo)).slice(0, 80)} names no repository`, "name it as <owner>/<name>");
   const repository = readRepository(repo, gh), branch = repository.default_branch;
-  const { work, groups, before, shared } = history(repo, branch, count, gh, true);
+  const { work, groups, before, possiblyShared } = history(repo, branch, count, gh, true);
   const pushes = timingOnly ? null : [], minutes = [], drafts = new Map(), ready = new Map();
   function read(p) {
     const trace = timeline(repo, p.number, gh);
-    ready.set(p.number, readyStart(p, trace.rows, shared));
+    ready.set(p.number, readyStart(p, trace.rows, possiblyShared));
     return trace;
   }
   for (const p of work) {

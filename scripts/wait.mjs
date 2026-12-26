@@ -68,17 +68,17 @@ export function mergedThrough(repo, gh, kept, cutoff, requireCutoff = true) {
     const rows = closedPage(repo, page, gh);
     merged.push(...rows.filter(p => p.merged_at && kept(p)));
     merged.sort((a, b) => timeOf(b.merged_at) - timeOf(a.merged_at));
-    if (rows.length < 100) return merged;
+    if (rows.length < 100) return { merged, complete: true };
     const last = timeOf(rows.at(-1).updated_at), boundary = timeOf(cutoff(merged)?.merged_at);
-    if (boundary !== null && last !== null && last < boundary) return merged;
+    if (boundary !== null && last !== null && last < boundary) return { merged, complete: false };
   }
   if (requireCutoff) throw new Error("merge history may be incomplete after ten pages");
-  return merged;
+  return { merged, complete: false };
 }
 
 export function lastMerged(repo, count, gh = ghApi, kept = () => true) {
   // The advisory check and bill sample takes up to ten pages even without a proven cutoff.
-  return mergedThrough(repo, gh, kept, rows => rows[count - 1], false).slice(0, count);
+  return mergedThrough(repo, gh, kept, rows => rows[count - 1], false).merged.slice(0, count);
 }
 
 // The median wait of the last `count` merged pull requests of `repo`, read through `gh`, and their median billed
