@@ -162,9 +162,10 @@ export function follows(f) {
     + stillWorkflows(f.trial);
   if (f.users === "releases") {
     const own = "Its users get a release: a pull request merges on its own green checks, up to date or not, unless a check on the default branch's newest commit blocks it (floor rule 12; the core's tasks/hosts.md)." + red;
-    if (f.upToDate === false) return `${own} No up-to-date branch is asked: the line has nothing to act on.`;
-    if (f.upToDate === null) return `${own} Whether the host asks an up-to-date branch was not read, so the line is kept by hand meanwhile, as the core's tasks/hosts.md says.`;
-    return `${own} The host still asks an up-to-date branch, a setting of the default branch's rules only the owner changes: where no open issue names it, file one for the owner, labelled needs-owner, to switch it off, and nothing waits on it. Until then the line is kept${f.queue === "on" ? " by the host's merge queue" : " by hand, as the core's tasks/hosts.md says"}.`;
+    const queuedLine = f.queue === "on" ? "the line is kept by the host's merge queue." : null;
+    if (f.upToDate === false) return `${own} No up-to-date branch is asked: ${queuedLine ?? "the line has nothing to act on."}`;
+    if (f.upToDate === null) return `${own} Whether the host asks an up-to-date branch was not read, ${queuedLine ? `but ${queuedLine}` : "so the line is kept by hand meanwhile, as the core's tasks/hosts.md says."}`;
+    return `${own} The host still asks an up-to-date branch, a setting of the default branch's rules only the owner changes: where no open issue names it, file one for the owner, labelled needs-owner, to switch it off, and nothing waits on it. Until then ${queuedLine ?? "the line is kept by hand, as the core's tasks/hosts.md says."}`;
   }
   // (where users get each merge, its publishing waits on no green branch yet: the step of the sync notes makes it, and
   // the row *users get* then says releases; #733, point 8; a red default branch is fixed first all the same)
