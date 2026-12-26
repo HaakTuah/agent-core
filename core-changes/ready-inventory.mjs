@@ -14,9 +14,15 @@ guardProcess();
 // An uncertain diff runs the check too.
 const base = process.env.BASE_SHA;
 const changed = (...args) => gitSync(["diff", "--quiet", "--no-renames", base, "HEAD", ...args]).status !== 0;
+// Git can check out a link as plain text. Verify the test's committed mode before starting Node.
+const processTest = "tests/git-guard-test.mjs";
+function regularTest() {
+  const r = gitSync(["--no-replace-objects", "ls-tree", "-z", "HEAD", "--", processTest], { encoding: "utf8" });
+  return !r.error && r.status === 0 && /^100(?:644|755) blob [a-f0-9]+\t([^\0]+)\0$/u.exec(r.stdout)?.[1] === processTest;
+}
 // Keep success local. A check that never started or gave no verdict must not pass.
 function confirm(file, what, verdict, ...args) {
-  if (firstLink(file) || !ownText(file, { linked: false, head: 1 })) {
+  if ((file === processTest && !regularTest()) || firstLink(file) || !ownText(file, { linked: false, head: 1 })) {
     console.error(own`FAIL ${file} is missing or unsafe. Mend: restore the ${what} check as a regular file in the core.`);
     process.exitCode = 1;
     return;
@@ -30,10 +36,10 @@ function confirm(file, what, verdict, ...args) {
 const scripts = !aCommit(base) || changed("--", "scripts");
 // The settings determine which scripts run as hook text. Check the whole folder before any test runs.
 if (scripts || changed("--", ".claude/settings.json")) confirm("scripts/one-reader.mjs", "shared reader", /\S/u);
-// GitHub does not check the guard's call order before submission. Use Git only to select the scan:
+// GitHub does not check the guard's call order before submission. Git selects the scan and verifies file types:
 // the test owns the full set and its exceptions. Leave the live Git fixture to the default test run.
 if (scripts && (!aCommit(base) || changed("--diff-filter=d", "--", ":(glob)scripts/*.mjs"))) {
-  confirm("tests/git-guard-test.mjs", "process guard", /(?:^|\n)([1-9]\d*) of \1 passed$/u, "--scripts");
+  confirm(processTest, "process guard", /(?:^|\n)([1-9]\d*) of \1 passed$/u, "--scripts");
 }
 // The list also reads assertions in individual tests. Only the final tally confirms it ran to completion.
 if (scripts || changed("--", "tests")) {

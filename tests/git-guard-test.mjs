@@ -15,6 +15,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { listing } from "../scripts/agent-tools-listing.mjs";
 import { asShown } from "../scripts/mend.mjs";
 import { own } from "../scripts/own-mend.mjs";
 import { ownText } from "../scripts/own-read.mjs";
@@ -83,8 +84,14 @@ ok(["const env = { ...process.env, GIT_CONFIG_COUNT: \"1\" };", "  [`GIT_CONFIG_
   "writing git's variables of settings into an environment is told from reading them");
 
 // every script at the top of scripts/ held to it
-const names = fs.lstatSync(scripts).isDirectory() ? fs.readdirSync(scripts).filter(held).sort() : [];
-const text = Object.fromEntries(names.map(n => [n, ownText(path.join(scripts, n), { root: scripts, linked: false })]));
+// Preflight checks a committed merge. The ordinary suite also runs on work not yet committed.
+const scriptsOnly = process.argv[2] === "--scripts";
+const committed = scriptsOnly ? listing(path.dirname(scripts), "HEAD") : null;
+const names = fs.lstatSync(scripts).isDirectory()
+  ? [...new Set([...fs.readdirSync(scripts), ...(committed?.children.get("scripts") ?? [])])].filter(held).sort() : [];
+const read = n => committed && !committed.blobs.has(`scripts/${n}`) ? null
+  : ownText(path.join(scripts, n), { root: scripts, linked: false });
+const text = Object.fromEntries(names.map(n => [n, read(n)]));
 const files = list => list.map(n => asShown(`scripts/${n}`)).join(", ");
 const unreadable = names.filter(n => text[n] === null);
 ok(unreadable.length === 0, own`the process check can read its scripts. Mend: restore each as a regular file of at most 1 MiB without links`, files(unreadable));
@@ -108,7 +115,7 @@ function result() {
   console.log(`${count - failed} of ${count} passed`);
   return failed ? 1 : 0;
 }
-if (process.argv[2] === "--scripts") process.exit(result());
+if (scriptsOnly) process.exit(result());
 
 // the guard itself, in a process of its own: git's variables that point elsewhere gone, SAFE's settings given once, in
 // the form every git reads, after the caller's own, and a second call changing nothing

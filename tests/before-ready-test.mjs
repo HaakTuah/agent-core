@@ -125,7 +125,7 @@ function linkForCase(target, file, proof) {
     if (name.endsWith("-test.mjs") && name !== "mend-test.mjs") copy(`tests/${name}`);
   }
   const commit = () => { git(core, "add", "-A"); git(core, "commit", "-qm", "change"); return git(core, "rev-parse", "HEAD"); };
-  const check = base => { env.BASE_SHA = base; return run(core, path.join(root, "core-changes/ready-inventory.mjs")); };
+  const check = (base, dir = core) => { env.BASE_SHA = base; return run(dir, path.join(root, "core-changes/ready-inventory.mjs")); };
   const sample = path.join(core, "scripts/sample.mjs");
   createFixtureFile(sample, "// no writes");
   createFixtureFile(path.join(core, "tests/mend-test.mjs"), "// inventory");
@@ -154,6 +154,22 @@ function linkForCase(target, file, proof) {
   commit();
   const guarded = check(late);
   ok(guarded.status === 0 && guarded.out === "", "a guard immediately after the imports passes quietly", guarded.out);
+  // A fresh checkout can write a link's target ("note") as an ordinary file, even without link privileges.
+  const target = git(core, "hash-object", "-w", "README.md");
+  for (const proof of ["scripts/sample.mjs", "tests/git-guard-test.mjs"]) {
+    git(core, "update-index", "--cacheinfo", `120000,${target},${proof}`);
+    const tree = git(core, "write-tree");
+    git(core, "restore", "--staged", "--", proof);
+    const linked = git(core, "commit-tree", tree, "-p", "HEAD", "-m", "linked input");
+    const plain = path.join(tmp, `plain-${path.basename(proof)}`);
+    git(core, "-c", "core.symlinks=false", "worktree", "add", "-q", "--detach", plain, linked);
+    ok(git(plain, "ls-tree", "HEAD", "--", proof).startsWith("120000 ") && fs.lstatSync(path.join(plain, proof)).isFile(),
+      `Git checked out the committed link at ${proof} as a plain file`);
+    const result = check(late, plain);
+    const reason = proof.startsWith("tests/") ? "is missing or unsafe" : "without links";
+    ok(result.status === 1 && result.out.includes(proof) && result.out.includes(reason) && mended(result.out),
+      `the process check refuses a committed link at ${proof} even as a plain file`, result.out);
+  }
   fs.writeFileSync(sample, 'import fs from "node:fs"; fs.writeFileSync("scratch", "test");');
   const changed = commit();
   const result = check(base);
