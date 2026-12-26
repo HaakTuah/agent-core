@@ -14,6 +14,7 @@ import { mended } from "../scripts/mend.mjs";
 import { body, countsFrom, pushWait } from "../scripts/state-report.mjs";
 import { billed, billedLine, latest, line, markAt, measure, median, selfHosted, waited } from "../scripts/wait.mjs";
 import { dueIssue, measure as readyWait } from "../scripts/merge-wait.mjs";
+import { main as lane } from "../scripts/new-lane.mjs";
 import { measure as turns } from "../scripts/merge-line-measure.mjs";
 import { ghStandIn, removeScratch, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
 
@@ -146,6 +147,35 @@ let failure;
 try { turns({ repo: "o/n", gh: replies(repeated), timingOnly: true }); } catch (e) { failure = e; }
 ok(failure instanceof Error, "the lane estimate refuses a repeated PR across pages");
 
+// A component can fill a page without changing a turn.
+for (const delay of [59, 60, 61, 75]) {
+  const seq = Array.from({ length: 31 }, (_, i) =>
+    dated(i + 1, (i < 15 ? 15 : i === 29 ? delay : 60) / 60, 1800 - 60 * i));
+  const pairs = seq.flatMap(p => [p, { ...p, number: p.number + 200 }]);
+  const mixed = turns({ repo: "o/n", timingOnly: true, readStarts: () => null, gh: replies(pairs) });
+  ok(mixed.read === 30, "thirty pairs fit the shared timeline allowance");
+  const pad = filler.slice(0, 68).map(p => ({ ...p, updated_at: at(2400) }));
+  for (const first of [pad[0], { ...dated(34, 1, -60), updated_at: at(2400) }]) for (const size of [99, 100, 101]) {
+    const drafts = [32, 33].slice(0, size - 99).map(number => ({
+      ...seq[0], number, draft: true, merged_at: at(1801), updated_at: at(1801)
+    }));
+    const rows = [first, ...pad.slice(1), ...drafts, ...seq];
+    const closed = replies(rows);
+    const gh = route => {
+      if (route.includes("state=open")) return '[{"number":501,"draft":false,"base":{"ref":"main"}}]';
+      const p = seq[Number(/issues\/(\d+)/u.exec(route)?.[1]) - 1];
+      return p ? JSON.stringify([{ event: "ready_for_review", created_at: p.created_at }]) : closed(route);
+    };
+    let line;
+    const code = lane(["--repo", "o/n", "--reviews", "2", "--ci", "2", "--lane", "30"], { gh, say: s => { line = s; } });
+    ok(code === 1 && line.includes((delay < 60 ? "37" : "37.5") + " min a merge (median of 30)"),
+      "complete turns hold a 30-minute lane", line);
+    const legacy = rows.map(p => p.number === 15 ? { ...p, draft: undefined } : p);
+    ok(turns({ repo: "o/n", gh: replies(legacy), timingOnly: true }).read === 30,
+      "a proven singleton stays known");
+  }
+}
+
 // A delivery boundary can cut a tie even with no tie at PR thirty.
 // Two extra component drafts leave both candidates outside the work window.
 const packed = [...recent, ...recent.slice(0, 2).map((p, i) => ({ ...p, draft: true, number: 400 + i }))];
@@ -166,17 +196,16 @@ for (const pair of [[predecessor, simultaneous], [simultaneous, predecessor]]) {
   const sample = timeSample([...recent, long, ...pair, earlier]);
   ok(sample.unknown === 1, "the oldest interval cannot depend on which tied predecessor appears first");
 }
-// The last update to an unrelated older PR can change how many pages are
-// read. A ready time outside the forecast window stays outside either way.
+// Only the complete list rules out hidden reports.
 for (const updated_at of [at(28), at(80)]) {
   const rows = [...filler.slice(0, 68), ...recent, long, predecessor, { merged_at: null, updated_at: at(29) },
     { ...dated(406, 1, 28), updated_at }].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
   const sample = timeSample(rows);
-  ok(sample.read === 29 && sample.unknown === 1, "an unrelated update cannot establish the first interval");
+  const unknown = Number(updated_at === at(28));
+  ok(sample.read === 30 - unknown && sample.unknown === unknown, "a proven predecessor counts");
 }
 
-// A member that returned to draft may have an earlier reported merge than
-// its carrier. Count its wait, but do not put it behind a later delivery.
+// A redrafted member can report an earlier merge than its carrier.
 for (const end of [80, 90, 105]) {
   const member = { ...dated(3, 1, end), draft: true, merge_commit_sha: dated(1, 1).merge_commit_sha };
   const rows = replies([dated(1, 1, 100), dated(2, 1, 90), member, dated(4, 1, 70)]);

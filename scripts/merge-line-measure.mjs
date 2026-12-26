@@ -70,18 +70,20 @@ function deliveryTime(group) {
   return group.every(p => timeOf(p.merged_at) === done) ? done : undefined;
 }
 
-// A short first page gives the whole history. On a paginated list, even
-// reaching the end can depend on a recent edit to a much older PR. Use
-// the same merge-time period either way, including every tie at its start.
-function forecastPeriod(groups, paginated, count) {
+// A complete history settles the boundary unless the same delivery is
+// reported on both sides. A cutoff cannot rule out such a companion.
+function forecastPeriod(groups, complete, count) {
   const anchor = groups[count];
   if (anchor && oldest(groups[count - 1][0], anchor[0]) === 0)
     throw new Error("a merge-time tie leaves the delivery sample unknown");
-  if (!paginated || !anchor) return { groups, window: "", uncertain: null };
+  if (!anchor) return { groups, window: "", uncertain: null };
   const since = timeOf(anchor[0].merged_at);
   const inside = p => timeOf(p.merged_at) >= since;
+  const crosses = g => inside(g[0]) && !inside(g.at(-1));
+  if (complete && !groups.some(crosses)) return { groups, window: "", uncertain: null };
   const period = groups.filter(g => inside(g[0])).map(g => g.filter(inside));
-  const window = `, forecast window from ${new Date(since).toISOString()} (older merge reports excluded)`;
+  const note = complete ? "older merge reports excluded" : "earlier history unverified";
+  const window = `, forecast window from ${new Date(since).toISOString()} (${note})`;
   return { groups: period, window, uncertain: since };
 }
 
@@ -102,27 +104,25 @@ function predecessors(groups, turns, clipped, count) {
   return before;
 }
 
-export function history(repo, branch, count, gh, turns = false) {
+export function history(repo, branch, count, gh, turns = false, needWork = true) {
   function into(p) {
     if (p.base.ref !== branch) return false;
     if (p.draft !== undefined && typeof p.draft !== "boolean") throw new Error("GitHub gave an invalid draft status");
     return !turns || typeof p.head?.ref === "string";
   }
-  const { merged, complete, paginated } = mergedThrough(repo, gh, into, rows => turns ? deliveries(rows)[count]?.[0] : rows[count]);
-  if (merged.length > count && oldest(merged[count - 1], merged[count]) === 0)
+  const { merged, complete } = mergedThrough(repo, gh, into, rows => turns ? deliveries(rows)[count]?.[0] : rows[count]);
+  if (needWork && merged.length > count && oldest(merged[count - 1], merged[count]) === 0)
     throw new Error("a merge-time tie leaves the pull request sample unknown");
-  const work = merged.slice(0, count).sort(oldest);
+  const work = needWork ? merged.slice(0, count).sort(oldest) : [];
   // The time cutoff proves which PRs to measure, not whether a companion
   // shares their merge commit. Keep all identities on the pages already read.
   const all = deliveries(merged), possiblyShared = new Set();
-  // The forecast cannot rely on reaching a short last page by chance.
-  // The actual ready waits can use a fully read history.
-  const mayHideMembers = !complete || (turns && paginated && all.length > count);
+  const { groups, window, uncertain } = turns ? forecastPeriod(all, complete, count) :
+    { groups: all, window: "", uncertain: complete ? null : timeOf(merged[count]?.merged_at) };
+  const mayHideMembers = uncertain !== null || !complete;
   for (const [id, rows] of Map.groupBy(merged, deliveryOf)) {
     if (rows.length > 1 || (mayHideMembers && aCommit(id))) possiblyShared.add(id);
   }
-  const { groups, window, uncertain } = turns ? forecastPeriod(all, paginated, count) :
-    { groups: all, window: "", uncertain: complete ? null : timeOf(merged[count]?.merged_at) };
   const before = predecessors(groups, turns, uncertain, count);
   return { work, groups: groups.slice(0, count).reverse(), before, possiblyShared, window, uncertain };
 }
@@ -136,7 +136,6 @@ export function readyStart(p, rows, possiblyShared) {
 }
 
 // Multiple possible carriers establish a turn only when their timings agree.
-// Keep reads bounded to the PR sample and at most one extra timeline per turn.
 function turnMinutes(group, done, before, ready, uncertain) {
   if (before === undefined) return null;
   const starts = new Set();
@@ -148,12 +147,38 @@ function turnMinutes(group, done, before, ready, uncertain) {
   return starts.size === 1 ? (done - [...starts][0]) / 60000 : null;
 }
 
+function turnTimes({ groups, before, uncertain }, ready, read, limit) {
+  const minutes = [];
+  // Keep one read for every single carrier. Overlap with the PR sample
+  // leaves room for additional members without raising the total limit.
+  for (const group of groups) {
+    const [first] = group;
+    if (group.length === 1 && !ready.has(first.number)) read(first);
+  }
+  // A tied set of distinct commits has one first turn and the rest take zero
+  // recorded time. Count that first duration only if every possible order agrees.
+  for (const [done, tied] of Map.groupBy(groups, deliveryTime)) {
+    if (done === undefined) continue;
+    const carriers = tied.flat(), missing = carriers.filter(p => !ready.has(p.number));
+    // A partial set of carriers cannot settle the first turn.
+    if (ready.size + missing.length <= limit) for (const p of missing) read(p);
+    const duration = turnMinutes(carriers, done, before.get(deliveryOf(tied[0][0])), ready, uncertain);
+    if (duration !== null) minutes.push(duration);
+    for (let i = 1; i < tied.length; i++) minutes.push(0);
+  }
+  return minutes;
+}
+
 // Work stays per PR even when it shares a delivery. A timeline can serve both samples.
 export function measure({ repo, count = COUNT, gh = ghApi, timingOnly = false, readStarts = null, readRepository = pullRepository }) {
   if (!aRepository(repo)) refuse(`${JSON.stringify(String(repo)).slice(0, 80)} names no repository`, "name it as <owner>/<name>");
   const repository = readRepository(repo, gh), branch = repository.default_branch;
-  const { work, groups, before, possiblyShared, window, uncertain } = history(repo, branch, count, gh, true);
-  const pushes = timingOnly ? null : [], minutes = [], drafts = new Map(), ready = new Map();
+  // An explicit lane needs only deliveries. A measured candidate needs
+  // the actual PR sample for its build times, even when it follows another.
+  const needWork = !timingOnly || readStarts !== null;
+  const sample = history(repo, branch, count, gh, true, needWork);
+  const { work, groups, possiblyShared, window } = sample;
+  const pushes = timingOnly ? null : [], drafts = new Map(), ready = new Map();
   function read(p) {
     const trace = timeline(repo, p.number, gh);
     ready.set(p.number, readyStart(p, trace.rows, possiblyShared));
@@ -164,18 +189,7 @@ export function measure({ repo, count = COUNT, gh = ghApi, timingOnly = false, r
     if (draft) drafts.set(p.number, draft);
     if (pushes) pushes.push(pushesRun(repo, p, gh));
   }
-  for (const group of groups) {
-    const [first] = group;
-    if (group.length === 1 && !ready.has(first.number)) read(first);
-  }
-  // A tied set of distinct commits has one first turn and the rest take zero
-  // recorded time. Count that first duration only if every possible order agrees.
-  for (const [done, tied] of Map.groupBy(groups, deliveryTime)) {
-    if (done === undefined) continue;
-    const duration = turnMinutes(tied.flat(), done, before.get(deliveryOf(tied[0][0])), ready, uncertain);
-    if (duration !== null) minutes.push(duration);
-    for (let i = 1; i < tied.length; i++) minutes.push(0);
-  }
+  const minutes = turnTimes(sample, ready, read, 2 * count);
   const starts = readStarts?.(repository, drafts) ?? null;
   const built = [...drafts].map(([n, { opened, first }]) => (first - (starts?.times.get(n) ?? opened)) / 60000);
   return { branch, window, read: minutes.length, unknown: groups.length - minutes.length, pushes, minutes, built, starts };

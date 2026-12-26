@@ -120,6 +120,20 @@ for (const rows of [landed, [...closed, ...components]]) {
   ok(booked.code === 1 && /merge turn committed/u.test(booked.report), "explicit bookings still hold", booked.report);
 }
 
+// Only measured builds need to pick a PR here.
+for (const i of [28, 29, 30]) {
+  const gh = history([...landed, { ...landed[i], number: 501, draft: true }], marks);
+  let code, text;
+  const run = args => lane(["--repo", "o/n", "--reviews", "2", "--ci", "2", ...args], { gh, say: s => { text = s; } });
+  try { code = run(["--lane", "60"]); } catch (e) { code = e.message; }
+  ok(code === 0 && /45 min a merge \(median of 30\)/u.test(text), "a tied draft leaves the 60-minute lane clear", code);
+  if (i === 29) for (const args of [[], ["--lane", "60", "--next", "?,?,?,?"]]) {
+    let error;
+    try { run(args); } catch (e) { error = e; }
+    ok(/tie/u.test(error?.message), "each measured candidate needs an unambiguous PR sample");
+  }
+}
+
 const delivered = { ...pulls[0], draft: false, merge_commit_sha: sha("d") };
 const member = { ...pulls[2], draft: true, merged_at: at(101), merge_commit_sha: sha("d") };
 const joint = history([member, delivered, pulls[3]], { 2: [mark(10)], 3: [mark(70)] });
@@ -239,8 +253,8 @@ for (const visible of [true, false]) {
     { ...other, created_at: at(-15), merged_at: at(-2), updated_at: at(visible ? 2000 : -2) }]
     .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
   const missing = forecast(history(list)), marked = forecast(history(list, { 4: [mark(1725)] }));
-  ok(missing.code === 1 && /45 min a merge/u.test(missing.report) && marked.code === 0,
-    "an unrelated edit cannot supply missing draft history for a forecast", missing.report);
+  ok(missing.code === Number(!visible) && missing.report.includes((visible ? 30 : 45) + " min a merge") && marked.code === 0,
+    "only complete history proves a singleton", missing.report);
   for (const [position, early] of [[30, false], [30, true], [14, false], [14, true]]) {
     const older = { ...sequence[position], number: 999, created_at: at(-90), merged_at: at(-2), updated_at: at(visible ? 2000 : -2) };
     const rows = sequence.map((p, i) => early && i === 29 ? { ...p, created_at: at(-10) } : p);

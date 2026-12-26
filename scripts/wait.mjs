@@ -79,12 +79,12 @@ export function mergedThrough(repo, gh, kept, cutoff, requireCutoff = true) {
     if (requireCutoff) distinctPage(rows, seen);
     merged.push(...rows.filter(p => p.merged_at && kept(p)));
     merged.sort((a, b) => timeOf(b.merged_at) - timeOf(a.merged_at));
-    if (rows.length < 100) return { merged, complete: true, paginated: page > 1 };
+    if (rows.length < 100) return { merged, complete: true };
     const last = timeOf(rows.at(-1).updated_at), boundary = timeOf(cutoff(merged)?.merged_at);
-    if (boundary !== null && last !== null && last < boundary) return { merged, complete: false, paginated: true };
+    if (boundary !== null && last !== null && last < boundary) return { merged, complete: false };
   }
   if (requireCutoff) throw new Error("merge history may be incomplete after ten pages");
-  return { merged, complete: false, paginated: true };
+  return { merged, complete: false };
 }
 
 export function lastMerged(repo, count, gh = ghApi, kept = () => true) {
