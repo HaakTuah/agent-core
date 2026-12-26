@@ -78,10 +78,27 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }} # the default branch's script, never the pull request's
           persist-credentials: false
+      - name: Is this the kit's first installation?
+        id: adoption
+        env:
+          ROOT: ${{ inputs.root }}
+        run: |
+          if [[ "$ROOT" == core && -x . && ! -e core && ! -L core &&
+                ! -e core-manifest.md && ! -L core-manifest.md &&
+                ! -L .github && ( ! -e .github || ( -d .github && -x .github ) ) &&
+                ! -L .github/workflows && ( ! -e .github/workflows || ( -d .github/workflows && -x .github/workflows ) ) &&
+                ! -e .github/workflows/security-review.yml && ! -L .github/workflows/security-review.yml ]]; then
+            echo "::notice::The default branch has no installed core. Queue-only not proved. Review the pull request as usual."
+            echo "absent=true" >> "$GITHUB_OUTPUT"
+          elif [[ ! -f "$ROOT/.node-version" ]]; then
+            echo "::warning::Missing Node pin on the default branch. Mend: check the caller's root and restore the trusted copy before relying on this check."
+          fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.adoption.outputs.absent != 'true'
         with:
           node-version-file: ${{ inputs.root }}/.node-version # the one exact Node ("Node" in tasks/updates.md)
       - name: Is the pull request queue-only?
+        if: steps.adoption.outputs.absent != 'true'
         id: prove
         env:
           GH_TOKEN: ${{ github.token }}
