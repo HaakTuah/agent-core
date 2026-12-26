@@ -84,7 +84,7 @@ function github({ account, versions = {}, now = {}, extra = [], pages = {} } = {
   };
   return { gh, asked };
 }
-const run = (argv, { account, answer, env = { TERMS, GITHUB_ACTIONS: "true" }, refuse = () => false, versions, now, extra, at = repo, top = null, pages } = {}) => {
+const run = (argv, { account, answer, updatedLabels, env = { TERMS, GITHUB_ACTIONS: "true" }, refuse = () => false, versions, now, extra, at = repo, top = null, pages } = {}) => {
   const { gh, asked } = github({ account, versions, now, extra, pages });
   const edits = [], lines = [], errors = [];
   const error = console.error; console.error = m => errors.push(m);
@@ -94,7 +94,7 @@ const run = (argv, { account, answer, env = { TERMS, GITHUB_ACTIONS: "true" }, r
       if (refuse(route)) return false;
       if (route.endsWith("/issues")) return { number: 42, assignees: [] };
       if (route.endsWith("/assignees")) return answer;
-      if (route === "repos/o/r/issues/41") return { number: 41, assignees: [{ login: "helper" }] };
+      if (route === "repos/o/r/issues/41") return { number: 41, labels: updatedLabels, assignees: [{ login: "helper" }] };
       return true;
     } });
     return { status, edits, asked, out: [...lines, ...errors].join("\n") };
@@ -224,15 +224,22 @@ for (const prior of [owing, []]) {
   }
 }
 owing = [{ number: 41, title: OWED, labels: ["by:look", "needs-owner"], user: { login: "github-actions[bot]" }, assignees: [{ login: "o" }] }];
-const changedClaim = run([], { top: tmp, account: { login: "o", type: "User" }, answer: { assignees: [] } });
+const privateJob = { top: tmp, account: { login: "o", type: "User" } };
+const changedClaim = run([], { ...privateJob, answer: { assignees: [] } });
 ok(changedClaim.edits.some(e => e.route === "repos/o/r/issues/41/assignees" && e.method === "POST") &&
   /could not verify assignment/iu.test(changedClaim.out) && !leaks(changedClaim.out),
   "the private run checks the update's missing owner even if the earlier listing showed one", changedClaim.out);
+const keepHold = "private run is due. Keep the hold. Notify the owner";
+const deferred = run([], { ...privateJob, updatedLabels: ["by:look", { name: "later" }] });
+ok(deferred.edits.some(e => e.method === "PATCH" && e.route === "repos/o/r/issues/41") &&
+  !deferred.edits.some(e => e.method === "POST" || e.route.endsWith("/assignees") || "assignees" in e.payload) &&
+  deferred.out.includes(keepHold) && !leaks(deferred.out),
+  "a hold returned on update stops assignment and keeps the private briefing", deferred.out);
 for (const labels of [["by:look", { name: "on-hold" }], null]) {
   owing = [{ ...owing[0], labels }];
-  const r = run([], { top: tmp, account: { login: "o", type: "User" } });
+  const r = run([], privateJob);
   ok(r.asked.some(q => q.includes("labels=by%3Alook&")) && !r.edits.some(e => e.method === "POST" || e.route.endsWith("/41")) &&
-    (labels ? /hold/iu : /::warning::/u).test(r.out) && /notify/iu.test(r.out) && !leaks(r.out),
+    (labels ? r.out.includes(keepHold) : /::warning::.*private run could not be read.*Notify the owner/u.test(r.out)) && !leaks(r.out),
     "a held or unread private notice is neither lost nor duplicated", r.out);
 }
 owing = [];

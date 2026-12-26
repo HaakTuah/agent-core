@@ -50,10 +50,12 @@ const create = parseYaml(workflow).jobs.check.steps.at(-1).run;
 const run = `gh() { if [[ $1 == api ]]; then return 0; fi; printf '%s\\0' "$@" >> calls; }
 printf '%s' "$UPDATE" > "$RUNNER_TEMP/behind.json"
 ${create}`;
+const calls = path.join(root, "calls");
+fs.writeFileSync(calls, "");
 const [job] = runWorkflow(JSON.stringify({ jobs: { check: { steps: [{ run }] } } }),
   { github: { repository: "sample/project" }, base: { ...scratchEnv(root, root), UPDATE: JSON.stringify([i]) },
     workspace: () => root, temp: root });
-const args = fs.readFileSync(path.join(root, "calls"), "utf8").split("\0").slice(0, -1);
+const args = fs.readFileSync(calls, "utf8").split("\0").slice(0, -1);
 ok(job.passed && args.slice(0, 2).join() === "issue,create" && args.filter(a => a === "create").length === 1 &&
   args[args.indexOf("--label") + 1] === "enhancement" && !args.some(a => /^(?:--assignee(?:=|$)|-a)/u.test(a)),
   "version updates open as unassigned enhancements");
