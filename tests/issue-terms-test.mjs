@@ -201,7 +201,7 @@ const opened = told.edits.find(e => e.method === "POST" && e.route === "repos/o/
 ok(opened && opened.payload.title === OWED && JSON.stringify(opened.payload.labels) === JSON.stringify(["by:look", "needs-owner"]) && /took a personal term out of 6 texts/.test(opened.payload.body), "where it took a term out, it opens one issue labelled needs-owner for the owner's private run", JSON.stringify(opened));
 ok(!leaks(opened?.payload.body ?? "") && /--days 36500/.test(opened?.payload.body ?? "") && /never typed into a chat/.test(opened?.payload.body ?? ""), "the issue holds counts and the private run alone, its window reaching back however late it runs", opened?.payload.body);
 owing = [{ number: 40, title: OWED, labels: ["by:look", "needs-owner"], user: { login: "someone-else" } }];
-const planted = run([]);
+const planted = run([], { top: tmp, account: { login: "o", type: "User" } });
 ok(!planted.edits.some(e => e.route === "repos/o/r/issues/40") && planted.edits.some(e => e.method === "POST"), "an issue of that title and those labels that someone else opened is left alone, and one of the job's opened");
 owing = [{ number: 41, title: OWED, labels: ["by:look", "needs-owner"], user: { login: "github-actions[bot]" } }];
 const again = run([]);
@@ -267,6 +267,35 @@ ok(lost.status === 0 && /::warning::.*private run/iu.test(lost.out) && !leaks(lo
       && !r.out.includes("project-owner") && !leaks(r.out),
       "the job honours a named person in an organisation and never guesses past a bad recipient", r.out);
   }
+  // The organisation holds the repository. Its named owner can also file a notice by hand.
+  fs.writeFileSync(project, row);
+  const claim = { number: 41, title: OWED, labels: ["by:look", "needs-owner"], user: { login: "PROJECT-OWNER" } };
+  const later = { ...claim, number: 39, labels: ["by:look", { name: "later" }], assignees: [{ login: "helper" }] };
+  const team = { top: tmp, account: org, answer };
+  const noticeWrite = e => e.method === "POST" || /\/issues\/(39|41)$/u.test(e.route);
+  for (const existing of [[later], [claim, later], [later, claim]]) {
+    owing = existing;
+    const r = run([], team);
+    ok(!r.edits.some(noticeWrite) && r.out.includes(keepHold) && !leaks(r.out),
+      "the team owner's deferred private notice survives even beside another open notice", r.out);
+  }
+  owing = [claim];
+  const named = run([], team);
+  ok(named.edits.some(e => e.route === "repos/o/r/issues/41" && e.method === "PATCH") &&
+    named.edits.some(e => e.route === "repos/o/r/issues/41/assignees" && e.payload.assignees.join() === "project-owner") &&
+    !named.edits.some(e => e.route.endsWith("/issues")) && !leaks(named.out),
+    "the team owner's active notice is updated and assigned in place", named.out);
+  owing = [{ ...claim, user: { login: "o" } }];
+  const namespace = run([], team);
+  ok(!namespace.edits.some(e => e.route.includes("/issues/41")) && !leaks(namespace.out),
+    "the organisation's name cannot identify a notice filed by a person", namespace.out);
+  fs.writeFileSync(project, row + "\n" + row);
+  owing = [later];
+  const uncertain = run([], team);
+  ok(!uncertain.edits.some(noticeWrite) && /::warning::.*private run.*Notify the owner/iu.test(uncertain.out) && !leaks(uncertain.out),
+    "unreadable filing identity leaves a warning instead of risking another private notice", uncertain.out);
+  fs.writeFileSync(project, row);
+  owing = [];
 }
 ok(!run(["--dry"]).edits.length && !run([], { extra: [], now: Object.fromEntries(Object.keys(byRoute).map(r => [r, { ...byRoute[r], title: "Plain", body: "Plain." }])) }).edits.some(e => e.method === "POST"), "a dry run, or one that took nothing out, opens no issue");
 

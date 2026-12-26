@@ -78,7 +78,7 @@ import path from "node:path";
 import { look as choicesDue, signs } from "./choices.mjs";
 import { report as citedReport } from "./cited.mjs";
 import { report as outcomesReport } from "./outcomes-read.mjs";
-import { auditIsDue, cleaningDue, TITLES as dose } from "./dose.mjs";
+import { auditIsDue, cleaningDue } from "./dose.mjs";
 import { asked, FOLDER, repoOf } from "./inbox.mjs";
 import { coreItself } from "./core-path.mjs";
 import { bothSignals } from "./core-both.mjs";
@@ -110,9 +110,8 @@ import { MISSED, TITLES } from "./look-kinds.mjs";
 import { idleFinding } from "./look-pulls.mjs";
 import { orderFinding } from "./look-order.mjs";
 import { lateFinding, redFinding, staleFinding } from "./look-checks.mjs";
-import { keepIssues, lastRun, mine, RECORD, slug, toFolder } from "./look-keep.mjs";
-import { currentIssue, held } from "./issue-assignment.mjs";
-import { OWED } from "./issue-terms.mjs";
+import { handoff, keepIssues, lastRun, mine, RECORD, slug, toFolder } from "./look-keep.mjs";
+import { recipient } from "./issue-assignment.mjs";
 import { opener, parseBounded } from "./guards.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
@@ -273,21 +272,6 @@ export async function capabilities(ctx, kept, load = () => import("../core-chang
   return compareWeek(ctx, kept, await load());
 }
 
-// The responsible session sees candidates even when the daily job already ran.
-// The issue text and assignee list prove neither a need nor a briefing.
-function handoff({ job, say }, kept) {
-  if (job) return;
-  say('Owner hand-off: reconcile new daily look and cleanup warnings and these leads with pending and reported decisions. Verify at source, keep gaps open and brief once per "Owner decisions" (tasks/tools.md).');
-  if (!kept) return say("Issue evidence unavailable. Check for missed notices.");
-  for (const title of [BLIND, OWED, TITLES.settings, TITLES.scanning, dose.audit]) {
-    const issue = kept.get(title);
-    if (issue?.state !== "open" || !currentIssue(issue, null) || !issue.labels.includes("by:look")) continue;
-    if (title === dose.audit && !issue.labels.includes("needs-owner")) continue;
-    const ref = title === OWED ? "private run" : `#${issue.number} ${title}`;
-    say(`- ${ref}${held(issue) ? " (keep held)" : ""}${title === dose.audit ? " (advisory)" : ""}`);
-  }
-}
-
 async function main(args) {
   const options = optionsOf(args);
   if (!options) return 1;
@@ -307,10 +291,10 @@ async function main(args) {
   // the record, and whether a session's run is due
   let kept = new Map();
   if (reach.yes) {
-    try { kept = mine(pagesOf(`repos/${repo}/issues?state=all&labels=by%3Alook`, ghApi, i => i), owner); }
+    try { kept = mine(pagesOf(`repos/${repo}/issues?state=all&labels=by%3Alook`, ghApi, i => i), owner, recipient(ctx)); }
     catch { handoff(ctx, null); say("The issues the scheduled look keeps could not be read: nothing was looked at."); return 0; }
   }
-  handoff(ctx, kept);
+  handoff(ctx, reach.yes ? kept : null);
   const record = kept.get(RECORD) ?? null, last = lastRun(record?.body);
   if (!job && !now && last && hoursBetween(last, at) < SOON) { say(`The scheduled look ran ${hoursBetween(last, at)} h ago (${last}): nothing more to do until ${SOON} h have passed.`); return 0; }
   const stale = recordRead(ctx, record);

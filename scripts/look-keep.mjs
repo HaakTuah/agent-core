@@ -8,12 +8,16 @@ import { CORE } from "./core-address.mjs";
 import { FOLDER } from "./inbox.mjs";
 import { timeOf } from "./moment.mjs";
 import { TITLES } from "./look-kinds.mjs";
+import { TITLE as BLIND } from "./blind-sample.mjs";
+import { TITLES as dose } from "./dose.mjs";
+import { OWED } from "./issue-terms.mjs";
+import { TITLE as LEASE } from "./lease.mjs";
 import { logged, opener } from "./guards.mjs";
-import { assignOwner, currentIssue, held, send } from "./issue-assignment.mjs";
+import { assignOwner, BOT, currentIssue, filedByUs, held, preferred, send } from "./issue-assignment.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
-export const BOT = "github-actions[bot]";
+export { BOT };
 export const LABELS = ["queued", "by:look"];
 export const RECORD = "The scheduled look's record";
 export const OWNERS = "needs-owner";
@@ -72,19 +76,62 @@ export function plan(finding, issue, unread = false) {
   return issue.body === finding ? "nothing" : "update";
 }
 
-// The issues the look keeps, from those labelled by:look: opened by GitHub's job or by the owner's account (a session's
-// run), the newest of each title; and in `twins`, the older ones of a title still open, which two runs at once (GitHub's
-// job and an orchestrator's) can leave, for the look to close.
-export function mine(issues, owner) {
-  const by = new Map(), twins = [];
+const leads = [BLIND, OWED, TITLES.settings, TITLES.scanning, LEASE, dose.audit];
+export const ownerLead = issue => leads.includes(issue.title) && !issue.pull_request;
+
+function listed(i) {
+  return { number: i.number, state: i.state, body: i.body ?? "", created_at: i.created_at,
+    assignees: i.assignees, labels: (i.labels ?? []).map(l => l.name ?? l) };
+}
+
+// Personal requests can be reopened or held independently. Leave conflicting
+// copies and incomplete records for the responsible session to reconcile.
+function keepLead(by, row, person) {
+  try {
+    if (!filedByUs(row, person)) return;
+    if (!["open", "closed"].includes(row.state)) throw new Error("Unknown issue state");
+    const prior = by.get(row.title);
+    by.set(row.title, preferred(prior, listed(row)));
+    if (prior?.state === "open" && row.state === "open") by.uncertain.add(row.title);
+  } catch { by.uncertain.add(row.title); }
+}
+
+// Two runs can leave twins. Ordinary tasks keep the newest and close older copies.
+export function mine(issues, owner, person = owner) {
+  const by = Object.assign(new Map(), { twins: [], uncertain: new Set() });
   for (const i of [...issues].sort((a, b) => a.number - b.number)) {
+    if (i.pull_request) continue;
+    if (ownerLead(i)) {
+      keepLead(by, i, person);
+      continue;
+    }
     const login = String(i.user?.login ?? "");
-    if (i.pull_request || !(login === BOT || login.toLowerCase() === String(owner).toLowerCase())) continue;
+    if (login !== BOT && login.toLowerCase() !== String(owner).toLowerCase()) continue;
     const was = by.get(i.title);
-    if (was?.state === "open") twins.push(was);
-    by.set(i.title, { number: i.number, state: i.state, body: i.body ?? "", created_at: i.created_at, assignees: i.assignees, labels: (i.labels ?? []).map(l => l.name ?? l) });
+    if (was?.state === "open") by.twins.push(was);
+    by.set(i.title, listed(i));
   }
-  return Object.assign(by, { twins });
+  return by;
+}
+
+// Lead only. Neither a job's summary nor an assignee proves the owner was told.
+export function handoff({ job, say }, kept) {
+  if (job) return;
+  say('Owner hand-off: check for missed runs and new look or cleanup warnings under "Owner decisions" (tasks/tools.md).');
+  if (!kept) return say("Issue evidence unavailable. Check the inbox for missed notices.");
+  if (kept.uncertain?.size) say("Duplicate or unverified notices. Check the live requests and preserve holds.");
+  const found = [];
+  for (const title of leads) {
+    const issue = kept.get(title);
+    if (issue?.state !== "open") continue;
+    if ([dose.audit, LEASE, TITLES.scanning].includes(title) && !held(issue) && !issue.labels.includes(OWNERS)) continue;
+    const ref = title === OWED ? "private run" : `#${issue.number} ${title}`;
+    found.push(`- ${ref}${held(issue) ? " (keep held)" : ""}${title === dose.audit ? " (advisory)" : ""}`);
+  }
+  if (found.length) {
+    say("Verify the need and responsible person at source against pending and reported decisions. Keep gaps open and brief once.");
+    found.forEach(line => say(line));
+  }
 }
 
 // An issue's text as the look writes it: what it is, then where it was found and its attribution line.
@@ -162,7 +209,7 @@ function writeRecord(ctx, record, did, write) {
 }
 
 // An advisory still reaches the owner without assigning the work to them.
-function handoff(ctx, issue, prior, finding, write) {
+function notice(ctx, issue, prior, finding, write) {
   const prompt = 'Brief the owner per "Owner decisions".';
   if (!currentIssue(issue, prior)) {
     ctx.say(opener("warning") + `Owner hand-off: issue write unconfirmed for ${logged(finding.title)}. Verify the finding on the default branch.`);
@@ -172,6 +219,15 @@ function handoff(ctx, issue, prior, finding, write) {
   if (held(prior) || held(issue)) return `${ref} stays on hold. ${prompt}`;
   const gap = !finding.unassigned && !assignOwner(ctx, issue, write);
   return `${ref}: ${prompt}${gap ? " Could not assign or verify. Check the responsible person." : ""}`;
+}
+
+// Keep the current body and labels intact while the session checks the hold or conflict.
+function preserve(kept, title, issue, say, did) {
+  const uncertain = kept.uncertain?.has(title);
+  if (uncertain) say(opener("warning") + "Check duplicate or unverified owner requests before changing them.");
+  const paused = leads.includes(title) && issue?.state === "open" && held(issue);
+  if (paused) did.push(`#${issue.number} stays on hold. Verify the need before briefing per "Owner decisions".`);
+  return uncertain || paused;
 }
 
 // Where issues can be read and written: each kind's issue opened, updated, reopened or closed, the state report
@@ -186,11 +242,12 @@ export function keepIssues(ctx, kept, record, findings, { reportTitle, monthly }
   }
   for (const f of findings) {
     const issue = kept.get(f.title);
+    if (preserve(kept, f.title, issue, say, did)) continue;
     const current = act(ctx, write, did, f.title, f.what === null ? null : text(f.what, carrier), issue, f.unread,
       { closes: f.title !== TITLES.missed, labels: labelsFor(f.owner), requeue: f.requeue });
     if (!held(current)) did.push(...relabel({ repo, issue, finding: f, dry }, write));
     if (f.owner && !dry && !f.unread && f.what !== null) {
-      did.push(handoff(ctx, current, issue, f, write));
+      did.push(notice(ctx, current, issue, f, write));
     }
   }
   if (monthly) act(ctx, write, did, reportTitle, text(monthly, carrier), null, null);

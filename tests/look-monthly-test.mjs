@@ -4,6 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { TITLE as blind } from "../scripts/blind-sample.mjs";
 import { owe } from "../scripts/issue-terms.mjs";
+import { CORE } from "../scripts/core-address.mjs";
+import { TITLE as lease } from "../scripts/lease.mjs";
 import { keepIssues } from "../scripts/look-keep.mjs";
 import { BOT, RECORD, slug, TITLES } from "../scripts/look.mjs";
 import { ghStandIn, root, scratchEnv, scratchRepositories, tally } from "../scripts/scratch-core.mjs";
@@ -53,8 +55,11 @@ const inHistory = look("--dry", "--inbox");
 ok(offline(inHistory) && !mentionsReport(inHistory), "a processed report in the checked-out trunk history still suppresses the offline report after removal", inHistory.out);
 
 git(dir, "remote", "add", "origin", "https://github.com/someone/project.git");
-const issues = "^repos/someone/project/issues\\?state=all&labels=by%3Alook&";
-const reach = rows => fs.writeFileSync(host.ghData, JSON.stringify({ "^repos/someone/project$": { has_issues: true, permissions: { push: true } }, [issues]: rows }));
+const issues = "^repos/someone/project/issues\\?state=(all|open)&labels=by%3Alook&";
+const reach = rows => fs.writeFileSync(host.ghData, JSON.stringify({
+  "^repos/someone/project$": { owner: { login: "someone", type: "User" }, has_issues: true, permissions: { push: true } },
+  [issues]: rows,
+}));
 reach([]);
 const noIssue = look("--dry");
 ok(noIssue.status === 0 && noIssue.out.includes(`- ${title}: open`), "with writable issues, inbox history does not suppress the monthly issue", noIssue.out);
@@ -93,4 +98,40 @@ reach([rows[1]]);
 const gap = look();
 ok(/warning/iu.test(gap.out) && /hand-off/iu.test(gap.out) && !/#1\b/u.test(gap.out),
   "even without an issue the session checks unattended warnings for hand-off gaps", gap.out);
+// The owner can reopen a request after a newer copy has closed. A later full look must leave it open.
+const closed = { ...rows[2], number: 8, state: "closed" };
+const personal = { ...rows[0], number: 9, title: lease };
+reach([...rows, closed, personal]);
+const recent = look();
+ok(recent.status === 0 && /20 h/u.test(recent.out) && /private run/iu.test(recent.out) && !/#3\b/u.test(recent.out),
+  "a newer closed notice cannot hide a reopened private run from a recent wake", recent.out);
+ok(/#9\b/u.test(recent.out) && recent.out.includes(lease), "a personal lease request reaches the next session", recent.out);
+const full = look("--now", "--dry");
+ok(full.status === 0 && /dry: nothing written/u.test(full.out) && /private run/iu.test(full.out) &&
+  !/#3\b/u.test(full.out), "a full look keeps the live private request and never plans to close it as a twin", full.out);
+reach([{ ...personal, labels: ["by:look", "queued"] }, rows[1]]);
+const ordinary = look();
+ok(ordinary.status === 0 && /20 h/u.test(ordinary.out) && !/#9\b/u.test(ordinary.out),
+  "the usual lease advisory is no personal decision", ordinary.out);
+
+// The standalone builder runs only the dry sync check. Its core is fetched from this local history.
+git(dir, "branch", "main", "HEAD");
+const pin = git(dir, "rev-parse", "HEAD");
+fs.writeFileSync(path.join(dir, "core-manifest.md"), `Core: ${CORE} at ${pin}, copied whole under core/ (never edited here).
+| *follows* | \`releases\` |
+| *owner's account* | \`project-owner\` |
+`);
+const start = () => run(dir, "--import", clock, path.join(root, "scripts", "core-moved.mjs"), "--dry");
+reach([...rows, { ...held, user: { login: "PROJECT-OWNER", type: "User" } }, closed,
+  { ...held, number: 10, user: { login: "stranger" } }]);
+const standalone = start();
+ok(standalone.status === 0 && /no release yet/u.test(standalone.out) && /#1\b/u.test(standalone.out) &&
+  /private run/iu.test(standalone.out) && /#4\b.*held/iu.test(standalone.out) && /reported/iu.test(standalone.out) &&
+  !/A private fixture|project-owner|#(?:3|8|10)\b/iu.test(standalone.out) && !fs.existsSync(host.ghLog),
+  "even after a successful daily run standalone startup sees the refused draw, unconfirmed private notice and hold without writing", standalone.out);
+reach(undefined);
+const unavailable = start();
+ok(unavailable.status === 0 && /unavailable|could not be read/iu.test(unavailable.out) &&
+  /warning/iu.test(unavailable.out) && !fs.existsSync(host.ghLog),
+  "unread issue evidence leaves the standalone builder a warning check without stopping sync", unavailable.out);
 done("the monthly report's history and issue reach");

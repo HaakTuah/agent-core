@@ -7,4 +7,5 @@ The index, and how an item is written: `archive/instructions.md`.
        retaining one inbox, state and sender labels, the owner's intake of outside issues and
        the reviewed queue. A failed assignment must not hide a request from the next briefing.
        Behind "Issues are the way in" in `roles/shared/inbox.md` and "On every wake" in
-       `roles/orchestrator.md`.
+       `roles/orchestrator.md` and "What stands in when a part of GitHub cannot be reached"
+       in `tasks/github-calls.md`.

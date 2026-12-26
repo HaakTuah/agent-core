@@ -38,7 +38,7 @@ import path from "node:path";
 import { aLogin, opener as annotation } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
-import { assignOwner, currentIssue, held, send as writeNotice } from "./issue-assignment.mjs";
+import { assignOwner, currentIssue, filedByUs, held, preferred, recipient, send as writeNotice } from "./issue-assignment.mjs";
 import { EDITED } from "./owner-yes.mjs";
 import { readOwn } from "./own-read.mjs";
 import { writersOf } from "./review-writers.mjs";
@@ -259,20 +259,19 @@ const privateRun = env => `the owner, in a terminal of the owner's own with gh s
 // counts and the run alone, never a text or an address. The job never closes it: the owner, or the session that runs the
 // private run for the owner, closes it once that run is made. What was done, as a line.
 export const OWED = "Personal terms: the owner's private run is due";
-// (one this job or the repository's owner opened, as the look's own issues are found: a template's labels or a triage
-// role can put both labels on an outsider's issue)
-function priorNotice(repo, gh) {
-  const authors = ["github-actions[bot]", repo.split("/")[0].toLowerCase()];
-  return pagesOf(`repos/${repo}/issues?state=open&labels=by%3Alook`, gh, i => {
-    if (i?.title !== OWED || i.pull_request || typeof i.user?.login !== "string" || !authors.includes(i.user.login.toLowerCase())) return null;
-    if (!whole(i.number) || !Array.isArray(i.labels)) throw new Error("Incomplete notice");
+function priorNotice({ repo, owner }, gh) {
+  const notices = pagesOf(`repos/${repo}/issues?state=open&labels=by%3Alook`, gh, i => {
+    if (i?.title !== OWED || !filedByUs(i, owner)) return null;
+    if (i.state !== undefined && i.state !== "open") throw new Error("Unexpected notice state");
     return i;
-  })[0];
+  });
+  return notices.reduce(preferred, null);
 }
 export function owe(repo, { changed, refused, carrier = "core/" }, { gh = ghApi, send = writeNotice, account = null, top = null } = {}) {
   const body = `This is the issue's current text.\n\nThe daily job took a personal term out of ${changed} texts${refused ? `, and found ${refused} that hold one its token may not edit` : ""} (\`${carrier}scripts/issue-terms.mjs\`). GitHub keeps each earlier version of an edited text, term and all, shown to every reader, and only someone with write access can delete it, by hand.\n\nWhat to do: ${privateRun({ CORE_AT: carrier })} Then close this issue.\n\nFound while: the daily job's take-out of the personal terms.\n`;
+  const ctx = noticeContext(repo, account, top);
   let prior;
-  try { prior = priorNotice(repo, gh); }
+  try { prior = priorNotice(ctx, gh); }
   catch { return annotation("warning") + "The issue for the owner's private run could not be read, so none was opened or updated."; }
   if (held(prior)) return "The owner's private run is due. Keep the hold.";
   if (prior && !prior.labels.some(l => (l?.name ?? l) === "needs-owner"))
@@ -282,7 +281,7 @@ export function owe(repo, { changed, refused, carrier = "core/" }, { gh = ghApi,
       : send("POST", `repos/${repo}/issues`, { title: OWED, body, labels: ["by:look", "needs-owner"] });
     if (currentIssue(result, prior)) {
       if (held(result)) return "The owner's private run is due. Keep the hold.";
-      const verified = assignedNotice({ repo, account, top }, result, send);
+      const verified = ctx.owner && assignOwner(ctx, result, send);
       return `The issue for the owner's private run is ${prior ? "updated" : "opened"}.${verified ? "" : " Could not verify assignment. Check the responsible person."}`;
     }
   } catch { /* No host error or response in this job's output. */ }
@@ -290,12 +289,13 @@ export function owe(repo, { changed, refused, carrier = "core/" }, { gh = ghApi,
 }
 
 // Only read a project's own manifest, and never fall back past an unreadable one.
-function assignedNotice({ repo, account, top }, issue, send) {
-  if (!top) return false;
-  let manifest;
-  try { manifest = readOwn(path.join(top, "core-manifest.md"), { root: top, linked: false }); }
-  catch (e) { if (e.code !== "ENOENT") return false; }
-  return assignOwner({ repo, account, manifest }, issue, send);
+function noticeContext(repo, account, top) {
+  const ctx = { repo, account, manifest: null, owner: null };
+  if (!top) return ctx;
+  try { ctx.manifest = readOwn(path.join(top, "core-manifest.md"), { root: top, linked: false }); }
+  catch (e) { if (e.code !== "ENOENT") return ctx; }
+  ctx.owner = recipient(ctx);
+  return ctx;
 }
 
 // In a job, where it took a term out or could not: the mend, and the issue that tells the owner.

@@ -12,7 +12,7 @@ export function send(method, route, payload) {
   return r.stdout ? parseBounded(r.stdout) : {};
 }
 
-function recipient({ repo, manifest, account }) {
+export function recipient({ repo, manifest, account = null }) {
   const host = repo.split("/")[0].toLowerCase();
   const matched = aLogin(account?.login) && account.login.toLowerCase() === host;
   if (account && !matched) return null;
@@ -20,6 +20,37 @@ function recipient({ repo, manifest, account }) {
   if (!aLogin(login)) return null;
   if (login.toLowerCase() === host && account?.type !== "User") return null;
   return login;
+}
+
+export const BOT = "github-actions[bot]";
+
+// The label alone proves nothing. If the project's identity is unreadable, do not
+// open a replacement for a possible owner filing or change its state.
+export function filedByUs(issue, owner) {
+  if (issue.pull_request) return false;
+  const login = issue.user?.login;
+  if (login !== BOT) {
+    if (!owner || typeof login !== "string") throw new Error("Unverified filing identity");
+    if (!aLogin(login) || login.toLowerCase() !== owner.toLowerCase()) return false;
+    if ("type" in issue.user && issue.user.type !== "User") return false;
+  }
+  if (!currentIssue(issue, null) || !Array.isArray(issue.labels) || !issue.labels.some(l => (l?.name ?? l) === "by:look"))
+    throw new Error("Incomplete notice");
+  return true;
+}
+
+// A closed copy never supersedes an open request. Of the open ones retain
+// a hold first, then a live claim, then the newest of equal standing.
+function priority(issue) {
+  if (issue.state === "closed") return 0;
+  if (held(issue)) return 3;
+  return Array.isArray(issue.assignees) && issue.assignees.length ? 2 : 1;
+}
+
+export function preferred(previous, issue) {
+  if (!previous) return issue;
+  const difference = priority(issue) - priority(previous);
+  return (difference || issue.number - previous.number) > 0 ? issue : previous;
 }
 
 // Use the issue GitHub returned, never an earlier claim. A hold survives even a partial reply.

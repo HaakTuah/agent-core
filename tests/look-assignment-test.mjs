@@ -92,6 +92,15 @@ for (const state of ["later", "on-hold"]) {
   ok(notice(held.summary) && /held|hold|later/iu.test(held.summary), `a personal need still reaches the hand-off under ${state}`, held.summary);
 }
 
+const deferred = { ...existing, body: "held for review", labels: ["on-hold", "by:look"] };
+for (const state of ["closed", "open"]) {
+  const twin = { ...waiting, number: 8, state, assignees: [] };
+  const changes = [], lines = [];
+  keepIssues({ ...ctx, say: line => lines.push(line) }, mine([twin, deferred], owner), { number: 9 },
+    [setting], {}, (method, route) => { if (!route.endsWith("/issues/9")) changes.push(route); });
+  ok(!changes.length && notice(lines.join("\n")) && /hold|held/iu.test(lines.join("\n")),
+    `a newer ${state} copy cannot close, overwrite or assign through a held personal claim`, changes.join());
+}
 for (const answer of ["refuse", "ignore"]) {
   const r = run({ answer });
   ok(r.created.length === 1 && r.created[0].labels.includes("needs-owner") && !r.assigned &&
