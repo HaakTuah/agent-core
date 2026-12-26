@@ -8,6 +8,7 @@ import { compared, fixtureLosses, fixtureVerdicts, regressions, trialAt, trialRe
 import { run } from "../scripts/trial-brief.mjs";
 import { whyNot } from "../scripts/release.mjs";
 import { answerOf } from "../scripts/adoption.mjs";
+import { ownMendOf } from "../scripts/own-mend.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
 
@@ -18,9 +19,11 @@ const measure = { sha, seconds: 9, verdict: "attached: yes", bytes: 40000 };
 const args = [sha, "--adoption", file("measure", answerOf(measure, null))];
 const passed = { status: "completed", conclusion: "success" };
 const repo = { id: CORE_ID, full_name: CORE };
-const push = { ...passed, path: TESTS, id: 77, run_attempt: 2, event: "push", head_sha: sha, head_branch: "main", repository: repo, head_repository: repo };
-const jobs = PARTS.map((part, i) => ({ ...passed, id: i + 1, run_id: push.id, run_attempt: push.run_attempt, head_sha: sha,
-  name: `upgrade (ubuntu-latest, ${part})`, steps: [{ ...passed, name: STEP }] }));
+const times = { started_at: "2026-12-01T10:00:00Z", completed_at: "2026-12-01T10:01:00Z" };
+const push = { ...passed, run_started_at: times.started_at, path: TESTS, id: 77, run_attempt: 2, event: "push",
+  head_sha: sha, head_branch: "main", repository: repo, head_repository: repo };
+const jobs = PARTS.map((part, i) => ({ ...passed, ...times, id: i + 1, run_id: push.id, run_attempt: push.run_attempt, head_sha: sha,
+  name: `upgrade (ubuntu-latest, ${part})`, steps: [{ ...passed, ...times, name: STEP }] }));
 const pushes = { total_count: 1, workflow_runs: [push] };
 const full = { ...passed, path: TESTS, event: "schedule", id: 22 };
 const pushFile = file("runs", JSON.stringify(pushes)), fullFile = file("full", JSON.stringify({ workflow_runs: [full] }));
@@ -68,10 +71,28 @@ ok(badRuns.every(change => rejects({ initial: changed(change) })) && [null, {}, 
   { total_count: 2, workflow_runs: [push, push] }].every(initial => rejects({ initial })),
   "wrong source, missing, malformed, failed, incomplete or ambiguous push evidence never qualifies");
 const alter = change => [{ ...jobs[0], ...change }, ...jobs.slice(1)];
-const stepFailed = conclusion => [{ name: STEP, status: "completed", conclusion }];
+const old = { started_at: "2026-12-01T09:58:00Z", completed_at: "2026-12-01T09:59:59Z" };
+const upgrade = change => [{ ...jobs[0].steps[0], ...change }];
+const carried = { matrix: alter({ ...old, steps: upgrade(old) }) };
+ok(rejects(carried), "a retry cannot reuse a passing upgrade completed before it started");
+const mend = ownMendOf(hold(host(carried)));
+ok(mend?.includes("all five upgrade jobs and their steps") && mend.includes("retry start") && mend.includes("Hold the record and cut"),
+  "the cut tells a reader how to check retry times and what must wait");
+ok(rejects({ matrix: alter({ started_at: old.started_at }) }) && rejects({ matrix: alter({ steps: upgrade(old) }) }),
+  "the job and the upgrade step must both have run in the retry");
+ok([undefined, "2026-02-30T10:00:00Z", [times.started_at]].every(value =>
+  rejects({ initial: changed({ run_started_at: value }) }) &&
+  ["started_at", "completed_at"].every(field => rejects({ matrix: alter({ [field]: value }) })
+    && rejects({ matrix: alter({ steps: upgrade({ [field]: value }) }) }))),
+  "unavailable or malformed retry, job or step times cannot prove a fresh upgrade");
+ok(rejects({ matrix: alter({ completed_at: times.started_at }) })
+  && rejects({ matrix: alter({ steps: upgrade({ started_at: times.completed_at, completed_at: times.started_at }) }) }),
+  "a reversed step or one ending after its job cannot qualify");
+ok(rejects({ latest: changed({ run_started_at: old.started_at }) }),
+  "the retry start must still match after reading the jobs");
 const badJobs = [{ id: jobs[1].id }, { head_sha: other }, { run_id: 8 }, { run_attempt: 1 }, { status: "queued" },
-  { conclusion: "failure" }, { name: jobs[1].name }, { steps: [] }, { steps: null }, { steps: stepFailed("failure") },
-  { steps: stepFailed("skipped") }, { steps: [{ ...passed, name: "Other" }] }, { steps: [...jobs[0].steps, ...jobs[0].steps] }];
+  { conclusion: "failure" }, { name: jobs[1].name }, { steps: [] }, { steps: null }, { steps: upgrade({ conclusion: "failure" }) },
+  { steps: upgrade({ conclusion: "skipped" }) }, { steps: upgrade({ name: "Other" }) }, { steps: [...jobs[0].steps, ...jobs[0].steps] }];
 ok(badJobs.every(change => rejects({ matrix: alter(change) })) && rejects({ count: 6 }) && rejects({ matrix: jobs.slice(1) })
   && rejects({ matrix: [...jobs, ...Array.from({ length: 96 }, (_, i) => ({ id: i + 70, name: "other" }))] }),
   "jobs must be complete, unique and successful including the tested step, in a single page and attempt");
