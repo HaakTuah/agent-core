@@ -14,6 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { checkoutStandIn, removeScratch, root, scratchDir, scratchEnv, tally } from "../scripts/scratch-core.mjs";
+import { DONE, LAST, openingOf } from "../scripts/last-line.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { runWorkflow } from "../scripts/workflow-run.mjs";
 
@@ -396,6 +397,14 @@ ok(unnamedReviewer.security?.state === "pending" && namedReviewer.passed && name
   ok(quiet(advisory) && advisory.passed && !advisory.nodeFile && /no review status/iu.test(advisory.out),
     "on a README-only default branch the kit reports no review status before Node setup", show(advisory));
   const queue = fs.readFileSync(path.join(root, ".github/workflows/queue-only.yml"), "utf8");
+  for (const [name, workflow] of [["security-review", WORKFLOW], ["queue-only", queue]]) {
+    const header = openingOf(workflow);
+    ok(LAST.test(header) && DONE.test(header), `${name} declares the guard's last line and what it must stop`);
+  }
+  const adoption = (workflow, job) => parseYaml(workflow).jobs[job].steps.find(step => step.id === "adoption");
+  const source = adoption(WORKFLOW, "report"), copy = adoption(queue, "prove");
+  ok(source?.run && copy?.run === source.run && source.env?.ROOT && copy.env?.ROOT === source.env.ROOT,
+    "queue-only uses the exact first-install script and root from security-review.yml");
   const prove = () => runCase({ ...fx, repo }, env, tmp, { workflow: queue, inputs: {} });
   const single = prove();
   ok(quiet(single) && single.passed && !single.nodeFile && !single.proof && /not proved/iu.test(single.out),
