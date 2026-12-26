@@ -68,7 +68,7 @@ Pick any eligible tool still tied.
     lane, one only the owner can do labelled `needs-owner`;
   - sync the core in a routine lane;
   - run `core/scripts/session-watch.mjs` on the running sessions the core started that it can read (`tasks/ways.md`);
-  - run the scheduled look, which does nothing more where it ran less than 20 hours before;
+  - run the scheduled look (hand-off only if last run under 20 h ago);
   - once a day, read the Dependabot alerts (`core/scripts/alerts.mjs`; floor rule 9) and give each bug it files a lane;
   - where the manifest's *private records* names a repository, read its open issues. Give lanes and close records
     under floor rule 9 only for this project's weaknesses ("A private record any session can write"). For other
@@ -76,6 +76,7 @@ Pick any eligible tool still tied.
   - turn back on any scheduled workflow GitHub switched off for want of activity (`gh workflow enable`);
   - start free lines, plan what is new in the *progress file* (`tasks/planning.md`);
   - once an open idea has waited a week with no verdict of the stand-in's, call the stand-in.
+  - Nothing changes it. Reason: avoid gaps. Held by nothing yet.
 - **The scheduled look:** once a day, `core/scripts/look.mjs` keeps one issue, labelled `by:look` and `queued`
   (`needs-owner` in place of `queued` where its reader says it is the owner's to see: an audit that comes due again in
   debt with a baseline no smaller, the blind sample), for each thing that has stopped or is due: idle PRs (a draft with

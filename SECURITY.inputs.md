@@ -202,7 +202,9 @@
      the repository holder. GitHub must identify the holder as a matching `User` to assign them.
      Given a positive safe issue number, the helper verifies the login in the issue's assignees
      or in the assignees returned by the add request. A reported type for the match must be `User`.
-     Failed verification leaves the briefing prompt in place. On this path `gh` allows 256 MiB per
+     Updates use the returned issue with the same number. Session looks check open tasks by fixed
+     titles in the existing `by:look` list, reporting no issue text. Both this list and the private-run
+     lookup reject incomplete reads at 500 full pages of 100. On this path `gh` allows 256 MiB per
      repository or issue list reply and 16 MiB per write reply, with no explicit timeout.
      Injected readers and writers have their own limits.
      For hand-off size alone, `scripts/lease.mjs` reads the description or gathered note from those answers,
@@ -227,7 +229,7 @@
      non-merge commits outside the base. It prints only positive safe pull request numbers.
      Missing history or an incomplete list cannot close the issue;
      hostile tests: `tests/hostile-issues-test.mjs`, for the reasons `tests/reasons-said-test.mjs`, for assignment
-     and the take-out `tests/look-assignment-test.mjs` and `tests/issue-terms-test.mjs`, for the lease
+     and the take-out `tests/look-assignment-test.mjs`, `tests/look-monthly-test.mjs` and `tests/issue-terms-test.mjs`, for the lease
      `tests/lease-test.mjs`, `tests/lease-wake-test.mjs` and `tests/lease-builder-starts-test.mjs`, for the commits `tests/built-itself-test.mjs` and `tests/queue-only-look-test.mjs`, for the ideas missed
      `tests/stand-in-missed-test.mjs`, for comment pages `tests/comment-pages-test.mjs`, and for the bugs' age `tests/bug-age-test.mjs`.
    - the open Dependabot alerts' fields (never an advisory's text), the open pull requests' titles, branches, descriptions

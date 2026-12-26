@@ -8,7 +8,8 @@ import { CORE } from "./core-address.mjs";
 import { FOLDER } from "./inbox.mjs";
 import { timeOf } from "./moment.mjs";
 import { TITLES } from "./look-kinds.mjs";
-import { assignOwner, send } from "./issue-assignment.mjs";
+import { logged, opener } from "./guards.mjs";
+import { assignOwner, currentIssue, held, send } from "./issue-assignment.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
@@ -137,12 +138,12 @@ function act({ repo, dry }, write, did, title, body, issue, unread, { closes = t
   const step = plan(body, issue, unread);
   const shown = step === "close" && !closes ? "nothing" : step;
   did.push(`${title}: ${unread ? `not read (${unread})` : shown}${issue ? ` (#${issue.number})` : ""}`);
-  if (dry || shown === "nothing") return;
+  if (dry || shown === "nothing") return issue;
   try {
     if (shown === "open") return write("POST", `repos/${repo}/issues`, { title, body, labels, assignees: [] });
-    if (shown === "update") write("PATCH", `repos/${repo}/issues/${issue.number}`, updating(issue, body, requeue));
-    else if (shown === "reopen") write("PATCH", `repos/${repo}/issues/${issue.number}`, reopening(issue, body, labels.includes(OWNERS)));
-    else if (shown === "close") closeIssue(repo, issue.number, "nothing of this stands today, so this closes; it opens again if it comes back.", write);
+    if (shown === "update") return write("PATCH", `repos/${repo}/issues/${issue.number}`, updating(issue, body, requeue));
+    if (shown === "reopen") return write("PATCH", `repos/${repo}/issues/${issue.number}`, reopening(issue, body, labels.includes(OWNERS)));
+    if (shown === "close") closeIssue(repo, issue.number, "nothing of this stands today, so this closes; it opens again if it comes back.", write);
   } catch (e) { did.push(`  ${e.message}`); }
 }
 
@@ -161,11 +162,16 @@ function writeRecord(ctx, record, did, write) {
 }
 
 // An advisory still reaches the owner without assigning the work to them.
-function handoff(ctx, issue, advisory, write) {
-  if (Array.isArray(issue?.labels) && issue.labels.some(l => ["later", "on-hold"].includes(l?.name ?? l))) return null;
-  const ref = Number.isSafeInteger(issue?.number) ? ` about #${issue.number}` : "";
-  const gap = !advisory && !assignOwner(ctx, issue, write);
-  return `Brief the owner${ref} per "Owner decisions".${gap ? " Could not assign or verify. Check the responsible person." : ""}`;
+function handoff(ctx, issue, prior, finding, write) {
+  const prompt = 'Brief the owner per "Owner decisions".';
+  if (!currentIssue(issue, prior)) {
+    ctx.say(opener("warning") + `Owner hand-off: issue write unconfirmed for ${logged(finding.title)}. Verify the finding on the default branch.`);
+    return prompt;
+  }
+  const ref = `#${issue.number}`;
+  if (held(prior) || held(issue)) return `${ref} stays on hold. ${prompt}`;
+  const gap = !finding.unassigned && !assignOwner(ctx, issue, write);
+  return `${ref}: ${prompt}${gap ? " Could not assign or verify. Check the responsible person." : ""}`;
 }
 
 // Where issues can be read and written: each kind's issue opened, updated, reopened or closed, the state report
@@ -180,12 +186,11 @@ export function keepIssues(ctx, kept, record, findings, { reportTitle, monthly }
   }
   for (const f of findings) {
     const issue = kept.get(f.title);
-    const opened = act(ctx, write, did, f.title, f.what === null ? null : text(f.what, carrier), issue, f.unread,
+    const current = act(ctx, write, did, f.title, f.what === null ? null : text(f.what, carrier), issue, f.unread,
       { closes: f.title !== TITLES.missed, labels: labelsFor(f.owner), requeue: f.requeue });
-    did.push(...relabel({ repo, issue, finding: f, dry }, write));
+    if (!held(current)) did.push(...relabel({ repo, issue, finding: f, dry }, write));
     if (f.owner && !dry && !f.unread && f.what !== null) {
-      const notice = handoff(ctx, issue ?? opened, f.unassigned, write);
-      if (notice) did.push(notice);
+      did.push(handoff(ctx, current, issue, f, write));
     }
   }
   if (monthly) act(ctx, write, did, reportTitle, text(monthly, carrier), null, null);

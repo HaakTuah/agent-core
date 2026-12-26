@@ -94,6 +94,7 @@ const run = (argv, { account, answer, env = { TERMS, GITHUB_ACTIONS: "true" }, r
       if (refuse(route)) return false;
       if (route.endsWith("/issues")) return { number: 42, assignees: [] };
       if (route.endsWith("/assignees")) return answer;
+      if (route === "repos/o/r/issues/41") return { number: 41, assignees: [{ login: "helper" }] };
       return true;
     } });
     return { status, edits, asked, out: [...lines, ...errors].join("\n") };
@@ -199,10 +200,10 @@ const told = run([]);
 const opened = told.edits.find(e => e.method === "POST" && e.route === "repos/o/r/issues");
 ok(opened && opened.payload.title === OWED && JSON.stringify(opened.payload.labels) === JSON.stringify(["by:look", "needs-owner"]) && /took a personal term out of 6 texts/.test(opened.payload.body), "where it took a term out, it opens one issue labelled needs-owner for the owner's private run", JSON.stringify(opened));
 ok(!leaks(opened?.payload.body ?? "") && /--days 36500/.test(opened?.payload.body ?? "") && /never typed into a chat/.test(opened?.payload.body ?? ""), "the issue holds counts and the private run alone, its window reaching back however late it runs", opened?.payload.body);
-owing = [{ number: 40, title: OWED, labels: [], user: { login: "someone-else" } }];
+owing = [{ number: 40, title: OWED, labels: ["by:look", "needs-owner"], user: { login: "someone-else" } }];
 const planted = run([]);
 ok(!planted.edits.some(e => e.route === "repos/o/r/issues/40") && planted.edits.some(e => e.method === "POST"), "an issue of that title and those labels that someone else opened is left alone, and one of the job's opened");
-owing = [{ number: 41, title: OWED, labels: [], user: { login: "github-actions[bot]" } }];
+owing = [{ number: 41, title: OWED, labels: ["by:look", "needs-owner"], user: { login: "github-actions[bot]" } }];
 const again = run([]);
 ok(again.edits.some(e => e.method === "PATCH" && e.route === "repos/o/r/issues/41") && !again.edits.some(e => e.method === "POST"), "a second run updates that issue and opens none", JSON.stringify(again.edits.map(e => `${e.method} ${e.route}`)));
 // #3315. The private-run issue and its mend survive a refused or silently ignored assignment.
@@ -222,7 +223,22 @@ for (const prior of [owing, []]) {
       && !leaks(r.out), "private cleanup keeps its notice and reports assignment gaps without exposing the item", r.out);
   }
 }
+owing = [{ number: 41, title: OWED, labels: ["by:look", "needs-owner"], user: { login: "github-actions[bot]" }, assignees: [{ login: "o" }] }];
+const changedClaim = run([], { top: tmp, account: { login: "o", type: "User" }, answer: { assignees: [] } });
+ok(changedClaim.edits.some(e => e.route === "repos/o/r/issues/41/assignees" && e.method === "POST") &&
+  /could not verify assignment/iu.test(changedClaim.out) && !leaks(changedClaim.out),
+  "the private run checks the update's missing owner even if the earlier listing showed one", changedClaim.out);
+for (const labels of [["by:look", { name: "on-hold" }], null]) {
+  owing = [{ ...owing[0], labels }];
+  const r = run([], { top: tmp, account: { login: "o", type: "User" } });
+  ok(r.asked.some(q => q.includes("labels=by%3Alook&")) && !r.edits.some(e => e.method === "POST" || e.route.endsWith("/41")) &&
+    (labels ? /hold/iu : /::warning::/u).test(r.out) && /notify/iu.test(r.out) && !leaks(r.out),
+    "a held or unread private notice is neither lost nor duplicated", r.out);
+}
 owing = [];
+const lost = run([], { refuse: route => route === "repos/o/r/issues" });
+ok(lost.status === 0 && /::warning::.*private run/iu.test(lost.out) && !leaks(lost.out),
+  "a failed notice write leaves the job a private-run warning without naming anything it cleaned", lost.out);
 {
   const project = path.join(tmp, "core-manifest.md");
   const account = { login: "o", type: "User" };

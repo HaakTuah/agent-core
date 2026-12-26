@@ -22,11 +22,17 @@ function recipient({ repo, manifest, account }) {
   return login;
 }
 
+// Use the issue GitHub returned, never an earlier claim. A hold survives even a partial reply.
+export const currentIssue = (issue, prior) => Number.isSafeInteger(issue?.number) && issue.number > 0 &&
+  (!prior || prior.number === issue.number);
+export const held = issue => Array.isArray(issue?.labels) &&
+  issue.labels.some(l => ["later", "on-hold"].includes(l?.name ?? l));
+
 // A successful request can still omit the login. The caller reports the need independently.
 // No identity, issue content or host response goes in a message.
 export function assignOwner(ctx, issue, write) {
   const login = recipient(ctx);
-  if (!login || !Number.isSafeInteger(issue?.number) || issue.number < 1) return false;
+  if (!login || !currentIssue(issue, null)) return false;
   const assigned = i => Array.isArray(i?.assignees) &&
     i.assignees.some(a => aLogin(a?.login) && a.login.toLowerCase() === login.toLowerCase() && (!("type" in a) || a.type === "User"));
   if (assigned(issue)) return true;

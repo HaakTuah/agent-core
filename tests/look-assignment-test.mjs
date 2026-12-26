@@ -14,7 +14,7 @@ const task = { title: TITLES.stale, what: "Update the packages." };
 const existing = { number: 7, title: setting.title, state: "open", user: { login: BOT },
   body: text(setting.what, carrier), labels: ["queued", "by:look"], assignees: [{ login: "helper" }] };
 
-function run({ findings = [setting], prior, answer = "accept", options, report = {} } = {}) {
+function run({ findings = [setting], prior, removed = false, answer = "accept", options, report = {} } = {}) {
   const lines = [], writes = [], created = [];
   const assigned = new Set(prior?.assignees.map(a => a.login));
   const issue = () => ({ number: 7, assignees: [...assigned].map(login => ({ login })) });
@@ -22,7 +22,11 @@ function run({ findings = [setting], prior, answer = "accept", options, report =
     if (route.endsWith("/issues/9")) return {};
     writes.push({ method, route, data });
     if (data.assignees?.length && answer === "refuse") throw new Error("assignment refused");
-    if (route.endsWith("/issues")) created.push(data);
+    if (route.endsWith("/issues")) {
+      if (answer === "lost") throw new Error("issue write refused");
+      created.push(data);
+    }
+    if (removed && method === "PATCH") assigned.delete(owner);
     if (data.assignees && answer === "accept") {
       if (!route.endsWith("/assignees")) assigned.clear();
       for (const login of data.assignees) assigned.add(login);
@@ -70,12 +74,22 @@ for (const prior of [existing, { ...existing, body: "earlier" }, { ...existing, 
     r.assigned === "helper,responsible" && notice(r.summary),
     "a label change alone, update or reopening adds the owner without replacing an existing contributor", r.summary);
 }
+for (const state of ["open", "closed"]) {
+  const prior = { ...existing, state, body: "old", assignees: [...existing.assignees, { login: owner }] };
+  const r = run({ prior, removed: true, answer: "ignore" });
+  ok(r.writes.some(w => w.route.endsWith("/issues/7/assignees")) && r.assigned === "helper" &&
+    /could not assign/iu.test(r.summary), `a newer ${state} issue response overrides the stale assignment`, r.summary);
+}
+const lost = run({ answer: "lost", options: { job: true } });
+ok(!lost.created.length && /::warning::.*owner/iu.test(lost.summary), "a lost personal issue leaves a job warning for the next hand-off", lost.summary);
 const waiting = { ...existing, labels: ["needs-owner", "by:look"] };
 ok(run({ prior: waiting }).assigned === "helper,responsible", "a missing assignment is noticed even with no body or label change");
 ok(!run({ prior: { ...waiting, assignees: [{ login: owner.toUpperCase() }] } }).writes.length,
   "the same responsibility on the next run needs no write");
 for (const state of ["later", "on-hold"]) {
-  ok(!run({ prior: { ...existing, labels: [state, "by:look"] } }).writes.length, `no automatic assignment over ${state}`);
+  const held = run({ prior: { ...existing, labels: [state, "by:look"] } });
+  ok(!held.writes.length, `no automatic assignment over ${state}`);
+  ok(notice(held.summary) && /held|hold|later/iu.test(held.summary), `a personal need still reaches the hand-off under ${state}`, held.summary);
 }
 
 for (const answer of ["refuse", "ignore"]) {

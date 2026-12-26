@@ -59,7 +59,7 @@
 //     it asks the registries over the network): no release within the year, gone from their registry, or their
 //     repository archived, each a task.
 // Its record is the body of one closed issue, "The scheduled look's record", which it writes on each run. A run by a
-// session (not GitHub's job) where the record shows a run less than SOON hours before does nothing more, so an
+// session (not GitHub's job) where the record shows a run less than SOON hours before checks the hand-off only, so an
 // orchestrator's hourly wake makes one look a day. Where this repository's issues cannot be read and written
 // (inbox.mjs), what it would open goes to the folder inbox/ instead, one file each: written by --inbox, which a session
 // then commits in a pull request of its own; else printed, with that mend. It writes issues and, with --inbox, files
@@ -78,7 +78,7 @@ import path from "node:path";
 import { look as choicesDue, signs } from "./choices.mjs";
 import { report as citedReport } from "./cited.mjs";
 import { report as outcomesReport } from "./outcomes-read.mjs";
-import { auditIsDue, cleaningDue } from "./dose.mjs";
+import { auditIsDue, cleaningDue, TITLES as dose } from "./dose.mjs";
 import { asked, FOLDER, repoOf } from "./inbox.mjs";
 import { coreItself } from "./core-path.mjs";
 import { bothSignals } from "./core-both.mjs";
@@ -111,7 +111,9 @@ import { idleFinding } from "./look-pulls.mjs";
 import { orderFinding } from "./look-order.mjs";
 import { lateFinding, redFinding, staleFinding } from "./look-checks.mjs";
 import { keepIssues, lastRun, mine, RECORD, slug, toFolder } from "./look-keep.mjs";
-import { parseBounded } from "./guards.mjs";
+import { currentIssue, held } from "./issue-assignment.mjs";
+import { OWED } from "./issue-terms.mjs";
+import { opener, parseBounded } from "./guards.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
@@ -187,7 +189,7 @@ function settingOf(options, manifest) {
     : repoOf(gitSync(["config", "--get", "remote.origin.url"], { encoding: "utf8" }).stdout);
   const owner = ownerOf(manifest ?? "") ?? repo?.split("/")[0] ?? "";
   const scripts = manifest === null ? "scripts" : `${pathIn(manifest)}scripts`;
-  const say = line => { console.log(line); if (job && process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`); };
+  const say = line => { console.log(line); if (job && process.env.GITHUB_STEP_SUMMARY && !line.startsWith(opener("warning"))) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`); };
   return { ...options, job, carrier, at, manifest, repo, owner, scripts, say };
 }
 
@@ -271,6 +273,21 @@ export async function capabilities(ctx, kept, load = () => import("../core-chang
   return compareWeek(ctx, kept, await load());
 }
 
+// The responsible session sees candidates even when the daily job already ran.
+// The issue text and assignee list prove neither a need nor a briefing.
+function handoff({ job, say }, kept) {
+  if (job) return;
+  say('Owner hand-off: reconcile new daily look and cleanup warnings and these leads with pending and reported decisions. Verify at source, keep gaps open and brief once per "Owner decisions" (tasks/tools.md).');
+  if (!kept) return say("Issue evidence unavailable. Check for missed notices.");
+  for (const title of [BLIND, OWED, TITLES.settings, TITLES.scanning, dose.audit]) {
+    const issue = kept.get(title);
+    if (issue?.state !== "open" || !currentIssue(issue, null) || !issue.labels.includes("by:look")) continue;
+    if (title === dose.audit && !issue.labels.includes("needs-owner")) continue;
+    const ref = title === OWED ? "private run" : `#${issue.number} ${title}`;
+    say(`- ${ref}${held(issue) ? " (keep held)" : ""}${title === dose.audit ? " (advisory)" : ""}`);
+  }
+}
+
 async function main(args) {
   const options = optionsOf(args);
   if (!options) return 1;
@@ -285,13 +302,15 @@ async function main(args) {
 
   // whether issues can be read and written here, as inbox.mjs asks it: no answer, nothing is done
   const reach = reachOf(ctx);
-  if (!reach) { say(`The scheduled look could not ask GitHub here (gh is not installed, answers for no account, answers for an app's token, such as a GitHub job's, whose grant of \`issues:\` its workflow does not say, or gave no answer): nothing was looked at. Run \`node ${scripts}/look.mjs\` where gh answers.`); return 0; }
+  if (!reach) { handoff(ctx, null); say(`The scheduled look could not ask GitHub here (gh is not installed, answers for no account, answers for an app's token, such as a GitHub job's, whose grant of \`issues:\` its workflow does not say, or gave no answer): nothing was looked at. Run \`node ${scripts}/look.mjs\` where gh answers.`); return 0; }
 
   // the record, and whether a session's run is due
   let kept = new Map();
   if (reach.yes) {
-    try { kept = mine(pagesOf(`repos/${repo}/issues?state=all&labels=by%3Alook`), owner); } catch { say("The issues the scheduled look keeps could not be read: nothing was looked at."); return 0; }
+    try { kept = mine(pagesOf(`repos/${repo}/issues?state=all&labels=by%3Alook`, ghApi, i => i), owner); }
+    catch { handoff(ctx, null); say("The issues the scheduled look keeps could not be read: nothing was looked at."); return 0; }
   }
+  handoff(ctx, kept);
   const record = kept.get(RECORD) ?? null, last = lastRun(record?.body);
   if (!job && !now && last && hoursBetween(last, at) < SOON) { say(`The scheduled look ran ${hoursBetween(last, at)} h ago (${last}): nothing more to do until ${SOON} h have passed.`); return 0; }
   const stale = recordRead(ctx, record);

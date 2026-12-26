@@ -7,7 +7,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { current, newest, issue, npmView, pypiTimes } from "../scripts/versions.mjs";
-import { linkedAway, inTime, scratchDir } from "../scripts/scratch-core.mjs";
+import { parseYaml } from "../scripts/parse-yaml.mjs";
+import { runWorkflow } from "../scripts/workflow-run.mjs";
+import { linkedAway, inTime, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
 
 let failed = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) failed++; };
@@ -43,7 +45,18 @@ const i = issue({ name: "mossgrip", file: "pin.txt", version: "1.5.4", days: 14,
 ok(i.title.startsWith(i.key) && /\*\*Describe the solution you'd like\*\*\nBump it\./.test(i.body), "an issue's title starts with its key (so one already open is found) and its body has the template's headings");
 
 const workflow = fs.readFileSync(path.join(core, ".github/workflows/versions.yml"), "utf8");
-ok(/gh issue create .*--label enhancement/mu.test(workflow) && !workflow.includes("--assignee"), "version updates open as unassigned enhancements");
+// Exercise Bash's actual argument splitting on a single update. The stand-in returns no open issues.
+const create = parseYaml(workflow).jobs.check.steps.at(-1).run;
+const run = `gh() { if [[ $1 == api ]]; then return 0; fi; printf '%s\\0' "$@" >> calls; }
+printf '%s' "$UPDATE" > "$RUNNER_TEMP/behind.json"
+${create}`;
+const [job] = runWorkflow(JSON.stringify({ jobs: { check: { steps: [{ run }] } } }),
+  { github: { repository: "sample/project" }, base: { ...scratchEnv(root, root), UPDATE: JSON.stringify([i]) },
+    workspace: () => root, temp: root });
+const args = fs.readFileSync(path.join(root, "calls"), "utf8").split("\0").slice(0, -1);
+ok(job.passed && args.slice(0, 2).join() === "issue,create" && args.filter(a => a === "create").length === 1 &&
+  args[args.indexOf("--label") + 1] === "enhancement" && !args.some(a => /^(?:--assignee(?:=|$)|-a)/u.test(a)),
+  "version updates open as unassigned enhancements");
 
 const py = { name: "mossgrip", registry: "pypi", file: "pin.txt", pattern: "mossgrip==(\\d+\\.\\d+\\.\\d+)", days: 7, how: "Bump it." };
 fs.writeFileSync(path.join(root, "pin.txt"), "needs mossgrip==1.5.4\n");
