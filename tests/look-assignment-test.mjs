@@ -1,0 +1,95 @@
+// #3315. The look hands personal work to the owner, including on an existing issue.
+// The host can decline an assignment silently. A notice is separate from the assignee list.
+import { BOT, keepIssues, mine, text, toFolder } from "../scripts/look-keep.mjs";
+import { dueNow, TITLES } from "../scripts/look.mjs";
+import { auditBody, TITLES as dose } from "../scripts/dose.mjs";
+import { tally } from "../scripts/scratch-core.mjs";
+
+const { ok, done } = tally();
+const owner = "responsible", repo = "group/sample", carrier = "a session's run";
+const ctx = { repo, owner, carrier, at: "2026-12-26T00:00:00Z", manifest: `| *owner's account* | \`${owner}\` |` };
+const setting = { title: TITLES.settings, what: "Only the owner can change this setting.", owner: true };
+const task = { title: TITLES.stale, what: "Update the packages." };
+const existing = { number: 7, title: setting.title, state: "open", user: { login: BOT },
+  body: text(setting.what, carrier), labels: ["queued", "by:look"], assignees: [{ login: "helper" }] };
+
+function run({ findings = [setting], prior, answer = "accept", options, report = {} } = {}) {
+  const lines = [], writes = [], created = [];
+  const assigned = new Set(prior?.assignees.map(a => a.login));
+  const write = (method, route, data) => {
+    if (route.endsWith("/issues/9")) return {};
+    writes.push({ method, route, data });
+    if (data.assignees?.length && answer === "refuse") throw new Error("assignment refused");
+    if (route.endsWith("/issues")) created.push(data);
+    if (data.assignees && answer === "accept") {
+      if (!route.endsWith("/assignees")) assigned.clear();
+      for (const login of data.assignees) assigned.add(login);
+    }
+    return { number: 7, assignees: [...assigned].map(login => ({ login })) };
+  };
+  keepIssues({ ...ctx, say: line => lines.push(line), ...options }, mine(prior ? [prior] : [], owner), { number: 9 }, findings, report, write);
+  return { created, writes, assigned: [...assigned].sort().join(), summary: lines.join("\n") };
+}
+
+const routine = run({ findings: [task], report: { reportTitle: "Monthly report", monthly: "Progress" } });
+ok(routine.created.length === 2 && routine.created.every(i => i.labels.join() === "queued,by:look") &&
+  !routine.writes.some(w => w.data.assignees?.length), "maintenance and monthly reports open queued and unassigned");
+
+const notice = s => /notify|tell|brief/iu.test(s) && s.includes("#7");
+const debt = { state: "in debt", read: 10, listed: 2, config: { baseline: "baseline.json" },
+  baseline: { audited: { day: "2026-10-01", read: 10, listed: 2 } } };
+const audit = run({ findings: dueNow(ctx, [() => ({ title: dose.audit, ...auditBody(debt, ctx.at, "core/") })]) });
+ok(audit.created[0]?.labels.includes("needs-owner") && !audit.assigned && notice(audit.summary),
+  "the owner still sees a debt warning without being assigned the auditor's work", audit.summary);
+const opened = run();
+ok(opened.created.length === 1 && opened.created[0].labels.join() === "needs-owner,by:look" &&
+  opened.assigned === owner && notice(opened.summary), "a personal setting goes to the project's owner with a separate notice", opened.summary);
+
+for (const prior of [existing, { ...existing, body: "earlier" }, { ...existing, state: "closed" }]) {
+  const r = run({ prior });
+  ok(!r.created.length && r.writes.some(w => w.data.labels?.includes("needs-owner")) &&
+    r.writes.some(w => w.method === "POST" && w.route.endsWith("/issues/7/assignees")) &&
+    r.assigned === "helper,responsible" && notice(r.summary),
+    "a label change alone, update or reopening adds the owner without replacing an existing contributor", r.summary);
+}
+const waiting = { ...existing, labels: ["needs-owner", "by:look"] };
+ok(run({ prior: waiting }).assigned === "helper,responsible", "a missing assignment is noticed even with no body or label change");
+ok(!run({ prior: { ...waiting, assignees: [{ login: owner.toUpperCase() }] } }).writes.length,
+  "the same responsibility on the next run needs no write");
+for (const state of ["later", "on-hold"]) {
+  ok(!run({ prior: { ...existing, labels: [state, "by:look"] } }).writes.length, `no automatic assignment over ${state}`);
+}
+
+for (const answer of ["refuse", "ignore"]) {
+  const r = run({ answer });
+  ok(r.created.length === 1 && r.created[0].labels.includes("needs-owner") && !r.assigned &&
+    notice(r.summary) && /unassigned|not assigned|could not assign/iu.test(r.summary),
+    `a host that will ${answer} assignment leaves the issue and an actionable notice`, r.summary);
+}
+for (const answer of ["refuse", "ignore"]) {
+  const r = run({ prior: waiting, answer });
+  ok(!r.created.length && r.assigned === "helper" && notice(r.summary) && /could not assign/iu.test(r.summary),
+    `a host that will ${answer} the addition leaves the current claim and notice intact`, r.summary);
+}
+const personal = run({ options: { manifest: "", account: { login: "group", type: "User" } } });
+ok(personal.assigned === "group" && notice(personal.summary), "the host can identify a personal repository holder");
+const team = run({ options: { owner: "group", manifest: "", account: { login: "group", type: "Organization" } } });
+ok(team.created.length === 1 && !team.assigned && notice(team.summary),
+  "an organisation without a named person gets no guessed recipient", team.summary);
+for (const options of [
+  { manifest: "", account: { login: "different", type: "User" } },
+  { manifest: "| *owner's account* | missing-ticks |", account: { login: "group", type: "User" } },
+  { manifest: ctx.manifest + "\n" + ctx.manifest, account: { login: "group", type: "User" } },
+  { manifest: "| *owner's account* | `group` |", account: { login: "group", type: "Organization" } },
+  { manifest: "| *owner's account* | `group` |" },
+]) {
+  const r = run({ options });
+  ok(!r.assigned && notice(r.summary) && /could not assign/iu.test(r.summary),
+    "the look preserves the notice when a recipient is ambiguous or the repository holder is unverified", r.summary);
+}
+const files = [];
+toFolder({ ...ctx, say: line => files.push(line) }, { why: "disabled" }, [setting, task], {});
+ok(files.some(line => line.startsWith("State: needs-owner\nBy: look") && line.includes(setting.what) && !line.includes("agent takes alone")) &&
+  files.some(line => line.startsWith("State: queued\nBy: look") && line.includes(task.what)),
+  "the single file inbox keeps personal decisions distinct from agent work");
+done("the look's assignments");

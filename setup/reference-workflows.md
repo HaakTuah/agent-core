@@ -17,7 +17,7 @@ The [workflow call](../README.md#how-a-project-takes-the-core) gives the pin and
   `signatures.yml` and `nuget.yml` run the same steps, each in a job of its own, for a project that calls them.
 - **A project whose orchestrator does not wake every day** also has a `look.yml` of its own, as its template has it
   (a daily schedule or a start by hand, and one job that may read the repository, its pull requests, checks and
-  statuses, and write issues), calling the core's `look.yml`: it keeps one issue open for the owner while the core has
+  statuses, and write issues), calling the core's `look.yml`: it opens an unassigned issue while the core has
   moved past the project's pin ([point 1](reference-adoption.md#how-a-project-takes-the-core); `core/scripts/core-moved.mjs`), then runs the scheduled look
   (`core/scripts/look.mjs`, `roles/orchestrator.md`), and opens no pull request, since one a workflow opens gets
   no checks. Once a month, with the state report, the look asks the registries again of every package the project

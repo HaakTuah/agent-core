@@ -42,6 +42,9 @@ ok(newest({ "1.0.0": ago(2) }, { days: 7, version: "1.0.0" }, now) === null, "no
 const i = issue({ name: "mossgrip", file: "pin.txt", version: "1.5.4", days: 14, how: "Bump it." }, "2.0.0", "tools/versions.json");
 ok(i.title.startsWith(i.key) && /\*\*Describe the solution you'd like\*\*\nBump it\./.test(i.body), "an issue's title starts with its key (so one already open is found) and its body has the template's headings");
 
+const workflow = fs.readFileSync(path.join(core, ".github/workflows/versions.yml"), "utf8");
+ok(/gh issue create .*--label enhancement/mu.test(workflow) && !workflow.includes("--assignee"), "version updates open as unassigned enhancements");
+
 const py = { name: "mossgrip", registry: "pypi", file: "pin.txt", pattern: "mossgrip==(\\d+\\.\\d+\\.\\d+)", days: 7, how: "Bump it." };
 fs.writeFileSync(path.join(root, "pin.txt"), "needs mossgrip==1.5.4\n");
 ok(current([py], root)[0].version === "1.5.4", "a PyPI entry finds its version too");

@@ -150,7 +150,7 @@ export const DUE = [stagedCases, capPassed, trialDue, leaseDue, builtItself, que
 // files). A cache for the lease belongs to just this look.
 export const dueContext = ({ repo, manifest, at, owner, pulls = null, issues = true }) => ({ repo, manifest, at, owner, pulls, issues, lease: {} });
 
-export const dueNow = (ctx, readers = DUE) => readers.map(read => read(ctx)).filter(Boolean).map(d => ({ title: d.title, what: d.body, unread: d.unread ?? null, owner: d.owner, ...(typeof d.requeue === "function" ? { requeue: d.requeue } : {}) }));
+export const dueNow = (ctx, readers = DUE) => readers.map(read => read(ctx)).filter(Boolean).map(d => ({ title: d.title, what: d.body, unread: d.unread ?? null, owner: d.owner, ...(d.unassigned ? { unassigned: true } : {}), ...(typeof d.requeue === "function" ? { requeue: d.requeue } : {}) }));
 
 // Hours from one time to another, as a number with one decimal.
 const hoursBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 360000) / 10;
@@ -193,10 +193,12 @@ function settingOf(options, manifest) {
 
 // Whether issues can be read and written in `repo`, as inbox.mjs asks it; null where GitHub gave no answer. An origin
 // that names no host, which inbox.mjs leaves unasked, reads here as no: the look's own job always runs on one.
-function reachOf(repo) {
+function reachOf(ctx) {
+  const { repo } = ctx;
   if (!repo) return { yes: false, why: "its origin is not on github.com" };
   let got = null, refused = false;
   try { got = parseBounded(ghApi(`repos/${repo}`)); } catch (e) { refused = /\bHTTP 404\b/.test(String(e.message)); }
+  ctx.account = got?.owner;
   return got && typeof got === "object" && got.permissions ? asked(got) : refused ? { yes: false, why: "GitHub finds no such repository for this account" } : null;
 }
 
@@ -282,7 +284,7 @@ async function main(args) {
   if (both) say(`Note: ${both}.`);
 
   // whether issues can be read and written here, as inbox.mjs asks it: no answer, nothing is done
-  const reach = reachOf(repo);
+  const reach = reachOf(ctx);
   if (!reach) { say(`The scheduled look could not ask GitHub here (gh is not installed, answers for no account, answers for an app's token, such as a GitHub job's, whose grant of \`issues:\` its workflow does not say, or gave no answer): nothing was looked at. Run \`node ${scripts}/look.mjs\` where gh answers.`); return 0; }
 
   // the record, and whether a session's run is due

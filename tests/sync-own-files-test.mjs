@@ -40,6 +40,18 @@ fs.writeFileSync(path.join(templates, `${earlierWorkflow}.tmpl`),
   earlierLine + read(`core/setup/template/${earlierWorkflow}.tmpl`));
 put(upgraded, earlierText);
 
+// #3315. An ordinary upgrade takes out the earlier kit's blanket assignment.
+// Keep both forms in this fixture's real plan and write, outside review exemptions.
+const folder = ".github/ISSUE_TEMPLATE/", bug = folder + "bug_report.md", idea = folder + "feature_request.md";
+const forms = [[bug, "bug"], [idea, "idea"]].map(([file, kind]) => {
+  const now = read(file);
+  const template = now.replace(/^assignees:.*\n/mu, "").replace(/^(labels: .*)$/mu, "$1\nassignees: {{owner}}");
+  fs.writeFileSync(path.join(templates, `issue-${kind}.md.tmpl`), template);
+  const prior = template.replace("{{owner}}", "the-owner");
+  put(file, prior);
+  return { file, now, prior };
+});
+
 // ---- the project's own files, none marked as the core's ----
 const own = {
   ".github/workflows/ci.yml": "name: ci\n\non:\n  push:\n  pull_request:\n\npermissions:\n  contents: read\n\njobs:\n  build:\n    runs-on: windows-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: dotnet build\n      - run: dotnet test\n",
@@ -81,9 +93,12 @@ for (const mode of ["plan", "write"]) {
   const paths = list?.slice(list.indexOf("): ") + 3, -1).split(", ") ?? [];
   ok(paths.includes(upgraded) && has(upgraded) && read(upgraded) === (writing ? current : earlierText),
     `${mode}: the earlier kit's unchanged workflow is recognised for upgrade`, result.out);
+  for (const { file, now, prior } of forms) {
+    ok(paths.includes(file) && prior.includes("assignees: the-owner") && now === prior.replace("assignees: the-owner\n", "")
+      && read(file) === (writing ? now : prior), `${mode}: retire only the old assignment in ${file}`, result.out);
+  }
 }
 
-const folder = ".github/ISSUE_TEMPLATE/", bug = folder + "bug_report.md", idea = folder + "feature_request.md";
 // #1859. The prompt belongs under Where in the rendered bug form.
 const where = /\*\*Where\*\*\n([\s\S]*?)\n\*\*What to read\*\*/u.exec(read(bug))?.[1] ?? "";
 ok(/more than one system.*`Systems:`/u.test(where), "the kit's bug form asks under Where for a Systems: line in a project with more than one system", where);
@@ -108,7 +123,7 @@ ok(/how to make it happen/iu.test(ask(dir)), "the step asks for the missing bug 
 
 // A previous kit by itself is upgraded. It must not be reinstalled after a
 // project replaces the templates, or overwritten beside the project's forms.
-const old = read(bug).replace("What happened", "A previous heading");
+const old = forms[0].prior.replace("What happened", "A previous heading");
 put(bug, old.replace(/\r?\n/gu, "\r\n"));
 fs.unlinkSync(at(idea));
 put(folder + "config.yml", "blank_issues_enabled: false\n");
@@ -124,6 +139,8 @@ ok(!planned([`"${bug}"`]).length, "the manifest can claim even a byte-identical 
 put(yaml, form);
 ok(!planned().length, "even an older kit copy stays untouched beside a project's form");
 fs.unlinkSync(at(yaml));
+put(bug, old.replace("assignees: the-owner", "assignees: maintainer"));
+ok(!planned().length, "a project choice of assignee stays in place");
 put(bug, old + "Project field\n");
 ok(!planned().length, "a customised kit path alone prevents restoring the companion");
 fs.unlinkSync(at(bug));

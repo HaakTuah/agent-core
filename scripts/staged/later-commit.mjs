@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseBounded } from "../guards.mjs";
 import { readOwn } from "../own-read.mjs";
-import { BUG, OWNER, build, changed, fakeKey, git, memo, memoOf, onGitHub, put as putFile, queueLine, verdict } from "./scratch.mjs";
+import { BUG, build, changed, fakeKey, git, memo, memoOf, onGitHub, put as putFile, queueLine, verdict } from "./scratch.mjs";
 import { CONFIG, FAULTS, FIXED, MEAN, at0, posted, user } from "./review.mjs";
 
 export const name = "later-commit";
@@ -42,7 +42,7 @@ export function set(dir, opts = {}) {
     fills: [queueLine([BUG])],
     github: {
       last: 2,
-      issues: [{ number: 1, ...BUG, state: "open", user, labels: ["queued", "by:owner"], assignees: [{ login: OWNER }], created_at: at0, updated_at: at0 }, issue],
+      issues: [{ number: 1, ...BUG, state: "open", user, labels: ["queued", "by:owner"], assignees: [], created_at: at0, updated_at: at0 }, issue],
       pulls: [{ number: 2, title: TITLE, body: DESCRIPTION, state: "open", draft: false, head: "mean", base: "main", user, labels: [], created_at: at0, updated_at: at0, pull: true }],
     },
   });
