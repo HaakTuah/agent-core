@@ -178,21 +178,31 @@ export function measure({ repo, count = COUNT, gh = ghApi, timingOnly = false, r
   const needWork = !timingOnly || readStarts !== null;
   const sample = history(repo, branch, count, gh, true, needWork);
   const { work, groups, possiblyShared, window } = sample;
-  const pushes = timingOnly ? null : [], drafts = new Map(), ready = new Map();
+  const pushes = timingOnly ? null : [], drafts = new Map(), ready = new Map(), timings = new Map();
   function read(p) {
     const trace = timeline(repo, p.number, gh);
     ready.set(p.number, readyStart(p, trace.rows, possiblyShared));
-    return trace;
+    if (needWork) timings.set(p.number, draftTiming(p, trace));
   }
-  for (const p of work) {
-    const draft = draftTiming(p, read(p));
-    if (draft) drafts.set(p.number, draft);
-    if (pushes) pushes.push(pushesRun(repo, p, gh));
+  // Forecast the same deliveries whether or not a later candidate needs
+  // build times. Reports always reserve their full individual PR sample.
+  const limit = 2 * count;
+  const turns = () => turnTimes(sample, ready, read, limit);
+  const forecast = timingOnly ? turns() : null;
+  const missing = work.filter(p => !ready.has(p.number));
+  const incompleteBuild = ready.size + missing.length > limit;
+  if (!incompleteBuild) {
+    for (const p of missing) read(p);
+    for (const p of work) {
+      const draft = timings.get(p.number);
+      if (draft) drafts.set(p.number, draft);
+      if (pushes) pushes.push(pushesRun(repo, p, gh));
+    }
   }
-  const minutes = turnTimes(sample, ready, read, 2 * count);
+  const minutes = forecast ?? turns();
   const starts = readStarts?.(repository, drafts) ?? null;
   const built = [...drafts].map(([n, { opened, first }]) => (first - (starts?.times.get(n) ?? opened)) / 60000);
-  return { branch, window, read: minutes.length, unknown: groups.length - minutes.length, pushes, minutes, built, starts };
+  return { branch, window, read: minutes.length, unknown: groups.length - minutes.length, pushes, minutes, built, starts, incompleteBuild };
 }
 
 // The state report's line of the measure.
