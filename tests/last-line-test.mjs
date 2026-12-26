@@ -125,6 +125,26 @@ const LINES = "// Last line: no, behind it: the host's protection of main. Done:
   check("the stop declaration cannot cover -- commit", codex, evaluated("-- commit"),
     original.split("// Its second guard,")[0], "commit", merge);
   check("a lone -- leaves the evaluated default guard", codex, evaluated("--"), pair("commit"), "stop", merge);
+  const quiet = evaluated("--no-warnings -- commit");
+  check("Node consumes its switch and separator before commit", codex, quiet, original, "", merge);
+  check("the stop declaration cannot cover commit after a Node switch", codex, quiet,
+    original.split("// Its second guard,")[0], "commit", merge);
+  check("several Node switches before commit need no separator", codex,
+    evaluated("--trace-warnings --no-warnings commit"), pair("stop"), "commit", merge);
+  for (const args of ["--no-warnings", "--no-warnings --", "--no-warnings stop -- commit"]) {
+    check(`the evaluated guard is stop with ${args}`, codex, evaluated(args), pair("commit"), "stop", merge);
+  }
+  check("an unknown guard after Node options stays visible", codex,
+    evaluated("--no-warnings -- other"), original, "other", merge);
+
+  // A switch may take the next word as its value. Insist on a diagnostic instead of guessing a guard.
+  const dir = scratchDir("last-line-options-");
+  write(dir, codex, JSON.stringify(evaluated("--title commit")));
+  write(dir, merge, original);
+  const got = failures(dir);
+  ok(got.length === 1 && got[0].includes(merge) && got[0].includes("Node option") && mended(got[0], { from: root }),
+    "unsupported Node options are reported with a mend even with both declarations", got.join("\n"));
+
   const fromFile = stop.replaceAll("tool-hooks.mjs", "merge-report.mjs").replace(" stop'", " -- commit'");
   check("a script file receives -- as its first argument and runs stop", codex, single({ command: fromFile }),
     pair("commit"), "stop", "core/" + merge);

@@ -5,7 +5,8 @@
 // (#2363): GitHub does not match commands to declarations. Reviewers judge their truth and other guards.
 // Last line: yes.
 // Done: reject an unreadable script named by a main fetch in these settings or either line missing from
-// its opening, separately for each guard identified in a recognized kit command.
+// its opening, separately for each guard identified in a recognized kit command. Reject unsupported
+// Node options when the fetched script is evaluated.
 //
 //   node scripts/last-line.mjs [root]      from the core's root, or the folder given
 import fs from "node:fs";
@@ -33,13 +34,21 @@ function settingsAt(root) {
   return [...SETTINGS, ...kiro];
 }
 
+// After -e, these Node warning switches take no value. Other options might consume a guard name.
+// A separator ends the options, as does the first positional argument.
+function evaluatedArgs(args) {
+  let i = 0;
+  while (args[i] === "--no-warnings" || args[i] === "--trace-warnings") i++;
+  if (args[i] === "--") return args.slice(i + 1);
+  return args[i]?.startsWith("-") ? null : args.slice(i);
+}
+
 // Only after fetchedBy has matched the whole kit command. In bash its arguments follow the last double
 // quote (bash -c takes a name first). In node, including on Windows, they follow the temporary file.
 function argsOf(command) {
   if (command.startsWith("bash ")) {
     const args = command.slice(command.lastIndexOf('"') + 1, -1).trim().split(" ");
-    // Node consumes one option terminator after -e, but passes it through after a script path.
-    if (args[0] === "--" && command.includes('node --input-type=module -e "$f"')) return args.slice(1);
+    if (command.includes('node --input-type=module -e "$f"')) return evaluatedArgs(args);
     return command.includes('bash -c "$f"') ? args.slice(1) : args;
   }
   const words = /\[p\.join\(d,'[\w.-]+'\)([^[\]]*)\]/u.exec(command)?.[1] ?? "";
@@ -77,6 +86,7 @@ function callsAt(root) {
       const script = fetchedBy(command);
       if (!script) continue;
       const args = argsOf(command);
+      if (args === null) { modes(script).add(null); continue; }
       const selected = path.basename(script) === "tool-hooks.mjs" ? firstHook(args) : undefined;
       modes(script).add(selected ?? args[0] ?? "");
     }
@@ -138,6 +148,7 @@ const FORMS = [
 export function failures(root) {
   const out = [];
   for (const [script, modes] of callsAt(root)) {
+    if (modes.delete(null)) out.push(own`FAIL: ${script} is evaluated with an unsupported Node option, so its guard is unknown. Mend: use the kit's command without extra Node options and put -- before any script arguments`);
     const text = ownText(path.join(root, script), { root });
     if (text === null) { out.push(own`FAIL: ${script}, which a hook of an agent tool runs, is not there to read. Mend: add it, or take the hook out of its settings`); continue; }
     for (const [name, declaration] of declarations(script, modes, openingOf(text))) {
