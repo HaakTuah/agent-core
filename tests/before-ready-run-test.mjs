@@ -289,6 +289,25 @@ if (fs.existsSync("base-only") && !fs.existsSync("staged")) {
     read.stderr.includes("ownText or readOwn") && mended(read.stderr),
     "a committed direct read fails with its mend despite a local repair", read.stderr);
   edit(sample, "// safe");
+  // The merge has two incomplete openings. A local repair and an unrelated helper cannot change the advice.
+  const workflow = ".github/workflows/tests.yml", suites = fs.readFileSync(new URL(`../${workflow}`, import.meta.url), "utf8");
+  const pointer = "scripts/pointers.mjs", lookup = "scripts/lookup.mjs", helper = "scripts/nested/helper.mjs";
+  const declaration = "// Last line: no, behind it: the independent link check\n// Done: reject missing links\n";
+  write(dir, workflow, suites);
+  write(dir, pointer, `export {};\n${declaration}`);
+  write(dir, lookup, "// Last line: no.\n// Done: refuse unknown packages\n");
+  write(dir, helper, "// shared helper");
+  git(dir, "add", "--", workflow, pointer, lookup, helper);
+  git(dir, "commit", "-qm", "guards");
+  write(dir, pointer, declaration);
+  const advice = local(), notes = advice.stdout.split("\n").filter(l => l.includes("opening comment"));
+  ok(advice.status === 0 && notes.length === 2 && notes.some(l => l.includes(pointer) && l.includes("--core") && l.includes("Last line:") && l.includes("Done:"))
+    && notes.some(l => l.includes(lookup) && l.includes(".github/licences.json") && l.includes("no, behind it:") && !l.includes("Done:")),
+    "before ready names the missing guard declarations and modes without failing or reporting a nested helper", notes.join("\n") || advice.stderr);
+  write(dir, workflow, suites.replace(`${lookup} .github/licences.json`, `${lookup} --report`));
+  git(dir, "commit", "-qm", "repair link check and change lookup mode", "--", pointer, workflow);
+  const resolved = local();
+  ok(resolved.status === 0 && !resolved.stdout.includes("opening comment"), "a repaired opening and a different invocation get no advice", resolved.stderr);
   git(dir, "rm", check); git(dir, "commit", "-qm", "missing test");
   const missing = local();
   ok(missing.status === 1 && missing.stderr.includes(check) && mended(missing.stderr), "a missing inventory test stops readiness with its mend", missing.stderr);
