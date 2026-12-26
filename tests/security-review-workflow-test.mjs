@@ -14,6 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { checkoutStandIn, removeScratch, root, scratchDir, scratchEnv, tally } from "../scripts/scratch-core.mjs";
+import { DONE, LAST, openingOf } from "../scripts/last-line.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { runWorkflow } from "../scripts/workflow-run.mjs";
 
@@ -74,7 +75,7 @@ console.log(JSON.stringify(a.includes("--slurp") ? [v] : v));
 // fail as they run; `action` the event's;
 // `copyAt` the folder the default branch's manifest names for the copy of the core (a manifest is written, #918);
 // `head` the pull request's head, `stand` scripts of the default branch's core replaced, a path to its text.
-function runCase(fx, env, tmp, { files = [{ filename: "notes.txt" }], cut = 0, commits = [{ sha: SEEN, parents: [{ sha: BASE }] }, { sha: HEAD, parents: [{ sha: SEEN }] }],
+function runCase(fx, env, tmp, { workflow = WORKFLOW, files = [{ filename: "notes.txt" }], cut = 0, commits = [{ sha: SEEN, parents: [{ sha: BASE }] }, { sha: HEAD, parents: [{ sha: SEEN }] }],
   reviewed = SEEN, comments = [], data = {}, inputs = { advisory: false, root: "." }, missing = [], broken = [], action = "synchronize", base = {}, copyAt = null, head = HEAD, stand = {}, run = null, draft = false, opened = OPENED } = {}) {
   const dir = fs.mkdtempSync(path.join(tmp, "case-"));
   const ghData = path.join(dir, "data.json"), ghLog = path.join(dir, "log");
@@ -109,20 +110,29 @@ function runCase(fx, env, tmp, { files = [{ filename: "notes.txt" }], cut = 0, c
     }
     return ws;
   };
-  let nodeFile;
+  let nodeFile, checkoutRef;
   // (`run`: the run a pull request's push started, of which the event is workflow_run, as the core's own caller is
   // started: #1858, point 2; the pull request then read from the host alone)
   const github = { event_name: run ? "workflow_run" : "pull_request", repository: "someone/project", actor: "someone", server_url: "https://github.com", run_id: "1", token: "not-a-token",
     event: run ? { action: "completed", workflow_run: { event: "pull_request", head_sha: head, head_repository: repoOf, pull_requests: [{ number: 7, base: { ref: "main" } }], actor: { login: "someone" }, ...run }, repository: { default_branch: "main", private: false } }
       : { action, pull_request: pull, repository: { default_branch: "main", private: false } } };
   try {
-    const [job] = runWorkflow(WORKFLOW, { github, inputs, temp: dir, workspace,
+    const [job] = runWorkflow(workflow, { github, inputs, temp: dir, workspace,
       base: { ...env, PATH: `${fx.bin}${path.delimiter}${env.PATH}`, GH_DATA: ghData, GH_LOG: ghLog, ...base },
-      uses: { "actions/checkout": checkoutStandIn(env, tmp), "actions/setup-node": (w) => { nodeFile = w["node-version-file"]; } } });
+      uses: {
+        "actions/checkout": (w, ws) => {
+          checkoutRef = w.ref;
+          checkoutStandIn(env, tmp)(w, ws);
+        },
+        "actions/setup-node": (w, ws) => {
+          nodeFile = w["node-version-file"];
+          fs.readFileSync(path.join(ws, nodeFile), "utf8"); // setup fails before the shell if the pin is missing
+        },
+      } });
     const log = fs.readFileSync(ghLog, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
     const posted = (context) => log.find((e) => e.post && e.body.context === context)?.body;
     return { ran: job.ran, passed: job.passed, out: job.steps.map((s) => s.out).join(""), gets: log.filter((e) => e.get).map((e) => e.get),
-      security: posted("security-review"), code: posted("code-review"), posts: log.filter((e) => e.post).length, nodeFile };
+      security: posted("security-review"), code: posted("code-review"), posts: log.filter((e) => e.post).length, nodeFile, checkoutRef, proof: job.declared?.head };
   } finally {
     if (process.env.RUNNER_ENVIRONMENT !== "github-hosted") copies.forEach(removeScratch);
   }
@@ -375,6 +385,44 @@ const unnamedReviewer = run({ comments: byReviewer, data: right("a-reviewer", "r
 const namedReviewer = run({ comments: byReviewer, data: right("a-reviewer", "read"), inputs: { advisory: false, root: ".", reviewers: "someone-else a-reviewer" } });
 ok(unnamedReviewer.security?.state === "pending" && namedReviewer.passed && namedReviewer.security?.state === "success",
   "reviewers: a reader's posted review counts only where the input names the account", show(unnamedReviewer) + show(namedReviewer));
+
+// ---- the kit is in the proposed change alone, never in the trusted checkout (#3313) ----
+{
+  const repo = fs.mkdtempSync(path.join(tmp, "first-"));
+  fs.writeFileSync(path.join(repo, "README.md"), "# Project\n");
+  const files = ["core-manifest.md", "core/.node-version", "core/scripts/security-review.mjs"].map(filename => ({ filename }));
+  const first = (inputs = {}) => runCase({ ...fx, repo }, env, tmp, { files, inputs });
+  const quiet = r => r.ran && r.checkoutRef === "main" && !r.gets.length && !r.posts;
+  const advisory = first();
+  ok(quiet(advisory) && advisory.passed && !advisory.nodeFile && /no review status/iu.test(advisory.out),
+    "on a README-only default branch the kit reports no review status before Node setup", show(advisory));
+  const queue = fs.readFileSync(path.join(root, ".github/workflows/queue-only.yml"), "utf8");
+  for (const [name, workflow] of [["security-review", WORKFLOW], ["queue-only", queue]]) {
+    const header = openingOf(workflow);
+    ok(LAST.test(header) && DONE.test(header), `${name} declares the guard's last line and what it must stop`);
+  }
+  const adoption = (workflow, job) => parseYaml(workflow).jobs[job].steps.find(step => step.id === "adoption");
+  const source = adoption(WORKFLOW, "report"), copy = adoption(queue, "prove");
+  ok(source?.run && copy?.run === source.run && source.env?.ROOT && copy.env?.ROOT === source.env.ROOT,
+    "queue-only uses the exact first-install script and root from security-review.yml");
+  const prove = () => runCase({ ...fx, repo }, env, tmp, { workflow: queue, inputs: {} });
+  const single = prove();
+  ok(quiet(single) && single.passed && !single.nodeFile && !single.proof && /not proved/iu.test(single.out),
+    "even on a one-file change, no installed queue check gives no proof", show(single));
+  const installed = run({ workflow: queue, inputs: {} });
+  ok(installed.passed && installed.nodeFile === "core/.node-version" && installed.gets.some(route => route.endsWith("/pulls/7")),
+    "the installed queue check still reads the pull request using its pinned Node", show(installed));
+  const required = first({ advisory: false }), wrongRoot = first({ root: "missing" });
+  fs.writeFileSync(path.join(repo, "core-manifest.md"), "# Core manifest\n");
+  const damaged = [required, wrongRoot, first(), prove(), run({ inputs: {}, missing: ["core/.node-version"] })];
+  fs.renameSync(path.join(repo, "core-manifest.md"), path.join(repo, "core"));
+  damaged.push(first());
+  fs.mkdirSync(path.join(repo, ".github/workflows"), { recursive: true });
+  fs.renameSync(path.join(repo, "core"), path.join(repo, ".github/workflows/security-review.yml"));
+  damaged.push(first(), prove());
+  ok(damaged.every(r => quiet(r) && !r.passed && !r.proof && r.out.includes("Mend: ")),
+    "required review or traces of an installation still fail without the trusted pin", damaged.map(show).join("\n"));
+}
 
 // ---- a default branch whose core lacks the check's scripts (R7) ----
 const none = run({ missing: ["scripts/security-review.mjs"] });

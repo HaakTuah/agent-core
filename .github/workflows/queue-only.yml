@@ -15,6 +15,10 @@
 # comparison of the default branch's commit it checked out with the head the pull request's answer names, so they are
 # that head's files whatever is pushed meanwhile, and proved only where they are the files GitHub lists for the pull
 # request.
+#
+# Last line: yes. The review job relies on this proof of queue eligibility.
+# Done: withhold the head unless the default branch's check proves it queue-only.
+# A first installation supplies no proof and grants no exemption.
 name: queue-only
 
 on:
@@ -78,10 +82,30 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }} # the default branch's script, never the pull request's
           persist-credentials: false
+      # Copy the adoption script from security-review.yml. tests/security-review-workflow-test.mjs checks it.
+      - name: Is this the kit's first installation?
+        id: adoption
+        env:
+          ROOT: ${{ inputs.root }}
+          ALLOW_ABSENCE: "true"
+          NOTICE: Queue-only not proved. Review the pull request as usual.
+        run: |
+          if [[ "$ALLOW_ABSENCE" == true && "$ROOT" == core && -x . && ! -e core && ! -L core &&
+                ! -e core-manifest.md && ! -L core-manifest.md &&
+                ! -L .github && ( ! -e .github || ( -d .github && -x .github ) ) &&
+                ! -L .github/workflows && ( ! -e .github/workflows || ( -d .github/workflows && -x .github/workflows ) ) &&
+                ! -e .github/workflows/security-review.yml && ! -L .github/workflows/security-review.yml ]]; then
+            echo "::notice::The default branch has no installed core. $NOTICE"
+            echo "absent=true" >> "$GITHUB_OUTPUT"
+          elif [[ ! -f "$ROOT/.node-version" ]]; then
+            echo "::warning::Missing Node pin on the default branch. Mend: check the caller's root and restore the trusted copy before relying on this check."
+          fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.adoption.outputs.absent != 'true'
         with:
           node-version-file: ${{ inputs.root }}/.node-version # the one exact Node ("Node" in tasks/updates.md)
       - name: Is the pull request queue-only?
+        if: steps.adoption.outputs.absent != 'true'
         id: prove
         env:
           GH_TOKEN: ${{ github.token }}

@@ -28,11 +28,22 @@ size marks' `skip` list and check the counts with `node core/scripts/types.mjs` 
 It needs git 2.31 or later, and stops on an older one before it writes.
 [How a project takes the core](reference-adoption.md) explains the files and later updates.
 
+A GitHub pull request needs an existing target. If the repository has no commits,
+use GitHub's repository initialization with just a README on `main` and clone it.
+Otherwise start from the project's latest `main`. Never push the kit directly to `main`.
+For a local trial alone, `git init` in an empty folder is enough to start.
+
 ```bash
 git clone --branch release-N <this repository's address> <the clone>  # newest release, outside the project
-cd <the project> && git init                                     # where it is no repository yet
+cd <the project> && git switch -c adopt-core
 node <the clone>/scripts/init.mjs --owner <the owner's GitHub login>
 ```
+
+Inspect the staged files, commit them on that branch and open the first pull request into `main`.
+The advisory workflow uses only the default branch's copy. Before installation it posts
+no review status. A passing job gives no evidence of review. Verify both independent readings
+of the actual base and head, all required checks and host approvals before merging.
+If a required result is unavailable, hold the merge. Never run the proposed copy to approve itself.
 
 A project that starts from an outline adds `--outline`: the kit then lays out its *purpose page*, `docs/purpose.md`,
 empty under its headings, for the planning session to write (`tasks/planning.md`, "From an outline to a queue, one
