@@ -52,7 +52,11 @@ function markedFunctions(ctx, file, fns) {
   ctx.read.functions += fns.length;
   for (const fn of fns) if (fn.lines > marks.lines) append(ctx.long, file, fn);
   for (const [name, methods] of Map.groupBy(fns, fn => fn.name)) {
-    const key = i => file + "#" + name + (i ? "#" + (i + 1) : "");
+    const stem = "function: " + file + "#" + name;
+    // Use an explicit first ordinal for a literal numeric ending. Otherwise
+    // the first "work#2" overwrites the second "work".
+    const literal = /#\d+$/u.test(name);
+    const key = i => file + "#" + name + (i || literal ? "#" + (i + 1) : "");
     const ids = [], marked = [];
     for (const [i, fn] of methods.entries()) {
       const id = "function: " + key(i);
@@ -62,7 +66,7 @@ function markedFunctions(ctx, file, fns) {
       if (held) add(ctx, "function", key(i), name, { lines: fn.lines, depth: fn.depth, branches: fn.branches, line: fn.line });
       else ctx.quiet.add(id);
     }
-    if (ids.length > 1 && ids.some(id => ctx.quiet.has(id))) ctx.slots.push({ ids, marked });
+    ctx.slots.push({ ids, marked, stem, literal, owners: methods.map(fn => fn.owner) });
   }
 }
 

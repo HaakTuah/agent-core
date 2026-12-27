@@ -126,7 +126,7 @@ const id = "function: src/a.js#work", next = id + "#2", third = id + "#3";
 const original = fixture([0, 16, 18]), saved = record(original, { [next]: "reason" });
 const raw = JSON.parse(saved), read = text => parseBaseline(text, "b.json", "restore it", cfg({}).marks);
 assert.deepEqual(Object.keys(raw.listed), [id, next]);
-assert.deepEqual(raw.functionPositions, { [id]: 2, [next]: 3 });
+assert.deepEqual(raw.functionPositions, { [id]: [2, "T1"], [next]: [3, "T2"] });
 assert.deepEqual(raw.grown, { [id]: "reason" });
 assert.deepEqual([...read(saved).listed.keys()], [next, third]);
 assert.deepEqual(read(saved).grown, { [next]: "reason" });
@@ -152,4 +152,108 @@ for (const functionPositions of [null, [], 1, "<p>", { "../src": 2 }, { [id]: "2
   assert.throws(() => read(JSON.stringify({ ...raw, functionPositions })), /function positions/);
 }
 assert.throws(() => read(JSON.stringify({ ...raw, listed: { [id]: raw.listed[id] } })), /function positions/);
+
+// A matching method in another declaration must not consume the warning.
+for (const make of [
+  (k, n) => "export class " + k + " { work() {\n" + "// note\n".repeat(n - 2) + "} }\n",
+  (k, n) => "export const " + k + " = { work() {\n" + "// note\n".repeat(n - 2) + "} };\n",
+  (k, n) => "export const " + k + " = { work: () => {\n" + "// note\n".repeat(n - 2) + "} };\n",
+]) {
+  const before = at(make("A", 60) + make("B", 61));
+  for (const end of ["", make("B", 61)]) {
+    const v = judge(at(make("A", 61) + end), before);
+    assert.equal(v.warnings.length, 1);
+    assert.match(v.warnings[0], /^src\/a.js#work \(line 1\): 61 lines/);
+  }
+}
+
+const mixed = (list, depth = false, object = false) => list.map(([name, n, lines = 3]) => {
+  const body = depth ? "if(n){".repeat(n) + "return 0;" + "}".repeat(n) : "return " + "n || ".repeat(n) + "0;";
+  return "export " + (object ? "const " + name + " =" : "class " + name) + " { work(n) {\n" + "  n++;\n".repeat(lines - 3) + body + "\n} }\n";
+}).join("");
+for (const lines of [3, 61]) {
+  const before = mixed([["A", 0, 60], ["B", 0, 61], ["C", 16, lines]]);
+  const after = at(before.replace("return", "// explanation\nreturn"));
+  const oldRows = rows([0, 16], false);
+  oldRows[1][1].lines = lines;
+  assert.deepEqual(judge(after, at(before), oldRows).fail, []);
+  const push = checkPush(after, oldRows);
+  assert.deepEqual(push.fail, []);
+  assert.match(push.notes.join(" "), /prior source/);
+  const withHistory = first => verdict({ config: cfg({}), found: survey(after, cfg({})),
+    baselineText: listed(oldRows), previous: () => survey(at(first), cfg({})) });
+  assert.deepEqual(withHistory(before).fail, []);
+  assert.ok(withHistory(mixed([["A", 0, 61], ["B", 16, lines], ["C", 0, 60]])).fail.length);
+  assert.deepEqual(judge(after, after, oldRows).fail, []);
+}
+for (const depth of [false, true]) {
+  const [a, b, c] = depth ? [5, 6, 7] : [16, 18, 20];
+  const before = at(mixed([["A", a, 61], ["B", depth ? c : b, 61]], depth, true));
+  const after = at(mixed([["Q", 0], ["A", a + 1, 61], ["B", a - 1, 61]], depth, true));
+  const older = listed(rows([a, depth ? c : b], depth));
+  const stale = listed(rows([a, b, c], depth).map(([k, v]) => [k, { ...v, lines: 3 }]));
+  const edit = n => at(mixed([["D", 0], ["A", n], ["B", b]], depth));
+  for (const [now, was, initial] of [[after, before, older], [edit(a + 1), edit(a), stale]]) {
+    for (const baseline of [initial, record(was)]) {
+      assert.deepEqual(check(was, was, baseline).fail, []);
+      assert.ok(check(now, was, baseline).fail.length);
+      assert.ok(check(now, was, baseline, record(now)).fail.length);
+    }
+  }
+}
+const fixed = fixture([0, 18, 0]);
+const shortRows = rows([16, 18], false).map(([k, v]) => [k, { ...v, lines: 3 }]);
+const movedEarlier = { ...at(mixed([["A", 0]])), ...moved(mixed([["B", 16, 61]])) };
+for (const [now, prior] of [[fixed, shortRows], [movedEarlier, rows([16], false)]]) {
+  assert.deepEqual(checkPush(now, prior).fail, []);
+  assert.deepEqual(judge(now, now, prior).fail, []);
+  assert.deepEqual(check(now, now, listed(prior), record(now)).fail, []);
+}
+
+// The first quoted name ends in digits. A generated ordinal is separate,
+// including in a file that also contains the second ordinary work method.
+const quoted = n => mixed([["A", 0], ["B", n]]).replaceAll("work", '"work#2"');
+for (const extra of ["", mixed([["C", 16], ["D", 17]])]) {
+  const now = at(extra + quoted(18)), lower = at(extra + quoted(16));
+  const method = next + "#2", reason = { [method]: "kept" };
+  const text = record(now, reason), saved = read(text);
+  assert.equal(saved.listed.size, extra ? 3 : 1);
+  assert.equal(saved.listed.get(method).branches, 18);
+  assert.deepEqual(saved.grown, reason);
+  assert.deepEqual(check(now, now, text).fail, []);
+  assert.deepEqual(check(lower, now, text, record(lower, saved.grown)).fail, []);
+  assert.ok(check(at(extra + quoted(19)), now, text).fail.length);
+}
+
+// A vacant legacy slot can cover a later method even after a long sibling
+// stops crossing the former threshold. Keep the actual old claim.
+const already = at(mixed([["A", 0, 60], ["B", 18, 60], ["C", 16, 60]]));
+const former = rows([0, 16, 18], false);
+assert.deepEqual(judge(already, already, former).fail, []);
+assert.deepEqual(checkPush(already, former).fail, []);
+const inserted = at(mixed([["Q", 0], ["T0", 16], ["T1", 18]]));
+const firstPair = fixture([16, 18]), pairRecord = record(firstPair);
+assert.deepEqual(check(inserted, firstPair, pairRecord).fail, []);
+assert.deepEqual(check(inserted, inserted, pairRecord).fail, []);
+assert.deepEqual(verdict({ config: cfg({}), found: survey(inserted, cfg({})), baselineText: pairRecord }).fail, []);
+
+// A sparse numeric-only table has no named container. Unnamed or duplicate
+// declarations must retain the source positions through a round trip too.
+const numeric = JSON.stringify({ ...raw, functionPositions: { [id]: 2, [next]: 3 } });
+assert.deepEqual(check(original, original, numeric).fail, []);
+assert.deepEqual(read(numeric).grown, { [next]: "reason" });
+const bare = at([0, 16, 18].map(n => source("work", 3, "return " + "n || ".repeat(n) + "0;")).join(""));
+assert.deepEqual(JSON.parse(record(bare)).functionPositions, { [id]: 2, [next]: 3 });
+assert.deepEqual(check(bare, bare, record(bare)).fail, []);
+for (const data of [[2], [2, 1], [2, "../bad"], [2, "Z".repeat(257)], [2, "X", 1], [2, "X", 0], [2, "X", 1, 2]]) {
+  assert.throws(() => read(JSON.stringify({ ...raw, functionPositions: { ...raw.functionPositions, [id]: data } })), /function positions/);
+}
+
+// The active method may have preceded its quiet neighbour at the last write.
+const activeFirst = at(mixed([["B", 16, 61], ["A", 0]]));
+const savedFirst = record(activeFirst);
+assert.deepEqual(check(movedEarlier, activeFirst, savedFirst).fail, []);
+assert.deepEqual(check(movedEarlier, movedEarlier, savedFirst).fail, []);
+assert.deepEqual(verdict({ config: cfg({}), found: survey(movedEarlier, cfg({})), baselineText: savedFirst }).fail, []);
+
 console.log("ok   function length advice, previous records, moves, depth, branches and repeated names");

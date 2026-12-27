@@ -97,7 +97,9 @@
      `scripts/shape-files.mjs`, a link or what lies under one as no file, and each file of code by its reader through
      `scripts/shape-readers.mjs`: `scripts/code-shape.mjs`, `scripts/shape-csharp.mjs` and `scripts/shape-python.mjs`,
      and on the parser `scripts/javascript-functions.mjs`, `scripts/csharp-tree.mjs` and `scripts/python-tree.mjs`,
-     none of it run, and on a new audit its dated report through `scripts/audit-record.mjs`,
+     none of it run. For ambiguous old function records without a PR base it can also
+     compare HEAD or its first parent through the same file reader, with unchanged config
+     and baseline (64 MiB each). On a new audit it reads its dated report through `scripts/audit-record.mjs`,
      as text only), the strength check's extra trials in the core (`scripts/strength.mjs` with
      `scripts/strength-cases.mjs` and `scripts/strength-branches.mjs`, which read changed JavaScript and workflow
      lines, changing a workflow only for the two named tests that read it as text and still match the base),

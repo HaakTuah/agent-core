@@ -83,6 +83,7 @@
 // Run from the project's root, by the copies workflow (.github/workflows/copies.yml) on every pull request; in the
 // core by its size workflow. Reads only, but for the baseline it writes when told; git and Node's own modules.
 import { isObject, KIT, parseConfig, refuse, Refused, TEMPLATE, unchecked } from "./shape-config.mjs";
+import { isDeepStrictEqual } from "node:util";
 import { auditRecord } from "./audit-record.mjs";
 import { spawnSync } from "node:child_process";
 import { logged, loggedAlone, opener, reportRules, withoutMark } from "./guards.mjs";
@@ -172,9 +173,9 @@ function write(config, at, self, numbers, base, found, named) {
   const old = parseBaseline(text, config.baseline, `write it again from what stands (delete it, then node ${self} ${at} --first), in a pull request the reviews read`, config.marks);
   const reads = new Set(old.reads);
   const there = base && readAt(toldOf(base, named, config), config);
-  if (!there) align(old, found);
+  if (!there) align(old, found, () => previousSource(config, at, text, found));
   let joins = unclaimed(numbers, there ? thenOf(there, old, text, config, found).covers : available(old.listed, found), config.marks).filter(id => reads.has(readerOf(id, found.readers)));
-  if (there && joins.length) joins = unclaimedOf(joins, numbers, available(there.stood(), found), config.marks);
+  if (there && joins.length) joins = unclaimedOf(joins, numbers, available(there.stood(), found, there.found()), config.marks);
   joins = new Set(joins);
   const kept = new Map([...numbers].filter(([id]) => !joins.has(id) || said(old.grown, id)));
   const grown = Object.fromEntries(Object.entries(old.grown).filter(([id]) => kept.has(id) || id.startsWith("mark: ")));
@@ -256,7 +257,7 @@ function unwritten(self, base) {
   const current = new Map([...found.entries].map(([id, e]) => [id, e.n]));
   const before = readAt({ standing: () => standingAt(base.name, config) }, config);
   warn(lengthAdvice(found, before, config));
-  const news = unclaimed(current, available(before.stood(), found), config.marks);
+  const news = unclaimed(current, available(before.stood(), found, before.found()), config.marks);
   const fail = byKind(news, found, current, config, `; a file of tests is not held to the marks once the project's own config names it under "tests"`);
   if (fail.length) return failures(fail);
   console.log(`ok   nothing new in how the code is put together against ${base.name}, by the starter kit's config: ${yet}`);
@@ -284,6 +285,20 @@ function localBase(config, found) {
   return last && readAt({ standing: () => last }, config);
 }
 
+// A baseless push normally has the first parent. A local edit has HEAD.
+// Use only an unchanged configuration and listing to settle ambiguous old
+// ordinals. In a shallow checkout there may be no additional evidence.
+function previousSource(config, at, text, found, head = null) {
+  const last = head?.standing() ?? tolerant(() => standingAt("HEAD", config));
+  if (!last) return null;
+  const rev = isDeepStrictEqual(last.texts, found.texts) ? "HEAD^1" : "HEAD";
+  const show = file => tolerant(() => git(["show", rev + ":" + file], { maxBuffer: BOUND }));
+  if (show(config.baseline) !== text || show(at) !== readOwn(at, { bound: BOUND })) return null;
+  if (rev === "HEAD" && head) return head.found();
+  const prior = rev === "HEAD" ? last : tolerant(() => standingAt(rev, config));
+  return prior && survey(prior.texts, config, prior.tests);
+}
+
 function warn(warnings) {
   for (const warning of warnings.slice(0, 20)) console.log(opener("warning") + logged(warning));
   if (warnings.length > 20) console.log(`note ${warnings.length - 20} more changed functions above the advisory length mark`);
@@ -293,12 +308,14 @@ function check(config, at, self, found, base, named) {
   if (!fs.existsSync(notLinked(config.baseline))) refuse(`there is no baseline at ${config.baseline}`, `write the project's first with node ${self} ${at} --first, and commit it`);
   const baselineText = readOwn(config.baseline, { bound: BOUND });
   const then = toldOf(base, named, config);
-  const v = verdict({ config, at, self, found, baselineText, base: then });
+  const local = then ? null : localBase(config, found);
+  const previous = () => previousSource(config, at, baselineText, found, local);
+  const v = verdict({ config, at, self, found, baselineText, base: then, previous });
   const audit = auditRecord(config, then, baselineText, () => {
     const manifest = rulesManifest();
     return { manifest, rules: manifest ?? andHidden(".", "AGENTS.md", manifestText("AGENTS.md"), manifestText) };
   });
-  warn(then ? v.warnings : lengthAdvice(found, localBase(config, found), config));
+  warn(then ? v.warnings : lengthAdvice(found, local, config));
   if (audit.note) console.log(`note ${logged(audit.note)}`);
   if (audit.fail) v.fail.push(Object.assign([audit.fail], { kind: "audit" }));
   for (const note of v.notes) console.log(`note ${logged(note)}`);

@@ -8,7 +8,7 @@ import { MOST_NODES } from "./tree-walk.mjs";
 
 // ---- the baseline ----
 
-// A listed entry's kind and group, from its id alone (the baseline holds ids and numbers, nothing more).
+// A listed entry's kind and group, from its id alone.
 export function groupOf(id) {
   const kind = id.slice(0, id.indexOf(": ")), key = id.slice(kind.length + 2);
   if (kind === "function") return { kind, group: key.slice(key.indexOf("#") + 1).replace(/#\d+$/u, "") };
@@ -90,27 +90,84 @@ const sorted = map => Object.fromEntries([...map].sort(([a], [b]) => a.localeCom
 const anEntry = v => v === true || (isObject(v) && Object.keys(v).length > 0 && Object.entries(v).every(([k, n]) => NUMBERS.includes(k) && Number.isInteger(n) && n >= 0));
 export const said = (grown, id) => (grown[id] ?? "").trim().length > 0;
 
+// The reader can never assign these ordinals to real source. They keep a
+// vacant claim available for moves without colliding with a quiet sibling.
+const vacant = (stem, i) => stem + "#" + (MOST_NODES + i + 1);
+
+// Match named declarations in the same file before using source order. A new
+// short neighbour need not occupy its predecessor's slot. Preserve order for
+// repeated names within the same container and for anonymous functions.
+const declared = prior => new Map(prior.slots.map(({ stem, ids, owners }) =>
+  [stem, new Map(ids.map((id, i) => [id, owners[i]]))]));
+function places(prior, found) {
+  const moves = new Map();
+  for (const { stem, ids, owners } of found.slots) {
+    const was = prior.get(stem);
+    if (!was || !was.size) continue;
+    const free = Map.groupBy(ids.keys(), i => owners[i]);
+    const left = new Set([...ids, ...was.keys()]), lost = [];
+    for (const [id, owner] of was) {
+      const same = free.get(owner);
+      if (owner && !same && found.quiet.has(id)) moves.set(id, vacant(stem, ordinal(id)));
+      else if (!owner || same?.length !== 1 || !left.delete(ids[same[0]])) lost.push(id);
+      else moves.set(id, ids[same[0]]);
+    }
+    // Missing or changed names keep their own slots where possible.
+    const displaced = lost.filter(id => !left.delete(id));
+    const order = [...left];
+    displaced.forEach((id, i) => moves.set(id, order[i]));
+  }
+  return moves;
+}
+
 // A function still in place and now under both limits cannot lend its entry
 // to a different function. A move leaves its old position vacant.
-export const available = (listed, found) => new Map([...listed].filter(([id]) => !found.quiet.has(id)));
+export function available(listed, found, prior = null) {
+  const b = { listed, grown: {} };
+  if (prior && listed.size) moveSlots(b, places(declared(prior), found));
+  const slots = b.listed;
+  return new Map([...slots].filter(([id]) => !found.quiet.has(id)));
+}
 
-// A legacy baseline numbers only functions over one of the three marks.
-// Translate ids once, against the source that was checked under that baseline.
-export function align(baseline, found) {
-  if (!baseline.legacy || !found.slots.length) return;
+// Legacy ids counted every function over any of the three marks, skipping
+// short, quiet neighbours. Translate *all* these slots before filtering. An
+// unused row stays free for the same one-to-one claims as before, even when
+// an unlisted neighbour occupies its old ordinal or the function moved.
+function legacySlots(baseline, found) {
   const slots = new Map();
-  for (const { ids, marked } of found.slots) {
-    // A full set already uses source order. At the other extreme the
-    // original rows can account for just the still blocking functions.
-    // In both cases a comment can have crossed the old length threshold.
-    const count = ids.filter(id => Object.hasOwn(baseline.legacy, id)).length;
-    if (!count || count === ids.length || ids.slice(0, count).some(id => !Object.hasOwn(baseline.legacy, id))) continue;
-    const held = ids.filter(id => !found.quiet.has(id));
-    const order = new Set(count === held.length ? held : marked);
-    const all = [...order, ...ids.filter(id => !order.has(id))];
-    ids.forEach((id, i) => slots.set(id, all[i]));
+  const keys = new Set(found.slots.flatMap(g => g.ids.slice(0, g.marked.length)));
+  for (let { ids, marked, stem, literal } of found.slots) {
+    if (literal && !keys.has(stem)) ids = [stem, ...ids.slice(1)];
+    if (!ids.some(id => Object.hasOwn(baseline.legacy, id))) continue;
+    ids.forEach((id, i) => slots.set(id, marked[i] ?? vacant(stem, i)));
+    const recorded = ids.filter(id => Object.hasOwn(baseline.legacy, id));
+    if (marked.length === recorded.length) continue;
+    // A comment may have shifted the old threshold. Only if those old
+    // claims no longer fit, compare blocking rows in their original order.
+    const active = recorded.filter(id => baseline.listed.has(id));
+    const held = marked.filter(id => !found.quiet.has(id));
+    if (!held.length || active.length !== held.length) continue;
+    const pool = new Map(active.map(id => [slots.get(id), baseline.listed.get(id)]));
+    const want = new Map(held.map(id => [id, found.entries.get(id).n]));
+    if (!claims(want, available(pool, found), baseline.marks).left.length) continue;
+    active.forEach((id, i) => slots.set(id, held[i]));
+    baseline.shifted = true;
   }
-  moveSlots(baseline, slots);
+  return slots;
+}
+
+// Prefer a prior source over guessing whether a shift was a comment
+// or the transfer of an allowance. No extra read on the ordinary path.
+export function align(baseline, found, previous = null) {
+  if (!baseline.legacy) return moveSlots(baseline, places(baseline.owners, found));
+  const slots = legacySlots(baseline, found);
+  const prior = baseline.shifted && previous?.();
+  if (!prior) {
+    baseline.inferred = baseline.shifted;
+    return moveSlots(baseline, slots);
+  }
+  moveSlots(baseline, legacySlots(baseline, prior));
+  moveSlots(baseline, places(declared(prior), found));
 }
 
 // Keep reasons on their own entry. Never combine two entries.
@@ -125,29 +182,49 @@ function moveSlots(baseline, slots) {
 
 // Only a listed function may have a position. Offsets can skip neighbours,
 // never move a function to another name or reverse the order of two entries.
-const suffix = /#([2-9]|[1-9]\d{1,8})$/u;
+const suffix = /#([1-9]\d{0,8})$/u;
 const ordinal = id => Number(suffix.exec(id)?.[1] ?? 1);
+// The optional declaration name follows the position. A third item marks
+// the first occurrence of a literal name ending in #digits.
+function declaration(value, wrong) {
+  if (!Array.isArray(value)) return { n: value, owner: "", literal: false };
+  const [n, owner] = value;
+  if (value.length < 2 || value.length > 3 || typeof owner !== "string" || owner.length > 256 || !/^[\p{ID_Continue}$.#]*$/u.test(owner)) wrong();
+  return { n, owner, literal: value.length === 3 };
+}
+function position(id, value, wrong) {
+  const { n, owner, literal } = declaration(value, wrong);
+  if (literal && (value[2] !== 1 || !/#\d+$/u.test(id))) wrong();
+  const rank = literal ? 1 : ordinal(id);
+  if (!Number.isInteger(n) || n > MOST_NODES || n < rank || (n === rank && !literal && !owner)) wrong();
+  const stem = literal ? id : id.replace(suffix, "");
+  return { stem, rank, owner, n, target: n === rank && !literal ? id : stem + "#" + n };
+}
+
 function readPositions(b, table, at, restore) {
   const wrong = () => refuse(`${at} has invalid or duplicate function positions`, restore);
   if (!isObject(table)) wrong();
-  const slots = new Map();
-  for (const [id, n] of Object.entries(table)) {
-    if (!id.startsWith("function: ") || !b.listed.has(id) || !Number.isInteger(n) || n <= ordinal(id) || n > MOST_NODES) wrong();
-    slots.set(id, id.replace(suffix, "") + "#" + n);
+  const slots = new Map(), positions = new Map(), last = new Map();
+  if (!Object.keys(table).length) return;
+  for (const [id, value] of Object.entries(table)) {
+    if (!id.startsWith("function: ") || !b.listed.has(id)) wrong();
+    positions.set(id, position(id, value, wrong));
   }
-  if (!slots.size) return;
-  const last = new Map();
-  for (const id of [...b.listed.keys()].filter(id => id.startsWith("function: ")).sort((a, b) => ordinal(a) - ordinal(b))) {
-    const stem = id.replace(suffix, ""), position = ordinal(slots.get(id) ?? id);
-    if (position <= (last.get(stem) ?? 0)) wrong();
-    last.set(stem, position);
+  const rank = id => positions.get(id)?.rank ?? ordinal(id);
+  for (const id of [...b.listed.keys()].filter(id => id.startsWith("function: ")).sort((a, b) => rank(a) - rank(b))) {
+    const { stem, n, target, owner } = positions.get(id) ?? { stem: id.replace(suffix, ""), n: ordinal(id), target: id, owner: "" };
+    if (n <= (last.get(stem) ?? 0)) wrong();
+    last.set(stem, n);
+    if (!b.owners.has(stem)) b.owners.set(stem, new Map());
+    b.owners.get(stem).set(target, owner);
+    slots.set(id, target);
   }
   moveSlots(b, slots);
 }
 
 // Retire length-only entries without renumbering any of their neighbours.
 function active(b, marks, at, restore) {
-  const parsed = { listed: new Map(Object.entries(b.listed)), grown: b.grown ?? {},
+  const parsed = { marks, owners: new Map(), listed: new Map(Object.entries(b.listed)), grown: b.grown ?? {},
     legacy: b.functionPositions === undefined ? b.listed : null, audited: isObject(b.audited) ? b.audited : null, reads: b.reads ?? FIRST_READS };
   if (b.functionPositions !== undefined) readPositions(parsed, b.functionPositions, at, restore);
   if (marks) for (const [id, n] of parsed.listed) {
@@ -170,17 +247,25 @@ export function parseBaseline(text, at, restore, marks) {
   return active(b, marks, at, restore);
 }
 
-// Preserve the ids an older check expects. Record the source positions only
-// where counting an unlisted short neighbour changed the ordinal. An empty
-// table says these positions are already known.
+// Preserve the compact ids an older check expects. Record named containers,
+// literal suffixes and shifts from counting unlisted short neighbours.
+// An empty table says these positions are already known.
 export function written(listed, grown, audited, groups = []) {
   const slots = new Map(), functionPositions = [...listed.keys()].some(id => id.startsWith("function: ")) ? {} : undefined;
-  for (const { ids, marked } of groups) {
+  const keys = new Set(groups.flatMap(g => g.ids.slice(0, g.marked.length)));
+  for (const { ids, marked, stem, literal, owners } of groups) {
     const index = new Map(ids.map((id, i) => [id, i + 1]));
     marked.forEach((id, i) => {
-      if (!listed.has(id) || id === ids[i]) return;
+      if (!listed.has(id)) return;
+      const n = index.get(id), owner = owners[n - 1];
+      if (literal && !i && !keys.has(stem)) {
+        slots.set(id, stem);
+        functionPositions[stem] = [n, owner, 1];
+        return;
+      }
+      if (!owner && id === ids[i]) return;
       slots.set(id, ids[i]);
-      functionPositions[ids[i]] = index.get(id);
+      functionPositions[ids[i]] = owner ? [n, owner] : n;
     });
   }
   const table = { listed, grown };

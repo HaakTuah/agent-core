@@ -45,19 +45,38 @@ export function parseWithin(parse, language, text, budget) {
  *  function it counts toward (null outside any) and the level of control blocks it stands at. (The parent is carried,
  *  not asked of the node: the parser finds it from the file's root, at a cost that grows with how deep it lies.) */
 const bodyRows = (node, body) => [body.startPosition.row, body.endPosition.row];
+// A method's own text need not include its enclosing name. Carry the nearby
+// declaration through the walk rather than searching ancestors from each body.
+const containers = new Map([
+  ["class_declaration", "name"], ["class", "name"], ["class_definition", "name"],
+  ["struct_declaration", "name"], ["record_declaration", "name"], ["namespace_declaration", "name"],
+  ["variable_declarator", "name"], ["assignment_expression", "left"], ["pair", "key"],
+]);
+// Keep only bounded identifier paths. Do not copy an arbitrary expression
+// from the left of an assignment into a project's records.
+function nested(outer, name) {
+  if (!name || name.length > 256 || !/^[\p{ID_Continue}$.#]+$/u.test(name)) return outer;
+  return outer && outer.length + 1 + name.length <= 256 ? outer + "." + name : name;
+}
+function enclosing(node, outer) {
+  const field = containers.get(node.type);
+  const name = field && node.childForFieldName(field);
+  return name && name.endIndex - name.startIndex <= 256 ? nested(outer, name.text) : outer;
+}
+
 export function walkFunctions(root, { functionBody, nameOf, branches, isControl, rowsOf = bodyRows, outside = null }) {
-  const found = [], stack = [{ node: root, parent: null, fn: null, level: 0 }];
+  const found = [], stack = [{ node: root, parent: null, fn: null, level: 0, owner: "" }];
   while (stack.length) {
-    const { node, parent, fn, level } = stack.pop();
+    const { node, parent, fn, level, owner } = stack.pop();
     const body = functionBody(node);
     if (body) {
       const [first, last] = rowsOf(node, body);
-      const own = { name: nameOf(node, parent), start: node.startIndex, end: node.endIndex, line: first + 1, lines: last - first + 1, depth: 0, branches: 0 };
+      const own = { name: nameOf(node, parent), owner, start: node.startIndex, end: node.endIndex, line: first + 1, lines: last - first + 1, depth: 0, branches: 0 };
       found.push([body.startIndex, own]);
       // (what stands outside its body, a parameter's default or a lambda passed to C#'s : base(...), counts where the
       // function itself stands, as the lexer read it)
-      for (const c of [...node.children].reverse()) push(stack, c.id === body.id ? null : c, node, fn, level);
-      push(stack, body, node, own, 0);
+      for (const c of [...node.children].reverse()) push(stack, c.id === body.id ? null : c, node, fn, level, owner);
+      push(stack, body, node, own, 0, nested(owner, own.name));
       continue;
     }
     // (outside every function, a node no function can lie under, where the reader names them, is passed over whole)
@@ -66,10 +85,10 @@ export function walkFunctions(root, { functionBody, nameOf, branches, isControl,
     const inner = isControl(node, parent) ? level + 1 : level;
     if (fn && inner > level) fn.depth = Math.max(fn.depth, inner);
     // (all of a node's children at once: one by one, each costs as many steps as the children before it)
-    const children = node.children;
-    for (let k = children.length - 1; k >= 0; k--) push(stack, children[k], node, fn, inner);
+    const children = node.children, scope = enclosing(node, owner);
+    for (let k = children.length - 1; k >= 0; k--) push(stack, children[k], node, fn, inner, scope);
   }
   // (a lambda passed to C#'s : base(...) opens before its constructor's body)
   return found.sort((a, b) => a[0] - b[0]).map(([, fn]) => fn);
 }
-const push = (stack, node, parent, fn, level) => { if (node) stack.push({ node, parent, fn, level }); };
+const push = (stack, node, parent, fn, level, owner) => { if (node) stack.push({ node, parent, fn, level, owner }); };
