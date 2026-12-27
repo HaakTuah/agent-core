@@ -12,7 +12,7 @@ import path from "node:path";
 import { INPUTS } from "./rule-files.mjs";
 import { whole } from "./core-owned.mjs";
 import { READ_MOST } from "./own-files.mjs";
-import { own } from "./own-mend.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 import { readOwn } from "./own-read.mjs";
 import { inBare } from "./releases.mjs";
 import { ownText } from "./twice-text.mjs";
@@ -64,7 +64,7 @@ export function listTree(bare, sha) {
   try { out = inBare(bare, ["ls-tree", "-r", "-z", sha], { maxBuffer: 1 << 28 }); }
   catch (e) {
     if (e.refused || !(e.status > 0)) throw e;
-    throw new UnreadTree(own`Could not compare ${sha.slice(0, 7)} because Git could not list its files. No changes were made. Mend: fetch the full history and try again.`);
+    throw new UnreadTree(ownMend`Could not compare ${sha.slice(0, 7)} because Git could not list its files. No changes were made. Mend: fetch the full history and try again.`);
   }
   return out.split("\0").flatMap(l => {
     const m = /^\d+ blob ([0-9a-f]{40})\t(.+)$/su.exec(l);
