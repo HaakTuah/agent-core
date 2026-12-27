@@ -2,7 +2,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { gitExec } from "../scripts/git-entry.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
+import { filesFound, listTree } from "../scripts/twice-files.mjs";
+import { projectOf } from "../scripts/twice.mjs";
 import { core, earlier, fetched, git, pin, project, run } from "../scripts/twice-scratch.mjs";
 
 const { ok, done } = tally();
@@ -30,7 +33,7 @@ function unavailable(name, args, file) {
     git(core, "diff", "--name-status", "-z", "--find-renames=100%", earlier, pin);
     for (const dir of [report, fix]) {
       const r = run(dir, ...args, ...(dir === fix ? ["--fix"] : []));
-      ok(r.status === 0 && !r.stderr && r.stdout.includes(retry) && r.stdout.includes("No changes")
+      ok(r.status === 0 && !r.stderr && r.stdout.includes(`${retry} because Git could not list its files`) && r.stdout.includes("No changes")
         && /Mend: .*full history.*try again/u.test(r.stdout) && !/Corrected,|Exact, which|ls-tree|\bat listTree/u.test(r.stdout),
       `${path.basename(dir)} explains the missing comparison and retry without offering edits`, r.status);
       ok(isDeepStrictEqual(contents(dir), expected), `${path.basename(dir)} writes nothing`);
@@ -72,4 +75,47 @@ const broken = project("broken");
 fs.writeFileSync(path.join(broken, ".git/index"), "unreadable");
 const failure = run(broken, "--fix", ...fetched);
 ok(failure.status === 1 && !failure.stdout.includes(retry), "an unreadable project index still fails independently of the comparison");
+
+// Stage exact modes and names without checking them out. The gitlink's name looks like a blob record.
+const bare = path.join(core, ".git"), id = git(core, "rev-parse", pin + ":docs/zephyr-notes.md");
+const entries = [
+  `100644 ${id}\tfloor/topic.md`, `100755 ${id}\tnested/café\trun\nnow`,
+  `120000 ${id}\tlink`, `160000 ${earlier}\t100644 blob ${id}\tdecoy`,
+];
+gitExec(["update-index", "-z", "--index-info"], { cwd: core, input: entries.join("\0") + "\0" });
+const protectedPin = git(core, "commit-tree", git(core, "write-tree"), "-m", "Protected text");
+const dir = project("protected"), prior = projectOf(dir, { fetched: bare, since: protectedPin });
+const page = "notes/zephyr-notes.md", original = contents(dir).get(page);
+ok(filesFound(prior).some(f => f.file === page && !f.goes && f.why.includes("floor")),
+  "the earlier floor protects an otherwise removable current duplicate");
+const kept = run(dir, "--fix", "--fetched", bare, "--since", protectedPin);
+ok(kept.status === 0 && kept.stdout.includes("the job two taken out") && contents(dir).get(page) === original,
+  "repair leaves that protected page in place");
+
+// Exceed Node's default 1 MiB output buffer with paths in the index alone.
+const many = Array.from({ length: 5000 }, (_, i) => `100644 ${id}\tbulk/${i}-${"x".repeat(160)}\0`);
+gitExec(["update-index", "-z", "--index-info"], { cwd: core, input: many.join("") });
+const index = gitExec(["ls-files", "--stage", "-z"], { cwd: core, encoding: "utf8", maxBuffer: 2 << 20 });
+const blobs = index.split("\0").filter(row => row && !row.startsWith("160000 ")).map(row => ({
+  id: row.split(" ")[1], file: row.slice(row.indexOf("\t") + 1),
+}));
+ok(Buffer.byteLength(index) > 1 << 20 && isDeepStrictEqual(listTree(bare, git(core, "write-tree")), blobs),
+  "the complete recursive listing matches Git's index, including executable and link blobs but no gitlink");
+
+// Neither a failed launch nor a guard refusal is a completed Git comparison.
+function listingError(folder) {
+  try { listTree(folder, earlier); } catch (e) { return e; }
+}
+const missing = listingError(path.join(core, "missing-repository"));
+ok(missing?.code === "ENOENT", "the process error survives when Git cannot start");
+const blocked = project("blocked");
+git(blocked, "config", "example.disallowed", "fixture");
+const warn = console.error, said = [];
+let refusal;
+try {
+  console.error = message => said.push(message);
+  refusal = listingError(path.join(blocked, ".git"));
+} finally { console.error = warn; }
+ok(refusal?.refused && refusal.message.includes("example.disallowed") && said.some(s => s.includes(refusal.message)),
+  "the Git guard refusal and its original advice survive");
 done("earlier-copy comparisons");
