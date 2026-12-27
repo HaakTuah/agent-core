@@ -30,7 +30,12 @@ try {
   // (the kit and its readers at this pin, with no installer for the missing-packages case below)
   for (const part of ["scripts", "setup", "floor", "roles", "tasks", "tools", "kinds"])
     fs.cpSync(path.join(here, "..", part), path.join(dir, "core", part), { recursive: true, filter: f => path.basename(f) !== "install.mjs" });
-  fs.cpSync(path.join(here, "..", ".packages"), path.join(dir, "core/.packages"), { recursive: true, filter: parserLeftOut });
+  // The test-on-base runner links node_modules. Copy the install itself before changing
+  // packages in the fixture, without following links inside it.
+  const packages = path.join(here, "..", ".packages"), modules = path.join(packages, "node_modules");
+  const local = path.join(dir, "core/.packages/node_modules");
+  fs.cpSync(packages, path.dirname(local), { recursive: true, filter: f => f !== modules && parserLeftOut(f) });
+  fs.cpSync(fs.realpathSync(modules), local, { recursive: true });
   fs.copyFileSync(path.join(here, "..", ".gitignore"), path.join(dir, "core/.gitignore")); // (the copy's own: the installed packages, each install's, are no file of the project's)
   put("AGENTS.md", `# A project\n\n${SAID}.\n`);
   put("SECURITY.md", "# Security\n\n**3. The protected files,** here, **the rule files:** `docs/a.md`;\n");
@@ -129,6 +134,7 @@ try {
   // (the packages the core installs beside its copy are no code of the project's, and git does not track them: a
   // pattern that reaches them reads none)
   const block = `${Array.from({ length: 10 }, (_, i) => `const value${i} = compute(${i}, "a string long enough to make the run count");`).join("\n")}\n`;
+  fs.mkdirSync(path.join(local, "a"));
   put("core/.packages/node_modules/a/dist/one.js", block); put("core/.packages/node_modules/a/dist/two.js", block);
   put("checks/code.json", `${JSON.stringify({ baseline: "checks/code-baseline.json", code: ["*.js"], prose: [], proseFromSecurity: false })}\n`);
   g("add", "-A");
@@ -145,8 +151,111 @@ try {
   fs.rmSync(path.join(dir, "core/.packages/node_modules/a"), { recursive: true, force: true });
   fs.rmSync(path.join(dir, "checks/code-baseline.json"));
 
-  // (against the base, the config is held to every file the base's read, an agent tool's among them)
   const cfgWas = fs.readFileSync(path.join(dir, "checks/copies.json"), "utf8");
+  // A reference can reach the twelve words of a copy with the path or with its title alone (#1716).
+  const target = "docs/rule.md", title = "Give each item its own place on the shelf";
+  const pointer = `\`${target}\`, "${title}"`, anchor = `**${title}**.\n`;
+  const stub = `# Moved:\n\nNow in [\`${target}\`](rule.md): **${title}**.\n`;
+  const long = "A red box is put on a low shelf by the door";
+  const held = "checks/refs.json";
+  put("checks/copies.json", JSON.stringify({ baseline: held, prose: ["docs/*.md"], proseFromSecurity: false }));
+  put(held, JSON.stringify({ windows: {} }));
+  const refs = (one, two, rule = anchor) => {
+    put("docs/one.md", one);
+    put("docs/two.md", two);
+    put(target, rule);
+    g("add", "docs");
+    return check();
+  };
+  r = refs(`See ${pointer}.\n`, `Read ${pointer.replace(", ", ",\r\n  ")}.\r\n`);
+  ok(r.status === 0 && /no new copies \(0 old/.test(r.out), "two exact section references across line endings are not copies", r.out);
+  fs.rmSync(path.join(dir, held));
+  r = check({}, "--first");
+  ok(r.status === 0 && !Object.keys(JSON.parse(fs.readFileSync(path.join(dir, held), "utf8")).windows).length,
+    "verified references add no debt to a new project", r.out);
+  // A faulty first baseline must not license a copy in the remaining cases.
+  put(held, JSON.stringify({ windows: {} }));
+  const marked = path.join(local, "marked");
+  fs.renameSync(marked, marked + "-aside");
+  try { r = check(); } finally { fs.renameSync(marked + "-aside", marked); }
+  ok(r.status === 1 && mended(r.out) && /^FAIL: a new copy: .*docs\//m.test(r.out), "without the Markdown reader the ordinary check still runs", r.out);
+  r = refs(`“${long}” in \`${target}\`\n`, "", `## ${long}\n`);
+  ok(r.status === 0 && /no new copies \(0 old/.test(r.out), "a title long enough to match its heading points to that one source", r.out);
+  const quoted = `> Read \`${target}\`,\n> "${long}".`;
+  const wrapped = long.replace("low ", "low\n") + "\n---";
+  for (const [kind, lead] of [["numbered", `1. **${long}**.`], ["wrapped", wrapped], ["quoted", `> **${long}**.`]]) {
+    r = refs(`“${long}” in \`${target}\``, "", lead);
+    ok(r.status === 0 && /no new copies \(0 old/.test(r.out), `a reference matches just the words of a ${kind} lead`, r.out);
+  }
+  r = refs(quoted, "", wrapped);
+  ok(r.status === 0 && /no new copies \(0 old/.test(r.out), "a wrapped block quote names a wrapped heading", r.out);
+  r = refs(`> See ${pointer}`, `> Read ${pointer}`);
+  ok(r.status === 0 && /no new copies \(0 old/.test(r.out), "a block quote keeps the reference at its actual position", r.out);
+  r = refs("(\n" + pointer + ")", "Read " + pointer);
+  ok(r.status === 0 && /no new copies \(0 old/.test(r.out), "a paragraph can open on punctuation alone", r.out);
+  r = refs("See below.\n\n> (\n> [\n> " + pointer + "])", "Read " + pointer);
+  ok(r.status === 0 && /no new copies \(0 old/.test(r.out), "the quote's first word can follow several lines of punctuation", r.out);
+  for (const [why, one, two, rule] of [
+    ["a shared word before the opening line", "Read\n\n(\n" + pointer + ")", "Read " + pointer, anchor],
+    ["a shared word after the closing mark", "(\n" + pointer + ") now", "Read " + pointer + " now", anchor],
+    ["a shared word in a quote", `> Read ${pointer}`, `Read ${pointer}`, anchor],
+    ["a shared word after a numbered lead", quoted + " now", "", `1. **${long}** now`],
+    ["a shared word after a wrapped heading", quoted + " now", "", wrapped + "\nnow"],
+    ["an ordinary repetition", pointer, "docs rule md " + title, anchor],
+    ["an unrelated path", pointer, pointer.replace("rule", "Rule"), anchor],
+    ["a missing section", pointer, pointer, "# Other"],
+    ["an ambiguous section", pointer, pointer, anchor + "\n## " + title],
+    ["a title prefix", pointer, pointer, "## " + title + " before lunch"],
+    ["a shared word before the pointer", "Keep " + pointer, "Keep " + pointer, anchor],
+    ["a shared word after the pointer", pointer + " here", pointer + " here", anchor],
+    ["a second occurrence outside the pointer", pointer, pointer + "\n\ndocs rule md " + title, anchor],
+    ["a stub with a link and a bold lead", stub, stub, anchor],
+    ["a code example", pointer, `~~~\n${pointer}\n~~~`, anchor],
+    ["Markdown too deep to verify", pointer, pointer, anchor + "> ".repeat(250) + "Stop"],
+    ["an unreadable destination", pointer, pointer, anchor + "x".repeat(1 << 20)],
+    ["a second copy of the heading", `\`${target}\`, "${long}"`, long, `## ${long}`],
+  ]) {
+    r = refs(one, two, rule);
+    ok(r.status === 1 && mended(r.out) && /^FAIL: a new copy: .*docs\//m.test(r.out), `${why} still fails with the copy's mend`, r.out);
+  }
+  refs(pointer, "docs rule md " + title);
+  fs.rmSync(path.join(dir, held));
+  const firstRefs = check({}, "--first");
+  r = refs(pointer, pointer);
+  ok(firstRefs.status === 0 && r.status === 0 && /no new copies \(1 old/.test(r.out), "already listed words still count against the old baseline", r.out);
+  for (const suffix of ["", " now"]) {
+    const ref = pointer.replace(title, title + suffix), rule = anchor.replace(title, title + suffix);
+    r = refs(ref, ref, rule);
+    ok(r.status === 0, "a listed window at its old count passes even if its neighbour is new", r.out);
+    r = refs(ref, ref, rule + "\n" + ref);
+    ok(r.status === 1 && mended(r.out) && /^FAIL: a new copy: .*docs\//m.test(r.out),
+      "a third occurrence fails even when only part of the reference was listed", r.out);
+  }
+  g("rm", "-q", "-f", "docs/one.md", "docs/two.md", target);
+  // The same reference in the core and in its copy (#2246). A project's rule
+  // with the same relative path must never stand in for a missing core rule.
+  const adviser = "roles/adviser.md", lead = "It carries three yeses of the owner's, logged first";
+  const point = `\`${adviser}\`, "${lead}"`;
+  const named = prefix => [prefix + "tasks/one.md", prefix + "tools/two.md", prefix + adviser];
+  put(held, JSON.stringify({ windows: {} }));
+  for (const prefix of ["", "core/"]) {
+    const [one, two, rule] = named(prefix);
+    put(one, "See " + point);
+    put(two, "Read " + point);
+    if (!prefix) put(rule, `**${lead}**`);
+    g("add", one, two, rule);
+    put("checks/copies.json", JSON.stringify({ baseline: held, prose: named(prefix), proseFromSecurity: false }));
+    r = check();
+    ok(r.status === 0 && /no new copies \(0 old/.test(r.out), `a direct section reference works under ${prefix || "the root"}`, r.out);
+    const otherRoot = prefix ? "" : "core/";
+    put("checks/copies.json", JSON.stringify({ baseline: held, prose: [one, two, otherRoot + adviser], proseFromSecurity: false }));
+    r = check();
+    ok(r.status === 1 && mended(r.out) && /^FAIL: a new copy:/m.test(r.out), "the other root's rule gives no credit", r.out);
+  }
+  g("rm", "-q", "-f", ...named(""), ...named("core/").slice(0, 2));
+  fs.rmSync(path.join(dir, held));
+
+  // (against the base, the config is held to every file the base's read, an agent tool's among them)
   put("checks/copies.json", `${JSON.stringify({ baseline: "checks/copies-baseline.json", prose: ["AGENTS.md", "SECURITY.md", "docs/a.md"], proseFromSecurity: false })}\n`);
   r = check({ COPIES_BASE: written });
   put("checks/copies.json", cfgWas);

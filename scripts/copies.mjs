@@ -1,7 +1,7 @@
 // The copies check ("One fact, one place" in the core's roles/shared/how-to-work.md): fails when the same run of code (8
 // lines that are more than brackets, 240 characters at least) or of the rule files' prose (12 words) stands in two
-// places, unless the baseline lists every window of it (a run of lines or words) in as many places, as one of the old
-// copies, which are removed over time and never added to. A listed window gone or in fewer places fails too, so the
+// places, except verified references to one section or where the baseline lists every window in as many places.
+// Old copies are removed over time and never added to. A listed window gone or in fewer places fails too, so the
 // baseline only shrinks, save a listed window that went with an entry file the starter kit wrote for one tool alone
 // and a sync took out of a project that uses no such tool: the core's text, noted and failing nothing, which --write
 // drops (copies-kit.mjs, beside this file; #2370). A copy may move (cut from one place, pasted in another), since its places do not grow: moving
@@ -52,7 +52,8 @@ import { readBlobs } from "./blobs.mjs";
 import { projectAt } from "./core-path.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { keysOf, shapeFaults } from "./schemas.mjs";
-import { didNotRun } from "./packages.mjs";
+import { didNotRun, installed } from "./packages.mjs";
+import { anchorsOf, markdownNow, pointersIn, sectionIn } from "./markdown.mjs";
 import { uncommented } from "./yaml-keys.mjs";
 import { listForm, listNow, valuesTwice } from "./copies-values.mjs";
 import { KIND as TEST_KIND, MEND as TEST_MEND, ofTest, standing, testFiles } from "./copies-tests.mjs";
@@ -139,6 +140,83 @@ function proseUnits(text) {
   });
   return out;
 }
+// Markdown drops quote markers and joins wrapped lines. Locate its words in the
+// original index so a list number or neighbouring prose never becomes part of a title.
+function sectionSpans(source, text, units) {
+  const md = markdownNow(text), refs = new Map();
+  // The first indexed word on or after a Markdown line, even if that line is
+  // punctuation alone. Markdown counts lines from zero and the index from one.
+  function start(line) {
+    let lo = 0, hi = units.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (units[mid].line <= line) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+  const matches = (words, at) => words.every((w, i) => w.t === units[at + i]?.t);
+  function span(anchor) {
+    const words = proseUnits(anchor.title);
+    let found;
+    for (let at = start(anchor.from); units[at]?.line === anchor.from + 1; at++) {
+      if (!matches(words, at)) continue;
+      if (found) return; // the parser gives the line, not which occurrence
+      found = { start: at, end: at + words.length };
+    }
+    return found;
+  }
+  for (const b of md.blocks) {
+    const block = b.text;
+    let at = start(b.i), cursor = 0;
+    if (!matches(proseUnits(block), at)) continue;
+    for (const group of pointersIn(block)) {
+      const path = group.find(a => a.file)?.file, title = group.find(a => a.title)?.title;
+      if (group.length !== 2 || !path || !title) continue;
+      // A core rule keeps the core's root after sync. A project's own rule keeps the project's.
+      const file = source.startsWith(CORE) ? CORE + path.replace(/^core\//u, "") : path;
+      at += proseUnits(block.slice(cursor, group[0].start)).length;
+      cursor = group[1].end;
+      const end = at + proseUnits(block.slice(group[0].start, cursor)).length;
+      for (; at + WORDS <= end; at++) refs.set(at, { file, title, end });
+      at = end;
+    }
+  }
+  return { anchors: anchorsOf(md), refs, span };
+}
+
+// Each place must fit inside a direct path and quoted title naming the same exact anchor.
+// The anchor itself may account for one place. Resolve only against the bounded prose we read.
+function sectionReferences(texts, perFile) {
+  const docs = new Map(), sources = new Set();
+  for (const [file, text] of texts) if (text.includes("`")) sources.add(file);
+  function doc(file) {
+    if (!docs.has(file)) {
+      const text = texts.get(file);
+      let spans = null;
+      if (text && file.endsWith(".md") && Buffer.byteLength(text) <= PROSE && !/\r(?!\n)/u.test(text)) {
+        try { spans = sectionSpans(file, text, perFile.get(file)); } catch { /* unreadable Markdown grants no credit */ }
+      }
+      docs.set(file, spans);
+    }
+    return docs.get(file);
+  }
+  return (places, len) => {
+    const refs = places.map(p => sources.has(p.file) ? doc(p.file)?.refs.get(p.at) : null);
+    const ref = refs.find(Boolean);
+    if (!ref || refs.filter(r => !r).length > 1) return false;
+    const target = doc(ref.file), a = target && sectionIn(target.anchors, ref.title);
+    if (a?.title !== ref.title || target.anchors.some(b => b !== a && b.title === ref.title)) return false;
+    const title = target.span(a);
+    if (!title) return false;
+    return places.every((p, i) => {
+      const r = refs[i];
+      if (r) return r.file === ref.file && r.title === ref.title && p.at + len <= r.end;
+      return p.file === ref.file && p.at >= title.start && p.at + len <= title.end;
+    });
+  };
+}
+
 // The `size` units from `i` on, joined.
 const windowAt = (u, i, size, joiner) => u.slice(i, i + size).map(x => x.t).join(joiner);
 // Every window of every file, read in order: the units per file, and the places each window's hash stands in.
@@ -195,8 +273,15 @@ function describeCopy(places, len, size, joiner, perFile, u, i) {
 // Every run of `size` units found in two places that do not overlap; overlapping finds of one copy merge into one,
 // keyed by a hash of its first run, so its key stays the same while the copy stands.
 function find(files, units, size, joiner, minChars, read = f => ownText(f, { bound: CODE }) ?? "") {
-  const { perFile, seen } = indexWindows(files, units, size, joiner, minChars, read);
+  const texts = new Map();
+  const { perFile, seen } = indexWindows(files, units, size, joiner, minChars, f => {
+    const text = read(f);
+    if (units === proseUnits) texts.set(f, text);
+    return text;
+  });
   const dup = apartPlaces(seen, size);
+  const reference = texts.size && dup.size && installed("marked") ? sectionReferences(texts, perFile) : null;
+  const references = [];
   const copies = [], used = new Set();
   // The index keeps each window's first place in file order. Where two places stand apart, the
   // first stands apart from one too, so apartPlaces keeps it. Grow copies in that same order.
@@ -205,9 +290,12 @@ function find(files, units, size, joiner, minChars, read = f => ownText(f, { bou
     if (used.has(f + ':' + i)) continue;
     const len = copyLength(places, size, joiner, perFile, dup);
     for (const p of places) for (let k = 0; k <= len - size; k++) used.add(p.file + ':' + (p.at + k));
-    copies.push(describeCopy(places, len, size, joiner, perFile, perFile.get(f), i));
+    const copy = describeCopy(places, len, size, joiner, perFile, perFile.get(f), i);
+    if (reference?.(places, len)) references.push(copy);
+    else copies.push(copy);
   }
-  return { copies, dup };
+  for (const c of references) for (const h of c.windows) dup.delete(h);
+  return { copies, dup, references };
 }
 
 // The files git lists, each read once (floor rule 5, in floor/topics/input.md): `placeOf` gives where each leads, as
@@ -464,6 +552,13 @@ const counted = (w, where) => {
   return w;
 };
 counted(base.windows, BASELINE);
+// A project may already have listed the same words. Preserve those counts for comparison
+// and lowering, without adding reference windows to a new baseline.
+for (const c of runs[1].references) {
+  const windows = c.windows.filter(h => h in base.windows);
+  for (const h of windows) places.set(h, c.places.length);
+  if (windows.length) found.push({ ...c, windows });
+}
 // (a list of values, where it stands, holds keys of a value each to a whole count of one or more: copies-values.mjs)
 const valuesOf = (b, where) => {
   if (!b || !("values" in b)) return undefined;
