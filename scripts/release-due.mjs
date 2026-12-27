@@ -39,7 +39,8 @@ import { cutWay } from "./release-way.mjs";
 import { writersOf } from "./review-writers.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
-import { gitExec } from "./git-entry.mjs";
+// The release, queue and trial record must all see the same original history.
+import { coreGit as gitExec } from "./releases.mjs";
 import { own } from "./own-mend.mjs";
 guardProcess();
 

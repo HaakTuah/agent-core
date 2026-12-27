@@ -39,19 +39,21 @@ export { NOTES } from "./sync-notes.mjs";
 // and nowhere else, whoever imports it.
 export const plainEnv = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !elsewhere.test(name)));
 
-// A caller's shallow boundary or graft can hide parents even when both commits
-// are present. Fetch and read with the named repository's own history.
-function bareOptions(dir) {
-  const env = plainEnv();
-  for (const key of Object.keys(env)) if (/^GIT_(SHALLOW|GRAFT)_FILE$/iu.test(key)) delete env[key];
-  return { cwd: dir, env, encoding: "utf8" };
+// Read the original objects and their parents throughout a core history decision.
+// An empty graft path keeps Git from falling back to a local graft file. Leave
+// the repository's own shallow boundary visible, including in a reused checkout.
+function historyOptions(options) {
+  const env = { ...(options.env ?? plainEnv()) };
+  for (const key of Object.keys(env)) if (/^GIT_((SHALLOW|GRAFT)_FILE|NO_REPLACE_OBJECTS)$/iu.test(key)) delete env[key];
+  return { ...options, env: { ...env, GIT_GRAFT_FILE: "", GIT_NO_REPLACE_OBJECTS: "1" } };
 }
+export const coreGit = (args, options) => gitExec(args, historyOptions(options));
 
 // Git in the bare repository at `dir`, which every call names outright (--git-dir), never finding it from the folder it
 // runs in: git refuses that where its safe.bareRepository is `explicit`, as Git 3.0 makes it by default. Each script
 // that makes such a repository (fetchCore, sync.mjs, pure-sync.mjs, release.mjs) reaches it through this alone.
 export const inBare = (dir, args, options = {}) =>
-  gitExec([`--git-dir=${dir}`, ...args], { ...bareOptions(dir), stdio: ["ignore", "pipe", "pipe"], ...options });
+  coreGit([`--git-dir=${dir}`, ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...options });
 // An archive git wrote (`input`), unpacked into the folder `dir`, which the caller has just made and which holds nothing yet, never a project's checkout. Tar is run in that folder and
 // never given its path: GNU tar, as Git for Windows carries it, unquotes a backslash's escape in the path -C names
 // (`kits\now`, a line's end), and Windows' own tar, which the PATH may find first, knows no --force-local (#1212).
@@ -140,7 +142,12 @@ export function fetchCore(dir, url = `https://github.com/${CORE}`) {
     if (error.refused) throw error;
     throw new ReleaseHistoryError(own`The core's history could not be fetched. Mend: check access to the core and try again.`);
   }
-  const depth = gitSync([`--git-dir=${dir}`, "rev-parse", "--is-shallow-repository"], bareOptions(dir));
+  requireFullHistory(dir);
+}
+
+// A release reader can also be given an existing repository, without a fresh fetch.
+function requireFullHistory(dir) {
+  const depth = gitSync([`--git-dir=${dir}`, "rev-parse", "--is-shallow-repository"], historyOptions({ cwd: dir, encoding: "utf8" }));
   if (!answered(depth) || depth.stdout !== "false\n") throw unreadable("the fetched core");
 }
 
@@ -238,7 +245,7 @@ export const pinAncestor = (older, newer, dir) =>
 export function pinOnLine(pin, line, dir) {
   if (!SHA.test(pin)) return false;
   const result = gitSync([`--git-dir=${dir}`, "cat-file", "--batch-check=%(objecttype)"],
-    { ...bareOptions(dir), input: `${pin}\n` });
+    historyOptions({ cwd: dir, encoding: "utf8", input: `${pin}\n` }));
   if (result.error || result.signal || result.status !== 0 || result.stderr) throw unreadable(projectPin);
   if (result.stdout === "commit\n") return pinAncestor(pin, line, dir);
   if ([`${pin} missing\n`, "tree\n", "blob\n", "tag\n"].includes(result.stdout)) return false;
@@ -272,6 +279,7 @@ export function namedReleases(dir) {
 // anything else, or one numbered high on an older commit by mistake, is no release, so the newest by number is always
 // the newest in that history too. Unlike a project pin, each release's history must be readable.
 export function releasesIn(dir, line = "refs/heads/main") {
+  requireFullHistory(dir);
   const kept = [];
   for (const r of namedReleases(dir)) {
     if (!r.sha || readHistory(dir, r.name, ancestry(r.sha, line)) === null) continue;

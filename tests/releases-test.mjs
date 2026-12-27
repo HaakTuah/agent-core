@@ -23,6 +23,13 @@ const { tmp, git, core, commit, head, c1, c2, c3, c4, side, fetched } = scratchC
 
 let dir = fetched();
 const cwd = process.cwd();
+const boundaryAt = path.join(dir, "shallow");
+fs.writeFileSync(boundaryAt, c4 + "\n");
+let uncertain;
+try { releasesIn(dir); } catch (error) { uncertain = error; }
+finally { fs.unlinkSync(boundaryAt); }
+ok(uncertain instanceof ReleaseHistoryError && uncertain.message.includes("Mend:"),
+  "a reused shallow repository cannot establish even an empty release list");
 try {
   process.chdir(core);
   ok(pinsBefore("core-manifest.md", c4, dir).length === 0, "a project that never committed the manifest has no earlier pin");
@@ -40,6 +47,18 @@ git(core, "tag", "release-04", c4); // (not a release's name)
 git(core, "tag", "v9", c4);
 dir = fetched();
 ok(releasesIn(dir).map(r => `${r.name}@${r.sha}`).join() === `release-2@${c3},release-1@${c2}`, "the releases are the tags of that name on main's commits, the newest first", releasesIn(dir).map(r => r.name).join());
+const grafts = path.join(dir, "info", "grafts");
+fs.mkdirSync(path.dirname(grafts), { recursive: true });
+fs.writeFileSync(grafts, c4 + "\n");
+try {
+  let latest;
+  try { latest = newestRelease(c1, dir); } catch (e) { if (!(e instanceof ReleaseHistoryError)) throw e; }
+  ok(latest?.sha === c3, "a local parent override does not change the releases on main");
+} finally { fs.unlinkSync(grafts); }
+git(dir, `--git-dir=${dir}`, "replace", c4, side);
+try {
+  ok(newestRelease(c1, dir)?.sha === c3, "a local replacement does not change the releases on main");
+} finally { git(dir, `--git-dir=${dir}`, "replace", "-d", c4); }
 let unread = "";
 try { releasesIn(dir, "refs/heads/missing"); } catch (e) { unread = e.message; }
 ok(unread.includes("release-1") && unread.includes("Mend:"), "an unreadable line of history gives no empty list of releases", unread);
