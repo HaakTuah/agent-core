@@ -184,7 +184,7 @@ function sizeFacts(dir, paths) {
 }
 
 // Keep planned paths private. Only the builder can anticipate growth or new readers.
-function sizeAdvice(dir, paths) {
+function sizeAdvice(dir, paths, guideName) {
   const { facts, prior } = sizeFacts(dir, paths);
   const when = [];
   if (facts.includes("due")) when.push("where due");
@@ -192,7 +192,7 @@ function sizeAdvice(dir, paths) {
   if (prior.length) when.push("for answered files facing growth or a new reader type");
   const marks = prior.length ? ` Current bytes/mark: ${prior.join(", ")}.` : "";
   return `Bytes left to split mark (path order): ${facts.join(", ")}.${marks} ` +
-    `Before editing, --read ${cleaning} ${when.join(" or ")}. Apply its rule on who could read less. ` +
+    `Before editing, --read ${guideName} ${when.join(" or ")}. Apply its rule on who could read less. ` +
     "For audits, splits, other cleaning or doubt, stop for whole files.";
 }
 
@@ -233,11 +233,12 @@ function documents(dir, role, paths) {
 
 export function guide(dir, args) {
   const { positionals, values } = parseArgs({ args, allowPositionals: true,
-    options: { read: { type: "string", multiple: true }, check: { type: "boolean" } } });
+    options: { read: { type: "string", multiple: true }, check: { type: "boolean" }, bytes: { type: "boolean" } } });
   const [role, operation, base, head, ...planned] = positionals;
   if (!["builder", "reviewer"].includes(role) || operation !== "offline")
     fail("Only assigned offline builders and reviewers. Before possible network use read tasks/tests.md and tasks/test-runs.md.");
   if (values.check && values.read) fail("Run --check separately after reading.");
+  if (values.bytes && (values.read || values.check)) fail("Use --bytes only on the plan. Omit it for --read and --check.");
   const { paths, staged } = pathsFor(dir, role, base, head, planned, values);
   const docs = documents(dir, role, paths);
   if (values.check) {
@@ -247,12 +248,18 @@ export function guide(dir, args) {
   }
   if (values.read) return [...new Set(values.read)].map(file =>
     docs.find(d => d.file === file)?.text ?? fail("Choose a listed file for --read.")).join("\n");
-  const files = list => list.map(d => d.file).join(" ");
+  return plan(dir, paths, docs, values.bytes);
+}
+
+function plan(dir, paths, docs, bytes) {
+  const label = d => bytes ? `${d.file} (${Buffer.byteLength(d.text)})` : d.file;
+  const files = list => list.map(label).join(" ");
   const conditional = docs.filter(d => !d.start && d.trigger);
   const task = files(docs.filter(d => !d.start && !d.trigger && !d.advice));
   const also = conditional.length ? " | Read now unless explicitly excluded: " + files(conditional) : "";
-  const advice = docs.some(d => d.advice) ? [sizeAdvice(dir, paths)] : [];
-  return ["Verify issue and offline scope. For listed files missing from context, append --read FILE to the original command " +
+  const advice = docs.filter(d => d.advice).map(d => sizeAdvice(dir, paths, label(d)));
+  const units = bytes ? "UTF-8 bytes per file plus one between files, tokens unknown. Remove --bytes for --read or --check.\n" : "";
+  return [units + "Verify issue and offline scope. For listed files missing from context, append --read FILE to the original command " +
     "with all arguments. Repeat the flag in one run only if all output fits. " +
     "Open other required rules directly on the trusted base, even on resume.",
     "Start: " + files(docs.filter(d => d.start)),

@@ -18,6 +18,7 @@ Start clean at verified main (builders on their assigned branch).
 
 Exclude edits to the reader and its imports. Verify trust in both before each run.
 Run `node core-changes/offline-fix.mjs ROLE offline BASE HEAD [PATH ...]` (full SHAs).
+For help grouping reads, add `--bytes` to the plan.
 Builders give BASE twice and all planned paths. Reviewers give BASE and local PR head.
 Before work read Start and Task files (#692) plus issue or operation additions once per context.
 Keep floor and review guidelines whole. For reader reviews follow the input list pointer.
