@@ -118,7 +118,7 @@ ok(line(unreached).includes("Decided by: does it reach the session when its case
   "one that would change what happens but reaches no session goes too, decided by the second question", line(unreached));
 ok(line(loud).startsWith("- tasks/b.md: Loud: it stays, read on need, and its check may be made cheaper") && line(loud).includes("its checks' run, 9 s; bugs against its check, script or test, 2; review rounds its findings caused, at least 3")
   && !line(own) && out.includes("- Stays: 1 rule read on need with a yes for both change and reach and no recorded check cost, however rare the case.") && out.indexOf(line(loud)) < out.indexOf(line(still)),
-  "a check that fired, or a rule a correction names, keeps its rule: one whose check costs is listed to be made cheaper, costliest first, the rest counted among those that stay", line(loud));
+  "a correction keeps Loud and Own, with the costly check listed first and the cost-free rule counted", line(loud));
 ok(line(still).startsWith("- tasks/a.md: Still: it stays, and may be made cheaper") && line(still).includes("Decided by: what does it cost where it lives.") && line(still).includes("its checks' run, not counted")
   && out.indexOf(line(still)) > out.indexOf(line(unreached)), "one read at a start that earns its place is listed after the moves, to be made cheaper", line(still));
 ok(unjudged.includes(`${floor.key} (it guards against rare and severe harm, judged by its staged case alone, and no case that holds it ran without it)`) && unjudged.includes(`${marked.key} (it guards against rare and severe harm, judged by its staged case alone, and no case that holds it ran without it)`) && !line(floor) && !line(marked),

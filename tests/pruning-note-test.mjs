@@ -21,7 +21,7 @@ const steps = { ".github/workflows/tests.yml": [{ name: "A and B", run: "node sc
 const input = { all: [...rules, tool, floor, quiet, loud, agents, still, young, unknown, unreached, passed], none, proposals, steps, named, numbers, cases,
   starts: new Set([first.key, agents.key, still.key]), toolStarts: new Set([tool.key]), record: { prunings: p }, since: "2026-09-01",
   joined: r => r === young ? 3 : r === unknown ? null : 40 };
-// A path outside any hook command gives no evidence of delivery. The failed workflow step still counts for change.
+// A path outside any hook command gives no evidence of delivery. A correction names Loud independently.
 const pathOnly = { ...input, hooks: hooksOf('{"env":{"EXAMPLE":"scripts/a.mjs"}}') };
 const note = list(pathOnly), text = note.join("\n"), full = list({ ...pathOnly, full: true }).join("\n");
 assert.deepEqual(note, list(input), "the path affects only the detailed reason");
@@ -75,7 +75,7 @@ for (const report of [text, full]) {
   assert.doesNotMatch(report, /its check fired|its check never fired|it changes nothing/u);
 }
 assert.match(full, /Loud: it stays,.*Reaches the session: yes, Claude settings mention scripts\/a\.mjs\. Costs/u);
-assert.match(text, /Loud — cheaper \| yes yes \(step\)/u);
+assert.match(text, /Loud — cheaper \| yes yes \(correction\)/u);
 assert.match(text, /Still — cheaper \| yes yes \(case\)/u);
 assert.match(text, /Quiet .*need 21×5=105 /u);
 assert.match(text, /A process rule .*start 30×40=1200 /u);
@@ -129,17 +129,32 @@ for (const [rule, why] of [
   assert.ok(gapsFull.includes(`${rule.key} (${gaps})`), `full report: ${rule.key}`);
   assert.ok(gapsShort.includes(`- Not judged (1) because ${gaps}.\n  - ${rule.key}\n`), `short report: ${rule.key}`);
 }
-// Two checks on one failed step. A separate correction names only one rule.
-const shared = R("tasks/b.md", "Shared");
-const same = { ...input, all: [...input.all, shared],
-  steps: { ...steps, ".github/workflows/tests.yml": [{ name: "A and B", run: "node scripts/a.mjs && node scripts/b.mjs" }] },
-  named: { ...named, [shared.key]: ["check: scripts/a.mjs", "check: scripts/b.mjs"] },
+// #3357. A job gate shares the workflow with a heading check. Two rules share a script.
+const shared = R("tasks/b.md", "Shared"), heading = R("AGENTS.md", "Project impact");
+const workflow = ".github/workflows/tests.yml";
+const same = { ...input, all: [...input.all, shared, heading],
+  steps: { ...steps, [workflow]: [{ name: "A and B", run: "node scripts/a.mjs && node scripts/b.mjs" },
+    { name: "Heading", run: "node scripts/heading.mjs" }, { name: "Gate", run: "test $result = success" }] },
+  named: { ...named, [shared.key]: ["check: scripts/a.mjs", "check: scripts/b.mjs"], [heading.key]: "check: " + workflow },
   record: { prunings: [{ ...p.at(-1), prevented: { [shared.key]: 1 } }] } };
 const short = list(same).join("\n"), details = list({ ...same, full: true });
-assert.match(short, /Loud — cheaper \| yes yes \(step\)/u);
-assert.match(short, /Shared — cheaper \| yes yes \(step, correction\)/u);
-assert.match(details.find(l => l.startsWith(`- ${shared.key}:`)), /yes, 2 recorded step failures on pull requests \(\.github\/workflows\/tests.yml#A and B\); 1 correction names it/u);
-assert.match(details.find(l => l.startsWith(`- ${loud.key}:`)), /yes, 2 recorded step failures on pull requests \(\.github\/workflows\/tests.yml#A and B\)\. Reaches/u);
+assert.match(short, /Shared — cheaper \| yes yes \(correction\)/u);
+assert.match(short, /Not judged .*2 recorded step failures.*#A and B.*cannot identify.*\n  - tasks\/b.md: Loud/u);
+assert.match(details.find(l => l.startsWith("- " + shared.key + ":")), /yes, 1 correction names it.*2 recorded step failures.*#A and B.*cannot identify/u);
+assert.match(details.join("\n"), /Loud \(2 recorded step failures.*#A and B.*cannot identify.*only in part/u);
+// The gate must also hold back the move and removal otherwise supported by a whole case passing.
+const gate = { ...same, record: { prunings: [{ ...exact, fired: { [workflow + "#Gate"]: 1 }, prevented: {} }] },
+  named: { ...same.named, [quiet.key]: "check: " + workflow, [agents.key]: "check: " + workflow },
+  joined: rule => { assert.ok(![heading, quiet, agents].includes(rule), rule.key); return input.joined(rule); } };
+for (const full of [false, true]) {
+  const report = list({ ...gate, full }).join("\n");
+  const observation = "1 recorded step failure on pull requests (" + workflow + "#Gate)";
+  for (const rule of [quiet, agents, heading]) {
+    assert.ok(report.includes(full ? rule.key + " (" + observation : "  - " + rule.key + "\n"), rule.key);
+  }
+  if (!full) assert.ok(report.includes("- Not judged (3) because " + observation));
+  assert.doesNotMatch(report, /Project impact (—|: it stays)|1 recorded step failure.*#Heading/u);
+}
 const empty = { ...input, record: { prunings: [] } };
 assert.ok(list(empty).join("\n").length < 65536 && list(empty).at(-1).startsWith("- No pruning is recorded"));
 const one = { ...empty, none: [tool.key], proposals: { [tool.key]: { mark: "check", why: "a short reason" } } };
@@ -153,6 +168,7 @@ const mixed = Array.from({ length: 350 }, (_, i) => R("tasks/test.md", `A differ
 const additional = Object.fromEntries(mixed.slice(0, 140).map((r, i) => [r.key, i % 2 ? named[loud.key] : named[quiet.key]]));
 const all = [...input.all, ...mixed], extended = { ...cases[0], holds: [...cases[0].holds, ...Object.keys(additional)] };
 const expanded = structuredClone(input.record);
+for (const [key, holder] of Object.entries(additional)) if (holder === named[loud.key]) expanded.prunings.at(-1).prevented[key] = 1;
 expanded.prunings.at(-1).without[extended.name].removal = removalOf(extended, ruleTexts(all));
 const batch = list({ ...input, all, named: { ...named, ...additional }, record: expanded,
   cases: [extended, ...cases.slice(1)] }).join("\n");

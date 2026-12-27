@@ -2,12 +2,10 @@
 // each from a record, never a guess, and the step that follows from them. Pure functions over a rule, what holds it,
 // the workflows' steps, the staged cases and the prunings' counts (pruning-record.mjs's record); pruning-list.mjs
 // prints them. Node's own modules.
-//   - Does it change what happens? Yes where a staged case that holds it failed with it taken out, a step that runs its
-//     check failed on a pull request in any span the record counts ("fired", summed by ever()), or an issue marked
-//     `correction` names it on a line "Rule:" as one that would have prevented it ("prevented", summed alike); no where
-//     its cases passed without it and at least one holds it whole. A workflow can mention a check without running
-//     it on core pull requests, and an exemption can work without failing. The record proves neither execution of
-//     the check nor its purpose from a quiet step. Rare and severe harm is judged by staged cases alone.
+//   - Does it change what happens? A verified failure without it or a preventive correction naming it supports
+//     yes. A no needs every case passing without it, at least one holding it whole, and no evidence gaps.
+//     Step counts alone cannot identify a rule violation or exclude one. Rare and severe harm is judged by
+//     staged cases alone.
 //   - Does it reach the session when its case comes up? Yes where it is classified as startup reading, its file
 //     says when scripts/reading.mjs picks it for a task, or a check holds it. These routes indicate possible reach.
 //     A script path in Claude settings gives no evidence that a hook ran.
@@ -83,7 +81,7 @@ function sumFires(done, steps, unread) {
   return done.some(x => x.fired) ? fired : undefined;
 }
 
-// The counts that say a rule changed what happens, over every recorded pruning `p` (pruning-record.mjs's ordered()):
+// The counts used by the first question over every recorded pruning `p` (pruning-record.mjs's ordered()):
 // the newest, with `fired` and `prevented` summed over each that counted them and `from` the start of the first;
 // `whole`, whether that start reaches back to the core's start, `since` (a day, or null where git cannot say).
 export function ever(p, since, steps) {
@@ -100,9 +98,9 @@ const times = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const counted = x => typeof x === "number";
 
 // Keep the sources of a yes for the short note, which omits the detailed reasons.
-function yesFrom(cases, steps = [], corrections = []) {
-  const sources = [cases.length && "case", steps.length && "step", corrections.length && "correction"].filter(Boolean);
-  return { answer: "yes", why: [...cases, ...steps, ...corrections], sources };
+function yesFrom(cases, corrections = [], observations = []) {
+  const sources = [cases.length && "case", corrections.length && "correction"].filter(Boolean);
+  return { answer: "yes", why: [...cases, ...corrections, ...observations], sources };
 }
 
 // Does it change what happens: { answer: "yes" | "no" | "unread", why: [...], sources? }. `checks`, the rule's checks;
@@ -115,8 +113,8 @@ export function changes({ key, checks, partial, runs, cases, harm, now, texts })
     : { answer: "unread", why: ["it guards against rare and severe harm, judged by its staged case alone, and no case that holds it ran without it"] };
   const steps = [...new Set(runs.flat())];
   const failures = byFires(steps, now), corrections = byCorrections(now.prevented?.[key] ?? 0);
-  if (yes.length || failures.length || corrections.length) return yesFrom(yes, failures, corrections);
-  const unread = gapsForNo({ checks, partial, runs, cases, now }, unrun);
+  if (yes.length || corrections.length) return yesFrom(yes, corrections, failures);
+  const unread = gapsForNo({ checks, partial, runs, cases, now }, [...unrun, ...failures]);
   if (unread.length) return { answer: "unread", why: unread };
   if (steps.length) no.push(`no recorded step failure from ${now.from} to ${now.to ?? now.at} (${steps.join("; ")})`);
   return { answer: "no", why: [...no, "no correction names it"] };
@@ -148,19 +146,21 @@ function byCases(key, cases, now, texts) {
   return { yes, no, gaps };
 }
 
-// That a step of `steps`, which run a rule's checks, failed on a pull request in the span, or nothing.
+// Even a step naming just one script can fail during setup or while checking another rule (#3357).
 function byFires(steps, now) {
   const fired = steps.filter(x => (now.fired?.[x] ?? 0) > 0);
-  return fired.length ? [`${times(fired.reduce((sum, x) => sum + now.fired[x], 0), "recorded step failure")} on pull requests (${fired.join("; ")})`] : [];
+  if (!fired.length) return [];
+  const total = fired.reduce((sum, x) => sum + now.fired[x], 0);
+  return [`${times(total, "recorded step failure")} on pull requests (${fired.join("; ")}). The count cannot identify which rule mattered`];
 }
 
 // That `n` corrections name a rule as one that would have prevented them, or nothing.
 const byCorrections = n => (n ? [`${times(n, "correction")} name${n === 1 ? "s" : ""} it as one that would have prevented ${n === 1 ? "it" : "them"}`] : []);
 
 // Collect the gaps that prevent a no, including limits on what silence can show.
-function gapsForNo({ checks, partial, runs, cases, now }, unrun) {
+function gapsForNo({ checks, partial, runs, cases, now }, unresolved) {
   if (!checks.length && !cases.length) return ["no check or staged case holds it, and a correction, its one record left, says only yes: it is judged once a check or staged case holds it"];
-  const gaps = [...unrun, ...countGaps(checks, runs, now)];
+  const gaps = [...unresolved, ...countGaps(checks, runs, now)];
   if (!gaps.length && cases.length) return gaps;
   if (checks.length && partial) gaps.push("its checks hold it only in part");
   return gaps.length ? gaps : ["the record does not prove a check ran on a core pull request to enforce a requirement or prohibition. An exemption can work without a failure"];
