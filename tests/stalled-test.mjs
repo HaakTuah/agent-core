@@ -100,8 +100,9 @@ ok(standingStill({ queue, closed, pulls: [old], notices: [], now, latest: "2026-
   ok(report(octopus).endsWith("no hand-off note") && !octopus.firstParents.length, "a three-parent merge can lead to a step without extending hand-off evidence");
   const broken = pullsOf({ [sha(1)]: merge, get [sha(2)]() { throw new Error("rate limit"); } });
   ok(report(broken[0]).endsWith(unread), "a merge's own step cannot hide a failed parent read");
+  const extraField = ["2026-11-27T10:00:00Z", 1, sha(3), sha(2), "extra"].join("\t") + "\nWrite x\n\nNext: y";
   for (const parent of ["", commit(2, 2, "bad", "Next: wrong"), commit(2, "x", sha(3), "Next: wrong"),
-    step.replace(sha(2), ""), step.replace("\n", "\textra\n"), step.split("\n")[0], commit(9, 0, "", ""), commit(9, 1, sha(3), "Next: wrong"),
+    step.replace(sha(2), ""), extraField, step.split("\n")[0], commit(9, 0, "", ""), commit(9, 1, sha(3), "Next: wrong"),
     commit(2, 1, "", "Next: wrong"), commit(2, 0, sha(3), "Next: wrong")])
     ok(report(pullsOf({ [sha(1)]: merge, [sha(2)]: parent })[0]).endsWith(unread), `an invalid parent cannot supply a step: ${JSON.stringify(parent)}`);
   ok(report(pullsOf({ [sha(1)]: merge, [sha(2)]: commit(2, 0, "", "Start") })[0]).endsWith("names no next step"),
