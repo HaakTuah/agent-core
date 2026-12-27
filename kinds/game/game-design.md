@@ -1,7 +1,8 @@
 # Game design
 
-Read before changing a game's rules, features, controls, pacing, computer play or screens,
-and before polish work. Use the kinds `game-rule`, `screen` and `polish` for play, screens and polish respectively.
+Read before changing a game's rules, features, controls, feedback, pacing, computer play or
+screens, and before polish work. For changes to play, including bug fixes, list the kind
+`game-rule` under “What to read”. For screens and polish use the kinds `screen` and `polish`.
 A feature is any move, rule or power a player can choose to use.
 
 Issue numbers refer to agent-core.
