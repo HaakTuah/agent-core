@@ -114,6 +114,8 @@ try {
     if (!reviewed(entry)) return assert.equal(delivered, whole);
     assert.ok(!delivered.includes("Each `QUEUE.md` line is a task."),
       args[0] + " received unrelated queue instructions in the project settings");
+    const settings = whole.split("\n\n").find(part => part.startsWith("The slots here:"));
+    assert.ok(settings && delivered.split(settings).length === 2, args[0] + " needs every setting in full once");
     const lines = whole.split("\n");
     for (const slot of ["progress file", "milestone", "releasable main", "hard work",
       "owner's account", "design-checked PRs", "review reference"]) {
@@ -123,7 +125,18 @@ try {
     }
   };
   const inbox = "roles/shared/inbox.md";
+  const sizes = (args, plan) => {
+    const sized = guide(dir, [...args, "--bytes"]);
+    assert.match(sized, /UTF-8 bytes.*one.*between.*tokens unknown/i);
+    const paths = [...sized.matchAll(/([\w./-]+\.md) \((\d+)\)/g)];
+    const expected = plan.match(/^(?:Start|Task): .+|--read [\w./-]+\.md/gm).join(" ").match(/[\w./-]+\.md/g);
+    assert.deepEqual(paths.map(([, file]) => file), expected);
+    for (const [, file, bytes] of paths)
+      assert.equal(Number(bytes), Buffer.byteLength(read(args, file)), args[0] + " bytes for " + file);
+    assert.equal(sized.slice(sized.indexOf("\n") + 1).replace(/(\.md) \(\d+\)/g, "$1"), plan);
+  };
   const firstRead = (args, plan) => {
+    sizes(args, plan);
     const instruction = plan.split("\n")[0];
     assert.match(instruction, /append --read FILE.*original command/i);
     assert.match(instruction, /all arguments/i);
@@ -276,6 +289,8 @@ try {
   rejected([...builder, "scripts/file-size.mjs"], /own dependencies/);
   rejected([...builder, "scripts/split-mark.mjs"], /own dependencies/);
   rejected([...builder, "--read", "../private"], /listed file/);
+  rejected([...builder, "--bytes", "--read", "AGENTS.md"], /--bytes.*plan/);
+  rejected([...builder, "--bytes", "--check"], /--bytes.*plan/);
   rejected([...builder, "--check"], /regression test/);
 
   // The index can show which files are staged, never whether the test failed.
@@ -368,6 +383,7 @@ try {
   assert.match(verdict, /Score: S of 10/);
   rejected([...reviewer, code], /without hand-picked paths/);
   rejected(["reviewer", "offline", base, wider], /existing local/);
+  rejected(["reviewer", "offline", base, wider, "--bytes"], /existing local/);
   rejected(["reviewer", "offline", head, head], /assigned origin/);
   rejected(["reviewer", "offline", base, "0".repeat(40)], /Git access/);
   rejected(["reviewer", "offline", base, base], /existing local/);
@@ -419,13 +435,14 @@ try {
   }
   change("switch", "clean");
   change("update-ref", main, base);
-  fs.appendFileSync(at("tasks/tests.md"), "\nNew test requirement.\n");
+  fs.appendFileSync(at("tasks/tests.md"), "\nNew test requirement — é.\n");
   rejected([...reviewer, "--read", "tasks/tests.md"], /clean main/);
   rejected([...builder, "--read", "tasks/tests.md"], /Unassigned/);
   fs.appendFileSync(at(inbox), "\nNew instruction for the next batch.\n");
   const revised = commit();
   change("update-ref", main, revised);
   const current = ["builder", "offline", revised, revised, code, test];
+  sizes(current, guide(dir, current));
   assert.equal(read(current, "tasks/tests.md"), source("tasks/tests.md"));
   assert.equal(read(current, inbox), source(inbox));
   fs.writeFileSync(at(design), source(design).replace("the kinds", "the path `" + size[0] + "`; the kinds"));
