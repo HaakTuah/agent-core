@@ -252,6 +252,14 @@ export function pinOnLine(pin, line, dir) {
   throw unreadable(projectPin);
 }
 
+// Reports can reuse a repository without fetchCore's depth check. A visible
+// path proves ancestry, but a shallow boundary can hide one.
+export function pinInSuppliedHistory(pin, line, dir) {
+  if (pinOnLine(pin, line, dir)) return true;
+  requireFullHistory(dir);
+  return false;
+}
+
 function releaseCommit(dir, name) {
   const ref = `refs/tags/${name}`;
   const sha = readHistory(dir, name, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
