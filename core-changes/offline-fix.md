@@ -10,6 +10,8 @@ script bug with existing tests. The assigner opens with “Start with
 unless its full current text is in context.”
 Keep all duties, approvals, checks and holds (#3193). Even on fallback **only the assigner**
 writes to hosts.
+Preserve useful findings and evidence through the assigner at once, even without a commit.
+Check what an authorised successor can recover (“Recovering work” in `tasks/hosts.md`).
 
 Read `floor/security.md` whole. At start and before each commit run
 `git ls-remote origin refs/heads/agents-stop`. Stop if set. Report read failures.

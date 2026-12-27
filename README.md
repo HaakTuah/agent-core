@@ -813,7 +813,7 @@ selects passages from a trusted base for a builder or an independent reviewer. T
 determines whether the work is offline. A file list alone cannot tell. To end the trial,
 stop assigning it. Ordinary reading and project defaults stay the same. Copies carry the
 updated README, archive, inventory, holder and input list. They exclude the trial guide,
-script, test and root AGENTS.md.
+script, tests and root AGENTS.md.
 
 ### Direct review here
 
