@@ -7,7 +7,8 @@ import { mended } from "../scripts/mend.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { mock } from "node:test";
-import { FLOOR, START, THERE, calledByPaths, coreAt, faults, gather, kindsOf, knownOf, leftOut, library, reading, taken, whenOf } from "../scripts/reading.mjs";
+import { FLOOR, START, THERE, calledByPaths, coreAt, faults, gather, kindsOf, knownOf, leftOut, library, opening, reading, taken, whenOf } from "../scripts/reading.mjs";
+import { pointed } from "../scripts/rule.mjs";
 import { rulesOf } from "../scripts/rules.mjs";
 import { eq, run, texts } from "../scripts/reading-scratch.mjs";
 import { root, scratchDir, tally } from "../scripts/scratch-core.mjs";
@@ -171,9 +172,9 @@ for (const wording of ["", "(for `other` sessions)", "(for `claude` sessions) (f
 // A project's own PR check can be a script or a step in a workflow (#2596).
 const tests = "tasks/tests.md";
 const testGuide = fs.readFileSync(path.join(core, tests), "utf8");
-const proof = "Proof is sized to what a thing costs others";
-ok(rulesOf("tasks/rules.md", fs.readFileSync(path.join(core, "tasks/rules.md"), "utf8")).some(r => r.lead === proof) &&
-  testGuide.includes(`"${proof}" in \`tasks/rules.md\``) &&
+// #3353. Check the opening's target. Review judges when the guide says to apply it.
+const targets = rulesOf("tasks/rules.md", fs.readFileSync(path.join(core, "tasks/rules.md"), "utf8"));
+ok(pointed({ file: tests }, opening(testGuide), targets).some(r => r.lead === "Proof is sized to what a thing costs others") &&
   ["builder", "reviewer"].every(role => reading(visible, { role, kinds: ["check"] }).task.some(t => t.file === tests)),
   "both check readers get a pointer to the existing rule test");
 const mend = rulesOf(tests, testGuide)
