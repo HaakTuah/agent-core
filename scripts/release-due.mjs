@@ -29,7 +29,7 @@ import { CORE } from "./core-address.mjs";
 import { aBranch, aCommit, aLogin, aRepository, oneLine, parseBounded } from "./guards.mjs";
 import { LARGEST, linesOf } from "./queue.mjs";
 import { RECORD_HOLD, TRIAL, TRIAL_BRANCH, trialAt } from "./release-trial.mjs";
-import { fixturePush } from "./trial-fixtures.mjs";
+import { PARTS, fixturePush } from "./trial-fixtures.mjs";
 import { TESTS, fullRun, inFull } from "./full-tests.mjs";
 import { MAIN_LEG, RUN_FIELDS, TRIED_LEG, runsAt } from "./main-checks.mjs";
 
@@ -49,7 +49,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DAY = 86400000;
 const UNREAD_MEND = own`Mend: run node scripts/release-due.mjs again once gh answers; where it still cannot read one whose work merged, an account that can write the repository reopens it and closes it as completed`;
 
-const gitIn = dir => args => gitExec(args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }).trim();
+const gitIn = dir => args => gitExec(args, { cwd: dir, encoding: "utf8",
+  stdio: ["ignore", "pipe", args[0] === "merge-base" ? "pipe" : "ignore"], maxBuffer: 1 << 26 }).trim();
 // A route as a failure names it, and gh's own words: its query left out, and the login of a right's route masked
 // wherever it stands, an account being no part of what the look may log.
 export const loginsMasked = text => text.replace(/\/collaborators\/[^/\s"]+/gu, "/collaborators/<login>");
@@ -122,8 +123,9 @@ function trialOf(git, head, sha) {
   try {
     git(["merge-base", "--is-ancestor", sha, commit]);
   } catch (error) {
-    if (error?.status === 1 && !error.signal && !error.code) return none;
-    throw error;
+    if (error?.refused) throw error;
+    if (error?.status === 1 && !error.signal && !error.code && !error.stderr && !error.stdout) return none;
+    throw new Error("Git could not verify the trial's ancestry");
   }
   // A target past the release holds workflows even if this same record cannot qualify a cut.
   const { record } = trialAt(commit, () => text, head);
@@ -143,11 +145,25 @@ const RESULTS = [...DONE, "failure", "timed_out", "cancelled", "action_required"
 const finished = r => r?.status === "completed" && RESULTS.includes(r.conclusion);
 const readable = r => finished(r) || (typeof r?.status === "string" && /^\w+$/u.test(r.status) && going(`: ${r.status}`));
 
-function pushChecks(list) {
+// A recorded fixture is itself a successful tests push. Both listings for the tried
+// commit include that run. The same id cannot also belong to a run on main's tip.
+function agreesWithFixture(rows, sha, record) {
+  if (!record) return true;
+  if (sha !== record.commit) return !rows.some(r => r.id === record.run);
+  const tests = rows.filter(r => r.path === TESTS && r.event === "push");
+  const [run] = tests;
+  return tests.length === 1 && run.id === record.run && finished(run) && run.conclusion === "success"
+    && (run.run_attempt === undefined || run.run_attempt === record.attempt);
+}
+
+function pushChecks(list, sha, record) {
   const rows = list?.workflow_runs;
-  if (!Array.isArray(rows) || list.total_count !== rows.length || rows.length > 100) return null;
-  if (rows.some(r => typeof r?.path !== "string" || !r.path || !readable(r))) return null;
-  return held(list);
+  if (!Array.isArray(rows) || list.total_count !== rows.length || rows.length > 100 || !distinctIds(rows)) return null;
+  if (rows.some(r => typeof r.path !== "string" || !r.path.trim() || !readable(r)
+    || (r.event !== undefined && r.event !== "push") || (r.head_sha !== undefined && r.head_sha !== sha))) return null;
+  if (!agreesWithFixture(rows, sha, record)) return null;
+  const reasons = held(list);
+  return reasons.some(waiting) ? null : reasons;
 }
 
 // #2376, point 2: why the commit tried, `tried`, has a fault of its own that main's newest commit, `tip`, is clear of, so
@@ -164,23 +180,27 @@ export function faultOf(repo, tried, tip, since, ask = ghApi) {
 }
 
 // The look needs to distinguish a confirmed negative ([]) from missing evidence (null).
-function renewalFaults(repo, tried, tip, since, ask) {
+function renewalFaults(repo, tried, tip, since, ask, record = null) {
   const changed = timeOf(since);
   if (!aRepository(repo) || !aCommit(tried) || !aCommit(tip) || changed === null) return null;
   if (tried === tip) return [];
   const read = route => { try { return parseBounded(ask(route)); } catch { return undefined; } };
-  const pushed = sha => pushChecks(read(`repos/${repo}/actions/runs?head_sha=${sha}&branch=main&event=push&per_page=100`));
-  const onMain = pushed(tip);
+  const pushed = sha => read(`repos/${repo}/actions/runs?head_sha=${sha}&branch=main&event=push&per_page=100`);
+  const main = pushed(tip);
+  const onMain = pushChecks(main, tip, record);
   if (!onMain) return null;
   if (onMain.length) return [];
-  const pushedFaults = pushed(tried);
+  const original = pushed(tried);
+  const pushedFaults = pushChecks(original, tried, record);
   if (!pushedFaults) return null;
-  if (pushedFaults.some(waiting)) return [];
+  if (!distinctIds([...main.workflow_runs, ...original.workflow_runs])) return null;
   const windows = windowsAfter(repo, changed, read);
-  if (windows === null) return null;
-  const full = fullFault(repo, tried, tip, read);
-  if (full === null && !pushedFaults.length && !windows.length) return null;
-  return [...pushedFaults, ...(full ?? []), ...windows];
+  // A paired comparison still in progress holds the decision. Otherwise a known
+  // fault suffices, even when another independent source could not be read.
+  if (windows === undefined) return null;
+  const full = fullFault(repo, tried, tip, read, record);
+  const reasons = [...pushedFaults, ...(full ?? []), ...(windows ?? [])];
+  return !reasons.length && (full === null || windows === null) ? null : reasons;
 }
 
 function distinctIds(rows) {
@@ -201,10 +221,11 @@ function readableTests(list) {
 
 // The tests in full of the commit tried, as fullRun reads them, where their newest run finished other than passed and
 // those of main's newest passed: null where a necessary list is unread or unfinished.
-function fullFault(repo, tried, tip, read) {
+function fullFault(repo, tried, tip, read, record) {
   const full = sha => {
     const list = runsAt(`repos/${repo}${TEST_RUNS}head_sha=${sha}&branch=main`, read);
-    return readableTests(list) ? fullRun(list) : undefined;
+    if (!readableTests(list) || !agreesWithFixture(list.workflow_runs, sha, record)) return undefined;
+    return fullRun(list);
   };
   const why = full(tried);
   if (why === undefined) return null;
@@ -223,7 +244,9 @@ function windowsRuns(page, since) {
   const after = dated.filter(r => r.at > since).sort((a, b) => b.at - a.at);
   // A malformed time cannot establish a later pass, nor can it prove that no failure stands.
   const malformed = dated.length !== runs.length;
-  return { after, malformed, more: count > runs.length && after.length === runs.length };
+  const more = count > runs.length && after.length === runs.length;
+  // The next page can start at this page's last instant. Do not decide on part of a tie.
+  return { after: more ? after.filter(r => r.at > after.at(-1).at) : after, malformed, more };
 }
 
 function windowsJobs(list) {
@@ -234,54 +257,68 @@ function windowsJobs(list) {
   return new Set(legs.map(j => j.name)).size === legs.length ? legs : null;
 }
 
-// The Windows faults of the newest finished run of the release workflow on main since `since` that tested both the
-// commit tried and main's newest (windowsFault), none where no such run stands; null where a list was not read.
-// A later run can test the commit tried alone. Keep each part's newest finished result to clear a stale failure.
+// Compare only matching parts in the same run. A retry on the tried commit alone can
+// clear a fault only if every newest finished retry passed strictly after that comparison.
+function windowsPart(rows) {
+  const tested = job => !["neutral", "skipped"].includes(job.conclusion);
+  const pairs = rows.filter(r => r.main && tested(r.job) && tested(r.main));
+  const [newest] = pairs;
+  if (!newest) return { compared: false };
+  const paired = pairs.filter(r => r.at === newest.at);
+  if (paired.some(r => !finished(r.job) || !finished(r.main))) return { pending: true };
+  const retries = rows.filter(r => r.at > newest.at && finished(r.job));
+  if (retries.length && retries.filter(r => r.at === retries[0].at).every(r => r.job.conclusion === "success"))
+    return { compared: true };
+  const faults = paired.filter(r => r.job.conclusion !== "success" && r.main.conclusion === "success");
+  if (!faults.length) return { compared: true };
+  if (faults.length !== paired.length) return { conflict: true };
+  const outcomes = [...new Set(faults.map(r => r.job.conclusion))].sort();
+  return { compared: true, fault: `${newest.job.name}: ${outcomes.join(", ")}` };
+}
+
+function windowsRows(jobs, at) {
+  const paired = jobs.some(j => MAIN_LEG.test(j.name));
+  const rows = [];
+  for (const job of jobs.filter(j => TRIED_LEG.test(j.name))) {
+    const main = jobs.find(j => j.name === job.name.replace(/, the release\)$/u, ", main)"));
+    if (paired && !main && !DONE.includes(job.conclusion)) return null;
+    rows.push({ at, job, main });
+  }
+  return rows;
+}
+
+// Keep each part's history newest first, including all runs tied at the same instant.
+// A partial comparison says nothing about the parts it did not test. Once the entire
+// matrix has been compared, older runs cannot change the decision.
 function windowsAfter(repo, since, read) {
   const page = windowsRuns(read(`repos/${repo}/actions/workflows/${path.basename(OWN)}/runs?branch=main&status=completed&per_page=20`), since);
   if (!page) return null;
-  const latest = new Map();
-  for (const { id, at } of page.after) {
-    const jobs = windowsJobs(read(`repos/${repo}/actions/runs/${id}/jobs?per_page=100`));
-    if (!jobs) return null;
-    const has = leg => jobs.some(j => leg.test(j.name));
-    if (has(TRIED_LEG) && has(MAIN_LEG)) {
-      const faults = windowsFault(jobs, latest, at);
-      return page.malformed && !faults?.length ? null : faults;
+  const rows = [];
+  const results = new Map();
+  for (const [at, runs] of Map.groupBy(page.after, r => r.at)) {
+    for (const { id } of runs) {
+      const jobs = windowsJobs(read(`repos/${repo}/actions/runs/${id}/jobs?per_page=100`));
+      const batch = jobs && windowsRows(jobs, at);
+      if (!batch) return null;
+      rows.push(...batch);
     }
-    for (const job of jobs) {
-      if (job?.status !== "completed" || !TRIED_LEG.test(String(job.name))) continue;
-      // The host's row order cannot break a tie. Every finished result at the newest instant must pass.
-      const seen = latest.get(job.name);
-      if (!seen) latest.set(job.name, { at, passed: job.conclusion === "success" });
-      else if (seen.at === at && job.conclusion !== "success") seen.passed = false;
+    for (const [name, group] of Map.groupBy(rows, r => r.job.name)) results.set(name, windowsPart(group));
+    if (PARTS.every(part => results.get(`upgrade (windows-latest, ${part}, the release)`)?.compared)) {
+      page.more = false;
+      break;
     }
   }
-  return page.malformed || page.more ? null : [];
-}
-
-// Of one run's jobs, the upgrade test's legs on Windows that failed on the commit tried while the same part passed on
-// main's newest in that run (its leg "main"), so the fault is the commit tried's own; null where a leg is still going or
-// its part has no finished leg on main, which is not read as clear.
-function windowsFault(jobs, latest, at) {
-  const named = name => jobs.find(j => String(j?.name) === name);
-  const legs = jobs.filter(j => TRIED_LEG.test(String(j?.name)));
-  if (legs.some(j => j?.status !== "completed")) return null;
-  const faults = [];
-  for (const leg of legs.filter(j => !DONE.includes(j.conclusion))) {
-    const onMain = named(String(leg.name).replace(/, the release\)$/u, ", main)"));
-    if (onMain?.status !== "completed") return null;
-    const newer = latest.get(leg.name);
-    if (newer?.passed && newer.at > at) continue;
-    if (onMain.conclusion === "success") faults.push(`${oneLine(String(leg.name)).slice(0, 80)}: ${oneLine(String(leg.conclusion)).slice(0, 20)}`);
-  }
-  return faults;
+  const parts = [...results.values()];
+  if (parts.some(p => p.pending)) return undefined;
+  const faults = parts.filter(p => p.fault).map(p => p.fault).sort();
+  const incomplete = page.more || page.malformed || parts.some(p => p.conflict);
+  return incomplete && !faults.length ? null : faults;
 }
 
 // readGit's answer `r` with `fault` where its trial has run (faultOf, through `ask`), so dueness can read it.
 export function withFault(r, repo, ask = ghApi) {
   if (!r?.trialed) return r;
-  const reasons = renewalFaults(repo, r.trialed, r.tip, r.since, ask);
+  const reasons = renewalFaults(repo, r.trialed, r.tip, r.since, ask, r.record);
   if (reasons?.length) return { ...r, fault: reasons };
   // Even a partial rerun supersedes a record. Only the brief, writer and cut can accept a complete matrix.
   if (r.record) {

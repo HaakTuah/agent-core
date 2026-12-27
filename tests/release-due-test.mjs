@@ -6,7 +6,9 @@
 // as it stands. Every repository and name is invented. Git and Node's own modules.
 //
 //   node tests/release-due-test.mjs
-import { execFileSync } from "node:child_process";
+import child, { execFileSync } from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+import { mock } from "node:test";
 import fs from "node:fs";
 import path from "node:path";
 import { CLOSES, DAYS, LINES, TITLE, closedSince, closesRead, closesSince, dueIssue, dueness, faultOf, ghApi, headed, loginsMasked, readGit, routeSaid, trialRuns, withFault } from "../scripts/release-due.mjs";
@@ -62,6 +64,27 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
     ok(warning(unavailable(args => args[0] === "merge-base" && args.at(-1) === tried, cause)).runs === null,
       "a process error alongside exit 1 proves nothing about ancestry");
   ok(warning().runs === true, "a fresh read finds the recorded trial");
+  // Use trialRuns' own Git options. A stand-in that throws with stderr set could miss a discarded stream.
+  const run = child.execFileSync;
+  let diagnostic = "stderr";
+  const stub = mock.method(child, "execFileSync", (cmd, args, options) => {
+    if (diagnostic && cmd === "git" && args[0] === "merge-base" && args.at(-1) === tried)
+      return run(process.execPath, ["-e", `process.${diagnostic}.write('private detail'); process.exitCode = 1`], options);
+    return run(cmd, args, { ...options, cwd: dir });
+  });
+  syncBuiltinESMExports();
+  try {
+    const actual = () => trialRuns({}, undefined, () => "[]");
+    for (diagnostic of ["stderr", "stdout"]) {
+      const result = actual();
+      ok(result.runs === null && /taken as running/.test(follows({ users: "releases", trial: result }))
+        && !result.said.includes("private detail"), "a diagnostic on " + diagnostic + " keeps the warning without exposing Git output", result.said);
+    }
+    diagnostic = "";
+    ok(actual().runs === true, "the merge line finds the active trial on a clean retry");
+  } finally { stub.mock.restore(); syncBuiltinESMExports(); }
+  const refusedRead = warning(unavailable(args => args[0] === "merge-base", { status: 1, refused: true }));
+  ok(refusedRead.runs === null && refusedRead.said.includes("unavailable"), "the Git guard's refusal reaches the caller");
   ok(ran.trialed === tried && ran.tip === git(["rev-parse", "HEAD"]) && Date.parse(ran.since) === Date.parse("2026-11-13T11:00:00Z"), "a trial's record past the release that holds no cut is read as a trial that has run, with main's newest commit and the time the record changed, which faultOf reads", JSON.stringify(ran));
   git(["switch", "-qc", "side", "release-1"]);
   const other = commit("tests/example", "side", "2026-11-13T11:01:00Z");
@@ -88,9 +111,11 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
   const windows = `repos/${CORE}/actions/workflows/release.yml/runs?branch=main&status=completed&per_page=20`;
   const jobs = `repos/${CORE}/actions/runs/17/jobs?per_page=100`;
   const list = (...workflow_runs) => ({ total_count: workflow_runs.length, workflow_runs });
-  const check = { ...passed, path: ".github/workflows/check.yml", name: "check" };
+  const check = { ...passed, id: 13, path: ".github/workflows/check.yml", name: "check" };
+  const tipCheck = { ...check, id: 14 };
+  const fixture = { ...push, run_attempt: 1 };
   const full = { ...push, event: "schedule", id: 12 };
-  const healthy = { [checks(tried)]: list(check), [checks(ran.tip)]: list(check), [windows]: list(), [tests(tried)]: list(full) };
+  const healthy = { [checks(tried)]: list(fixture, check), [checks(ran.tip)]: list(tipCheck), [windows]: list(), [tests(tried)]: list(fixture, full) };
   const host = (changes = {}, parts = PARTS, answers = {}) => query => {
     if (query === route) return JSON.stringify({ total_count: 1, workflow_runs: [{ ...push, ...changes }] });
     if (query.endsWith("/runs/11/attempts/2/jobs?per_page=100")) return JSON.stringify({
@@ -109,14 +134,15 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
   ok(verifyFixtures(tried, current, partial) && look(partial).body?.includes("all five"),
     "even a partial successful rerun supersedes the old attempt but cannot qualify");
   const unchanged = look(host({ run_attempt: 1 }, PARTS, healthy));
-  ok(!unchanged.body && !unchanged.unread && !dueness(withFault({ ...ran, record: current }, CORE, host({}, PARTS, healthy)), new Set(), ran.since).due,
+  const replaced = { ...healthy, [checks(tried)]: list(push, check), [tests(tried)]: list(push, full) };
+  ok(!unchanged.body && !unchanged.unread && !dueness(withFault({ ...ran, record: current }, CORE, host({}, PARTS, replaced)), new Set(), ran.since).due,
     "no repeat for an unchanged attempt or once the replacement record stands");
   const action = answers => {
     const [finding] = dueNow({}, [() => look(host({ run_attempt: 1 }, PARTS, answers))]);
     return plan(finding.what, { state: "open", body: "renew" }, finding.unread);
   };
-  const pushFault = { ...healthy, [checks(tried)]: list({ ...check, conclusion: "failure" }) };
-  const fullFault = { ...healthy, [tests(tried)]: list({ ...full, conclusion: "failure" }), [tests(ran.tip)]: list(full) };
+  const pushFault = { ...healthy, [checks(tried)]: list(fixture, { ...check, conclusion: "failure" }) };
+  const fullFault = { ...healthy, [tests(tried)]: list(fixture, { ...full, conclusion: "failure" }), [tests(ran.tip)]: list({ ...full, id: 15, head_sha: ran.tip }) };
   const windowsFault = { ...healthy, [windows]: list({ id: 17, created_at: times.started_at }),
     [jobs]: { total_count: 2, jobs: [{ ...passed, id: 1, name: "upgrade (windows-latest, older-pre, the release)", conclusion: "failure" },
       { ...passed, id: 2, name: "upgrade (windows-latest, older-pre, main)" }] } };
@@ -130,8 +156,33 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
     ok(action(lost) === "nothing", "an unchanged fixture attempt cannot close the issue on unread " + why);
     ok(action(answers) === "update", "a retry confirms renewal from " + why);
   }
-  ok(action(healthy) === "close" && action({ ...pushFault, [checks(ran.tip)]: pushFault[checks(tried)] }) === "close",
+  ok(action(healthy) === "close" && action({ ...pushFault, [checks(ran.tip)]: list({ ...tipCheck, conclusion: "failure" }) }) === "close",
     "a clean reading or a fault shared by main clears the need for renewal");
+  for (const [which, key, row] of [["tip", checks(ran.tip), tipCheck], ["tried", checks(tried), check]]) {
+    const page = (...rows) => key === checks(tried) ? list(fixture, ...rows) : list(...rows);
+    const failed = { ...row, conclusion: "failure" };
+    for (const bad of [list(), page(row, failed), page(failed, row), page(row, row), page({ ...row, status: "queued", conclusion: null }),
+      ...[undefined, 0, -1, "3", Number.MAX_SAFE_INTEGER + 1].map(id => page({ ...row, id }))])
+      ok(action({ ...pushFault, [key]: bad }) === "nothing", "inconclusive " + which + " pushes leave the notice alone", JSON.stringify(bad));
+    ok(action(pushFault) === "update" && action(healthy) === "close", "a complete " + which + " push reading can confirm a fault or recovery");
+  }
+  for (const key of [checks(tried), tests(tried)]) {
+    for (const data of [list(), list(key === checks(tried) ? check : full), list({ ...fixture, id: 22 }),
+      list({ ...fixture, run_attempt: 2 }), list({ ...fixture, conclusion: "failure" }), list({ ...fixture, status: "queued", conclusion: null })])
+      ok(action({ ...healthy, [key]: data }) === "nothing", "a known successful fixture push cannot be absent or contradicted", key);
+  }
+  ok(action({ ...healthy, [checks(ran.tip)]: list({ ...tipCheck, id: check.id }) }) === "nothing"
+    && action({ ...healthy, [checks(ran.tip)]: list({ ...tipCheck, id: fixture.id, conclusion: "failure" }) }) === "nothing"
+    && action({ ...fullFault, [tests(ran.tip)]: list({ ...full, id: fixture.id }) }) === "nothing",
+    "one push run cannot belong to two different commits");
+  for (const key of [tests(tried), tests(ran.tip)]) {
+    const row = fullFault[key].workflow_runs.at(-1);
+    const rows = key === tests(tried) ? [fixture] : [];
+    for (const data of [list(...rows, row, row), list(...rows, { ...row, status: "queued", conclusion: null }), list(...rows, { ...row, id: -1 })])
+      ok(action({ ...fullFault, [key]: data }) === "nothing", "a necessary full test comparison needs a settled, distinct result", key);
+  }
+  ok(action({ ...healthy, [tests(tried)]: list(fixture) }) === "close",
+    "a confirmed fixture push without a full run proves no full-test fault");
   ok(action({ ...healthy, [checks(tried)]: list(null) }) === "nothing"
     && action({ ...healthy, [windows]: list(null) }) === "nothing" && action({ ...windowsFault, [jobs]: { total_count: 1, jobs: [null] } }) === "nothing",
     "malformed host rows prove neither a need to renew nor a clean reading");
@@ -152,11 +203,43 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
   const cleared = { ...windowsFault, [jobs]: { total_count: 2, jobs: windowsFault[jobs].jobs.map(job => ({ ...job, ...passed })) } };
   ok(action(cleared) === "close" && action({ ...cleared, [windows]: list(null, ...cleared[windows].workflow_runs) }) === "nothing",
     "a paired pass clears the issue only with readable Windows history");
+  const [first] = windowsFault[windows].workflow_runs;
+  const later = { id: 18, created_at: times.completed_at };
+  const jobsOf = rows => ({ total_count: rows.length, jobs: rows });
+  const retry = (rows, ...runs) => ({ ...windowsFault, [windows]: list(...runs), [jobs.replace("/17/", "/18/")]: jobsOf(rows) });
+  const pair = cleared[jobs].jobs;
+  const tie = { ...later, created_at: first.created_at };
+  for (const order of [[first, tie], [tie, first]]) {
+    const mixed = retry(pair, ...order);
+    ok(action(mixed) === "nothing", "conflicting paired Windows results at the same instant leave the notice untouched", JSON.stringify(order));
+    ok(action({ ...mixed, [jobs]: cleared[jobs] }) === "close", "agreeing Windows passes at the same instant are conclusive");
+    ok(action({ ...mixed, [windows]: list(...order, { ...later, id: 19 }), [jobs.replace("/17/", "/19/")]: cleared[jobs] }) === "close",
+      "a strictly later paired Windows pass resolves the tie");
+  }
+  const partPair = part => pair.map(row => ({ ...row, name: row.name.replace("older-pre", part) }));
+  for (const rows of [partPair("newer-npm"), ...["skipped", "neutral"].flatMap(conclusion => [
+    [{ ...badLeg, conclusion }, goodLeg], [badLeg, { ...goodLeg, conclusion }]])])
+    ok(action(retry(rows, later, first)) === "update", "only recovery of the failed Windows part clears it", rows[0].name);
+  ok(action(retry(pair, later, first)) === "close", "a later pass of the failed part clears the notice");
   const recent = Array.from({ length: 20 }, (_, i) => ({ id: i + 17, created_at: times.started_at }));
   const alone = Object.fromEntries(recent.map(r => [jobs.replace("/17/", `/${r.id}/`), { total_count: 0, jobs: [] }]));
   const more = { ...healthy, ...alone, [windows]: { total_count: 21, workflow_runs: recent } };
-  ok(action(more) === "nothing" && action({ ...more, [jobs]: cleared[jobs] }) === "close",
-    "a bounded page needs a decisive comparison when an older run might still apply");
+  const complete = PARTS.flatMap(partPair).map((row, id) => ({ ...row, id: id + 1 }));
+  const olderMissing = retry(complete, later, first);
+  delete olderMissing[jobs];
+  ok(action(olderMissing) === "close", "a complete later comparison needs no older jobs");
+  ok(action({ ...pushFault, [windows]: null }) === "update" && action({ ...fullFault, [windows]: null }) === "update",
+    "a confirmed independent fault still calls for renewal without the Windows list");
+  ok(action({ ...healthy, [windows]: list(first, first) }) === "nothing",
+    "a duplicate Windows run cannot establish recovery");
+  const truncated = { ...more, [jobs]: jobsOf(complete) };
+  const newer = { ...truncated, [windows]: { total_count: 21, workflow_runs: recent.with(0, { ...first, created_at: later.created_at }) } };
+  ok(action(more) === "nothing" && action({ ...newer, [jobs]: cleared[jobs] }) === "nothing",
+    "a partial comparison cannot exclude a different Windows fault outside the page");
+  ok(action(truncated) === "nothing" && action({ ...truncated, [jobs]: windowsFault[jobs] }) === "nothing",
+    "the omitted Windows run could still tie the last instant on a truncated page");
+  ok(action(newer) === "close" && action({ ...newer, [jobs]: windowsFault[jobs] }) === "update",
+    "a complete Windows pass strictly newer than the last instant on the page resolves all parts");
   ok(action({ ...pushFault, [tests(tried)]: short }) === "update" && action({ ...windowsFault, [tests(tried)]: short }) === "update",
     "a failed push or Windows comparison still proves renewal without full test results");
   ok([host({ run_attempt: "2" }), host({ id: 22 }), host({ status: "in_progress" }), () => "{"].every(ask => look(ask).unread),
@@ -251,10 +334,10 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
 // ---- a fault of the commit tried's own (#2376, point 2) ----
 {
   const R = "example-owner/example-core", T = "b".repeat(40), H = "c".repeat(40), since = "2026-11-13T11:00:00Z";
-  const runs = conclusion => ({ total_count: 1, workflow_runs: [{ name: "tests", path: ".github/workflows/tests.yml", status: conclusion ? "completed" : "in_progress", conclusion }] });
+  const runs = (conclusion, id = 1) => ({ total_count: 1, workflow_runs: [{ id, name: "tests", path: ".github/workflows/tests.yml", status: conclusion ? "completed" : "in_progress", conclusion }] });
   const leg = (conclusion, of = "the release", part = "older-pre") => ({ name: `upgrade (windows-latest, ${part}, ${of})`, status: conclusion ? "completed" : "in_progress", conclusion });
   const asked = [];
-  const askOf = ({ tried = runs("success"), tip = runs("success"), release = [], jobs = {}, full = {} } = {}) => route => {
+  const askOf = ({ tried = runs("success"), tip = runs("success", 2), release = [], jobs = {}, full = {} } = {}) => route => {
     asked.push(route);
     const inFull = /^repos\/example-owner\/example-core\/actions\/workflows\/tests\.yml\/runs\?head_sha=([0-9a-f]{40})&branch=main&per_page=100(?:&page=(\d+))?$/.exec(route);
     if (inFull) {
@@ -384,7 +467,7 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
   ok(argsOf(asked.at(-1)) === `api,${asked.at(-1)},--jq,${RUN_FIELDS}`
     && asked.slice(0, -1).every(route => argsOf(route) === `api,${route}`),
     "gh keeps just the fields of the tests workflow's runs and leaves push names and Windows run times intact");
-  ok(fault({ tried: runs("failure"), tip: runs("failure") }) === null, "where main's newest has a failed check too, its fix has not merged: no renewed trial yet");
+  ok(fault({ tried: runs("failure"), tip: runs("failure", 2) }) === null, "where main's newest has a failed check too, its fix has not merged: no renewed trial yet");
   ok(fault({ tried: runs(null) }) === null && fault({ tried: "not json" }) === null && fault({ release: [run(2, "2026-11-14T04:41:00Z")] }) === null && fault({ release: "none" }) === null,
     "a check still going, or a list or a run's jobs not read, makes no trial due: a reading never guesses one");
   asked.length = 0;
