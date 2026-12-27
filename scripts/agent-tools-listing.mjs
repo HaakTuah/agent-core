@@ -1,17 +1,18 @@
 // The files a commit or the working tree holds, as git lists them (listing, whose answers the readers of the project and
 // its links share), and what a path holds in a commit: its entry, its kind, whether it is a file, a link or a library's.
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { textAt, exactPath, objectAt as objectIn } from "./git-objects.mjs";
 import { parentFolders } from "./rule-files.mjs";
 import { guardProcess } from "./revision.mjs";
-import { gitExec } from "./git-entry.mjs";
+import { gitExec, gitSync } from "./git-entry.mjs";
 guardProcess();
 
 // A commit's files as its one listing holds them, nothing followed: what a path is (reached()), a file's text, the names
 // in a folder, and what a name holds, by its kind and git's object (a file's text, a link's target, a submodule's commit).
 export function commitReader(root, rev, alias = f => f) {
   const l = listing(root, rev), resolve = f => reached(alias(f), l.blobs, l.dirs, l.others);
-  const read = f => (l.blobs.has(alias(f)) ? textOf(root, rev, alias(f)) : null);
+  const read = f => (l.blobs.has(alias(f)) ? committedText(root, rev, alias(f)) : null);
   const names = dir => (dir === "." || l.dirs.has(alias(dir)) ? [...(l.children.get(alias(dir)) ?? [])] : []);
   const holds = f => `${resolve(f)?.type ?? (l.linked.has(f) ? "link" : "nothing")}\0${l.ids.get(f) ?? ""}`;
   return { resolve, read, names, holds };
@@ -95,6 +96,26 @@ function keep(cache, key, text) {
 export function textOf(root, rev, at) {
   const key = textKey(root, rev, at), held = texts.get(key);
   return held === undefined ? keep(texts, key, textAt(root, rev, at)) : held;
+}
+
+// A comparison needs the listed object even when it fell outside a batch.
+// Check the path reader's answer against Git's blob id. A replacement or a
+// lossy UTF-8 decoding needs the original bytes, kept out of the path cache.
+function matches(id, body) {
+  return createHash(id.length === 64 ? "sha256" : "sha1")
+    .update(`blob ${Buffer.byteLength(body)}\0`).update(body).digest("hex") === id;
+}
+export function committedText(root, rev, at) {
+  const id = listing(root, rev).ids.get(at);
+  if (!id) return null;
+  const cached = byRoot.get(root)?.get(id);
+  if (cached !== undefined) return cached;
+  const text = textOf(root, rev, at);
+  if (text !== null && matches(id, text)) return text;
+  const got = gitSync(["--no-replace-objects", "cat-file", "blob", id], {
+    cwd: root, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"],
+  });
+  return !got.error && got.status === 0 && matches(id, got.stdout) ? got.stdout.toString("utf8") : null;
 }
 
 // Allow room for a full object id, type, size and line ends per body.

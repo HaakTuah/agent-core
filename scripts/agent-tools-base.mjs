@@ -4,7 +4,7 @@
 import path from "node:path";
 import { textAt, objectAt as objectIn } from "./git-objects.mjs";
 import { canonical, show, markOf, fold, describe, SKILL_FOLDERS } from "./agent-tools-entries.mjs";
-import { listing, LISTING_MAX, textOf, prefetch } from "./agent-tools-listing.mjs";
+import { listing, LISTING_MAX, committedText as textOf, prefetch } from "./agent-tools-listing.mjs";
 import { whereToolsRead, TOOL_FILES, READS, OPENAI, PLUGIN_AT, SERVER_WAY, SERVER_FILE, nestedSkill, startingWith } from "./agent-tools-links.mjs";
 import { agentFile, readProject } from "./agent-tools-project.mjs";
 import { namedWay } from "./agent-tools-unseen.mjs";

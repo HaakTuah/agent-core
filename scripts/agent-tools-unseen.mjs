@@ -12,7 +12,7 @@
 // problems are (agent-tools-project.mjs).
 import path from "node:path";
 import { gitExec } from "./git-entry.mjs";
-import { listing, LISTING_MAX, textOf, prefetch } from "./agent-tools-listing.mjs";
+import { listing, LISTING_MAX, committedText as textOf, prefetch } from "./agent-tools-listing.mjs";
 import { whereToolsRead } from "./agent-tools-links.mjs";
 import { ruleByName } from "./rule-files.mjs";
 import { show } from "./agent-tools-entries.mjs";

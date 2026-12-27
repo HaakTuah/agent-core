@@ -12,8 +12,9 @@ import path from "node:path";
 import child, { execFileSync, spawnSync } from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
-import { SCRIPT, git, env, KIT, project, pr } from "../scripts/agent-tools-scratch.mjs";
-import { listing, prefetch, textOf } from "../scripts/agent-tools-listing.mjs";
+import { SCRIPT, git, env, KIT, project, pr, front } from "../scripts/agent-tools-scratch.mjs";
+import { mended } from "../scripts/mend.mjs";
+import { commitReader, listing, prefetch, textOf } from "../scripts/agent-tools-listing.mjs";
 import { afresh } from "../scripts/agent-tools.mjs";
 
 const { ok, done } = tally();
@@ -91,6 +92,7 @@ function batches(run, reply = out => out, mode = "--batch") {
   const rev = git(absent, "commit-tree", tree, "-m", "a missing object");
   prefetch(absent, rev, ["a"]);
   ok(textOf(absent, rev, "a") === null, "a missing object stays unread even if another repository has its text");
+  ok(commitReader(absent, rev).read("a") === null, "the comparison cannot use another repository's copy of a missing object");
 }
 
 {
@@ -115,6 +117,8 @@ function batches(run, reply = out => out, mode = "--batch") {
     const { ids } = batches(() => prefetch(dir, "HEAD", ["a", "b"]), damage, mode);
     ok(ids.length === 2 && read("a") === "replaced" && read("b") === "next",
       `batch fallback (${why}) reads the first path individually`);
+    ok(commitReader(dir, "HEAD").read("a") === "original" && read("a") === "replaced",
+      `a comparison after batch fallback (${why}) uses the committed text and leaves the path reader alone`);
   }
 }
 
@@ -129,6 +133,22 @@ for (const replaced of ["short", "x".repeat(65537)]) {
   prefetch(dir, "HEAD", ["a"]);
   ok(first === replaced && textOf(dir, "HEAD", "a") === replaced && textOf(dir, "main", "b") === "original",
     `a ${replaced.length}-character replacement stays specific to the path already read`);
+}
+
+// The inventory must compare the same committed entries on both sides of
+// the cache boundary. The checkout is read normally in every case.
+for (const bytes of [65536, 65537]) {
+  const at = ".claude/agents/rev.md", text = front("hooks");
+  const before = text + "é".repeat(100) + "x".repeat(bytes - Buffer.byteLength(text) - 200);
+  const other = text.replace("bash scripts/format.sh", "echo sample");
+  for (const changed of [false, true]) {
+    const dir = pr(project({ [at]: before, sample: other }), { [at]: changed ? other : before, "README.md": "ok\n" });
+    git(dir, "replace", git(dir, "rev-parse", "HEAD^1:" + at), git(dir, "rev-parse", "main:sample"));
+    const r = ran(dir, 200, MINUTE);
+    ok(changed ? r.status === 1 && /FAIL: the hook[^\n]*rev\.md/u.test(r.out) && mended(r.out)
+      : clean(r) && /as the base held it[^\n]*rev\.md/u.test(r.out),
+      `at ${bytes} bytes the inventory ${changed ? "refuses a new entry" : "recognizes a standing entry"}`);
+  }
 }
 
 // Exactly fill the cache with distinct texts, then cross it. Check work as
@@ -163,6 +183,9 @@ for (const replaced of ["short", "x".repeat(65537)]) {
   prefetch(dir, "HEAD", [file("large"), file("alias")]);
   ok(first === "next\n" && readLarge() === first && textOf(dir, "HEAD", file("alias")) === first,
     "both paths of an oversized object stay on the path reader across subsequent batches");
+  const { read } = commitReader(dir, "HEAD");
+  ok(read(file("large")) === files[file("large")] && read(file("alias")) === files[file("alias")] && readLarge() === first,
+    "the comparison reads both committed paths even after the cache fills");
   afresh();
 }
 
