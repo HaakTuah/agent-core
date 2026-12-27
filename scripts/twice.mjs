@@ -37,7 +37,7 @@ import { ownFiles } from "./own-files.mjs";
 import { ownText } from "./own-read.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { providerChanges } from "./provider-changes.mjs";
-import { fetchCore, inBare, releasesIn } from "./releases.mjs";
+import { ReleaseHistoryError, fetchCore, inBare, releasesIn } from "./releases.mjs";
 import { parentFolders } from "./rule-files.mjs";
 import { started } from "./started.mjs";
 import { SKIP, filesFound, linked, listTree, safetyOf, textFiles } from "./twice-files.mjs";
@@ -126,14 +126,22 @@ export function projectOf(root, { fetched = null, since = null } = {}) {
 }
 const listCopy = dir => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter(e => e.isFile() && !/(?:^|[\\/])(?:\.packages|node_modules)(?:[\\/]|$)/u.test(e.parentPath ?? e.path)).map(e => path.relative(dir, path.join(e.parentPath ?? e.path, e.name)).split(path.sep).join("/"));
 
+// The explicit pin can still be compared when the release history is unreadable.
+function comparisonPins(bare, pin, since) {
+  let releases = [];
+  try { releases = releasesIn(bare); }
+  catch (e) {
+    console.log("Release comparisons are unavailable.", e instanceof ReleaseHistoryError ? e.message : "The release history could not be read.");
+  }
+  return [...new Set([since, ...releases.map(r => r.sha)])].filter(s => s && s !== pin && /^[0-9a-f]{40}$/u.test(s));
+}
+
 // The earlier copies (the old pin and each release before the pin) and the files the core moved unchanged since them: a
 // path the old pin held moves only as it moved from there; any other only where every earlier copy moved it alike, else
 // to null (moved, but where cannot be told).
 function history(p, pin, since) {
-  let earlier = [];
-  try { earlier = [...new Set([since, ...releasesIn(p.bare).map(r => r.sha)])].filter(s => s && s !== pin && /^[0-9a-f]{40}$/u.test(s)); } catch { return; }
   const atSince = new Set();
-  for (const sha of earlier) {
+  for (const sha of comparisonPins(p.bare, pin, since)) {
     let out;
     try { out = inBare(p.bare, ["diff", "--name-status", "-z", "--find-renames=100%", sha, pin], { maxBuffer: 1 << 28 }); } catch { continue; }
     p.earlier.push(sha);

@@ -40,7 +40,7 @@ import { RETRIED } from "./removal-retries.mjs";
 import { copyTree, coreIsFolder, entries, executable } from "./copy-tree.mjs";
 import { CORE as ADDRESS, CORE_SOURCE as A } from "./core-address.mjs";
 import { readCore } from "./core-path.mjs";
-import { followsOf, hostSaid, inBare, pinsBefore, releasesIn, untar } from "./releases.mjs";
+import { ReleaseHistoryError, followsOf, hostSaid, inBare, pinsBefore, releasesIn, untar } from "./releases.mjs";
 import { PARTS_BY_USE, asEarlier, everyTool, plan, unformed } from "./converge.mjs";
 import { BLOCKS, CORE_YML, whole } from "./core-owned.mjs";
 import { installed, notInstalled } from "./packages.mjs";
@@ -326,6 +326,10 @@ try {
     // (a bit the core marks, or none, as a copy made on Windows by an older sync holds; never one it does not: #1093)
     else { const marks = executable(theirs, dir); for (const f of executable(ours, own).filter((f) => !marks.includes(f))) fail.push(`${at}${f} is marked executable, which the core at ${pin} does not mark it (copy-tree.mjs)`); }
   }
+} catch (e) {
+  if (!(e instanceof ReleaseHistoryError)) throw e;
+  console.error(`FAIL: ${e.message}`);
+  fail.push("the core's release history could not be verified");
 } finally {
   rmSync(dir, { recursive: true, force: true, ...RETRIED });
 }

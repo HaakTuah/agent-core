@@ -55,7 +55,7 @@ import { readCore } from "./core-path.mjs";
 import { READ_MOST, ownFiles } from "./own-files.mjs";
 import { everyInstall, guardedStep, installed, notInstalled } from "./packages.mjs";
 import { started } from "./started.mjs";
-import { NOTES, asksLeft, fetchCore, followsOf, gitDirOf, greenMain, hostSaid, inBare, jumped, newestRelease, past, pinsBefore, plainEnv, releasesIn, staysAt, untar } from "./releases.mjs";
+import { NOTES, ReleaseHistoryError, asksLeft, fetchCore, followsOf, gitDirOf, greenMain, hostSaid, inBare, jumped, newestRelease, past, pinsBefore, plainEnv, releasesIn, staysAt, untar } from "./releases.mjs";
 import { FOLDER } from "./sync-notes.mjs";
 import { writersGiven } from "./step-checks-modules.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
@@ -286,7 +286,7 @@ function sayMoved({ at, old, pin, release, manifest, moved }, tmp) {
 
 // What a sync from `old` to `pin` asks of the project beyond the copy, and whether it jumps past two releases. An entry
 // whose step the new copy reads done here is given by its lead alone, the rest in full (#1264, point 2).
-function sayAsks({ at, dir, old, pin }, tmp) {
+function sayAsks({ at, dir, old, pin, jump }, tmp) {
   // What this sync asks of the project beyond the copy: the entries the core's sync notes gained between the two pins.
   // (A pin from before the notes gives every entry. Where the entries cannot be read, it says so: never an all-clear.)
   // (an entry whose step says it asks nothing of what stands stays in the notes and is left out here, counted: #1094)
@@ -301,20 +301,22 @@ function sayAsks({ at, dir, old, pin }, tmp) {
       ? `This sync asks more of the project than the copy (${at}${NOTES}). Not in this PR, a pure sync: do each in a PR of its own once this one is merged, or file it for the queue where it is large.${briefly}${besides}\n${given.join("\n")}`
       : `This sync asks nothing of the project beyond the copy (${at}${NOTES}).${besides}`);
   // (a jump past two releases makes the next reading of the project against the core whole: #464)
-  if (jumped(old, tmp)) console.log(`This sync jumps from a copy older than the core's last two releases, so the project is read against the core whole again (${at}tasks/core-reading.md, "A project is read against the core once, then for what each release changes"): once this pull request is merged, take checks/core-reading.json out in a pull request of its own, and the step that reads it asks the whole reading.`);
+  if (jump) console.log(`This sync jumps from a copy older than the core's last two releases, so the project is read against the core whole again (${at}tasks/core-reading.md, "A project is read against the core once, then for what each release changes"): once this pull request is merged, take checks/core-reading.json out in a pull request of its own, and the step that reads it asks the whole reading.`);
 }
 
-// The folder of the earlier starter kits, each in a folder named for its commit.
-// (fresh.mjs is given the starter kit of each pin the manifest named and of every release, to find the wording the core has left)
-function kitsOf(pins, tmp) {
+// Prepare both the earlier kits and the jump report before writing. Once the pin moves,
+// a retry following releases can find nothing to sync and skip both.
+function syncHistory(manifest, old, pin, tmp) {
+  const pins = pinsBefore(manifest, pin, tmp), before = old === pin ? pins[0] ?? null : old;
+  const releases = releasesIn(tmp);
   const kits = path.join(tmp, "kits");
-  for (const sha of new Set([...pins, ...releasesIn(tmp).map(r => r.sha)])) {
+  for (const sha of new Set([old, ...pins, ...releases.map(r => r.sha)])) {
     const to = path.join(kits, sha);
     fs.mkdirSync(to, { recursive: true });
     try { untar(to, inBare(tmp, ["archive", sha, "setup/template"], { encoding: "buffer", maxBuffer: 1 << 28 })); }
     catch { fs.rmSync(to, { recursive: true, force: true, ...RETRIED }); } // (a commit from before the starter kit: no kit to compare)
   }
-  return kits;
+  return { kits, before, jump: before && jumped(before, tmp, releases) };
 }
 
 // Every step not done, a standing one too, every difference from a fresh start, where the owner's inbox is and what its
@@ -395,7 +397,8 @@ function sync(tmp) {
   const { pin, release } = target;
   if (!past(pin, "refs/heads/main", tmp)) fail(ownMend`${pin} is not a commit of the core's main. Mend: give a commit the core's main holds (git log origin/main in a clone of the core), or give none to take what the manifest follows`);
   if (entriesOnly) checkEntries({ dir, old, pin, own, manifest }, tmp);
-  if (pin === old && !first) { samePin({ at, dir, pin, manifest }, tmp); return; }
+  const history = first ? null : syncHistory(manifest, old, pin, tmp);
+  if (pin === old && !first) { samePin({ at, dir, pin, manifest }, tmp, history); return; }
 
   fs.rmSync(dir, { recursive: true, force: true, ...RETRIED });
   fs.mkdirSync(dir, { recursive: true });
@@ -407,9 +410,9 @@ function sync(tmp) {
   const { moved } = entriesOnly ? { moved: [] } : moveCalls(pin, tmp, own);
   if (first) { console.log(`${at} written at ${pin.slice(0, 7)}, the first copy; ${manifest} names it.`); converge(dir, null, true); reportOf(at, dir, "owner-settings.mjs", ["--report"]); return; }
   sayMoved({ at, old, pin, release, manifest, moved }, tmp);
-  const kits = kitsOf([old, ...pinsBefore(manifest, pin, tmp)], tmp);
+  const { kits, jump } = history;
   converge(dir, kits);
-  sayAsks({ at, dir, old, pin }, tmp);
+  sayAsks({ at, dir, old, pin, jump }, tmp);
   report(at, dir, kits, old);
 }
 
@@ -417,14 +420,12 @@ function sync(tmp) {
 // request (#1246, point 1). A copy an older sync script moved got from it the copy and the pins alone, so this run,
 // which the sync notes ask for once, gives what that script did not: the packages, the core's files and parts, what
 // the sync asks since the pin before, read from the project's own history of its manifest, and every report.
-function samePin({ at, dir, pin, manifest }, tmp) {
+function samePin({ at, dir, pin, manifest }, tmp, { kits, before, jump }) {
   console.log(`${at} is already at ${pin}: nothing to move`);
   recordModes(dir, pin, tmp);
   install(dir);
-  const pins = pinsBefore(manifest, pin, tmp), before = pins[0] ?? null;
-  const kits = kitsOf([pin, ...pins], tmp);
   converge(dir, kits);
-  if (before) sayAsks({ at, dir, old: before, pin }, tmp);
+  if (before) sayAsks({ at, dir, old: before, pin, jump }, tmp);
   else console.log(`The pin before ${pin.slice(0, 7)} could not be read from the history of ${manifest} (no commit of it names another pin of the core's main), so what the last sync asks beyond the copy is not listed: read the entries of ${at}${FOLDER}/ dated on or after the day of the project's sync before it, and every setting only the owner gives is listed below.`);
   report(at, dir, kits, before);
 }
@@ -474,7 +475,7 @@ if (started(import.meta.url)) {
   try {
     sync(tmp);
   } catch (e) {
-    console.error(`FAIL: ${e instanceof Failure ? e.message : e.stack}`);
+    console.error(`FAIL: ${e instanceof Failure || e instanceof ReleaseHistoryError ? e.message : e.stack}`);
     process.exitCode = 1;
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true, ...RETRIED });

@@ -144,7 +144,8 @@ export function pinsBefore(manifest, pin, dir, rev = "HEAD") {
   return pins;
 }
 
-const unreadable = name => new Error(own`Git could not verify the history of ${name}. Mend: check that main and the release tags were fetched with their full history, then try again.`);
+export class ReleaseHistoryError extends Error {}
+const unreadable = name => new ReleaseHistoryError(own`Git could not verify the history of ${name}. Mend: check that main and the release tags were fetched with their full history, then try again.`);
 
 // Only an ordinary exit 1 can be a negative answer. Keep Git's own guard refusal and its mend intact.
 function readHistory(dir, name, args) {
@@ -169,7 +170,9 @@ function releaseCommit(dir, name) {
 // to a commit however the tag was made (a tag of a tag too), so a release is never anything but a commit; null where
 // it leads to none.
 export function namedReleases(dir) {
-  return git(["for-each-ref", "--format=%(refname:strip=2)", "refs/tags/"], dir).split("\n")
+  const tags = readHistory(dir, "the release tags", ["for-each-ref", "--format=%(refname:strip=2)", "refs/tags/"]);
+  if (tags === null) throw unreadable("the release tags");
+  return tags.split("\n")
     .map(name => ({ name, n: Number(RELEASE.exec(name)?.[1]) })).filter(r => Number.isSafeInteger(r.n))
     .map(r => ({ ...r, sha: releaseCommit(dir, r.name) }))
     .sort((a, b) => a.n - b.n);
@@ -201,8 +204,8 @@ export function newestRelease(pin, dir) {
 // release, so that a sync from it jumps past two at least (tasks/core-reading.md, "A project is read against the core
 // once, then for what each release changes"; #464). False where the core has cut fewer than two, or `old` is no
 // commit of main there.
-export function jumped(old, dir) {
-  const [, second] = releasesIn(dir);
+export function jumped(old, dir, releases = releasesIn(dir)) {
+  const [, second] = releases;
   return !!second && past(old, "refs/heads/main", dir) && !past(second.sha, old, dir);
 }
 

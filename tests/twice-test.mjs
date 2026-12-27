@@ -128,6 +128,17 @@ if (process.platform !== "win32") {
   ok(r.stdout.includes(`twice.mjs --fix --since ${since}\``), "the command the report gives keeps the old pin", r.stdout);
 }
 
+// The explicit pin remains readable even when the release's ancestry cannot be verified.
+{
+  const dir = project("missing-main");
+  git(core, "tag", "release-1", earlier);
+  git(core, "branch", "-m", "other");
+  const r = run(dir, ...fetched);
+  ok(r.status === 0 && r.stdout.includes(`docs/quartz.md is the core's docs/quartz.md at ${earlier.slice(0, 7)}, an earlier copy, byte for byte`),
+    "an unreadable release history leaves the independent --since comparison intact");
+  ok(r.stdout.includes("history of release-1") && r.stdout.includes("Mend:"), "the report identifies the missing release comparison and how to retry");
+}
+
 // Without the core fetched: what an earlier copy held is not found, and a pointer to a path left is listed alone.
 {
   const dir = project("unfetched");
