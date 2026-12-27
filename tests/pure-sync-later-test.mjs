@@ -93,12 +93,15 @@ const loseRelease = (nth, script, environment) => {
     const run = child.execFileSync;
     let count = 0;
     child.execFileSync = (cmd, args, options) => {
-      if (cmd === "git" && args.at(-1) === "refs/tags/release-2^{commit}" && ++count === ${nth})
+      if (process.argv[1]?.endsWith("sync.mjs") && cmd === "git" && args.at(-1) === "refs/tags/release-2^{commit}" && ++count === ${nth})
         throw Object.assign(new Error("private path"), { status: 128 });
       return run(cmd, args, options);
     };
     syncBuiltinESMExports();`;
-  return spawnSync(process.execPath, ["--import", "data:text/javascript," + encodeURIComponent(fault), script], { cwd: p, env: environment, encoding: "utf8" });
+  const preload = "data:text/javascript;base64," + Buffer.from(fault).toString("base64");
+  // The attachment report must read the history itself and lose the answer only in its child proof.
+  if (script.endsWith("attached.mjs")) return spawnSync(process.execPath, [script], { cwd: p, env: { ...environment, NODE_OPTIONS: `${environment.NODE_OPTIONS ?? ""} --import=${preload}` }, encoding: "utf8" });
+  return spawnSync(process.execPath, ["--import", preload, script], { cwd: p, env: environment, encoding: "utf8" });
 };
 const safeFailure = r => r.status === 1 && /^FAIL: Git could not verify the history of release-2\. Mend: check that main and the release tags were fetched with their full history, then try again\.$/u.test(r.stderr.trim());
 const interrupted = loseRelease(3, "core/scripts/sync.mjs", env);
@@ -113,7 +116,13 @@ try {
   opens();
   const unproved = loseRelease(1, path.join(theCore, "scripts", "pure-sync.mjs"), { ...reviewEnv, GITHUB_EVENT_PATH: event });
   ok(safeFailure(unproved) && !unproved.stdout.includes("sha="), "the proof refuses the exemption and prints only the recovery instructions on stderr");
-} finally { git(p, "remote", "set-url", "origin", origin); }
+  ok(!unproved.stdout.includes("NOT PURE"), "missing evidence is not a finding against the sync's content");
+  git(p, "branch", "-f", "main", other);
+  const report = loseRelease(1, "core/scripts/attached.mjs", { ...reviewEnv, GITHUB_EVENT_PATH: event });
+  const [completed, unread] = report.stdout.split(/^Not read, /mu);
+  ok(report.status === 0 && !completed.includes("- the sync:") && unread?.includes(`- the sync: pure-sync.mjs from the core's side stopped: ${unproved.stderr.trim()}`),
+    "the attachment report lists the child proof's retry under Not read, without advising content removal", report.stdout.match(/^- the sync: .*$/mu)?.[0]);
+} finally { git(p, "branch", "-f", "main", base); git(p, "remote", "set-url", "origin", origin); }
 const released = pure();
 ok(released.status === 0 && released.out.includes("a pure sync"), "  a sync to a release, in a project that follows the releases, is pure", released.out);
 // (it takes a commit of main that is no release only through review: the sync is made, and is no pure sync; core archive 201)

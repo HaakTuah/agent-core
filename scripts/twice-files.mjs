@@ -4,6 +4,8 @@
 // pointers in the project's own text. It reads and writes nothing itself but what git's object ids ask, and git's hash of
 // each file it compares. Node's own
 // modules and git.
+// Last line: yes
+// Done: Withhold deletion if any match is protected or the comparison is incomplete.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -83,6 +85,7 @@ function equalTo(p, byId, f, id) {
   if (f === INPUTS || hits.some(h => h.file === INPUTS || FLOOR.test(h.file)) || p.safety.has(f)) Object.assign(found, { goes: false, why: "it is the floor's text or a safety rule, which goes only on its owner's word" });
   else if (!MARKDOWN.test(f)) Object.assign(found, { goes: false, why: "it is no Markdown, which may be run or found where it stands in ways no file names" });
   else if (BY_PLACE.test(f)) Object.assign(found, { goes: false, why: "a tool may look for it where it stands" });
+  else if (p.incompleteHistory) Object.assign(found, { goes: false, why: "an unread earlier copy could identify it as protected text" });
   return found;
 }
 // The floor's text (security.md, its topics, the threat model) and the files the project's own AGENTS.md calls safety

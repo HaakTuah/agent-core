@@ -26,6 +26,8 @@
 //   ... --since <sha> [--fetched <dir>]                 with the copy's pin before the sync, the core fetched (into the
 //                                                       bare repository <dir> where the sync gives it), for the earlier copies
 // Updates also report which provider parts changed, including a retry before the new pin is committed.
+// Last line: yes
+// Done: Withhold file deletions and pointer moves when requested history cannot be verified.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -34,6 +36,7 @@ import { CORE } from "./core-address.mjs";
 import { whole } from "./core-owned.mjs";
 import { MANIFEST, readCore } from "./core-path.mjs";
 import { ownFiles } from "./own-files.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 import { ownText } from "./own-read.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { providerChanges } from "./provider-changes.mjs";
@@ -120,17 +123,19 @@ export function projectOf(root, { fetched = null, since = null } = {}) {
   const markdown = outside.filter(f => /\.md$/iu.test(f) && !whole(f) && !SKIP.test(f) && !linked({ root }, f));
   const coreMarkdown = copyFiles.filter(f => /\.md$/iu.test(f) && !/^(?:setup\/template|archive|reports|words|inventory|choices)\//u.test(f));
   const readCopy = f => ownText(path.join(copyDir, f), { root: copyDir });
-  const p = { root, own, copy, pin: line.pin, copyDir, copyFiles, copySet, copyFolders, outside, markdown, coreMarkdown, readCopy, bare: fetched, earlier: [], moved: new Map(), safety: safetyOf(own) };
+  const p = { root, own, copy, pin: line.pin, copyDir, copyFiles, copySet, copyFolders, outside, markdown, coreMarkdown, readCopy, bare: fetched, earlier: [], moved: new Map(), safety: safetyOf(own), incompleteHistory: false };
   if (fetched && line.pin) history(p, line.pin, since);
+  else if (fetched || since) p.incompleteHistory = true;
   return p;
 }
 const listCopy = dir => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter(e => e.isFile() && !/(?:^|[\\/])(?:\.packages|node_modules)(?:[\\/]|$)/u.test(e.parentPath ?? e.path)).map(e => path.relative(dir, path.join(e.parentPath ?? e.path, e.name)).split(path.sep).join("/"));
 
 // The explicit pin can still be compared when the release history is unreadable.
-function comparisonPins(bare, pin, since) {
+function comparisonPins(p, pin, since) {
   let releases = [];
-  try { releases = releasesIn(bare); }
+  try { releases = releasesIn(p.bare); }
   catch (e) {
+    p.incompleteHistory = true;
     console.log("Release comparisons are unavailable.", e instanceof ReleaseHistoryError ? e.message : "The release history could not be read.");
   }
   return [...new Set([since, ...releases.map(r => r.sha)])].filter(s => s && s !== pin && /^[0-9a-f]{40}$/u.test(s));
@@ -141,9 +146,14 @@ function comparisonPins(bare, pin, since) {
 // to null (moved, but where cannot be told).
 function history(p, pin, since) {
   const atSince = new Set();
-  for (const sha of comparisonPins(p.bare, pin, since)) {
+  for (const sha of comparisonPins(p, pin, since)) {
     let out;
-    try { out = inBare(p.bare, ["diff", "--name-status", "-z", "--find-renames=100%", sha, pin], { maxBuffer: 1 << 28 }); } catch { continue; }
+    try { out = inBare(p.bare, ["diff", "--name-status", "-z", "--find-renames=100%", sha, pin], { maxBuffer: 1 << 28 }); }
+    catch {
+      p.incompleteHistory = true;
+      console.log(ownMend`Could not compare ${sha.slice(0, 7)}. Mend: fetch the full history and try again.`);
+      continue;
+    }
     p.earlier.push(sha);
     if (sha === since) listTree(p.bare, sha).forEach(e => atSince.add(e.file));
     const parts = out.split("\0");
@@ -153,6 +163,8 @@ function history(p, pin, since) {
       if (/^[RC]\d*$/u.test(parts[i])) i += 2; else if (/^[ADMT]$/u.test(parts[i])) i += 1;
     }
   }
+  // A missing comparison could disagree about a move or identify protected text.
+  if (p.incompleteHistory) p.moved.clear();
 }
 
 // Every finding, each { line, fix } where `fix` is the exact correction, or null where it is for the auditor.

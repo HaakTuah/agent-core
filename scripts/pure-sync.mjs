@@ -300,7 +300,7 @@ for (const entry of raw(["ls-tree", "-z", head, "--", ".github/workflows/"]).spl
 }
 // (the core's main, fetched into a bare repository of its own, which every call names outright: releases.mjs)
 const dir = mkdtempSync(join(tmpdir(), "core-main-"));
-let from = "unknown";
+let from = "unknown", historyUnread = false;
 const inCore = (args) => { try { inBare(dir, args); return true; } catch { return false; } };
 try {
   inBare(dir, ["init", "-q", "--bare", dir]);
@@ -329,11 +329,14 @@ try {
 } catch (e) {
   if (!(e instanceof ReleaseHistoryError)) throw e;
   console.error(`FAIL: ${e.message}`);
-  fail.push("the core's release history could not be verified");
+  historyUnread = true;
 } finally {
   rmSync(dir, { recursive: true, force: true, ...RETRIED });
 }
 
+// attached.mjs treats NOT PURE as a fault in the sync itself. Keep genuine findings,
+// but a missing history alone proves neither a content fault nor a merge exemption.
+if (historyUnread && !fail.length) process.exit(1);
 done(from);
 
 // The reading, `from` the copy main held, for the trial's record; it ends the run.

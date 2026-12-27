@@ -16,7 +16,7 @@ import { closeness, unitsOf } from "../scripts/twice-text.mjs";
 import { findings, projectOf, report, withoutJob } from "../scripts/twice.mjs";
 import { untar } from "../scripts/releases.mjs";
 import { root, tally } from "../scripts/scratch-core.mjs";
-import { A, FLOOR, GUIDE_OLD, LONE, NEAR, OTHER, RULE, SAFE, WORKFLOW, core, earlier, fetched, git, project, run, tmp, write } from "../scripts/twice-scratch.mjs";
+import { A, FLOOR, GUIDE_OLD, LONE, NEAR, OTHER, RULE, SAFE, STALE_OLD, WORKFLOW, core, earlier, fetched, git, project, run, tmp, write } from "../scripts/twice-scratch.mjs";
 
 const { ok, done } = tally();
 
@@ -131,12 +131,29 @@ if (process.platform !== "win32") {
 // The explicit pin remains readable even when the release's ancestry cannot be verified.
 {
   const dir = project("missing-main");
-  git(core, "tag", "release-1", earlier);
+  // Only a release identifies the old pin's ordinary Markdown as protected text.
+  write(core, { "floor/topic.md": STALE_OLD });
+  git(core, "add", "-A"); git(core, "commit", "-qm", "protected"); git(core, "tag", "release-1");
+  const kept = () => fs.existsSync(path.join(dir, "docs/quartz.md")) && fs.readFileSync(path.join(dir, "docs/quartz.md"), "utf8") === STALE_OLD;
+  const ordinary = path.join(dir, "notes/zephyr-notes.md");
+  const intact = run(dir, ...fetched);
+  ok(intact.status === 0 && /docs\/quartz\.md is .*the floor's text/u.test(intact.stdout), "a release can protect an earlier file that otherwise goes");
   git(core, "branch", "-m", "other");
   const r = run(dir, ...fetched);
   ok(r.status === 0 && r.stdout.includes(`docs/quartz.md is the core's docs/quartz.md at ${earlier.slice(0, 7)}, an earlier copy, byte for byte`),
     "an unreadable release history leaves the independent --since comparison intact");
   ok(r.stdout.includes("history of release-1") && r.stdout.includes("Mend:"), "the report identifies the missing release comparison and how to retry");
+  const interrupted = run(dir, "--fix", ...fetched);
+  ok(interrupted.status === 0 && kept() && fs.existsSync(ordinary) && !/docs\/quartz\.md is .*so it goes/u.test(r.stdout),
+    "without the release comparison neither the old match nor a current match authorises deletion");
+  const claude = path.join(dir, "CLAUDE.md");
+  ok(fs.readFileSync(claude, "utf8").includes("core/old/place.md") && interrupted.stdout.includes("the job two taken out"),
+    "a missing comparison holds pointer moves while an exact workflow correction remains independent");
+  git(core, "branch", "-m", "main");
+  const retry = run(dir, "--fix", ...fetched);
+  ok(retry.status === 0 && kept() && !fs.existsSync(ordinary) && /docs\/quartz\.md is .*the floor's text/u.test(retry.stdout),
+    "with history restored --fix keeps the protected bytes and removes the ordinary duplicate");
+  ok(fs.readFileSync(claude, "utf8").includes("core/new/place.md"), "the retry can move the verified pointer");
 }
 
 // Without the core fetched: what an earlier copy held is not found, and a pointer to a path left is listed alone.
