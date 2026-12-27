@@ -45,7 +45,7 @@ import { providerChanges } from "./provider-changes.mjs";
 import { ReleaseHistoryError, fetchCore, inBare, releasesIn } from "./releases.mjs";
 import { parentFolders } from "./rule-files.mjs";
 import { started } from "./started.mjs";
-import { SKIP, filesFound, linked, listTree, safetyOf, textFiles } from "./twice-files.mjs";
+import { SKIP, UnreadTree, filesFound, linked, listTree, safetyOf, textFiles } from "./twice-files.mjs";
 import { textFound } from "./twice-text.mjs";
 
 export { blobId, filesFound } from "./twice-files.mjs"; // (the tests' way in)
@@ -255,6 +255,13 @@ function main(args) {
 
 if (started(import.meta.url)) {
   const args = inputs();
-  if (args) main(args);
-  else console.log(ownMend`No comparison was made. Mend: give each option once, with a full lowercase commit SHA after --since and a bare repository folder after --fetched.`);
+  if (!args) console.log(ownMend`No comparison was made. Mend: give each option once, with a full lowercase commit SHA after --since and a bare repository folder after --fetched.`);
+  else {
+    try { main(args); }
+    catch (e) {
+      // A failed listing stops the comparison before fix, including independent workflow edits.
+      if (!(e instanceof UnreadTree)) throw e;
+      console.log(e.message);
+    }
+  }
 }
