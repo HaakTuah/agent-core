@@ -8,7 +8,7 @@
 // Node's own modules, and gh where no workflow's event says whose account holds the repository (hostAccount).
 // Last line: yes
 // Done: greenMain must hold commits without a passing push or with a scheduled or Windows check still held on them.
-// A failed pin comparison must not decide an update, notice or reading.
+// A failed pin comparison or manifest history read must not decide an update, notice or reading.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -129,17 +129,58 @@ const ancestry = (older, newer) => ["merge-base", "--is-ancestor", older, newer]
 // Whether the commit `older` is `newer` or one it came from; false too where either is no commit there.
 export const past = (older, newer, dir) => SHA.test(older) && holds(ancestry(older, newer), dir);
 
+// A listing can omit an unresolved ref. Only a confirmed absence permits fallback.
+// Before Git 2.43 (--exists), check both the exact ref and the symbolic name.
+export function absentRef(read, ref) {
+  const result = read("show-ref", "--exists", ref);
+  if (result.error || result.stdout) return false;
+  if (result.status !== 129) return result.status === 2;
+  return [["show-ref", "--verify", "--quiet"], ["symbolic-ref", "--quiet"]].every(args => {
+    const probe = read(...args, ref);
+    return probe.status === 1 && !probe.error && !probe.stdout && !probe.stderr;
+  });
+}
+
+// A project can have its first copy before it has its first commit. A failed
+// log alone cannot distinguish that from losing access to existing commits.
+const projectRead = (...args) => gitSync(args, {
+  encoding: "utf8", env: { ...plainEnv(), GIT_NO_LAZY_FETCH: "1" }, maxBuffer: 1 << 26,
+  stdio: ["ignore", "pipe", "pipe"],
+});
+const answered = r => r.status === 0 && !r.error && !r.signal && !r.stderr;
+const manifestError = () => new ReleaseHistoryError(own`Git could not read the history of core-manifest.md. Mend: restore the project's Git history in a complete clone and try again to check whether the project needs a whole reading.`);
+
+function manifestCommits(manifest, rev) {
+  const log = projectRead("log", "--format=%H", "-n", "200", rev, "--", manifest);
+  if (!answered(log)) {
+    if (rev === "HEAD" && log.status === 128 && !log.error && !log.signal) {
+      const head = projectRead("symbolic-ref", "--quiet", "HEAD");
+      if (answered(head) && head.stdout.startsWith("refs/heads/") && absentRef(projectRead, head.stdout.trim())) return [];
+    }
+    throw manifestError();
+  }
+  // Accept only complete records, including in a SHA-256 project.
+  if (!/^(?:(?:[0-9a-f]{40}|[0-9a-f]{64})\n){0,200}$/u.test(log.stdout)) throw manifestError();
+  return [rev, ...log.stdout.split("\n").slice(0, -1)];
+}
+
+function manifestPin(manifest, commit) {
+  const found = projectRead("show", `${commit}:${manifest}`);
+  if (answered(found)) return readCore(found.stdout).pin;
+  // The path may be absent at HEAD or at a commit that deleted it.
+  const entry = projectRead("ls-tree", "-z", "--name-only", commit, "--", manifest);
+  if (answered(entry) && entry.stdout === "") return null;
+  throw manifestError();
+}
+
 // The pins the manifest named before `pin`, read from the project's history at `rev` (the sync's HEAD, the proof's
 // base), newest first, `rev` itself first: each other commit of the core's main, fetched to `dir`, that a "Core:" line
 // of it named, the first the pin before. Their kits are how the one process, and the proof that renders it, know a file
 // an earlier kit wrote and no sync since wrote again, as one before the process came (#1246, point 5).
 export function pinsBefore(manifest, pin, dir, rev = "HEAD") {
-  const run = args => { try { return gitExec(args, { encoding: "utf8", env: plainEnv(), stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }); } catch { return null; } };
-  const commits = (run(["log", "--format=%H", "-n", "200", rev, "--", manifest]) ?? "").split("\n").filter(Boolean), pins = [];
-  for (const c of [rev, ...commits]) {
-    const text = run(["show", `${c}:${manifest}`]);
-    let was = null;
-    try { was = text === null ? null : readCore(text).pin; } catch { /* (a line out of its form names no pin) */ }
+  const pins = [];
+  for (const c of manifestCommits(manifest, rev)) {
+    const was = manifestPin(manifest, c);
     if (was && was !== pin && !pins.includes(was) && pinOnLine(was, "refs/heads/main", dir)) pins.push(was);
   }
   return pins;

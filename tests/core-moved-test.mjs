@@ -53,17 +53,12 @@ const script = fileURLToPath(new URL("../scripts/core-moved.mjs", import.meta.ur
 // (`core`: a scratch core, whose address the stand-in git puts in place of the core's and then runs git itself)
 // (`runs`: for each commit of main, the host's list of the runs its push started, as text, or "fail" where the host
 // does not answer; a commit not named has none)
-function program(pin, newest, issues, args = [], follows = undefined, core = "", extra = "", repository = "someone/project", runs = {}, { fault = "", copy = "", previous = "" } = {}) {
+function program(pin, newest, issues, args = [], follows = undefined, core = "", extra = "", repository = "someone/project", runs = {}, { fault = "", copy = "", previous = "", history = "", deleted = false } = {}) {
   const dir = scratchDir("core-moved-test-");
   const bin = path.join(dir, "bin"), log = path.join(dir, "calls");
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(dir, "core-manifest.md"), manifest(pin, undefined, follows) + extra);
-  const stop = fault ? `case "$*" in *"merge-base --is-ancestor ${fault}")
-    if [ ! -f "${dir}/failed" ]; then touch "${dir}/failed"; echo private-diagnostic >&2; exit 128; fi;;
-  esac\n` : "";
-  fs.writeFileSync(path.join(bin, "git"), core
-    ? `#!/bin/sh\nprintf 'git %s\\n' "$*" >> "${log}"\n${stop}for a; do shift; [ "$a" = "https://github.com/${CORE}" ] && a="${core}"; set -- "$@" "$a"; done\nexec "${realGit}" "$@"\n`
-    : `#!/bin/sh\nprintf 'git %s\\n' "$*" >> "${log}"\nprintf '%s\\trefs/heads/main\\n' "${newest}"\n`, { mode: 0o755 });
+  let prior;
   fs.writeFileSync(path.join(dir, "issues"), issues);
   for (const [sha, list] of Object.entries(runs)) fs.writeFileSync(path.join(dir, `runs-${sha}`), list);
   fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\nprintf 'gh %s\\n' "$*" >> "${log}"\ncase "$2" in *actions/runs*) sha=$(printf %s "$2" | sed 's/.*head_sha=\\([0-9a-f]*\\).*/\\1/'); f="${dir}/runs-$sha"; [ -f "$f" ] || { echo '{"total_count":0,"workflow_runs":[]}'; exit 0; }; grep -qx fail "$f" && exit 1; cat "$f"; exit 0;; esac\n[ "$1" = api ] && cat "${path.join(dir, "issues")}"\nexit 0\n`, { mode: 0o755 });
@@ -76,12 +71,25 @@ function program(pin, newest, issues, args = [], follows = undefined, core = "",
       git("add", "core-manifest.md");
       const save = message => git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", message);
       save("previous pin");
+      prior = git("rev-parse", "HEAD").toString().trim();
+      if (deleted) {
+        git("rm", "-q", "core-manifest.md");
+        save("removed manifest");
+      }
       fs.writeFileSync(file, manifest(pin));
+      if (deleted) git("add", "core-manifest.md");
       save("current pin");
     }
     fs.mkdirSync(path.join(dir, "core"));
     fs.writeFileSync(path.join(dir, "core/f.md"), copy);
   }
+  const stopAt = history === "previous" ? `${prior}:core-manifest.md` : history || (fault && `merge-base --is-ancestor ${fault}`);
+  const stop = stopAt ? `case "$*" in *"${stopAt}")
+    if [ ! -f "${dir}/failed" ]; then touch "${dir}/failed"; echo private-diagnostic >&2; exit 128; fi;;
+  esac\n` : "";
+  fs.writeFileSync(path.join(bin, "git"), core
+    ? `#!/bin/sh\nprintf 'git %s\\n' "$*" >> "${log}"\n${stop}for a; do shift; [ "$a" = "https://github.com/${CORE}" ] && a="${core}"; set -- "$@" "$a"; done\nexec "${realGit}" "$@"\n`
+    : `#!/bin/sh\nprintf 'git %s\\n' "$*" >> "${log}"\nprintf '%s\\trefs/heads/main\\n' "${newest}"\n`, { mode: 0o755 });
   const entry = copy ? fileURLToPath(new URL("../scripts/sync.mjs", import.meta.url)) : script;
   const r = spawnSync(process.execPath, [entry, ...args], {
     cwd: dir, encoding: "utf8",
@@ -180,6 +188,18 @@ else {
   }
   const again = fault => program(c4, "", "", [c4], undefined, main, "", undefined, {}, { fault, copy: "four", previous: c1 });
   refused(again(`${c1} refs/heads/main`), "a same-pin retry cannot silently lose the previous pin", c4);
+  const withHistory = (history, next = c4, deleted = false) =>
+    program(c4, "", "", [next], undefined, main, "", undefined, {}, { copy: "four", previous: c1, history, deleted });
+  const log = "--format=%H -n 200 HEAD -- core-manifest.md";
+  for (const [failure, next] of [[log, c4], ["previous", c4], [log, c3]]) {
+    r = withHistory(failure, next);
+    refused(r, "an unreadable project history stops the sync before writing", c4);
+    ok(/Mend: .*project.*histor.*try again/iu.test(r.out) && !r.out.includes("no commit of it names"),
+      "a failed read gives a project history remedy, never a claim that no earlier pin exists", r.out);
+  }
+  r = withHistory("", c4, true);
+  ok(r.status === 0 && at(r, c4) && r.out.includes("This sync jumps"),
+    "a commit deleting the manifest does not hide an earlier pin", r.out);
   r = again("");
   ok(r.status === 0 && at(r, c4) && r.out.includes("This sync jumps"), "a same-pin retry recovers the full reading", r.out);
   // Keep release order known so the failed comparison is the pin's alone.
