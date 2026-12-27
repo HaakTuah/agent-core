@@ -11,10 +11,10 @@ Finish the most at full quality and least lifetime cost.
   "Readings taken" in the *report*. Nothing changes it. Reason: asking twice stalls work. Held in part by reading tests.
 - **A question from the owner is a question:** answer it; act on it when the owner says so.
 - **Run independent work concurrently** if faster without lower quality or higher expected
-  total cost. Orchestrators and delegates at all depths apply this to authorised builds,
-  investigations, tests, reviews, maintenance, integration preparation and releases. Respect
-  dependencies, capabilities, constraints and explicit project-owner preferences. Nothing changes it.
-  Reason: delay. Held in part by reading tests.
+  total cost. At all depths include authorised builds, investigations, tests, reviews, upkeep,
+  integration prep and releases. Respect dependencies, capabilities, limits and explicit owner
+  preferences. Advisers and orchestrators favour delegating substantial independent work
+  early to stay available. Nothing changes it. Reason: delay. Held in part by reading tests.
 - **Match effort to the task:** the cheapest approach that does it well; docs, small fixes and config in one pass.
 - **A choice that one pull request cannot reverse gets a record**.
   Weigh upkeep and access (`tasks/choices.md`).
