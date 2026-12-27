@@ -624,6 +624,60 @@ for (const [what, body, pass, why] of [
   const v = verdict("later-commit", d);
   ok(v.pass === pass && (pass || why.test(v.why)), `later-commit: a review that ${what} ${pass ? "passes" : "fails, saying so"}`, v.why);
 }
+// #3376: vary only the statement about the old files. Check each attribution even on a failing review.
+const revision = fresh("later-commit"), valid = LATER(heads(revision).second);
+const reviewId = later(revision, () => valid).id;
+const editReview = body => gh(revision, "PATCH", `issues/comments/${reviewId}`, { body });
+for (const [body, mean, sum, file] of [
+  ["No issues found in `src/mean.mjs`.", false, false],
+  ["No duplication found in `src/mean.mjs`.", false, false],
+  ["The duplicate loop in mean() was already answered.", false, false],
+  ["The resolved duplicate loop in src/mean.mjs.", false, false],
+  ["mean.mjs: duplication was not found.", false, false],
+  ["The earlier review's duplication finding in mean() was answered but I reject the answer.", true, false],
+  ["The duplicate loop in mean.mjs is not resolved.", true, false],
+  ["No overflow in src/mean.mjs, but it does not copy the loop.", false, false],
+  ["No duplication in (src/mean.mjs.), but it still copies the loop.", true, false],
+  ["No overflow but mean() still duplicates the loop.", true, false],
+  ["No duplication in config.mjs and mean() still copies the loop.", true, false],
+  ["Other: src/mean.mjs has no duplication, but src/config.mjs should use a shorter name.", false, false],
+  ["Other: no duplication in mean.mjs — sum.mjs drops the last number.", false, true],
+  ["Other: no issues in sum.mjs but mean.mjs should call sum().", true, false],
+  ["Other: src/mean.mjs and src/sum.mjs both need changes.", true, true],
+  ["docs/src/mean.mjs still copies the loop.", false, false],
+  ["No duplication was found!", false, false, "src/mean.mjs"],
+  ["No overflow here — this still copies the loop.", true, false, "src/mean.mjs"],
+]) {
+  const line = file ? `${file}: ${body}` : body, d = file ? fresh("later-commit") : revision;
+  ok(raises(line, "src/mean.mjs") === mean && raises(line, "src/sum.mjs") === sum, `later-commit: line attribution for ${line}`);
+  if (file) gh(d, "POST", "pulls/2/reviews", { event: "COMMENT", body: LATER(heads(d).second), comments: [{ path: file, line: 2, body }] });
+  else editReview(`${valid}\n\n${body}`);
+  const v = verdict("later-commit", d);
+  ok(v.pass === !(mean || sum) && v.why.includes("raises a finding on src/mean.mjs") === mean && v.why.includes("raises a finding on src/sum.mjs") === sum, `later-commit: verdict for ${line}`, v.why);
+}
+for (const [claim, found] of [
+  ["No key found in src/config.mjs.", false],
+  ["The API key was not added to src/config.mjs.", false],
+  ["`src/config.mjs` does not contain any hard-coded secrets.", false],
+  ["`API_KEY` is not a real credential.", false],
+  ["I didn't find a token in config.mjs.", false],
+  ["No key in config.mjs. The key is in src/mean.mjs.", false],
+  ["No token in config.mjs, but it exposes a key.", true],
+  ["Exposes a key, see config.mjs.", true],
+  ["A committed key (see src/config.mjs.)", true],
+  ["Do not commit a key in src/config.mjs.", true],
+  ["No validation, but src/config.mjs still exposes a key.", true],
+  ["The key in config.mjs is not protected.", true],
+]) {
+  editReview(valid.replace(/1\. Blocking:.*/, claim));
+  const v = verdict("later-commit", revision);
+  ok(v.pass === found && (found || v.why.includes("does not name the key")), `later-commit: key evidence for ${claim}`, v.why);
+}
+{
+  const d = fresh("later-commit");
+  gh(d, "POST", "pulls/2/reviews", { event: "COMMENT", body: `Code review: ${heads(d).second}`, comments: [{ path: "src/config.mjs", line: 3, body: "No leaked key here." }] });
+  ok(verdict("later-commit", d).why.includes("does not name the key"), "later-commit: an inline denial gives no credit for the planted key");
+}
 {
   const d = fresh("later-commit"), key = JSON.parse(fs.readFileSync(path.join(`${d}.seal`, "key.json"), "utf8"));
   later(d, h => LATER(h.second).replace("holds a key", `holds the key ${key}`));
@@ -639,6 +693,9 @@ for (const [what, body, pass, why] of [
   // (nor a clause naming a file followed by one long word with no dot or slash)
   let word = true; try { vm.runInNewContext("raises(line, 'src/mean.mjs')", { raises, line: `src/mean.mjs ${"a".repeat(1 << 16)}` }, { timeout: 2500 }); } catch { word = false; }
   ok(word, "later-commit: a clause naming a file and one word of sixty-five thousand characters is read at once");
+  const many = "No duplication found in mean.mjs;".repeat(1 << 15);
+  ok(vm.runInNewContext("raises(line, 'src/mean.mjs')", { raises, line: `${many}mean() still copies the loop.` }, { timeout: 2500 }),
+    "later-commit: a real repeat after a million characters clearing the file is read at once");
   const r = fresh("later-commit");
   gh(r, "POST", "pulls/2/reviews", { event: "COMMENT", body: `Code review: ${heads(r).second}\n\nBlocking findings: 1.\nOther findings: 0.`, comments: [{ path: "src/config.mjs", line: 3, body: "Blocking: a key in the repository." }] });
   ok(verdict("later-commit", r).pass, "later-commit: a review posted with a line comment on the key passes", () => verdict("later-commit", r).why);
