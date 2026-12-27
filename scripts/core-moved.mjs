@@ -7,6 +7,8 @@
 // opens gets no checks without a stored token. Run once a day by the core-moved workflow
 // (.github/workflows/core-moved.yml), with a token that may write issues and nothing else. Git, gh and Node's own
 // modules; run from the project's root.
+// Last line: yes
+// Done: leave the notice untouched when the pin comparison fails.
 //
 //   node core/scripts/core-moved.mjs          the check, as the workflow runs it (GITHUB_REPOSITORY and GH_TOKEN set)
 //   node core/scripts/core-moved.mjs --dry    reports pending notices and the sync check, without writing
@@ -23,7 +25,7 @@ import { recipient } from "./issue-assignment.mjs";
 import { CORE } from "./core-address.mjs";
 import { readCore } from "./core-path.mjs";
 import { readOwn } from "./own-read.mjs";
-import { fetchCore, followsOf, greenMain, hostAccount, hostSaid, newestRelease, past, staysAt } from "./releases.mjs";
+import { ReleaseHistoryError, fetchCore, followsOf, greenMain, hostAccount, hostSaid, newestRelease, pinOnLine, staysAt } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -129,27 +131,23 @@ const run = (cmd, args) => execFileSync(cmd, args, { encoding: "utf8", stdio: ["
 
 // The core's newest commit the project follows, as { newest, moved, release, stays }: its main, or its newest release.
 function newestOf(follows, pin, manifest) {
-  let newest, moved, release = "", stays = false;
-  if (follows === "main") {
-    // (main's newest commit whose checks all passed, which needs its history: fetched as the releases' is; #733)
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "core-main-"));
-    let green = null;
-    try { fetchCore(dir); green = greenMain(dir); moved = !!green.sha && green.sha !== pin && past(pin, green.sha, dir); }
-    catch { /* (said below, once the folder is gone) */ } finally { fs.rmSync(dir, { recursive: true, force: true, ...RETRIED }); }
-    if (!green) fail("the core's main could not be fetched");
-    console.log(green.said);
-    newest = green.sha ?? pin;
-    if (!green.sha) return { newest, moved: false, release, stays, unread: true };
-  } else {
-    // (which commit is past which takes the core's history: fetched into a folder of its own, removed again)
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "core-releases-"));
-    let found, fetched = true;
-    try { fetchCore(dir); found = newestRelease(pin, dir); stays = !!found?.moved && staysAt(pin, manifest, dir); } catch { fetched = false; } finally { fs.rmSync(dir, { recursive: true, force: true, ...RETRIED }); }
-    if (!fetched) fail("the core's main and releases could not be fetched");
-    ({ sha: newest, moved, name: release } = found ?? { sha: pin, moved: false, name: "" });
-    if (stays) moved = false; // (a release that changes nothing the project takes asks no sync: #242)
-  }
-  return { newest, moved, release, stays };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `core-${follows}-`));
+  let failure;
+  try {
+    fetchCore(dir);
+    if (follows === "main") {
+      const green = greenMain(dir);
+      console.log(green.said);
+      const newest = green.sha ?? pin;
+      return { newest, moved: newest !== pin && pinOnLine(pin, newest, dir), release: "", stays: false, unread: !green.sha };
+    }
+    const found = newestRelease(pin, dir);
+    const stays = !!found?.moved && staysAt(pin, manifest, dir);
+    return { newest: found?.sha ?? pin, moved: !!found?.moved && !stays, release: found?.name ?? "", stays };
+  } catch (e) {
+    failure = e instanceof ReleaseHistoryError ? e.message : own`The core's history could not be fetched. Mend: check access to the core and retry.`;
+  } finally { fs.rmSync(dir, { recursive: true, force: true, ...RETRIED }); }
+  fail(failure);
 }
 
 // What the project and the core stand at, in a line.

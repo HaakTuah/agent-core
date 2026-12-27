@@ -8,6 +8,7 @@
 // Node's own modules, and gh where no workflow's event says whose account holds the repository (hostAccount).
 // Last line: yes
 // Done: greenMain must hold commits without a passing push or with a scheduled or Windows check still held on them.
+// A failed pin comparison must not decide an update, notice or reading.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -20,7 +21,7 @@ import { MIB, ownText } from "./own-read.mjs";
 import { own } from "./own-mend.mjs";
 import { MODULES, THERE, leftOut } from "./reading.mjs";
 import { elsewhere, guardProcess } from "./revision.mjs";
-import { gitExec } from "./git-entry.mjs";
+import { gitExec, gitSync } from "./git-entry.mjs";
 import { entries, notesAt, quietAt } from "./sync-notes.mjs";
 import { LOOK, OWN, passed, checksAt } from "./main-checks.mjs";
 export { OWN, CUT_JOB } from "./main-checks.mjs";
@@ -139,7 +140,7 @@ export function pinsBefore(manifest, pin, dir, rev = "HEAD") {
     const text = run(["show", `${c}:${manifest}`]);
     let was = null;
     try { was = text === null ? null : readCore(text).pin; } catch { /* (a line out of its form names no pin) */ }
-    if (was && was !== pin && !pins.includes(was) && past(was, "refs/heads/main", dir)) pins.push(was);
+    if (was && was !== pin && !pins.includes(was) && pinOnLine(was, "refs/heads/main", dir)) pins.push(was);
   }
   return pins;
 }
@@ -152,9 +153,27 @@ function readHistory(dir, name, args) {
   try { return git(args, dir); }
   catch (e) {
     if (e.refused) throw e;
+    if (args[0] === "merge-base" && (e.stderr || e.stdout)) throw unreadable(name);
     if (e.status === 1 && !e.signal && !e.code) return null;
     throw unreadable(name);
   }
+}
+
+// Both revisions are required. A negative answer here can authorise a write.
+const projectPin = "the project pin";
+export const pinAncestor = (older, newer, dir) =>
+  readHistory(dir, projectPin, ancestry(older, newer)) !== null;
+
+// A manifest can name an object the fetched core does not hold. Only Git's
+// explicit answer excludes it. A failed lookup is not evidence of absence.
+export function pinOnLine(pin, line, dir) {
+  if (!SHA.test(pin)) return false;
+  const result = gitSync([`--git-dir=${dir}`, "cat-file", "--batch-check=%(objecttype)"],
+    { cwd: dir, env: plainEnv(), encoding: "utf8", input: `${pin}\n` });
+  if (result.error || result.signal || result.status !== 0 || result.stderr) throw unreadable(projectPin);
+  if (result.stdout === "commit\n") return pinAncestor(pin, line, dir);
+  if ([`${pin} missing\n`, "tree\n", "blob\n", "tag\n"].includes(result.stdout)) return false;
+  throw unreadable(projectPin);
 }
 
 function releaseCommit(dir, name) {
@@ -197,7 +216,7 @@ export function releasesIn(dir, line = "refs/heads/main") {
 // the core has cut none. A pin at or past the newest release has nothing to take: a project never goes back.
 export function newestRelease(pin, dir) {
   const [newest] = releasesIn(dir);
-  return newest ? { ...newest, moved: newest.sha !== pin && past(pin, newest.sha, dir) } : null;
+  return newest ? { ...newest, moved: newest.sha !== pin && pinOnLine(pin, newest.sha, dir) } : null;
 }
 
 // Whether a copy at `old` is older than the core's last two releases: a commit of main from before the second newest
@@ -206,7 +225,7 @@ export function newestRelease(pin, dir) {
 // commit of main there.
 export function jumped(old, dir, releases = releasesIn(dir)) {
   const [, second] = releases;
-  return !!second && past(old, "refs/heads/main", dir) && !past(second.sha, old, dir);
+  return !!second && pinOnLine(old, "refs/heads/main", dir) && !pinAncestor(second.sha, old, dir);
 }
 
 // A trial may reach further back than the usual search. Keep every newer first parent: a release job

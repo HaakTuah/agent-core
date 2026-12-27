@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { STEPS } from "../scripts/steps.mjs";
 import { FOLDER, POINTER, QUIET, entries, notesAt, quiet, quietAt } from "../scripts/sync-notes.mjs";
-import { NOTES, OWN_FILES, RELEASE, asksBetween, asksLeft, fetchCore, inBare, jumped, matters, namedReleases, newestRelease, past, releasesIn, staysAt, takenBetween } from "../scripts/releases.mjs";
+import { NOTES, OWN_FILES, RELEASE, ReleaseHistoryError, asksBetween, asksLeft, fetchCore, inBare, jumped, matters, namedReleases, newestRelease, past, releasesIn, staysAt, takenBetween } from "../scripts/releases.mjs";
 import { scratchCore, victimRepo } from "../scripts/releases-scratch.mjs";
 
 let failed = 0, count = 0;
@@ -39,6 +39,12 @@ ok(releasesIn(dir, c2).map(r => r.name).join() === "release-1", "a readable earl
 ok(newestRelease(c1, dir).name === "release-2" && newestRelease(c1, dir).sha === c3 && newestRelease(c1, dir).moved, "a pin before the newest release is behind it");
 ok(!newestRelease(c3, dir).moved && !newestRelease(c4, dir).moved, "a pin at the newest release, or past it on main, has nothing to take");
 ok(!newestRelease(side, dir).moved && !newestRelease("f".repeat(40), dir).moved, "a pin that is no commit of main moves nowhere (core.yml fails such a project by itself)");
+for (const invalid of ["not-a-commit", git(core, "rev-parse", c1 + ":n"), git(core, "rev-parse", c1 + "^{tree}")]) {
+  ok(!newestRelease(invalid, dir).moved && !jumped(invalid, dir), "a malformed pin, blob or tree is no earlier commit");
+}
+let lost;
+try { jumped(c1, path.join(tmp, "missing"), releasesIn(dir)); } catch (e) { lost = e; }
+ok(lost instanceof ReleaseHistoryError && lost.message.includes("Mend:"), "losing the repository cannot exclude a real pin");
 ok(asksBetween(c1, c3, dir).join("|") === "- **First.** Done when one.|- **Second.** Done when two." && asksBetween(c3, c4, dir).length === 0, "a sync asks what the notes gained between the two commits");
 ok(jumped(c1, dir) && !jumped(c2, dir) && !jumped(c3, dir) && !jumped(c4, dir) && !jumped(side, dir) && !jumped("f".repeat(40), dir), "a copy from before the second newest release is older than the last two, and one at it or past it, or no commit of main, is not");
 ok(asksBetween("f".repeat(40), c3, dir) === null, "notes that cannot be read give no all-clear");
