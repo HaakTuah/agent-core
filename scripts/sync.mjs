@@ -21,6 +21,7 @@
 // Last line: yes
 // Done: stop --entries before local writes on an incomplete or dirty checkout, unsafe entry,
 // unverified copy or writer, unreadable workflow or required call change.
+// Stop before writing when a pin comparison fails.
 //
 //   node core/scripts/sync.mjs              to the newest of what the project follows: the core's main at its newest
 //                                           commit whose checks all passed (greenMain), or its newest
@@ -55,7 +56,7 @@ import { readCore } from "./core-path.mjs";
 import { READ_MOST, ownFiles } from "./own-files.mjs";
 import { everyInstall, guardedStep, installed, notInstalled } from "./packages.mjs";
 import { started } from "./started.mjs";
-import { NOTES, ReleaseHistoryError, asksLeft, fetchCore, followsOf, gitDirOf, greenMain, hostSaid, inBare, jumped, newestRelease, past, pinsBefore, plainEnv, releasesIn, staysAt, untar } from "./releases.mjs";
+import { NOTES, ReleaseHistoryError, asksLeft, fetchCore, followsOf, gitDirOf, greenMain, hostSaid, inBare, jumped, newestRelease, pinAncestor, pinOnLine, pinsBefore, plainEnv, releasesIn, staysAt, untar } from "./releases.mjs";
 import { FOLDER } from "./sync-notes.mjs";
 import { writersGiven } from "./step-checks-modules.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
@@ -141,7 +142,7 @@ function greenToTake({ old, at }, tmp) {
   const green = greenMain(tmp);
   console.log(green.said);
   if (!green.sha) { console.log("nothing to sync until one has (a full SHA takes a commit of its main)"); return null; }
-  if (old && green.sha !== old && past(green.sha, old, tmp)) { console.log(`${at} at ${old.slice(0, 7)} is past it already: nothing to sync`); return null; }
+  if (old && green.sha !== old && pinAncestor(green.sha, old, tmp)) { console.log(`${at} at ${old.slice(0, 7)} is past it already: nothing to sync`); return null; }
   return { pin: green.sha, release: "" };
 }
 
@@ -360,7 +361,7 @@ function checkEntries({ dir, old, pin, own, manifest }, tmp) {
   for (const file of [manifest, ...BLOCKS.filter(f => own.listed.includes(f))]) {
     if (ownText(file, { linked: false, single: true, bound: READ_MOST }) === null) fail(ownMend`--entries cannot update ${file} safely. Mend: use a regular file with no links within the size limit`);
   }
-  if (!past(old, pin, tmp)) fail(ownMend`--entries needs an upgrade. Mend: choose the current pin or a later commit on its line`);
+  if (!pinOnLine(old, pin, tmp)) fail(ownMend`--entries needs an upgrade. Mend: choose the current pin or a later commit on its line`);
   const status = gitSync(["--no-optional-locks", "status", "--porcelain"]), repo = gitDirOf(".");
   if (status.status !== 0 || status.stdout.length || !coreIsFolder("HEAD", repo, dir)
       || entries(`HEAD:${dir}`, repo) !== entries(copyTree(old, tmp), tmp)) {
@@ -395,7 +396,7 @@ function sync(tmp) {
   const target = targetOf({ manifest, text, old, first, at }, tmp);
   if (!target) return;
   const { pin, release } = target;
-  if (!past(pin, "refs/heads/main", tmp)) fail(ownMend`${pin} is not a commit of the core's main. Mend: give a commit the core's main holds (git log origin/main in a clone of the core), or give none to take what the manifest follows`);
+  if (!pinOnLine(pin, "refs/heads/main", tmp)) fail(ownMend`${pin} is not a commit of the core's main. Mend: give a commit the core's main holds (git log origin/main in a clone of the core), or give none to take what the manifest follows`);
   if (entriesOnly) checkEntries({ dir, old, pin, own, manifest }, tmp);
   const history = first ? null : syncHistory(manifest, old, pin, tmp);
   if (pin === old && !first) { samePin({ at, dir, pin, manifest }, tmp, history); return; }

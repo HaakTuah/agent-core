@@ -3,14 +3,16 @@
 // and jq, which runs the expression gh is handed.
 //
 //   node tests/core-moved-test.mjs
-import { execFileSync, spawnSync } from "node:child_process";
+import child, { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
+import { mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { ISSUES, TITLE, body, openIssue, pinOf, plan } from "../scripts/core-moved.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { ownerOf } from "../scripts/releases.mjs";
+import { ReleaseHistoryError, jumped, ownerOf, releasesIn } from "../scripts/releases.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -51,22 +53,43 @@ const script = fileURLToPath(new URL("../scripts/core-moved.mjs", import.meta.ur
 // (`core`: a scratch core, whose address the stand-in git puts in place of the core's and then runs git itself)
 // (`runs`: for each commit of main, the host's list of the runs its push started, as text, or "fail" where the host
 // does not answer; a commit not named has none)
-function program(pin, newest, issues, args = [], follows = undefined, core = "", extra = "", repository = "someone/project", runs = {}) {
+function program(pin, newest, issues, args = [], follows = undefined, core = "", extra = "", repository = "someone/project", runs = {}, { fault = "", copy = "", previous = "" } = {}) {
   const dir = scratchDir("core-moved-test-");
   const bin = path.join(dir, "bin"), log = path.join(dir, "calls");
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(dir, "core-manifest.md"), manifest(pin, undefined, follows) + extra);
+  const stop = fault ? `case "$*" in *"merge-base --is-ancestor ${fault}")
+    if [ ! -f "${dir}/failed" ]; then touch "${dir}/failed"; echo private-diagnostic >&2; exit 128; fi;;
+  esac\n` : "";
   fs.writeFileSync(path.join(bin, "git"), core
-    ? `#!/bin/sh\nprintf 'git %s\\n' "$*" >> "${log}"\nfor a; do shift; [ "$a" = "https://github.com/${CORE}" ] && a="${core}"; set -- "$@" "$a"; done\nexec "${realGit}" "$@"\n`
+    ? `#!/bin/sh\nprintf 'git %s\\n' "$*" >> "${log}"\n${stop}for a; do shift; [ "$a" = "https://github.com/${CORE}" ] && a="${core}"; set -- "$@" "$a"; done\nexec "${realGit}" "$@"\n`
     : `#!/bin/sh\nprintf 'git %s\\n' "$*" >> "${log}"\nprintf '%s\\trefs/heads/main\\n' "${newest}"\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(dir, "issues"), issues);
   for (const [sha, list] of Object.entries(runs)) fs.writeFileSync(path.join(dir, `runs-${sha}`), list);
   fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\nprintf 'gh %s\\n' "$*" >> "${log}"\ncase "$2" in *actions/runs*) sha=$(printf %s "$2" | sed 's/.*head_sha=\\([0-9a-f]*\\).*/\\1/'); f="${dir}/runs-$sha"; [ -f "$f" ] || { echo '{"total_count":0,"workflow_runs":[]}'; exit 0; }; grep -qx fail "$f" && exit 1; cat "$f"; exit 0;; esac\n[ "$1" = api ] && cat "${path.join(dir, "issues")}"\nexit 0\n`, { mode: 0o755 });
-  const r = spawnSync(process.execPath, [script, ...args], {
+  if (copy) {
+    const git = (...args) => execFileSync(realGit, ["-C", dir, ...args]);
+    git("init", "-qb", "main");
+    if (previous) {
+      const file = path.join(dir, "core-manifest.md");
+      fs.writeFileSync(file, manifest(previous));
+      git("add", "core-manifest.md");
+      const save = message => git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", message);
+      save("previous pin");
+      fs.writeFileSync(file, manifest(pin));
+      save("current pin");
+    }
+    fs.mkdirSync(path.join(dir, "core"));
+    fs.writeFileSync(path.join(dir, "core/f.md"), copy);
+  }
+  const entry = copy ? fileURLToPath(new URL("../scripts/sync.mjs", import.meta.url)) : script;
+  const r = spawnSync(process.execPath, [entry, ...args], {
     cwd: dir, encoding: "utf8",
-    env: { PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: repository, TMPDIR: dir },
+    env: { PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: repository, TMPDIR: dir, GIT_ALLOW_PROTOCOL: "file" },
   });
-  return { status: r.status, out: r.stdout + r.stderr, calls: fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "" };
+  const read = file => fs.readFileSync(path.join(dir, file), "utf8");
+  return { status: r.status, out: r.stdout + r.stderr, calls: fs.existsSync(log) ? read("calls") : "",
+    failed: fs.existsSync(path.join(dir, "failed")), text: read("core-manifest.md"), copy: copy && read("core/f.md") };
 }
 // (its stand-ins for git and gh are shell scripts, which Windows does not run by their name; the workflow that runs
 // the program, core-moved.yml, runs on Linux)
@@ -112,6 +135,71 @@ else {
   ok(r.status === 1 && r.calls === "", "a manifest without its pin fails before anything is asked");
   r = program(c1, "", "", ["--dry"], undefined, main, "", undefined, { [c3]: green });
   ok(r.status === 0 && r.out.includes("open") && !/gh (issue|api repos\/someone)/.test(r.calls), "--dry says what it would do and calls gh for nothing but the core's checks", r.calls);
+  const releases = "| *follows* | `releases` |";
+  const update = (pin, passed, fault = "", args = [], follows = undefined) =>
+    program(pin, "", "", args, follows, main, "", undefined, { [passed]: green }, { fault, copy: gm("show", `${pin}:f.md`) });
+  const at = (result, pin, follows = undefined) =>
+    result.text === manifest(pin, undefined, follows) && result.copy === gm("show", `${pin}:f.md`);
+  const refused = (result, what, old = "", follows = undefined) => {
+    const issue = /^gh issue \w+/mu.exec(result.calls)?.[0];
+    const intact = !old || at(result, old, follows);
+    ok(result.failed && intact && !issue && result.status === 1 && mended(result.out)
+      && /Mend: .*histor/iu.test(result.out) && !/private-diagnostic|\n +at |This sync jumps/u.test(result.out),
+    what, `fault=${result.failed}, pin=${pinOf(result.text)?.slice(0, 7)}, copy=${result.copy}, issue=${issue}\n${result.out}`);
+  };
+  const pair = `${c1} ${c3}`;
+  r = update(c3, c1, pair);
+  refused(r, "an unreadable comparison must not roll back the newer copy or manifest", c3);
+  r = update(c3, c1);
+  ok(r.status === 0 && at(r, c3) && r.out.includes("past it already"), "retry confirms the installed copy is ahead", r.out);
+  r = update(c3, c1, "", [c1]);
+  ok(r.status === 0 && at(r, c1), "a full SHA can deliberately select the older commit", r.out);
+  r = update(c1, c3);
+  ok(r.status === 0 && at(r, c3), "a genuine negative comparison permits the forward update", r.out);
+  r = update(c3, c3);
+  ok(r.status === 0 && at(r, c3) && r.out.includes("already at"), "equality keeps the same-pin sync", r.out);
+  gm("tag", "release-2", c3);
+  for (const follows of [undefined, releases]) {
+    const notice = fault => program(c1, "", line(12, BOT, TITLE), [], follows, main, "", undefined, { [c3]: green }, { fault });
+    r = notice(pair);
+    refused(r, `${follows ?? "main"} leaves the open notice untouched on comparison failure`);
+    r = notice("");
+    ok(r.status === 0 && /gh issue edit 12/u.test(r.calls), "with history restored the notice is updated", r.out);
+  }
+  r = update(c1, c3, pair, [], releases);
+  refused(r, "an unreadable release comparison cannot report a current copy", c1, releases);
+  r = update(c1, c3, "", [], releases);
+  ok(r.status === 0 && at(r, c3, releases), "retry takes the release", r.out);
+  gm("tag", "release-1", c2);
+  const c4 = commit("four");
+  for (const [old, next, fault, jump] of [[c1, c4, `${c1} refs/heads/main`, true], [c4, c3, `${c2} ${c4}`, false]]) {
+    r = update(old, next, fault, [next]);
+    refused(r, "missing reading evidence stops before changing either file", old);
+    r = update(old, next, "", [next]);
+    ok(r.status === 0 && at(r, next) && r.out.includes("This sync jumps") === jump, "retry gives the correct reading advice", r.out);
+  }
+  const again = fault => program(c4, "", "", [c4], undefined, main, "", undefined, {}, { fault, copy: "four", previous: c1 });
+  refused(again(`${c1} refs/heads/main`), "a same-pin retry cannot silently lose the previous pin", c4);
+  r = again("");
+  ok(r.status === 0 && at(r, c4) && r.out.includes("This sync jumps"), "a same-pin retry recovers the full reading", r.out);
+  // Keep release order known so the failed comparison is the pin's alone.
+  const dir = path.join(main, ".git"), run = child.execFileSync, known = releasesIn(dir);
+  for (const fault of [{ status: 128 }, { status: 1, code: "ETIMEDOUT" }, { status: 1, stderr: "error" }]) {
+    let compared = false, error;
+    const stub = mock.method(child, "execFileSync", (cmd, args, options) => {
+      if (cmd === "git" && args.slice(-4).join(" ") === `merge-base --is-ancestor ${c2} ${c3}`) {
+        compared = true;
+        throw Object.assign(new Error(), fault);
+      }
+      return run(cmd, args, options);
+    });
+    syncBuiltinESMExports();
+    try { jumped(c3, dir, known); }
+    catch (e) { error = e; }
+    finally { stub.mock.restore(); syncBuiltinESMExports(); }
+    ok(compared && error instanceof ReleaseHistoryError && /Mend: .*histor/iu.test(error.message) && !jumped(c3, dir),
+      "a failed comparison at the newest release cannot invent a full reading", JSON.stringify(fault));
+  }
   removeScratch(main);
   // A project that follows the releases: the stand-in git answers every call alike, so the core it shows has no
   // release, and with none cut there is nothing to take, whatever main holds (the releases themselves: releases-test.mjs).
