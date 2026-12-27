@@ -30,7 +30,12 @@ try {
   // (the kit and its readers at this pin, with no installer for the missing-packages case below)
   for (const part of ["scripts", "setup", "floor", "roles", "tasks", "tools", "kinds"])
     fs.cpSync(path.join(here, "..", part), path.join(dir, "core", part), { recursive: true, filter: f => path.basename(f) !== "install.mjs" });
-  fs.cpSync(path.join(here, "..", ".packages"), path.join(dir, "core/.packages"), { recursive: true, filter: parserLeftOut });
+  // The test-on-base runner links node_modules. Copy the install itself before changing
+  // packages in the fixture, without following links inside it.
+  const packages = path.join(here, "..", ".packages"), modules = path.join(packages, "node_modules");
+  const local = path.join(dir, "core/.packages/node_modules");
+  fs.cpSync(packages, path.dirname(local), { recursive: true, filter: f => f !== modules && parserLeftOut(f) });
+  fs.cpSync(fs.realpathSync(modules), local, { recursive: true });
   fs.copyFileSync(path.join(here, "..", ".gitignore"), path.join(dir, "core/.gitignore")); // (the copy's own: the installed packages, each install's, are no file of the project's)
   put("AGENTS.md", `# A project\n\n${SAID}.\n`);
   put("SECURITY.md", "# Security\n\n**3. The protected files,** here, **the rule files:** `docs/a.md`;\n");
@@ -129,6 +134,7 @@ try {
   // (the packages the core installs beside its copy are no code of the project's, and git does not track them: a
   // pattern that reaches them reads none)
   const block = `${Array.from({ length: 10 }, (_, i) => `const value${i} = compute(${i}, "a string long enough to make the run count");`).join("\n")}\n`;
+  fs.mkdirSync(path.join(local, "a"));
   put("core/.packages/node_modules/a/dist/one.js", block); put("core/.packages/node_modules/a/dist/two.js", block);
   put("checks/code.json", `${JSON.stringify({ baseline: "checks/code-baseline.json", code: ["*.js"], prose: [], proseFromSecurity: false })}\n`);
   g("add", "-A");
@@ -167,10 +173,11 @@ try {
   r = check({}, "--first");
   ok(r.status === 0 && !Object.keys(JSON.parse(fs.readFileSync(path.join(dir, held), "utf8")).windows).length,
     "verified references add no debt to a new project", r.out);
-  const marked = path.join(dir, "core/.packages/node_modules/marked");
+  // A faulty first baseline must not license a copy in the remaining cases.
+  put(held, JSON.stringify({ windows: {} }));
+  const marked = path.join(local, "marked");
   fs.renameSync(marked, marked + "-aside");
-  r = check();
-  fs.renameSync(marked + "-aside", marked);
+  try { r = check(); } finally { fs.renameSync(marked + "-aside", marked); }
   ok(r.status === 1 && mended(r.out) && /^FAIL: a new copy: .*docs\//m.test(r.out), "without the Markdown reader the ordinary check still runs", r.out);
   r = refs(`“${long}” in \`${target}\`\n`, "", `## ${long}\n`);
   ok(r.status === 0 && /no new copies \(0 old/.test(r.out), "a title long enough to match its heading points to that one source", r.out);
