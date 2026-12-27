@@ -40,7 +40,7 @@ With none of these, a new chat in its editor is handed the brief.
   read on 27 December 2026). IDE 1.7.76+ uses `kiroAgent.compaction.autoCompactionThreshold`
   (0–80%, model default if unset). Zero does not disable compaction. Changes apply to new or
   reopened chats. In CLI 3.3.0+ V3 sessions, `compaction.autoCompactionThreshold` defaults
-  to 80%. The workspace's `.kiro/settings/cli.json` overrides the global setting.
+  to 80%. A workspace threshold overrides the global setting.
   A Post Compaction hook (IDE 1.4.121+, CLI 3.1.0+) can restate the hand-off after the
   summary replaces older history. Its output joins the conversation ("Hook types",
   kiro.dev, read on 5 December 2026). The starter kit supplies neither threshold nor hook
