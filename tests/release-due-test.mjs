@@ -17,7 +17,7 @@ import { PARTS, STEP, verifyFixtures } from "../scripts/trial-fixtures.mjs";
 import { DUE, dueNow, plan } from "../scripts/look.mjs";
 import { follows } from "../scripts/merge-line.mjs";
 import { RUN_FIELDS } from "../scripts/main-checks.mjs";
-import { trialRecord } from "../scripts/release-trial.mjs";
+import { RECORD_HOLD, trialRecord } from "../scripts/release-trial.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -146,6 +146,63 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
   const windowsFault = { ...healthy, [windows]: list({ id: 17, created_at: times.started_at }),
     [jobs]: { total_count: 2, jobs: [{ ...passed, id: 1, name: "upgrade (windows-latest, older-pre, the release)", conclusion: "failure" },
       { ...passed, id: 2, name: "upgrade (windows-latest, older-pre, main)" }] } };
+  // The look has two possible destinations. Check the action and the instruction the builder receives.
+  const noticeFor = (attempt, answers, target) => {
+    const [finding] = dueNow({}, [() => look(host(attempt, PARTS, answers))]);
+    const decide = issue => plan(finding.what, issue, finding.unread);
+    const open = decide({ state: "open", body: "renew" });
+    if (!target) return open === "nothing" && decide() === "nothing" && finding.unread && !finding.what;
+    const main = "main's newest commit whose checks all passed", same = "the same commit after its checks pass";
+    const onMain = target === "main";
+    return open === "update" && decide() === "open" && finding.what?.includes(RECORD_HOLD)
+      && finding.what.includes(onMain ? main : same) && !finding.what.includes(onMain ? same : main)
+      && finding.what.includes(onMain ? "a renewed trial" : "fresh reading and record on " + tried);
+  };
+  const attempts = (row, other = check) => ({ ...healthy, [checks(tried)]: list(row, other), [tests(tried)]: list(row, full) });
+  const failedPush = { ...push, conclusion: "failure" }, failedCheck = { ...check, conclusion: "failure" };
+  ok(noticeFor(failedPush, attempts(failedPush), "main"),
+    "a failed newer attempt of the recorded push calls for renewal on green main");
+  ok(noticeFor(push, attempts(push, failedCheck), "main"),
+    "a superseding success cannot send a builder back to a commit whose other push failed");
+  const recovered = { ...push, run_attempt: 3 };
+  ok(noticeFor(recovered, attempts(recovered), "tried") && noticeFor(push, replaced, "tried"),
+    "a passing retry clears the fault but requires a fresh record on the tried commit");
+  ok(noticeFor(push, { ...windowsFault, ...replaced, [windows]: windowsFault[windows] }, "main"),
+    "a proven Windows fault takes precedence over successful supersession");
+  ok(noticeFor(push, { ...fullFault, [checks(tried)]: list(push, check), [tests(tried)]: list(push, { ...full, conclusion: "failure" }) }, "main"),
+    "a proven full-test fault takes precedence over successful supersession");
+  const projected = ({ id, path, event, status, conclusion, display_title = null, run_started_at }) =>
+    ({ id, path, event, status, conclusion, display_title, run_started_at });
+  for (const [row, target] of [[failedPush, "main"], [recovered, "tried"]])
+    ok(noticeFor(row, { ...attempts(row), [tests(tried)]: list(projected(row), projected(full)) }, target),
+      "the projected tests list confirms the " + row.conclusion + " without repeating attempt or SHA");
+  const denied = { ...fixture, conclusion: "failure" };
+  const tipPush = { ...fixture, id: 19, head_sha: ran.tip };
+  const tipFull = fullFault[tests(ran.tip)].workflow_runs[0];
+  const tipResults = row => ({ ...fullFault, [checks(ran.tip)]: list(tipCheck, tipPush), [tests(ran.tip)]: list(row, tipFull) });
+  for (const [name, row, answers] of [
+    ["failure on the recorded success", denied, attempts(denied)],
+    ["a stale successful push list", push, healthy],
+    ["the same attempt both failed and passed", push, attempts(failedPush)],
+    ["a different fixture retry", recovered, attempts(push)],
+    ["a missing main comparison for a failed retry", failedPush, { ...attempts(failedPush), [checks(ran.tip)]: null }],
+    ["a separate failed push with main also red", push, { ...attempts(push, failedCheck), [checks(ran.tip)]: list({ ...tipCheck, conclusion: "failure" }) }],
+    ["a conflicting full listing", failedPush, { ...attempts(failedPush), [tests(tried)]: list(push, full) }],
+    ["a wrong head", fixture, { ...fullFault, [tests(ran.tip)]: list({ ...full, id: 16 }) }],
+    ["a full run also on main", fixture, { ...fullFault, [tests(ran.tip)]: list({ ...full, head_sha: ran.tip }) }],
+    ["a full run also listed as a push", fixture, { ...fullFault, [tests(ran.tip)]: list({ ...full, id: check.id, head_sha: ran.tip }) }],
+    ["a full run with the tip push's ID", fixture, { ...fullFault, [tests(tried)]: list(fixture, { ...full, id: tipCheck.id, conclusion: "failure" }) }],
+    ["an extra tests push", fixture, { ...healthy, [tests(tried)]: list(fixture, full, { ...fixture, id: 23 }) }],
+    ["a changed push ID on main", fixture, tipResults({ ...tipPush, id: 23 })],
+    ["an opposing result for main's push", fixture, tipResults({ ...tipPush, conclusion: "failure" })],
+    ["another repository's retry", { ...failedPush, repository: { ...repo, id: 1 } }, attempts(failedPush)],
+    ["a wrong head repository", fixture, attempts({ ...fixture, head_repository: { ...repo, id: 1 } })],
+    ["a different start for the same retry", failedPush, { ...attempts(failedPush), [tests(tried)]: list({ ...failedPush, run_started_at: times.started_at }, full) }],
+    ["a pending full run beside conflicting push results", failedPush, { ...attempts(failedPush), [tests(tried)]: list(push, { ...full, status: "queued", conclusion: null }) }],
+  ]) ok(noticeFor(row, answers), "the look leaves the notice untouched on " + name);
+  ok(noticeFor(fixture, tipResults(tipPush), "main"), "main's tests push can legitimately appear in both listings");
+  ok(noticeFor(fixture, fullFault, "main") && action(healthy) === "close",
+    "consistent, distinct full runs restore the renewal decision and a later pass allows closure");
   for (const [why, answers, missing] of [
     ["tip push", pushFault, checks(ran.tip)], ["tried push", pushFault, checks(tried)],
     ["Windows runs", windowsFault, windows], ["Windows jobs", windowsFault, jobs],
@@ -334,10 +391,10 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
 // ---- a fault of the commit tried's own (#2376, point 2) ----
 {
   const R = "example-owner/example-core", T = "b".repeat(40), H = "c".repeat(40), since = "2026-11-13T11:00:00Z";
-  const runs = (conclusion, id = 1) => ({ total_count: 1, workflow_runs: [{ id, name: "tests", path: ".github/workflows/tests.yml", status: conclusion ? "completed" : "in_progress", conclusion }] });
+  const runs = (conclusion, id = 2001) => ({ total_count: 1, workflow_runs: [{ id, name: "tests", path: ".github/workflows/tests.yml", status: conclusion ? "completed" : "in_progress", conclusion }] });
   const leg = (conclusion, of = "the release", part = "older-pre") => ({ name: `upgrade (windows-latest, ${part}, ${of})`, status: conclusion ? "completed" : "in_progress", conclusion });
   const asked = [];
-  const askOf = ({ tried = runs("success"), tip = runs("success", 2), release = [], jobs = {}, full = {} } = {}) => route => {
+  const askOf = ({ tried = runs("success"), tip = runs("success", 2002), release = [], jobs = {}, full = {} } = {}) => route => {
     asked.push(route);
     const inFull = /^repos\/example-owner\/example-core\/actions\/workflows\/tests\.yml\/runs\?head_sha=([0-9a-f]{40})&branch=main&per_page=100(?:&page=(\d+))?$/.exec(route);
     if (inFull) {
@@ -407,35 +464,39 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
   ok(fault({ release: twoRuns, jobs: { 2: [leg("failure"), leg(null, "main")], 3: again }, tried: runs("failure") }) === null,
     "a later pass does not override the wait for a finished comparison on main");
   const fullOf = (event, conclusion, status = "completed") => ({ path: ".github/workflows/tests.yml", event, status, conclusion, id: 5, display_title: "tests", run_started_at: "2026-11-14T00:00:00Z" });
-  ok(fault({ full: { [T]: [fullOf("workflow_dispatch", "failure")], [H]: [fullOf("schedule", "success")] } })?.join() === "the tests in full (their hand-started run): failure",
+  const onTip = row => ({ ...row, id: 2003 });
+  ok(fault({ full: { [T]: [fullOf("workflow_dispatch", "failure")], [H]: [onTip(fullOf("schedule", "success"))] } })?.join() === "the tests in full (their hand-started run): failure",
     "so are its tests in full failed where main's newest passed them: a trial may start while they still run");
-  ok(fault({ full: { [T]: [fullOf("workflow_dispatch", "failure")], [H]: [fullOf("schedule", "failure")] } }) === null
+  ok(fault({ full: { [T]: [fullOf("workflow_dispatch", "failure")], [H]: [onTip(fullOf("schedule", "failure"))] } }) === null
     && fault({ full: { [T]: [fullOf("workflow_dispatch", "failure")] } }) === null
-    && fault({ full: { [T]: [fullOf("workflow_dispatch", null, "in_progress")], [H]: [fullOf("schedule", "success")] } }) === null,
+    && fault({ full: { [T]: [fullOf("workflow_dispatch", null, "in_progress")], [H]: [onTip(fullOf("schedule", "success"))] } }) === null,
     "but not where main's newest failed them too or has not run them in full yet, nor while they still run on the commit tried");
-  const pass = fullOf("schedule", "success"), fail = fullOf("schedule", "failure");
+  const pass = onTip(fullOf("schedule", "success")), fail = fullOf("schedule", "failure");
   const fullFault = (tried, tip = [pass]) => fault({ full: { [T]: tried, [H]: tip } });
+  ok(fullFault([fail], [{ ...pass, id: fail.id }]) === null, "full tests on different commits cannot share an ID");
   ok(fullFault([]) === null, "where main's newest passed the tests in full, no such run on the commit tried is no failure");
   ok(fullFault([fullOf("schedule", null)]) === null && fullFault([{ ...fail, status: null }]) === null,
     "an unreadable conclusion or status on the commit tried proves no failure even where main's newest passed");
-  const pushes = Array.from({ length: 100 }, (_, i) => ({ ...fullOf("push", "success"), id: i + 10 }));
+  const pulls = Array.from({ length: 100 }, (_, i) => ({ ...fullOf("pull_request", "success"), id: i + 10 }));
+  ok(fullFault([...pulls, fail], [{ ...pass, id: pulls[0].id }]) === null,
+    "a full run cannot reuse a different commit's run ID from a prior page");
   const reason = "the tests in full (their hourly run): failure";
-  ok(fullFault([...pushes, fullOf("schedule", null, 300)]) === null,
+  ok(fullFault([...pulls, fullOf("schedule", null, 300)]) === null,
     "a numeric status on page two is no finished failure");
-  ok(fullFault([...pushes, fullOf("schedule", {})]) === null,
+  ok(fullFault([...pulls, fullOf("schedule", {})]) === null,
     "an object for a completed run's conclusion on page two is no failure");
   ok(["", "unknown", "../failure", "<b>", ["failure"], "x".repeat(2000)].every(c => fullFault([fullOf("schedule", c)]) === null)
     && fullFault([{ ...fail, status: "unknown" }]) === null,
     "an unknown status or conclusion never becomes the reason for a renewed trial");
   ok(fullFault([fullOf("schedule", "timed_out")])?.join() === "the tests in full (their hourly run): timed_out",
     "a completed timeout still counts");
-  ok(fullFault([...pushes, fail])?.join() === reason && fullFault([fail], [...pushes, pass])?.join() === reason,
+  ok(fullFault([...pulls, fail])?.join() === reason && fullFault([fail], [...pulls, pass])?.join() === reason,
     "the full run can be on the second page of either commit's tests");
   const rerun = { ...pass, id: 4, run_started_at: "2026-11-15T00:00:00Z" };
-  const first = [fail, ...pushes.slice(1)];
+  const first = [fail, ...pulls.slice(1)];
   ok(fullFault([...first, first.at(-1)]) === null,
     "a repeated run between pages can hide a later pass on the commit tried even with the same total");
-  ok(fullFault([fail], [pass, ...pushes.slice(1), pushes.at(-1)]) === null,
+  ok(fullFault([fail], [pass, ...pulls.slice(1), pulls.at(-1)]) === null,
     "a repeated run between pages can hide a later failure on main too");
   ok(fullFault([fail, fail]) === null && [0, "5", null, 2 ** 53].every(id => fullFault([{ ...fail, id }]) === null),
     "a single page needs distinct positive run numbers too");
@@ -445,12 +506,12 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
   ok(fullFault(first)?.join() === reason && fullFault([...first, rerun]) === null,
     "a pass on a later page that started more recently clears a failure on the first page");
   ok(fullFault(page => page === 1 ? { total_count: 101, workflow_runs: first } : null) === null
-    && fullFault([fail], page => page === 1 ? { total_count: 101, workflow_runs: [pass, ...pushes.slice(1)] } : null) === null,
+    && fullFault([fail], page => page === 1 ? { total_count: 101, workflow_runs: [pass, ...pulls.slice(1)] } : null) === null,
     "an unreadable later page on either commit leaves the comparison unproven");
   ok([undefined, -1, 2, "1", "<b>", "../"].every(total_count => fullFault(() => ({ total_count, workflow_runs: [fail] })) === null)
     && fullFault(page => page === 1 ? { total_count: 101, workflow_runs: first } : { total_count: 100, workflow_runs: [fail] }) === null,
     "a missing, malformed or changing count or a short list proves no failure");
-  const endingInFailure = n => [...Array.from({ length: n - 1 }, (_, i) => ({ ...pushes[0], id: n - i })), { ...fail, id: 1 }];
+  const endingInFailure = n => [...Array.from({ length: n - 1 }, (_, i) => ({ ...pulls[0], id: n - i })), { ...fail, id: 1 }];
   asked.length = 0;
   ok(fullFault(endingInFailure(1000))?.join() === reason
     && asked.filter(r => r.includes(`/workflows/tests.yml/runs?head_sha=${T}`)).at(-1).endsWith("&page=10"),

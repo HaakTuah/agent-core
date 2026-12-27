@@ -25,7 +25,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CORE } from "./core-address.mjs";
+import { CORE, CORE_ID } from "./core-address.mjs";
 import { aBranch, aCommit, aLogin, aRepository, oneLine, parseBounded } from "./guards.mjs";
 import { LARGEST, linesOf } from "./queue.mjs";
 import { RECORD_HOLD, TRIAL, TRIAL_BRANCH, trialAt } from "./release-trial.mjs";
@@ -145,25 +145,53 @@ const RESULTS = [...DONE, "failure", "timed_out", "cancelled", "action_required"
 const finished = r => r?.status === "completed" && RESULTS.includes(r.conclusion);
 const readable = r => finished(r) || (typeof r?.status === "string" && /^\w+$/u.test(r.status) && going(`: ${r.status}`));
 
-// A recorded fixture is itself a successful tests push. Both listings for the tried
-// commit include that run. The same id cannot also belong to a run on main's tip.
-function agreesWithFixture(rows, sha, record) {
-  if (!record) return true;
-  if (sha !== record.commit) return !rows.some(r => r.id === record.run);
-  const tests = rows.filter(r => r.path === TESTS && r.event === "push");
-  const [run] = tests;
-  return tests.length === 1 && run.id === record.run && finished(run) && run.conclusion === "success"
-    && (run.run_attempt === undefined || run.run_attempt === record.attempt);
+const fromCore = repo => repo?.id === CORE_ID && repo.full_name === CORE;
+
+// The record proves a success on that attempt alone. A failed retry can justify
+// renewal but cannot qualify as a successful fixture (trial-fixtures.mjs).
+function failedRetry(r, record) {
+  return finished(r) && !DONE.includes(r.conclusion) && r.id === record.run && Number.isSafeInteger(r.run_attempt)
+    && r.run_attempt > record.attempt && r.path === TESTS && r.event === "push" && r.head_sha === record.commit
+    && r.head_branch === "main" && fromCore(r.repository) && fromCore(r.head_repository);
 }
 
-function pushChecks(list, sha, record) {
+function currentAttempt(record, ask) {
+  // Keep the response for comparison, so a retry cannot change between two reads.
+  let answer;
+  const success = fixturePush(record.commit, route => { answer = ask(route); return answer; });
+  const list = parseBounded(answer);
+  const rows = list?.workflow_runs;
+  if (!Array.isArray(rows) || list.total_count !== 1 || rows.length !== 1) return null;
+  const [r] = rows;
+  if (success) return success.run === record.run && success.attempt >= record.attempt ? r : null;
+  return failedRetry(r, record) ? r : null;
+}
+
+function atCommit(r, sha) {
+  return (r.head_sha === undefined || r.head_sha === sha) && (r.head_branch === undefined || r.head_branch === "main");
+}
+
+function pushChecks(list, sha) {
   const rows = list?.workflow_runs;
   if (!Array.isArray(rows) || list.total_count !== rows.length || rows.length > 100 || !distinctIds(rows)) return null;
   if (rows.some(r => typeof r.path !== "string" || !r.path.trim() || !readable(r)
-    || (r.event !== undefined && r.event !== "push") || (r.head_sha !== undefined && r.head_sha !== sha))) return null;
-  if (!agreesWithFixture(rows, sha, record)) return null;
+    || (r.event !== undefined && r.event !== "push") || !atCommit(r, sha))) return null;
   const reasons = held(list);
-  return reasons.some(waiting) ? null : reasons;
+  return reasons.some(waiting) ? null : { sha, rows, reasons };
+}
+
+// The tests listing projects away some push fields. Compare everything it
+// supplies against the push, including the attempt when available.
+function samePush(r, push) {
+  return r.event === "push" && push.path === TESTS && r.id === push.id && r.status === push.status
+    && r.conclusion === push.conclusion && (r.run_attempt === undefined || r.run_attempt === push.run_attempt)
+    && (r.run_started_at === undefined || timeOf(r.run_started_at) === timeOf(push.run_started_at))
+    && (r.repository === undefined || fromCore(r.repository)) && (r.head_repository === undefined || fromCore(r.head_repository));
+}
+
+function matchesAttempt(original, current) {
+  const tests = original.rows.filter(r => r.path === TESTS);
+  return tests.length === 1 && tests[0].run_attempt === current.run_attempt && samePush(tests[0], current);
 }
 
 // #2376, point 2: why the commit tried, `tried`, has a fault of its own that main's newest commit, `tip`, is clear of, so
@@ -175,31 +203,47 @@ function pushChecks(list, sha, record) {
 // failure (windowsAfter). The reasons, or null where there is none, a check is still going, or a list was not read
 // whole: a reading never makes a trial due. Only a repository's name, two whole SHAs and a run's number reach gh's route.
 export function faultOf(repo, tried, tip, since, ask = ghApi) {
-  const reasons = renewalFaults(repo, tried, tip, since, ask);
-  return reasons?.length ? reasons : null;
+  return renewal(repo, tried, tip, since, ask)?.fault ?? null;
 }
 
-// The look needs to distinguish a confirmed negative ([]) from missing evidence (null).
-function renewalFaults(repo, tried, tip, since, ask, record = null) {
+// Choose one destination only after comparing the observations of each run.
+// A fresh record cannot mend a fault main has cleared. Neither decision permits a cut.
+function renewal(repo, tried, tip, since, ask, record = null) {
   const changed = timeOf(since);
   if (!aRepository(repo) || !aCommit(tried) || !aCommit(tip) || changed === null) return null;
-  if (tried === tip) return [];
+  const current = record && currentAttempt(record, ask);
+  if (record && !current) throw new Error("the current fixture attempt could not be confirmed");
+  const superseded = current?.conclusion === "success" && current.run_attempt > record.attempt
+    ? { run: current.id, attempt: current.run_attempt } : null;
+  const settled = { fault: null, superseded };
+  if (tried === tip) return settled;
   const read = route => { try { return parseBounded(ask(route)); } catch { return undefined; } };
+  const reasons = compareChecks(repo, tried, tip, changed, read, current, superseded);
+  if (!reasons) return null;
+  return reasons.length ? { fault: reasons, superseded: null } : settled;
+}
+
+function compareChecks(repo, tried, tip, changed, read, current, superseded) {
   const pushed = sha => read(`repos/${repo}/actions/runs?head_sha=${sha}&branch=main&event=push&per_page=100`);
-  const main = pushed(tip);
-  const onMain = pushChecks(main, tip, record);
-  if (!onMain) return null;
-  if (onMain.length) return [];
-  const original = pushed(tried);
-  const pushedFaults = pushChecks(original, tried, record);
-  if (!pushedFaults) return null;
-  if (!distinctIds([...main.workflow_runs, ...original.workflow_runs])) return null;
+  const before = pushed(tried), after = pushed(tip);
+  // Even on its own, a verified successful retry invalidates the previous record.
+  if (before === undefined && after === undefined && superseded) return [];
+  const original = pushChecks(before, tried), main = pushChecks(after, tip);
+  if (!original || !main || !distinctIds([...original.rows, ...main.rows])) return null;
+  if (current && !matchesAttempt(original, current)) return null;
+  // Neither commit is a destination for a replacement while both pushes fail.
+  if (main.reasons.length) return superseded && original.reasons.length ? null : [];
+  return faults(repo, original, main, changed, read);
+}
+
+function faults(repo, original, main, changed, read) {
   const windows = windowsAfter(repo, changed, read);
-  // A paired comparison still in progress holds the decision. Otherwise a known
-  // fault suffices, even when another independent source could not be read.
+  // An unfinished paired comparison holds the decision. Otherwise an independent
+  // fault suffices if a source is missing. Contradictory observations do not.
   if (windows === undefined) return null;
-  const full = fullFault(repo, tried, tip, read, record);
-  const reasons = [...pushedFaults, ...(full ?? []), ...(windows ?? [])];
+  const full = fullFault(repo, original, main, read);
+  if (full === undefined) return null;
+  const reasons = [...original.reasons, ...(full ?? []), ...(windows ?? [])];
   return !reasons.length && (full === null || windows === null) ? null : reasons;
 }
 
@@ -209,30 +253,47 @@ function distinctIds(rows) {
 }
 
 // A missing run can hide a later retry. runsAt checks counts and distinct IDs across pages but hands a
-// single page back as it came. Check the fields that classify runs before inFull, then the results it uses.
+// single page back as it came. First check the fields that classify runs.
 function readableTests(list) {
   const runs = list?.workflow_runs;
   if (!Array.isArray(runs) || runs.length !== list.total_count) return false;
   if (runs.length <= 100 && !distinctIds(runs)) return false;
-  if (runs.some(r => r.path !== TESTS || !["push", "pull_request", "workflow_dispatch", "schedule"].includes(r.event)
-      || (r.event === "workflow_dispatch" && typeof r.display_title !== "string"))) return false;
-  return inFull(list).every(r => finished(r) && timeOf(r.run_started_at) !== null);
+  return runs.every(r => r.path === TESTS && ["push", "pull_request", "workflow_dispatch", "schedule"].includes(r.event)
+    && (r.event !== "workflow_dispatch" || typeof r.display_title === "string"));
 }
 
-// The tests in full of the commit tried, as fullRun reads them, where their newest run finished other than passed and
-// those of main's newest passed: null where a necessary list is unread or unfinished.
-function fullFault(repo, tried, tip, read, record) {
-  const full = sha => {
-    const list = runsAt(`repos/${repo}${TEST_RUNS}head_sha=${sha}&branch=main`, read);
-    if (!readableTests(list) || !agreesWithFixture(list.workflow_runs, sha, record)) return undefined;
-    return fullRun(list);
-  };
-  const why = full(tried);
-  if (why === undefined) return null;
-  if (typeof why !== "string" || !why.startsWith("the tests in full (")) return [];
-  const main = full(tip);
-  if (main === undefined) return null;
-  return main === null ? [oneLine(why).slice(0, 120)] : [];
+const settledTests = list => inFull(list).every(r => finished(r) && timeOf(r.run_started_at) !== null);
+
+// The lists overlap exactly on the tests pushes of this commit.
+function consistentTests(list, push, other) {
+  const runs = list.workflow_runs;
+  if (!distinctIds([...runs, ...other.rows])) return false;
+  const byId = new Map(push.rows.map(r => [r.id, r]));
+  for (const row of runs) {
+    if (!atCommit(row, push.sha)) return false;
+    const pushed = byId.get(row.id);
+    if (pushed ? !samePush(row, pushed) : row.event === "push") return false;
+    byId.delete(row.id);
+  }
+  return ![...byId.values()].some(r => r.path === TESTS && r.event === "push");
+}
+
+// Compare only a confirmed full-test failure. Missing evidence is null and
+// conflicting observations of the same run are undefined.
+function fullFault(repo, original, main, read) {
+  const full = push => runsAt(`repos/${repo}${TEST_RUNS}head_sha=${push.sha}&branch=main`, read);
+  const tried = full(original);
+  if (!readableTests(tried)) return null;
+  if (!consistentTests(tried, original, main)) return undefined;
+  if (!settledTests(tried)) return null;
+  if (!inFull(tried).length) return [];
+  const why = fullRun(tried);
+  if (!why) return [];
+  const tip = full(main);
+  if (!readableTests(tip)) return null;
+  if (!consistentTests(tip, main, original) || !distinctIds([...tried.workflow_runs, ...tip.workflow_runs])) return undefined;
+  if (!settledTests(tip)) return null;
+  return fullRun(tip) === null ? [oneLine(why).slice(0, 120)] : [];
 }
 
 function windowsRuns(page, since) {
@@ -318,17 +379,9 @@ function windowsAfter(repo, since, read) {
 // readGit's answer `r` with `fault` where its trial has run (faultOf, through `ask`), so dueness can read it.
 export function withFault(r, repo, ask = ghApi) {
   if (!r?.trialed) return r;
-  const reasons = renewalFaults(repo, r.trialed, r.tip, r.since, ask, r.record);
-  if (reasons?.length) return { ...r, fault: reasons };
-  // Even a partial rerun supersedes a record. Only the brief, writer and cut can accept a complete matrix.
-  if (r.record) {
-    const current = fixturePush(r.trialed, ask);
-    if (!current || current.run !== r.record.run || current.attempt < r.record.attempt)
-      throw new Error("the current fixture attempt could not be confirmed");
-    if (current.attempt > r.record.attempt) return { ...r, fault: null, superseded: current };
-  }
-  if (reasons === null) throw new Error("the checks for a renewed trial could not be read");
-  return { ...r, fault: null, superseded: null };
+  const decision = renewal(repo, r.trialed, r.tip, r.since, ask, r.record);
+  if (!decision) throw new Error("the checks for a renewed trial could not be read consistently");
+  return { ...r, ...decision };
 }
 
 // One page of GitHub's list of closed issues, as rows checked against their form: an answer that is not a list, or a
