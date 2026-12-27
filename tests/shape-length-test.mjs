@@ -1,5 +1,6 @@
 // #3352. A changed long function earns advice. Only branching and depth count against old records.
 import assert from "node:assert/strict";
+import { numbersOf, parseBaseline, written } from "../scripts/shape-baseline.mjs";
 import { survey, verdict } from "../scripts/shape.mjs";
 import { cfg, config, listed, mended } from "../scripts/shape-scratch.mjs";
 
@@ -62,4 +63,93 @@ assert.deepEqual(unchanged.fail, []);
 assert.deepEqual(unchanged.warnings, []);
 assert.equal(unchanged.listed, 2);
 assert.equal(judge(at([0, 6, 6].map(repeated).join("")), same, sequence).fail.length, 1);
-console.log("ok   function length advice, previous records, moves, depth and branches");
+
+// The variable is outside the arrow's span. Only the first assignment changed.
+const arrow = (name, n) => "export const " + name + " = () => {\n" + "  // note\n".repeat(n - 2) + "};\n";
+for (const neighbour of ["", arrow("second", 61)]) {
+  const v = judge(at(arrow("first", 61) + neighbour), at(arrow("first", 60) + arrow("second", 61)));
+  assert.equal(v.warnings.length, 1);
+  assert.match(v.warnings[0], /^src\/a.js#first \(line 1\): 61 lines/);
+}
+
+// Legacy ordinals included long methods that never broke another mark, and long
+// methods already repaired since the baseline was written.
+const methods = (values, depth, apart = false) => {
+  const files = {};
+  for (const [i, n] of values.entries()) {
+    const file = "src/" + (apart ? i : "a") + ".js";
+    const body = depth ? "if(n){".repeat(n) + "return n;" + "}".repeat(n) : "return " + "n || ".repeat(n) + "0;";
+    files[file] = (files[file] ?? "") + "export class T" + i + " { work(n) {\n" + "  n++;\n".repeat(58) + body + "\n} }\n";
+  }
+  return files;
+};
+const rows = (values, depth, apart = false) => values.map((n, i) =>
+  ["function: src/" + (apart ? i : "a") + ".js#work" + (apart || !i ? "" : "#" + (i + 1)), { lines: 61, depth: depth ? n : 0, branches: n }]);
+for (const depth of [false, true]) {
+  const was = depth ? [5, 6, 7] : [16, 20, 18], now = [depth ? 0 : 15, ...was.slice(1)];
+  const code = methods(now, depth), records = rows(was, depth);
+  assert.deepEqual(judge(code, code, records).fail, []);
+  assert.deepEqual(verdict({ config: cfg({}), found: survey(code, cfg({})), baselineText: listed(records) }).fail, []);
+  assert.deepEqual(judge(code, code, records, records.slice(1)).fail, []);
+  const worse = methods([now[0], now[1], now[2] + 1], depth);
+  for (const prior of [records, records.slice(1)]) assert.ok(judge(worse, code, prior).fail.length);
+  for (const apart of [false, true]) {
+    const original = depth ? [6, 5] : [18, 16], changed = depth ? [4, 6] : [15, 17];
+    for (const [a, b] of [[original, changed], [[0, original[1]], [original[1], 0]]]) {
+      const before = methods(a, depth, apart), after = methods(b, depth, apart);
+      const oldRows = rows(a, depth, apart), rewrite = rows(b, depth, apart).filter(([, n]) => n.depth > 4 || n.branches > 15);
+      for (const current of [oldRows, rewrite]) assert.ok(judge(after, before, oldRows, current).fail.length);
+      const move = Object.fromEntries(Object.entries(before).map(([file, text]) => [file.replace("src/", "src/new/"), text]));
+      assert.deepEqual(judge(move, before, oldRows).fail, []);
+    }
+  }
+}
+
+// A comment on an unlisted sibling must not change how the next push reads the
+// untouched methods, even if the baseline predates advice.
+const together = methods([0, 16, 20], false), shorter = at(together["src/a.js"].replace("  n++;\n", ""));
+const checkPush = (file, entries) => verdict({ config: cfg({}), found: survey(file, cfg({})), baselineText: listed(entries) });
+for (const [now, was, oldRows] of [[together, shorter, rows([16, 20], false)], [shorter, together, rows([0, 16, 20], false)]]) {
+  assert.deepEqual(judge(now, was, oldRows).fail, []);
+  assert.deepEqual(checkPush(now, oldRows).fail, []);
+}
+
+// An older reader numbers only marked methods. Keep those ids on disk,
+// carrying their actual positions and reasons through a round trip.
+const fixture = values => at(methods(values, false)["src/a.js"].replaceAll("  n++;\n", ""));
+const record = (texts, grown = {}) => {
+  const found = survey(texts, cfg({}));
+  const numbers = new Map([...found.entries].map(([id, e]) => [id, numbersOf(e.n)]));
+  return written(numbers, grown, null, found.slots);
+};
+const id = "function: src/a.js#work", next = id + "#2", third = id + "#3";
+const original = fixture([0, 16, 18]), saved = record(original, { [next]: "reason" });
+const raw = JSON.parse(saved), read = text => parseBaseline(text, "b.json", "restore it", cfg({}).marks);
+assert.deepEqual(Object.keys(raw.listed), [id, next]);
+assert.deepEqual(raw.functionPositions, { [id]: 2, [next]: 3 });
+assert.deepEqual(raw.grown, { [id]: "reason" });
+assert.deepEqual([...read(saved).listed.keys()], [next, third]);
+assert.deepEqual(read(saved).grown, { [next]: "reason" });
+assert.equal(JSON.parse(record(fixture([0]))).functionPositions, undefined);
+const check = (now, before, baseline, baselineText = baseline) => verdict({
+  config: cfg({}), at: "config", self: "shape", found: survey(now, cfg({})), baselineText,
+  base: { name: "main", config: config({}), baseline, standing: () => ({ texts: before }) },
+});
+assert.deepEqual(check(original, original, saved).fail, []);
+assert.ok(check(fixture([0, 18, 16]), original, saved).fail.length);
+const elsewhere = moved(original["src/a.js"]);
+assert.deepEqual(check(elsewhere, original, saved, record(elsewhere)).fail, []);
+assert.ok(check(moved(fixture([0, 16, 19])["src/a.js"]), original, saved).fail.length);
+// An old writer can restore the compact list and omit the position table.
+const oldWriter = JSON.stringify({ reads: raw.reads, listed: raw.listed, grown: raw.grown });
+assert.deepEqual(check(original, original, saved, oldWriter).fail, []);
+assert.ok(check(fixture([0, 17, 18]), original, oldWriter).fail.length);
+const previous = record(fixture([18, 16, 0])), repaired = fixture([0, 16, 0]);
+assert.deepEqual(check(repaired, fixture([18, 16, 0]), previous).fail, []);
+assert.ok(check(fixture([0, 17, 0]), repaired, previous).fail.length);
+for (const functionPositions of [null, [], 1, "<p>", { "../src": 2 }, { [id]: "2" }, { [id]: 0 }, { [id]: 250001 },
+  { [third]: 4 }, { [id]: 2 }, { [id]: 4, [next]: 3 }, { [id]: 3, [next]: 3 }]) {
+  assert.throws(() => read(JSON.stringify({ ...raw, functionPositions })), /function positions/);
+}
+assert.throws(() => read(JSON.stringify({ ...raw, listed: { [id]: raw.listed[id] } })), /function positions/);
+console.log("ok   function length advice, previous records, moves, depth, branches and repeated names");

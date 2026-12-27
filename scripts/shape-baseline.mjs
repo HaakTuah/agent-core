@@ -4,6 +4,7 @@
 
 import { isObject, optional, refuse } from "./shape-config.mjs";
 import { FIRST_READS, READERS } from "./shape-readers.mjs";
+import { MOST_NODES } from "./tree-walk.mjs";
 
 // ---- the baseline ----
 
@@ -89,29 +90,73 @@ const sorted = map => Object.fromEntries([...map].sort(([a], [b]) => a.localeCom
 const anEntry = v => v === true || (isObject(v) && Object.keys(v).length > 0 && Object.entries(v).every(([k, n]) => NUMBERS.includes(k) && Number.isInteger(n) && n >= 0));
 export const said = (grown, id) => (grown[id] ?? "").trim().length > 0;
 
-// Older checks numbered same-name functions over any mark. Close just the gaps
-// left by length-only entries so each remaining function keeps its own limits.
+// A function still in place and now under both limits cannot lend its entry
+// to a different function. A move leaves its old position vacant.
+export const available = (listed, found) => new Map([...listed].filter(([id]) => !found.quiet.has(id)));
+
+// A legacy baseline numbers only functions over one of the three marks.
+// Translate ids once, against the source that was checked under that baseline.
+export function align(baseline, found) {
+  if (!baseline.legacy || !found.slots.length) return;
+  const slots = new Map();
+  for (const { ids, marked } of found.slots) {
+    // A full set already uses source order. At the other extreme the
+    // original rows can account for just the still blocking functions.
+    // In both cases a comment can have crossed the old length threshold.
+    const count = ids.filter(id => Object.hasOwn(baseline.legacy, id)).length;
+    if (!count || count === ids.length || ids.slice(0, count).some(id => !Object.hasOwn(baseline.legacy, id))) continue;
+    const held = ids.filter(id => !found.quiet.has(id));
+    const order = new Set(count === held.length ? held : marked);
+    const all = [...order, ...ids.filter(id => !order.has(id))];
+    ids.forEach((id, i) => slots.set(id, all[i]));
+  }
+  moveSlots(baseline, slots);
+}
+
+// Keep reasons on their own entry. Never combine two entries.
+function moveSlots(baseline, slots) {
+  if (!slots.size) return;
+  /** @returns {[string, unknown]} */
+  const move = ([id, n]) => [slots.get(id) ?? id, n];
+  baseline.listed = new Map([...baseline.listed].map(move));
+  baseline.grown = Object.fromEntries(Object.entries(baseline.grown).map(move));
+  baseline.legacy = null;
+}
+
+// Only a listed function may have a position. Offsets can skip neighbours,
+// never move a function to another name or reverse the order of two entries.
 const suffix = /#([2-9]|[1-9]\d{1,8})$/u;
-function heldEntries(b, marks) {
-  const listed = new Map(Object.entries(b.listed));
-  if (!marks) return listed;
-  const functions = [...listed.keys()].filter(id => id.startsWith("function: "));
-  for (const [stem, ids] of Map.groupBy(functions, id => id.replace(suffix, ""))) {
-    const position = id => Number(suffix.exec(id)?.[1] ?? 1);
-    let dropped = 0;
-    for (const id of ids.sort((a, z) => position(a) - position(z))) {
-      const n = listed.get(id);
-      if (n.lines !== undefined && !pastLimit(n, marks)) dropped++;
-      else if (dropped) {
-        const k = position(id) - dropped, key = k > 1 ? `${stem}#${k}` : stem;
-        listed.set(key, n);
-        if (b.grown?.[id]) b.grown[key] = b.grown[id];
-      } else continue;
-      listed.delete(id);
-      if (b.grown) delete b.grown[id];
+const ordinal = id => Number(suffix.exec(id)?.[1] ?? 1);
+function readPositions(b, table, at, restore) {
+  const wrong = () => refuse(`${at} has invalid or duplicate function positions`, restore);
+  if (!isObject(table)) wrong();
+  const slots = new Map();
+  for (const [id, n] of Object.entries(table)) {
+    if (!id.startsWith("function: ") || !b.listed.has(id) || !Number.isInteger(n) || n <= ordinal(id) || n > MOST_NODES) wrong();
+    slots.set(id, id.replace(suffix, "") + "#" + n);
+  }
+  if (!slots.size) return;
+  const last = new Map();
+  for (const id of [...b.listed.keys()].filter(id => id.startsWith("function: ")).sort((a, b) => ordinal(a) - ordinal(b))) {
+    const stem = id.replace(suffix, ""), position = ordinal(slots.get(id) ?? id);
+    if (position <= (last.get(stem) ?? 0)) wrong();
+    last.set(stem, position);
+  }
+  moveSlots(b, slots);
+}
+
+// Retire length-only entries without renumbering any of their neighbours.
+function active(b, marks, at, restore) {
+  const parsed = { listed: new Map(Object.entries(b.listed)), grown: b.grown ?? {},
+    legacy: b.functionPositions === undefined ? b.listed : null, audited: isObject(b.audited) ? b.audited : null, reads: b.reads ?? FIRST_READS };
+  if (b.functionPositions !== undefined) readPositions(parsed, b.functionPositions, at, restore);
+  if (marks) for (const [id, n] of parsed.listed) {
+    if (id.startsWith("function: ") && n.lines !== undefined && !pastLimit(n, marks)) {
+      parsed.listed.delete(id);
+      delete parsed.grown[id];
     }
   }
-  return listed;
+  return parsed;
 }
 
 // A baseline's text as the check reads it: { listed, grown, audited, reads }, listed a Map of id to numbers, reads the
@@ -122,9 +167,24 @@ export function parseBaseline(text, at, restore, marks) {
   if (!isObject(b) || !isObject(b.listed) || !Object.entries(b.listed).every(([id, v]) => /^[a-z]+(?: [a-z]+)?: \S/u.test(id) && anEntry(v))) refuse(`${at} has no "listed" object of entries the check reads`, restore);
   if (!optional(b.grown, g => isObject(g) && Object.values(g).every(v => typeof v === "string"))) refuse(`"grown" in ${at} is not an object of reasons`, "give each entry that had to join, by its id, its reason in a sentence, or take \"grown\" out");
   if (!optional(b.reads, r => Array.isArray(r) && r.every(x => Object.hasOwn(READERS, x)))) refuse(`"reads" in ${at} is not a list of the check's readers (${Object.keys(READERS).join(", ")})`, `take it out, then run the check with --write, which writes it`);
-  const listed = heldEntries(b, marks);
-  return { listed, grown: b.grown ?? {}, audited: isObject(b.audited) ? b.audited : null, reads: b.reads ?? FIRST_READS };
+  return active(b, marks, at, restore);
 }
 
-// A baseline as the check writes it: what was audited and what grew kept, every reader named, the entries sorted.
-export const written = (listed, grown, audited) => `${JSON.stringify({ ...(audited ? { audited } : {}), reads: Object.keys(READERS), ...(Object.keys(grown).length ? { grown } : {}), listed: sorted(listed) }, null, 2)}\n`;
+// Preserve the ids an older check expects. Record the source positions only
+// where counting an unlisted short neighbour changed the ordinal. An empty
+// table says these positions are already known.
+export function written(listed, grown, audited, groups = []) {
+  const slots = new Map(), functionPositions = [...listed.keys()].some(id => id.startsWith("function: ")) ? {} : undefined;
+  for (const { ids, marked } of groups) {
+    const index = new Map(ids.map((id, i) => [id, i + 1]));
+    marked.forEach((id, i) => {
+      if (!listed.has(id) || id === ids[i]) return;
+      slots.set(id, ids[i]);
+      functionPositions[ids[i]] = index.get(id);
+    });
+  }
+  const table = { listed, grown };
+  moveSlots(table, slots);
+  return JSON.stringify({ ...(audited ? { audited } : {}), functionPositions, reads: Object.keys(READERS),
+    ...(Object.keys(grown).length ? { grown: table.grown } : {}), listed: sorted(table.listed) }, null, 2) + "\n";
+}

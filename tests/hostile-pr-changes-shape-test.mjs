@@ -34,7 +34,7 @@ const onBranch = (name, change) => {
 };
 const refused = r => r.status === 1 && mended(r.out, { from: p }) && !raw(r.out) && r.ms < 5000;
 const passed = r => r.status === 0 && !raw(r.out) && r.ms < 5000;
-// (a function past the mark of 60 lines, which fails the check wherever it is read)
+// (a function with 80 branch points, which fails the check wherever it is read)
 const longJs = `export function f() {\n${"  if (x) x();\n".repeat(80)}}\n`;
 
 // ---- too long ----

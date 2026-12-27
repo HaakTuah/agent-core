@@ -9,6 +9,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { auditDue, auditIsDue, auditOf, BATCH, cleaningDue, DAYS, DEBT, fileOf, MOVED, named, reading, rulesOf, STANDARD, stateOf, TITLES, worstFirst } from "../scripts/dose.mjs";
+import { plan } from "../scripts/look-keep.mjs";
+import { dueNow } from "../scripts/look.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { shallowCopy } from "../scripts/scratch-shallow.mjs";
@@ -209,6 +211,9 @@ ok(run(script, ["--sideways"]).status === 1 && mended(run(script, ["--sideways"]
   fs.mkdirSync(path.join(root, "src"));
   fs.writeFileSync(path.join(root, "src/a.js"), Array.from({ length: 100 }, (_, i) => `export function f${i}() {}\n`).join(""));
   write("shape.json", { baseline: "checks/b.json", code: ["src"] });
+  // Write the audit as --audited does, with nothing else in the baseline changing.
+  write("b.json", { listed });
+  g("add", "-A"); g("commit", "-q", "-m", "pre-audit listing");
   record("old audit");
   const still = () => {
     const notice = check(later);
@@ -234,13 +239,26 @@ ok(run(script, ["--sideways"]).status === 1 && mended(run(script, ["--sideways"]
   delete listed[key(6)];
   record("a second repair");
   ok(/a cleaning batch is done.*16.*18/u.test(check(now).body) && share() === 4, "a tenth smaller than the comparable audit makes a real batch");
+  const config = { baseline: "checks/b.json", code: ["src"] };
+  const saveConfig = text => {
+    fs.writeFileSync(path.join(root, "checks/shape.json"), text);
+    g("add", "-A"); g("commit", "-q", "-m", "configuration change");
+  };
+  for (const text of [JSON.stringify(config, null, 2), JSON.stringify({ ...config, suites: { tests: 120 } })]) {
+    saveConfig(text);
+    ok(/a cleaning batch is done.*16.*18/u.test(check(now).body) && !check(later).owner, "formatting and a suite mark leave the batch due");
+  }
+  const remains = root => {
+    const [f] = dueNow({ manifest, at: now, root }, [auditIsDue]);
+    return f.what === null && f.unread && plan(f.what, { state: "open" }, f.unread) === "nothing";
+  };
   const unknown = () => {
     const notice = check(later);
-    return check(now).body === null && notice.owner === true && /cannot compare/u.test(notice.body) && !/no smaller/u.test(notice.body);
+    return remains(root) && check(now).body === null && notice.owner === true && /cannot compare/u.test(notice.body) && !/no smaller/u.test(notice.body);
   };
   const shallow = shallowCopy(root, "shallow", 1);
   const cut = at => auditIsDue({ manifest, at, root: shallow });
-  ok(!cut(now).body && cut(later).owner && /cannot compare/u.test(cut(later).body), "a shallow copy claims no batch from a partial history");
+  ok(remains(shallow) && !cut(now).body && cut(later).owner && /cannot compare/u.test(cut(later).body), "a shallow copy claims no batch from a partial history");
   removeScratch(shallow);
   write("shape.json", { baseline: "checks/b.json", code: ["src"], marks: { depth: 5 } });
   ok(unknown(), "a different config cannot stand in for the one audited");
@@ -255,6 +273,7 @@ ok(run(script, ["--sideways"]).status === 1 && mended(run(script, ["--sideways"]
   record("a comment removed");
   ok(share() === 5, "historical counts still credit smaller non-function entries");
   listed[key(0)] = entries[0][1]; listed[key(1)] = entries[1][1];
+  record("two legacy rows before the next audit");
   audited.day = now.slice(0, 10); audited.listed = 17;
   record("a new audit already counted the 17 held entries");
   delete listed[key(0)]; delete listed[key(1)]; delete listed[key(8)];
@@ -264,6 +283,71 @@ ok(run(script, ["--sideways"]).status === 1 && mended(run(script, ["--sideways"]
   write("shape.json", { baseline: "checks/other.json", code: ["src"] });
   g("add", "-A"); g("commit", "-q", "-m", "baseline moved");
   ok(unknown(), "an audit carried over from a different path cannot prove a batch");
+  // A reused path can carry a different audit with exactly the same counts.
+  write("b.json", { audited: { ...audited, day: day(4) }, listed: { ...listed, "lost: src/other.js": true } });
+  g("add", "-A"); g("commit", "-q", "-m", "a former listing at the same path");
+  write("b.json", { audited, listed });
+  saveConfig(JSON.stringify(config));
+  ok(unknown(), "pointing back to the same count on an old path proves nothing");
+  audited.day = day(2); audited.listed = 15;
+  delete listed[key(9)];
+  record("different day and a different listing");
+  delete listed[key(10)]; delete listed[key(11)];
+  record("apparent batch");
+  ok(unknown(), "a new audit bundled with changed entries leaves an open audit alone");
+  audited.day = day(1); audited.listed = Object.keys(listed).length;
+  record("audit with unmodified listing");
+  delete listed[key(12)]; delete listed[key(13)];
+  record("a batch");
+  ok(/a cleaning batch is done/u.test(check(now).body), "a subsequent, verifiable audit ends uncertainty");
+  const original = JSON.stringify(config);
+  for (const bad of ["", "not JSON", JSON.stringify("<a>"), JSON.stringify({ ...config, baseline: "../other" }),
+    JSON.stringify({ ...config, marks: { branches: -1 } }), original.padEnd((1 << 20) + 1)]) {
+    saveConfig(bad);
+    saveConfig(original);
+    ok(unknown(), "malformed or oversized historical configuration leaves the audit open");
+    // Start a fresh comparison to ensure the next bad value has to be read.
+    audited.day = day(1 + audited.listed);
+    audited.listed = Object.keys(listed).length;
+    record("next audit");
+    delete listed[Object.keys(listed)[0]];
+    record("another repair");
+    ok(check(later).owner === false, "a valid comparison works again after the bad input");
+  }
+  // Three changes (listing, audit, batch) establish the comparison. Extend
+  // that same history on independent branches without a process per commit.
+  Object.assign(listed, Object.fromEntries(entries.slice(2)));
+  record("starting point for the history bounds");
+  audited.day = day(3); audited.listed = Object.keys(listed).length;
+  record("audit for the history bounds");
+  delete listed[key(2)]; delete listed[key(3)];
+  record("a batch within bounds");
+  const extend = (name, count, edit = () => "") => {
+    const history = Array.from({ length: count }, (_, i) =>
+      `commit refs/heads/${name}\ncommitter t <t@example.invalid> 1700000000 +0000\ndata 1\nx\n` +
+      (i ? "" : "from refs/heads/main\n") + edit(i)).join("");
+    execFileSync("git", ["fast-import", "--quiet"], { cwd: root, input: history });
+    g("symbolic-ref", "HEAD", "refs/heads/" + name);
+    try { return { known: /a cleaning batch is done/u.test(check(now).body), unknown: remains(root) }; }
+    finally { g("symbolic-ref", "HEAD", "refs/heads/main"); }
+  };
+  const changeConfig = i => {
+    const text = JSON.stringify({ ...config, suites: { example: i + 1 } });
+    return `M 100644 inline checks/shape.json\ndata ${text.length}\n${text}\n`;
+  };
+  ok(extend("within", 497).known && extend("outside", 498).unknown, "500 first parents suffice, aging out keeps the open audit");
+  ok(extend("last", 29, changeConfig).known && extend("later", 30, changeConfig).unknown, "the 32nd path change counts, a missing predecessor proves nothing");
+  const b = JSON.stringify({ audited, listed });
+  const wide = size => {
+    const file = path.join(root, "large");
+    fs.writeFileSync(file, b.padEnd(size));
+    const blob = g("hash-object", "-w", file).trim();
+    return () => `M 100644 ${blob} checks/b.json\n`;
+  };
+  const max = 16 << 20, fits = wide(max);
+  ok(extend("maximum", 1, fits).known && extend("larger", 1, wide(max + 1)).unknown, "16 MiB per baseline, never a prefix of a larger one");
+  const other = wide(max - 1);
+  ok(extend("total", 2, i => i ? fits() : other()).unknown, "32 MiB is a shared budget across baseline revisions");
   removeScratch(root);
 }
 

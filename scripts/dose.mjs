@@ -22,8 +22,7 @@
 //   node core/scripts/dose.mjs --audited   record that the audit was made today: the session that takes the audit's
 //                                          task runs it in the pull request that holds the audit's report
 import fs from "node:fs";
-import { isDeepStrictEqual } from "node:util";
-import { objectAt, originalBlob } from "./git-objects.mjs";
+import { atAudit, BASELINE_MAX, HISTORY } from "./dose-history.mjs";
 import { auditOf } from "./audit-record.mjs";
 export { auditOf };
 import path from "node:path";
@@ -35,8 +34,8 @@ import { started } from "./started.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { parseBounded } from "./guards.mjs";
-import { MIB, readOwn } from "./own-read.mjs";
-import { dayOf, isShallow, shallowGap } from "./shallow.mjs";
+import { readOwn } from "./own-read.mjs";
+import { dayOf, shallowGap } from "./shallow.mjs";
 import { saysMend } from "./mend.mjs";
 import { own, ownParts } from "./own-mend.mjs";
 guardProcess();
@@ -46,7 +45,6 @@ export const DEBT = 0.05, STANDARD = 0.005, DAYS = 30, BATCH = 0.1, MOVED = 0.25
 export const SHARE = { "in debt": "most of the work", "paying down": "a quarter of the work", "in standard": "none beyond what the check holds" };
 export const TITLES = { cleaning: "Cleaning due: how the code is put together", audit: "An audit of how the code is put together is due" };
 const FIRST = 10; // how many files the list of what to clean first names
-const HISTORY = 500; // the existing window for changes and the first-parent window for audit recovery
 
 // The state a project's rules name for it (the manifest's *dose* row, or a line of the core's AGENTS.md), or null.
 export const named = rules => STATES.find(s => new RegExp(`^.*\\*dose\\*.*\`${s}\`.*$`, "mu").test(String(rules ?? ""))) ?? null;
@@ -139,9 +137,6 @@ function shareGot(config, at, root) {
   return { all: all.length, cleaning: touched.filter(lowered).length, gap: null };
 }
 
-// (a baseline lists each old breach of a project, so a large project's can pass a mebibyte: it is read up to sixteen)
-const BASELINE_MAX = 16 * MIB;
-
 // The config of the shape check alone, as the project's rules name it: { at, config }, null where it has no config yet;
 // it throws where the config cannot be read. What needs no baseline and no parser (the mark "wait", for one) is read
 // from it, never through the whole reading, which throws where the parser is not installed (#1966).
@@ -190,55 +185,13 @@ export function cleaningBody(r, { changes, commits }, got, home) {
     `**How** (\`${home}tasks/cleaning.md\`): each a small pull request of its own that proves behaviour unchanged by the tests, takes its entries out of the baseline (\`node ${home}scripts/shape.mjs --write\`) and changes nothing a user sees; where the tests cannot prove it, they come first. A fault the tests' strength baseline lists is cleaning too: a test that catches it, and the entry taken out with \`node ${home}scripts/strength.mjs --lower <its file>\`. \`node ${home}scripts/dose.mjs\` gives this list as it stands.`].join("\n");
 }
 
-// Do not compare a different shape configuration or an uncommitted one against an earlier audit.
-function sameConfig(r, root, head) {
-  const cfg = objectAt(root, head, r.at);
-  if (cfg?.type !== "blob" || cfg.size > MIB) return null;
-  const committed = parseBounded(originalBlob(root, cfg.oid).toString());
-  const current = parseBounded(readOwn(path.join(root, r.at), { root }));
-  return isDeepStrictEqual(committed, current) ? cfg.oid : null;
-}
-
-// An audit holds only a day and two totals. A fall can be the retirement of old length entries alone.
-// Find the first matching record on this baseline's first-parent history. Read only revisions of these
-// two paths within the existing history window, through git's batch reader. Allow two maximum-sized
-// baselines in total (the audit and its rewrite), never a maximum-sized file per commit.
-function atAudit(r, root, last) {
-  if (Object.keys(last).length !== 3 || isShallow(root)) return null;
-  const revs = git(["rev-list", "--first-parent", "-n", String(HISTORY + 1), "HEAD"], root).trim().split("\n");
-  const range = revs.length > HISTORY ? [revs[0], `^${revs[HISTORY]}`] : [revs[0]];
-  const file = r.config.baseline;
-  // Allow a change each day of an audit period plus the record and its predecessor.
-  const changes = git(["--literal-pathspecs", "log", "--first-parent", "-n", String(DAYS + 2), "--format=%H", "--no-renames",
-    ...range, "--", r.at, file], root).trim().split("\n");
-  const cfg = sameConfig(r, root, revs[0]);
-  if (!cfg) return null;
-  let candidate = null, left = 2 * BASELINE_MAX;
-  for (const rev of changes) {
-    const b = objectAt(root, rev, file);
-    if (b?.type !== "blob" || b.size > BASELINE_MAX || b.size > left) return null;
-    left -= b.size;
-    const text = originalBlob(root, b.oid).toString(), raw = parseBounded(text);
-    if (raw.audited?.day !== last.day) return candidate;
-    if (!isDeepStrictEqual(raw.audited, last) || objectAt(root, rev, r.at)?.oid !== cfg) return null;
-    candidate = countAtAudit(text, raw, r.config, last.listed);
-    if (revs.length <= HISTORY && rev === revs.at(-1)) return candidate;
-  }
-  return null;
-}
-
-// A new audit can already count the filtered entries even if --write has not run yet.
-function countAtAudit(text, raw, config, recorded) {
-  const count = parseBaseline(text, config.baseline, "", config.marks).listed.size;
-  return recorded === count || recorded === Object.keys(raw.listed).length ? count : null;
-}
-
 // The audit task's text, or null where none is due.
 export function auditBody(r, at, home, root = ".") {
   const last = auditOf(r.baseline.audited);
   const compare = last && r.state === "in debt" && r.listed < last.listed;
   const prior = compare ? tolerant(() => atAudit(r, root, last), null) : last?.listed;
   const due = auditDue({ ...r, audited: last && { ...last, listed: prior ?? last.listed }, at, unknown: prior === null });
+  if (!due && prior === null) return { body: null, unread: "cannot compare the audit and the baseline on the same measures" };
   if (!due) return null;
   return { owner: due.owner, unassigned: true, body: [`An audit by a reader is due: ${due.why}.`, "", stateLine(r), "",
     ...(due.owner ? [`**For the owner to see:** the project is in debt. ${prior === null ? "The check cannot compare the audit with the current baseline on the same measures. Progress is unknown" : `The baseline is no smaller than at the last audit (${prior} then)`}. Nothing fails and no work waits: the share the cleaning lane gets is the owner's to change.`, ""] : []),
@@ -295,7 +248,7 @@ function main(args) {
   if (args[0] === "--audited") return audited(r, at);
   const audit = auditBody(r, at, home), h = historyOf(r, at, ".");
   if (h.gap) throw new Error(h.gap);
-  return [cleaningBody(r, h.changes, h.got, home) ?? `${stateLine(r)}\n\nNo cleaning beyond what the shape check holds.`, "", audit ? audit.body : "No audit by a reader is due."].join("\n");
+  return [cleaningBody(r, h.changes, h.got, home) ?? `${stateLine(r)}\n\nNo cleaning beyond what the shape check holds.`, "", audit?.unread ? "Audit progress unknown: " + audit.unread + "." : audit?.body ?? "No audit by a reader is due."].join("\n");
 }
 
 if (started(import.meta.url)) {

@@ -89,7 +89,7 @@ import { logged, loggedAlone, opener, reportRules, withoutMark } from "./guards.
 import fs from "node:fs";
 import { BOUND, git, noteScan, notLinked, offBy, rowNames, standing, standingAt, tolerant, where } from "./shape-files.mjs";
 import path from "node:path";
-import { numbersOf, parseBaseline, readerOf, said, unclaimed, unclaimedOf, written } from "./shape-baseline.mjs";
+import { align, available, numbersOf, parseBaseline, readerOf, said, unclaimed, unclaimedOf, written } from "./shape-baseline.mjs";
 import { byKind, lengthAdvice, plural, readAt, thenOf, verdict } from "./shape-verdict.mjs";
 import { bothSignals } from "./core-both.mjs";
 import { coreItself, manifestRead, manifestText } from "./core-path.mjs";
@@ -152,10 +152,10 @@ function suite(config, at, self, [name, ...rest]) {
   return 0;
 }
 
-function first(config, at, self, numbers) {
+function first(config, at, self, numbers, _base, found) {
   if (fs.existsSync(notLinked(config.baseline))) refuse(`${config.baseline} exists, and --first writes only a project's first baseline`, `run node ${self} ${at} to check, or with --write to lower the baseline`);
   stepOutput.mkdirSync(path.dirname(config.baseline), { recursive: true });
-  stepOutput.writeFileSync(config.baseline, written(numbers, {}, null));
+  stepOutput.writeFileSync(config.baseline, written(numbers, {}, null, found.slots));
   console.log(`${config.baseline}: the first baseline, ${plural(numbers.size, "entry", "entries")} that stand today, to be cleaned over time`);
   noteScan(config.baseline);
   return 0;
@@ -172,12 +172,13 @@ function write(config, at, self, numbers, base, found, named) {
   const old = parseBaseline(text, config.baseline, `write it again from what stands (delete it, then node ${self} ${at} --first), in a pull request the reviews read`, config.marks);
   const reads = new Set(old.reads);
   const there = base && readAt(toldOf(base, named, config), config);
-  let joins = unclaimed(numbers, there ? thenOf(there, old, text, config).covers : old.listed, config.marks).filter(id => reads.has(readerOf(id, found.readers)));
-  if (there && joins.length) joins = unclaimedOf(joins, numbers, there.stood(), config.marks);
+  if (!there) align(old, found);
+  let joins = unclaimed(numbers, there ? thenOf(there, old, text, config, found).covers : available(old.listed, found), config.marks).filter(id => reads.has(readerOf(id, found.readers)));
+  if (there && joins.length) joins = unclaimedOf(joins, numbers, available(there.stood(), found), config.marks);
   joins = new Set(joins);
   const kept = new Map([...numbers].filter(([id]) => !joins.has(id) || said(old.grown, id)));
   const grown = Object.fromEntries(Object.entries(old.grown).filter(([id]) => kept.has(id) || id.startsWith("mark: ")));
-  stepOutput.writeFileSync(config.baseline, written(kept, grown, old.audited));
+  stepOutput.writeFileSync(config.baseline, written(kept, grown, old.audited, found.slots));
   console.log(`${config.baseline}: ${plural(kept.size, "entry", "entries")} listed, ${old.listed.size} before`);
   if ([...kept.keys()].some(id => !old.listed.has(id))) noteScan(config.baseline);
   return 0;
@@ -255,7 +256,7 @@ function unwritten(self, base) {
   const current = new Map([...found.entries].map(([id, e]) => [id, e.n]));
   const before = readAt({ standing: () => standingAt(base.name, config) }, config);
   warn(lengthAdvice(found, before, config));
-  const news = unclaimed(current, before.stood(), config.marks);
+  const news = unclaimed(current, available(before.stood(), found), config.marks);
   const fail = byKind(news, found, current, config, `; a file of tests is not held to the marks once the project's own config names it under "tests"`);
   if (fail.length) return failures(fail);
   console.log(`ok   nothing new in how the code is put together against ${base.name}, by the starter kit's config: ${yet}`);
