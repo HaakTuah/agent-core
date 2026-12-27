@@ -16,11 +16,10 @@ Each issue in a row gets its own PR.
 |#3193|rule builder, pair for publication safeguards||
 |#2965|rule builder, pair, reversible trial now, owner reviews the working implementation||
 |#3315|rule builder, pair||
-|#3354|rule builder||
 |#3352|rule builder, pair||
-|#3353|rule builder, pair||
-|#3360|rule builder||
-|#3361|rule builder, pair||
+|#3378|rule builder, pair||
+|#3379|rule builder, pair||
+|#3380|rule builder, pair||
 
 ### Release 10's remaining work (#2474)
 
