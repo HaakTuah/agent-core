@@ -13,7 +13,7 @@ import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { SKILLS } from "../scripts/core-owned.mjs";
 import { ownFiles } from "../scripts/own-files.mjs";
 import { moveCalls } from "../scripts/sync.mjs";
-import { A, B, KEPT, LEGIT, SHA, SIDE, Z, Z_LINE, base, calls, clone, commit, env, first, git, manifest, node, origin, p, pure, read, s, terms, theCore, tmp, write, ok, finish } from "./pure-sync-fixture.mjs";
+import { A, B, GH_ORIGIN, KEPT, LEGIT, SHA, SIDE, Z, Z_LINE, base, calls, clone, commit, env, event, first, git, manifest, node, opens, origin, p, pure, read, reviewEnv, s, terms, theCore, tmp, write, ok, finish } from "./pure-sync-fixture.mjs";
 
 // the pin moved backwards, as the sync script itself would move it given an older commit
 git(p, "checkout", "-q", "-B", "back", base);
@@ -85,9 +85,44 @@ git(theCore, "tag", "release-1", A);
 const atOne = node(p, "core/scripts/sync.mjs");
 ok(atOne.status === 0 && atOne.out.includes("release-1") && git(p, "status", "--porcelain") === "", "where the newest release is the project's own pin, it takes nothing", atOne.out);
 git(theCore, "tag", "release-2", B);
+// Lose one answer in the command itself. The third lookup follows selection and the check of what changed.
+const loseRelease = (nth, script, environment) => {
+  const fault = `
+    import child from "node:child_process";
+    import { syncBuiltinESMExports } from "node:module";
+    const run = child.execFileSync;
+    let count = 0;
+    child.execFileSync = (cmd, args, options) => {
+      if (process.argv[1]?.endsWith("sync.mjs") && cmd === "git" && args.at(-1) === "refs/tags/release-2^{commit}" && ++count === ${nth})
+        throw Object.assign(new Error("private path"), { status: 128 });
+      return run(cmd, args, options);
+    };
+    syncBuiltinESMExports();`;
+  const preload = "data:text/javascript;base64," + Buffer.from(fault).toString("base64");
+  // The attachment report must read the history itself and lose the answer only in its child proof.
+  if (script.endsWith("attached.mjs")) return spawnSync(process.execPath, [script], { cwd: p, env: { ...environment, NODE_OPTIONS: `${environment.NODE_OPTIONS ?? ""} --import=${preload}` }, encoding: "utf8" });
+  return spawnSync(process.execPath, ["--import", preload, script], { cwd: p, env: environment, encoding: "utf8" });
+};
+const safeFailure = r => r.status === 1 && /^FAIL: Git could not verify the history of release-2\. Mend: check that main and the release tags were fetched with their full history, then try again\.$/u.test(r.stderr.trim());
+const interrupted = loseRelease(3, "core/scripts/sync.mjs", env);
+ok(safeFailure(interrupted), "sync refuses unreadable release history with only the recovery instructions on stderr");
+ok(git(p, "status", "--porcelain") === "", "even a late lookup failure leaves the project at its original pin with no changes");
 const atTwo = node(p, "core/scripts/sync.mjs");
 ok(atTwo.status === 0 && atTwo.out.includes(`${SHA(A)} -> ${SHA(B)} (release-2)`) && read(p, "core-manifest.md") === manifest("someone-else", B), "and once a newer release is cut, it takes that release", atTwo.out);
+ok(atTwo.out.includes("The core's files and parts written") && atTwo.out.includes("For the sync PR's description"), "retrying the same command renders the kit and reports the work");
 git(p, "add", "-A"); git(p, "commit", "-q", "-m", "to release-2"); // (with what the sync added: a new entry is a file)
+git(p, "remote", "set-url", "origin", GH_ORIGIN);
+try {
+  opens();
+  const unproved = loseRelease(1, path.join(theCore, "scripts", "pure-sync.mjs"), { ...reviewEnv, GITHUB_EVENT_PATH: event });
+  ok(safeFailure(unproved) && !unproved.stdout.includes("sha="), "the proof refuses the exemption and prints only the recovery instructions on stderr");
+  ok(!unproved.stdout.includes("NOT PURE"), "missing evidence is not a finding against the sync's content");
+  git(p, "branch", "-f", "main", other);
+  const report = loseRelease(1, "core/scripts/attached.mjs", { ...reviewEnv, GITHUB_EVENT_PATH: event });
+  const [completed, unread] = report.stdout.split(/^Not read, /mu);
+  ok(report.status === 0 && !completed.includes("- the sync:") && unread?.includes(`- the sync: pure-sync.mjs from the core's side stopped: ${unproved.stderr.trim()}`),
+    "the attachment report lists the child proof's retry under Not read, without advising content removal", report.stdout.match(/^- the sync: .*$/mu)?.[0]);
+} finally { git(p, "branch", "-f", "main", base); git(p, "remote", "set-url", "origin", origin); }
 const released = pure();
 ok(released.status === 0 && released.out.includes("a pure sync"), "  a sync to a release, in a project that follows the releases, is pure", released.out);
 // (it takes a commit of main that is no release only through review: the sync is made, and is no pure sync; core archive 201)

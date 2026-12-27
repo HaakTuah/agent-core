@@ -26,18 +26,23 @@
 //   ... --since <sha> [--fetched <dir>]                 with the copy's pin before the sync, the core fetched (into the
 //                                                       bare repository <dir> where the sync gives it), for the earlier copies
 // Updates also report which provider parts changed, including a retry before the new pin is committed.
+// Last line: yes
+// Done: Withhold file deletions and pointer moves when requested history cannot be verified.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { parseArgs } from "node:util";
 import { RETRIED } from "./removal-retries.mjs";
 import { CORE } from "./core-address.mjs";
 import { whole } from "./core-owned.mjs";
 import { MANIFEST, readCore } from "./core-path.mjs";
+import { aCommit } from "./guards.mjs";
 import { ownFiles } from "./own-files.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 import { ownText } from "./own-read.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { providerChanges } from "./provider-changes.mjs";
-import { fetchCore, inBare, releasesIn } from "./releases.mjs";
+import { ReleaseHistoryError, fetchCore, inBare, releasesIn } from "./releases.mjs";
 import { parentFolders } from "./rule-files.mjs";
 import { started } from "./started.mjs";
 import { SKIP, filesFound, linked, listTree, safetyOf, textFiles } from "./twice-files.mjs";
@@ -120,22 +125,37 @@ export function projectOf(root, { fetched = null, since = null } = {}) {
   const markdown = outside.filter(f => /\.md$/iu.test(f) && !whole(f) && !SKIP.test(f) && !linked({ root }, f));
   const coreMarkdown = copyFiles.filter(f => /\.md$/iu.test(f) && !/^(?:setup\/template|archive|reports|words|inventory|choices)\//u.test(f));
   const readCopy = f => ownText(path.join(copyDir, f), { root: copyDir });
-  const p = { root, own, copy, pin: line.pin, copyDir, copyFiles, copySet, copyFolders, outside, markdown, coreMarkdown, readCopy, bare: fetched, earlier: [], moved: new Map(), safety: safetyOf(own) };
+  const p = { root, own, copy, pin: line.pin, copyDir, copyFiles, copySet, copyFolders, outside, markdown, coreMarkdown, readCopy, bare: fetched, earlier: [], moved: new Map(), safety: safetyOf(own), incompleteHistory: false };
   if (fetched && line.pin) history(p, line.pin, since);
+  else if (fetched || since) p.incompleteHistory = true;
   return p;
 }
 const listCopy = dir => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter(e => e.isFile() && !/(?:^|[\\/])(?:\.packages|node_modules)(?:[\\/]|$)/u.test(e.parentPath ?? e.path)).map(e => path.relative(dir, path.join(e.parentPath ?? e.path, e.name)).split(path.sep).join("/"));
+
+// The explicit pin can still be compared when the release history is unreadable.
+function comparisonPins(p, pin, since) {
+  let releases = [];
+  try { releases = releasesIn(p.bare); }
+  catch (e) {
+    p.incompleteHistory = true;
+    console.log("Release comparisons are unavailable.", e instanceof ReleaseHistoryError ? e.message : "The release history could not be read.");
+  }
+  return [...new Set([since, ...releases.map(r => r.sha)])].filter(s => s !== pin && aCommit(s));
+}
 
 // The earlier copies (the old pin and each release before the pin) and the files the core moved unchanged since them: a
 // path the old pin held moves only as it moved from there; any other only where every earlier copy moved it alike, else
 // to null (moved, but where cannot be told).
 function history(p, pin, since) {
-  let earlier = [];
-  try { earlier = [...new Set([since, ...releasesIn(p.bare).map(r => r.sha)])].filter(s => s && s !== pin && /^[0-9a-f]{40}$/u.test(s)); } catch { return; }
   const atSince = new Set();
-  for (const sha of earlier) {
+  for (const sha of comparisonPins(p, pin, since)) {
     let out;
-    try { out = inBare(p.bare, ["diff", "--name-status", "-z", "--find-renames=100%", sha, pin], { maxBuffer: 1 << 28 }); } catch { continue; }
+    try { out = inBare(p.bare, ["diff", "--name-status", "-z", "--find-renames=100%", sha, pin], { maxBuffer: 1 << 28 }); }
+    catch {
+      p.incompleteHistory = true;
+      console.log(ownMend`Could not compare ${sha.slice(0, 7)}. Mend: fetch the full history and try again.`);
+      continue;
+    }
     p.earlier.push(sha);
     if (sha === since) listTree(p.bare, sha).forEach(e => atSince.add(e.file));
     const parts = out.split("\0");
@@ -145,6 +165,8 @@ function history(p, pin, since) {
       if (/^[RC]\d*$/u.test(parts[i])) i += 2; else if (/^[ADMT]$/u.test(parts[i])) i += 1;
     }
   }
+  // A missing comparison could disagree about a move or identify protected text.
+  if (p.incompleteHistory) p.moved.clear();
 }
 
 // Every finding, each { line, fix } where `fix` is the exact correction, or null where it is for the auditor.
@@ -183,25 +205,38 @@ export function fix(p, found) {
 
 // What the command prints; past MOST lines for the auditor, the count of the rest, unless `all`.
 export const MOST = 40;
-export function report(found, copy, fixed = null, all = false, since = null) {
+export function report(found, copy, fixed = null, all = false, since = null, fetched = false) {
   const head = `What the project holds twice, or against the core (${copy}tasks/core-reading.md, "The reading asks what a project holds twice"):`;
   if (!found.length) return `${head} nothing the scripts read.`;
   const exact = found.filter(f => f.fix), close = found.filter(f => !f.fix);
   const lines = [head];
+  // A sync's temporary repository may be gone by the time the project acts.
+  const repeat = flag => fetched && !since ? `repeating the original comparison with \`${flag}\``
+    : `\`node ${copy}scripts/twice.mjs ${flag}${since ? ` --since ${since}` : ""}\``;
   if (fixed) lines.push(fixed.length ? `Corrected, for a pull request of its own that the usual reviews read:\n  ${fixed.join("\n  ")}` : "Nothing was corrected.");
-  else if (exact.length) lines.push(`Exact, which \`node ${copy}scripts/twice.mjs --fix${since ? ` --since ${since}` : ""}\` corrects${since ? " (the core fetched again, for its earlier copies)" : ""}, in a pull request of its own that the usual reviews read, the project's tests run before it is ready:\n  ${exact.map(f => f.line).join("\n  ")}`);
+  else if (exact.length) lines.push(`Exact, which ${repeat("--fix")} corrects${since ? " (the core fetched again, for its earlier copies)" : ""}, in a pull request of its own that the usual reviews read, the project's tests run before it is ready:\n  ${exact.map(f => f.line).join("\n  ")}`);
   const shown = all ? close : close.slice(0, MOST), more = close.length - shown.length;
-  if (close.length) lines.push(`For the auditor, by meaning (the same, stricter or narrower, different, contradicting, or unsure), none corrected:\n  ${shown.map(f => f.line).join("\n  ")}${more ? `\n  and ${more} more: \`node ${copy}scripts/twice.mjs --all\` lists every one` : ""}`);
+  if (close.length) lines.push(`For the auditor, by meaning (the same, stricter or narrower, different, contradicting, or unsure), none corrected:\n  ${shown.map(f => f.line).join("\n  ")}${more ? `\n  and ${more} more: ${repeat("--all")} lists every one` : ""}`);
   return lines.join("\n");
+}
+
+// A malformed history request must never become a current-only repair.
+function inputs() {
+  const options = /** @type {const} */ ({ since: { type: "string" }, fetched: { type: "string" }, fix: { type: "boolean" }, all: { type: "boolean" } });
+  try {
+    const { values, tokens } = parseArgs({ options, tokens: true });
+    if (tokens.length !== Object.keys(values).length || values.fetched === "" || (values.since !== undefined && !aCommit(values.since))) return null;
+    return values;
+  } catch { return null; }
 }
 
 // With --since and no --fetched, the core is fetched into a temporary folder, removed however the run ends; where it
 // cannot be, what the earlier copies would find is not read, and the run says so.
-if (started(import.meta.url)) {
-  const arg = n => { const i = process.argv.indexOf(n); return i < 0 ? null : process.argv[i + 1]; };
-  const since = arg("--since"), tmp = since && !arg("--fetched") ? fs.mkdtempSync(path.join(os.tmpdir(), "core-twice-")) : null;
+function main(args) {
+  const { since, fetched: folder, fix: correct, all } = args;
+  const tmp = since && !folder ? fs.mkdtempSync(path.join(os.tmpdir(), "core-twice-")) : null;
   try {
-    let fetched = arg("--fetched") && path.resolve(arg("--fetched"));
+    let fetched = folder && path.resolve(folder);
     if (tmp) { try { fetchCore(tmp); fetched = tmp; } catch (e) { console.log(`The core could not be fetched (${String(e.stderr || e.message).trim().split("\n")[0]}): what an earlier copy would show is not read.`); } }
     const p = projectOf(process.cwd(), { fetched, since });
     if (!p) console.log("No copy of the core stands here (the core's own repository, or no manifest's \"Core:\" line names a copy that stands): nothing is read.");
@@ -211,7 +246,15 @@ if (started(import.meta.url)) {
         if (providers) console.log(providers);
       }
       const found = findings(p);
-      console.log(report(found, p.copy, process.argv.includes("--fix") ? fix(p, found) : null, process.argv.includes("--all"), p.earlier.length ? since : null));
+      // Keep the requested history even if none of it could be read. A sync
+      // without an old pin still compares releases, fetched again via the current pin.
+      console.log(report(found, p.copy, correct ? fix(p, found) : null, all, since ?? (fetched ? p.pin : null), Boolean(fetched)));
     }
   } finally { if (tmp) fs.rmSync(tmp, { recursive: true, force: true, ...RETRIED }); }
+}
+
+if (started(import.meta.url)) {
+  const args = inputs();
+  if (args) main(args);
+  else console.log(ownMend`No comparison was made. Mend: give each option once, with a full lowercase commit SHA after --since and a bare repository folder after --fetched.`);
 }

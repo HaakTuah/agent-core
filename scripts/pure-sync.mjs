@@ -40,7 +40,7 @@ import { RETRIED } from "./removal-retries.mjs";
 import { copyTree, coreIsFolder, entries, executable } from "./copy-tree.mjs";
 import { CORE as ADDRESS, CORE_SOURCE as A } from "./core-address.mjs";
 import { readCore } from "./core-path.mjs";
-import { followsOf, hostSaid, inBare, pinsBefore, releasesIn, untar } from "./releases.mjs";
+import { ReleaseHistoryError, followsOf, hostSaid, inBare, pinsBefore, releasesIn, untar } from "./releases.mjs";
 import { PARTS_BY_USE, asEarlier, everyTool, plan, unformed } from "./converge.mjs";
 import { BLOCKS, CORE_YML, whole } from "./core-owned.mjs";
 import { installed, notInstalled } from "./packages.mjs";
@@ -300,7 +300,7 @@ for (const entry of raw(["ls-tree", "-z", head, "--", ".github/workflows/"]).spl
 }
 // (the core's main, fetched into a bare repository of its own, which every call names outright: releases.mjs)
 const dir = mkdtempSync(join(tmpdir(), "core-main-"));
-let from = "unknown";
+let from = "unknown", historyUnread = false;
 const inCore = (args) => { try { inBare(dir, args); return true; } catch { return false; } };
 try {
   inBare(dir, ["init", "-q", "--bare", dir]);
@@ -326,10 +326,17 @@ try {
     // (a bit the core marks, or none, as a copy made on Windows by an older sync holds; never one it does not: #1093)
     else { const marks = executable(theirs, dir); for (const f of executable(ours, own).filter((f) => !marks.includes(f))) fail.push(`${at}${f} is marked executable, which the core at ${pin} does not mark it (copy-tree.mjs)`); }
   }
+} catch (e) {
+  if (!(e instanceof ReleaseHistoryError)) throw e;
+  console.error(`FAIL: ${e.message}`);
+  historyUnread = true;
 } finally {
   rmSync(dir, { recursive: true, force: true, ...RETRIED });
 }
 
+// attached.mjs treats NOT PURE as a fault in the sync itself. Keep genuine findings,
+// but a missing history alone proves neither a content fault nor a merge exemption.
+if (historyUnread && !fail.length) process.exit(1);
 done(from);
 
 // The reading, `from` the copy main held, for the trial's record; it ends the run.
