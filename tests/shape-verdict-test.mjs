@@ -6,7 +6,8 @@
 //
 //   node tests/shape-verdict-test.mjs
 import path from "node:path";
-import { parseBaseline, survey, unclaimed, verdict, where } from "../scripts/shape.mjs";
+import { parseBaseline, survey, unclaimed, where } from "../scripts/shape.mjs";
+import { verdict } from "../scripts/shape-verdict.mjs";
 import { READERS } from "../scripts/shape-readers.mjs";
 import { LARGEST } from "../scripts/tree-walk.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
@@ -51,6 +52,9 @@ ok(mended(said(v)) && !/writes the baseline/.test(said(v)), "a breach new at a m
 const py = n => `def tall(a):\n${"    if a: a += 1\n".repeat(n - 45)}${"    a += 1\n".repeat(44)}`, jsOnly = JSON.stringify({ reads: ["javascript", "javascript-tree"], listed: Object.fromEntries([fn("src/a.js#tall", 100)]) });
 v = judge({ now: { "src/b.js": long("tall", 100), "src/z.py": py(100) }, baseline: jsOnly, base: baseOf(jsOnly, { "src/z.py": py(100) }) });
 ok(mended(said(v)) && /src\/b\.js#tall/.test(said(v)), "a breach the base holds of a reader the baseline does not name moves no entry of another's", said(v));
+const smallPythonLimit = listed([f100, fn("src/z.py#tall", 61)]);
+v = judge({ now: { "src/b.js": long("tall", 100) }, baseline: smallPythonLimit, base: baseOf(smallPythonLimit, { "src/z.py": py(62) }) });
+ok(mended(said(v)) && /src\/b\.js#tall/.test(said(v)), "before Python is a named reader, a function over its own limit cannot revive a larger JavaScript allowance", said(v));
 // (what the base's code covers is matched as a breach claims an entry, all the base's breaches at once: #751's fifth round)
 const grew = listed([fn("src/b.js#tall", 100), fn("src/c.js#tall", 300)]);
 v = judge({ now: { "src/b.js": long("tall", 250) }, baseline: grew, base: baseOf(grew, { "src/b.js": long("tall", 250) }) });

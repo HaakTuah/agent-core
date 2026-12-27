@@ -318,6 +318,13 @@ ok(run(script, ["--sideways"]).status === 1 && mended(run(script, ["--sideways"]
     record("another repair");
     ok(check(later).owner === false, "a valid comparison works again after the bad input");
   }
+  saveConfig(JSON.stringify({ ...config, changes: ["old marker"] }));
+  audited.day = day(2); audited.listed = Object.keys(listed).length;
+  record("audit with a project change marker");
+  ok(recovered() === audited.listed, "the same change marker keeps the audit comparable");
+  write("shape.json", { ...config, changes: ["new marker"] });
+  ok(recovered() === null, "renaming a change marker invalidates the comparison even when the count stays the same");
+  write("shape.json", config);
   // Three changes (listing, audit, batch) establish the comparison. Extend
   // that same history on independent branches without a process per commit.
   Object.assign(listed, Object.fromEntries(entries.slice(2)));
