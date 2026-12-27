@@ -7,7 +7,7 @@ import path from "node:path";
 import { copied } from "../scripts/core-path-scratch.mjs";
 import { mendOf, mended } from "../scripts/mend.mjs";
 import { loadedBy, projectOf } from "../scripts/scratch-core.mjs";
-import { ok, done, script, tmp, fake, asked, standIn, env, git, write, repo, description, run, trees } from "../scripts/before-ready-scratch.mjs";
+import { ok, done, script, tmp, asked, standIn, env, git, write, repo, description, run, trees } from "../scripts/before-ready-scratch.mjs";
 
 const core = repo("core");
 write(core, ".github/workflows/own-description.yml", `name: own-description
@@ -49,7 +49,8 @@ let r = run(core, description("Built so.\n"), "--base", "main");
 ok(r.status === 1 && /FAIL the description has no heading "What the owner can try"/u.test(r.out) && mended(r.out) &&
   r.out.includes("FAIL 1 of the local preflight steps failed: own-description.yml: The description has its parts.") &&
   !r.out.includes("checks pass on the merge"), "a missing heading fails locally with a remedy", r.out);
-ok(/ok {3}the sizes, against HEAD\^1/u.test(r.out) && /== size\.yml: The pull request's comments\nnote read on the host alone.*Leanness check:/u.test(r.out),
+const hostOnly = out => /== size\.yml: The pull request's comments\nnote read on the host alone.*Leanness check:/u.test(out);
+ok(/ok {3}the sizes, against HEAD\^1/u.test(r.out) && hostOnly(r.out),
   "sizes run locally, cap comments stay on GitHub", r.out);
 ok(/^== own-description\.yml: Regression\nnote read on the host alone: the result of the bugs job\.$/mu.test(r.out),
   "the bugs job gets its own GitHub note", r.out);
@@ -124,14 +125,36 @@ syncBuiltinESMExports();`;
 }
 // Even when gh answers, only the host reads PR comments (#1707, #2965).
 git(core, "remote", "add", "origin", "https://github.com/example-owner/example-repo.git");
-const withGh = (d, ...a) => { const e = { ...env, PATH: `${d}${path.delimiter}${env.PATH}` }; const x = spawnSync(process.execPath, [script, ...a], { cwd: core, env: e, encoding: "utf8" }); return x.stdout + x.stderr; };
-// Windows cannot run the shell stand-ins by name.
-if (process.platform === "win32") console.log("not run: where gh answers or cannot: its stand-ins for gh are shell scripts");
-else {
-  let out = withGh(fake("gh-no", "exit 1"), body, "--base", "main");
+{
+  // Windows cannot launch a shell stand-in by name. Keep a real child and record what it received.
+  write(tmp, "gh.mjs", `import fs from "node:fs";
+const [log, code, ...args] = process.argv.slice(2);
+if (!process.env.PATH || process.env.GH_HOST !== "gh.invalid" || process.env.GH_TOKEN) process.exit(2);
+fs.appendFileSync(log, JSON.stringify(args) + "\\n");
+if (code === "0") console.log("{}");
+process.exitCode = Number(code);`);
+  const withGh = code => {
+    const log = path.join(tmp, `probe-${code}.txt`);
+    const probe = [path.join(tmp, "gh.mjs"), log, String(code)];
+    const setup = `import cp from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+const spawn = cp.spawn;
+cp.spawn = (cmd, args, options) => cmd === "gh"
+  ? spawn(process.execPath, [...${JSON.stringify(probe)}, ...args], options)
+  : spawn(cmd, args, options);
+syncBuiltinESMExports();`;
+    const result = spawnSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(setup)}`, script,
+      body, "--base", "main"], { cwd: core, env, encoding: "utf8" });
+    const out = result.stdout + result.stderr;
+    ok(fs.existsSync(log) && fs.readFileSync(log, "utf8") === '["api","repos/example-owner/example-repo"]\n',
+      `gh receives only the repository probe (exit ${code})`, out);
+    ok(result.status === 0 && hostOnly(out), `PR comments stay on the host (exit ${code})`, out);
+    return out;
+  };
+  let out = withGh(1);
   ok(/^note gh could not read the repository\. Description checks that need the base may be skipped\. Mend: look for skips even on "ok" lines and verify results on GitHub\.$/mu.test(out) &&
     localPass(out), "a failed probe warns of possible skips", out);
-  out = withGh(fake("gh-yes", "echo '{}'"), body, "--base", "main");
+  out = withGh(0);
   ok(!/gh could not read the repository/u.test(out) && localPass(out), "reachable gh still leaves checks to GitHub", out);
 }
 // (a base the branch cannot merge into)
