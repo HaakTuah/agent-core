@@ -246,11 +246,11 @@ export function greenMain(dir, ask = undefined, depth = 30, now = () => performa
 // one that failed or was cancelled, a list read only in part, and a commit no check has run on yet each hold it, so a
 // release never stands on a commit whose checks the core's own main has not passed. Nothing is guessed: a list in any
 // other form holds it too.
-export function held(list, own = OWN) {
+export function held(list, excludedPath = OWN) {
   const runs = list?.workflow_runs;
   if (!Array.isArray(runs) || !Number.isSafeInteger(list.total_count)) return ["the list of the checks on it could not be read"];
   if (list.total_count !== runs.length) return [`${list.total_count} runs stand on it and ${runs.length} were read`];
-  const checks = runs.filter(r => r?.path !== own);
+  const checks = runs.filter(r => r?.path !== excludedPath);
   const reasons = checks.filter(r => !passed(r)).map(r => `${r?.name ?? "a check"}: ${r?.status === "completed" ? r.conclusion : r?.status ?? "unreadable"}`);
   if (!reasons.length && !checks.some(r => r.conclusion === "success")) reasons.push("no check has passed on it yet");
   return reasons;
