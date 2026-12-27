@@ -17,8 +17,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { TITLE, openIssue } from "../scripts/core-moved.mjs";
-import { RELEASE, fetchCore, hostAccount, ownerOf, releasesIn } from "../scripts/releases.mjs";
-import { elsewhere } from "../scripts/revision.mjs";
+import { RELEASE, fetchCore, hostAccount, inBare, ownerOf, releasesIn } from "../scripts/releases.mjs";
+import { gitSync } from "../scripts/git-entry.mjs";
+import { NULL_DEVICE, elsewhere } from "../scripts/revision.mjs";
 import { OWN, held } from "../scripts/release.mjs";
 import { read as runnersRead } from "../scripts/runners.mjs";
 import { line, measure, median, waited } from "../scripts/wait.mjs";
@@ -180,6 +181,32 @@ ok(!/^(?:green|none)$/u.test(checksOf([run("x")], { total_count: "1", state: "fa
   git("checkout", "-q", "-b", "side"); const side = commit("side"); git("checkout", "-q", "main");
   for (const [tag, on] of [["release-1", c1], ["release-2", c2], ["release-3", c1], ["release-4", side], ...["release-01", "release-0", "release-9999999999", "release-7a", ...(process.platform === "win32" ? [] : ["release-<b>"])].map(t => [t, c2])]) git("tag", tag, on);
   git("tag", "-a", "-m", "a tree", "release-5", `${c2}^{tree}`);
+  // #3362. Compare the same two commits before the timed release check.
+  const dir = path.join(src, ".git");
+  const compare = (a, b) => ["merge-base", "--is-ancestor", a, b];
+  let negative;
+  try { inBare(dir, compare(c2, c1)); } catch (error) { negative = error; }
+  const clean = negative?.status === 1 && !negative.code && !negative.signal && negative.stdout === "" && negative.stderr === "";
+  ok(clean, "Git cleanly rejects the newer commit as parent of the older one");
+  if (!clean) {
+    // Only fixed categories. No Git text, paths or environment in the log.
+    const report = (label, answer) => {
+      const status = answer?.status === 1 ? "one" : answer?.status === 0 ? "zero" : "other";
+      const err = answer?.stderr ?? "";
+      const warning = /unable to access ''/iu.test(err) ? "empty path" : err ? "other" : "none";
+      console.error(`#3362 ${label} exit=${status} stdout=${!!answer?.stdout} warning=${warning} invalid-argument=${/invalid argument/iu.test(err)}`);
+    };
+    report("release", negative);
+    const env = { ...process.env, GIT_NO_REPLACE_OBJECTS: "1" };
+    for (const key of Object.keys(env)) if (/^GIT_(SHALLOW|GRAFT)_FILE$/iu.test(key)) delete env[key];
+    for (const [label, graft] of [["absent", undefined], ["empty", ""], ["null", NULL_DEVICE]]) {
+      const settings = graft === NULL_DEVICE ? ["-c", "advice.graftFileDeprecated=false"] : [];
+      const options = { cwd: dir, encoding: "utf8", env: graft === undefined ? env : { ...env, GIT_GRAFT_FILE: graft } };
+      for (const [which, args] of [["positive", compare(c1, c2)], ["negative", compare(c2, c1)]]) {
+        report(`${label} ${which}`, gitSync([`--git-dir=${dir}`, ...settings, ...args], options));
+      }
+    }
+  }
   const bare = path.join(scratch, "bare"), empty = path.join(scratch, "empty"), t0 = Date.now();
   fs.mkdirSync(bare); fs.mkdirSync(empty);
   fetchCore(bare, src);
