@@ -3,7 +3,7 @@
 import { MANIFEST, readCore } from "./core-path.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { MIB } from "./own-read.mjs";
-import { inBare, past } from "./releases.mjs";
+import { ReleaseHistoryError, inBare, pinInSuppliedHistory } from "./releases.mjs";
 import { table } from "./tools-offer.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
@@ -42,12 +42,12 @@ function providerParts(dir, pin, required = false) {
 const content = (dir, pin, file) => inBare(dir, ["cat-file", "blob", `${pin}:${file}`], LIMITS).trimEnd();
 
 export function providerChanges({ old, pin, copy }, dir) {
-  if (!old || old === pin || !past(old, pin, dir)) return null;
-  // The checked-in pin distinguishes a completed upgrade from a retry after the copy and working manifest moved.
-  const head = gitSync(["show", `HEAD:${MANIFEST}`], { ...LIMITS, encoding: "utf8", caught: true });
-  if (readCore(head.stdout).pin === pin) return null;
-
+  if (!old || !pin || old === pin) return null;
   try {
+    // The checked-in pin distinguishes a completed upgrade from a retry after the copy and working manifest moved.
+    const head = gitSync(["show", `HEAD:${MANIFEST}`], { ...LIMITS, encoding: "utf8", caught: true });
+    if (readCore(head.stdout).pin === pin || !pinInSuppliedHistory(old, pin, dir)) return null;
+
     const parts = new Set([...providerParts(dir, old), ...providerParts(dir, pin, true)]);
     const diff = inBare(dir, ["diff", "--name-status", "-z", "--no-renames", old, pin, "--", ...parts], LIMITS).split("\0");
     const changed = [];
@@ -59,7 +59,8 @@ export function providerChanges({ old, pin, copy }, dir) {
     if (!changed.length) return null;
     const paths = changed.sort().map(file => `\`${copy}${file}\``).join(", ");
     return `Provider parts changed in this upgrade: ${paths}. Use \`${copy}tasks/roles.md\` to reassess past decisions, including rejections, where a change affects the recorded reason. Owner prohibitions still apply.`;
-  } catch {
+  } catch (e) {
+    if (e instanceof ReleaseHistoryError) return `Provider changes could not be compared for this upgrade. ${e.message}`;
     return "Provider changes could not be compared for this upgrade. Compare the provider parts at the two core pins and use tasks/roles.md for any reassessment.";
   }
 }

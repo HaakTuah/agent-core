@@ -316,6 +316,51 @@ ok(fromOldReader.status === 0 && notice && providerNotice(fromOldReader.out) ===
 const splitOnly = oldReader(primaryPin);
 ok(splitOnly.status === 0 && providerNotice(splitOnly.out)?.startsWith(`Provider parts changed in this upgrade: \`core/${split}\`.`),
   "a change only to a provider's split permission guidance is reported", () => splitOnly.out.slice(-800));
+
+// The two projects hold successive copies. Keep both commits in an independent
+// bare core while changing how far back Git can follow main.
+{
+  const bare = path.join(tmp, "history"), boundary = path.join(bare, "shallow");
+  git(tmp, "clone", "-q", "--bare", "--no-hardlinks", core, bare);
+  const history = (...args) => git(tmp, `--git-dir=${bare}`, ...args);
+  history("tag", "release-1", target);
+  fs.writeFileSync(path.join(legacy, ".git/shallow"), git(legacy, "rev-parse", "HEAD") + "\n");
+  const copy = () => run(legacy, "core/scripts/attached.mjs", "--fetched", bare);
+  const advice = () => run(providers, "core/scripts/twice.mjs", "--fetched", bare, "--since", target);
+  const matched = r => r.status === 0 && /^attached: /u.test(r.out) && !/^- the copy: /mu.test(r.out);
+  const unread = r => r.status === 0 && /Not read,[^]*^- the copy: .*pin.*main.*Mend: .*full history/mu.test(r.out)
+    && !/no commit of the core's main/u.test(r.out);
+  const mismatch = r => r.status === 0 && /^- the copy: .*no commit of the core's main\. Mend: sync/mu.test(r.out);
+  const upgradeShown = r => r.status === 0 && notice && providerNotice(r.out) === notice;
+  ok(matched(copy()) && upgradeShown(advice()), "a shallow project can compare both pins in a complete core");
+  fs.writeFileSync(boundary, providerPin + "\n");
+  const unknown = copy(), missing = advice();
+  ok(unread(unknown),
+    "a hidden ancestry is an unread copy comparison, with a retry instead of a sync", () => unknown.out.slice(0, 800));
+  ok(missing.status === 0 && /Provider changes could not be compared.*Mend: .*full history/u.test(missing.out)
+    && !providerNotice(missing.out), "the provider comparison names the same gap separately", () => missing.out.slice(0, 800));
+  fs.writeFileSync(boundary, target + "\n");
+  ok(matched(copy()) && upgradeShown(advice()), "a visible path to the pin proves ancestry even in a shallow core");
+  fs.unlinkSync(boundary);
+  ok(matched(copy()) && upgradeShown(advice()), "restoring history restores both comparisons");
+  // The message looks like a parent header. The commit has no parent.
+  const unrelated = history("commit-tree", "HEAD^{tree}", "-m", `parent ${target}`);
+  history("update-ref", "refs/heads/main", unrelated);
+  ok(mismatch(copy()), "a pin on an unrelated history still needs a sync");
+  fs.writeFileSync(boundary, target + "\n");
+  ok(mismatch(copy()), "a boundary on the tagged pin cannot hide a mismatch with an unrelated root");
+  const file = path.join(providers, "core-manifest.md"), current = fs.readFileSync(file, "utf8");
+  fs.writeFileSync(file, current.replace(providerPin, unrelated));
+  try {
+    const skipped = advice();
+    ok(skipped.status === 0 && !/^Provider /mu.test(skipped.out) && skipped.out.includes("What the project holds twice"),
+      "an unrelated provider pin needs neither a change notice nor a retry", () => skipped.out.slice(0, 500));
+  } finally { fs.writeFileSync(file, current); }
+  history("update-ref", "refs/heads/main", history("commit-tree", "HEAD^{tree}", "-p", unrelated, "-p", providerPin, "-m", "join"));
+  fs.writeFileSync(boundary, providerPin + "\n");
+  ok(unread(copy()), "a complete first parent cannot rule out ancestry hidden on another parent");
+}
+
 const retry = run(providers, sync, providerPin);
 ok(retry.status === 0 && retry.out.includes("already at") && notice && providerNotice(retry.out) === notice,
   "an ordinary retry after the copy moved recovers the report before the new pin is committed", () => retry.out.slice(-1800));

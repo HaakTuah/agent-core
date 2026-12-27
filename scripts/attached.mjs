@@ -32,7 +32,7 @@ import { differences, fresh, kind, mendOf } from "./fresh.mjs";
 import { projectNotes } from "./manifest-reads.mjs";
 import { headFrom } from "./own-head.mjs";
 import { saidOf } from "./read-nothing.mjs";
-import { fetchCore, followsOf, hostSaid, inBare, past, releasesIn, untar } from "./releases.mjs";
+import { ReleaseHistoryError, fetchCore, followsOf, hostSaid, inBare, past, pinInSuppliedHistory, releasesIn, untar } from "./releases.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { started } from "./started.mjs";
@@ -86,7 +86,12 @@ function copyAgainstPin(root, bare, why, said) {
   if (line.wrong) return said.way("the manifest", line.wrong);
   if (line.form === "carried") return said.unread("the copy", `the core is carried by ${line.library}, whose own repository holds it to its pin (core.yml there)`);
   if (!bare) return said.unread("the copy", `the core could not be fetched${why}, so the copy was not compared with it`);
-  if (!past(line.pin, "refs/heads/main", bare)) return said.way("the copy", own`${MANIFEST} pins ${line.pin}, which is no commit of the core's main. Mend: sync to a commit of it, \`node ${line.path}scripts/sync.mjs\``);
+  try {
+    if (!pinInSuppliedHistory(line.pin, "refs/heads/main", bare)) return said.way("the copy", own`${MANIFEST} pins ${line.pin}, which is no commit of the core's main. Mend: sync to a commit of it, \`node ${line.path}scripts/sync.mjs\``);
+  } catch (e) {
+    if (!(e instanceof ReleaseHistoryError)) throw e;
+    return said.unread("the copy", `Could not compare the pin with the core's main. ${e.message}`);
+  }
   if (!fs.existsSync(path.join(root, line.path))) return said.way("the copy", own`${line.path} is not there. Mend: run the sync from a clone of the core (\`node <the clone>/scripts/sync.mjs\`), which writes the copy whole at the manifest's pin`);
   const want = pinned(line.pin, bare), have = working(root, line.path);
   const off = [...new Set([...want.keys(), ...have.keys()])].filter(f => want.get(f) !== have.get(f)).sort()
