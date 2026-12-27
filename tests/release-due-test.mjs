@@ -20,6 +20,18 @@ import { RUN_FIELDS } from "../scripts/main-checks.mjs";
 import { RECORD_HOLD, trialRecord } from "../scripts/release-trial.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
 
+// Run the scheduled readers with their own Git options, changing only the checkout.
+async function inCheckout(check) {
+  const { default: child } = await import("node:child_process");
+  const { syncBuiltinESMExports } = await import("node:module");
+  const { mock } = await import("node:test");
+  const run = child.execFileSync;
+  const stub = mock.method(child, "execFileSync", (cmd, args, options) => run(cmd, args, { ...options, cwd: dir }));
+  syncBuiltinESMExports();
+  try { check(); }
+  finally { stub.mock.restore(); syncBuiltinESMExports(); }
+}
+
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
 
@@ -36,6 +48,23 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
   git(["tag", "release-2"]);
   commit("QUEUE.md", "| Issue | Who | Waits on |\n|---|---|---|\n| #3 | any builder | nothing |\n| #4 and #5 | any builder | #3 |\n", "2026-11-11T10:00:00Z");
   commit("QUEUE.md", "| Issue | Who | Waits on |\n|---|---|---|\n| #5 | any builder | #3 |\n| #6 | any builder | nothing |\n", "2026-11-12T10:00:00Z");
+  const graft = path.join(dir, ".git", "parents");
+  const withParents = (tip, check) => {
+    fs.writeFileSync(graft, tip + "\n");
+    const original = process.env.GIT_GRAFT_FILE;
+    process.env.GIT_GRAFT_FILE = graft;
+    try { check(); } finally {
+      if (original === undefined) delete process.env.GIT_GRAFT_FILE;
+      else process.env.GIT_GRAFT_FILE = original;
+    }
+  };
+  await inCheckout(() => {
+    const count = () => dueIssue({ manifest: null, at: "2026-11-18T00:00:00Z" }, undefined,
+      (_, lines) => ({ counted: new Set(lines), unread: [], other: [] }), () => "[]");
+    withParents(git(["rev-parse", "HEAD"]), () => ok(count().body?.includes("#2, #3, #4, #5, #6"),
+      "the scheduler still counts the issue present only in an intermediate queue"));
+    ok(count().body?.includes("#2, #3, #4, #5, #6"), "a clean scheduler retry counts the same queue");
+  });
   const read = readGit(git);
   ok(read.release.name === "release-2" && read.release.sha === r2 && read.release.at.startsWith("2026-11-10"), "the newest release by its number, with the time of the commit it stands on", JSON.stringify(read.release));
   ok(read.lines.join() === "2,3,4,5,6", "the lines read at the release's commit and in each version of QUEUE.md since, every issue a line names first, none from before the release", read.lines.join());
@@ -45,6 +74,11 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
 
   const tried = commit("scripts/x.mjs", "\n", "2026-11-13T10:00:00Z");
   commit("reports/release-trial.json", JSON.stringify({ commit: tried, day: "2026-12-16", run: 11, attempt: 1, fixtures: 5, adoption: { verdict: "attached: yes", seconds: 1, bytes: 15, beside: null, grew: null } }), "2026-11-13T11:00:00Z");
+  await inCheckout(() => {
+    const recorded = () => trialRuns({}, undefined, () => "[]").runs;
+    withParents(tried, () => ok(recorded() === true, "the scheduler keeps the workflow warning for the recorded trial"));
+    ok(recorded() === true, "the trial is still visible on a clean retry");
+  });
   const ran = readGit(git);
   const unavailable = (matches, failure = { status: 128 }) => args => {
     if (matches(args)) throw Object.assign(new Error("unavailable"), failure);

@@ -26,7 +26,8 @@
 // ends with `trial answer: ` and JSON, for release-trial.mjs. The merge's gate gives no argument. Git and Node's own modules, the locked YAML reader and gh for the head's pull requests and where no workflow's event says whose
 // account holds the repository (releases.mjs, hostAccount); it changes nothing.
 // Last line: yes: a head it proves pure merges with no review of its own (floor/topics/reviews.md), and nothing behind
-// it reads that diff again. Done: a sync's head proved pure only where each change in it is the new pin, a call moved
+// it reads that diff again.
+// Done: prove a sync pure only with a complete core fetch and each change limited to the new pin, a call moved
 // to it, or what the core's process at that pin writes for the project as its main holds it; never where it takes out a
 // part of a tool's own that the kit still writes for a project using its tool, since whether the project uses the tool
 // can read otherwise in the proof's scratch project than in its checkout (#2370), nor where it writes, changes or takes
@@ -40,7 +41,7 @@ import { RETRIED } from "./removal-retries.mjs";
 import { copyTree, coreIsFolder, entries, executable } from "./copy-tree.mjs";
 import { CORE as ADDRESS, CORE_SOURCE as A } from "./core-address.mjs";
 import { readCore } from "./core-path.mjs";
-import { ReleaseHistoryError, followsOf, hostSaid, inBare, pinsBefore, releasesIn, untar } from "./releases.mjs";
+import { ReleaseHistoryError, fetchCore, followsOf, hostSaid, inBare, pinsBefore, releasesIn, untar } from "./releases.mjs";
 import { PARTS_BY_USE, asEarlier, everyTool, plan, unformed } from "./converge.mjs";
 import { BLOCKS, CORE_YML, whole } from "./core-owned.mjs";
 import { installed, notInstalled } from "./packages.mjs";
@@ -303,8 +304,7 @@ const dir = mkdtempSync(join(tmpdir(), "core-main-"));
 let from = "unknown", historyUnread = false;
 const inCore = (args) => { try { inBare(dir, args); return true; } catch { return false; } };
 try {
-  inBare(dir, ["init", "-q", "--bare", dir]);
-  inBare(dir, ["fetch", "-q", "--no-tags", CORE, "+refs/heads/main:refs/heads/main", "+refs/tags/release-*:refs/tags/release-*"]);
+  fetchCore(dir, CORE);
   for (const sha of pins) if (!inCore(["merge-base", "--is-ancestor", sha, "refs/heads/main"])) fail.push(`${sha} is not a commit of the core's main`);
   if (oldPin && pin && !inCore(["merge-base", "--is-ancestor", oldPin, pin])) fail.push(`the pin goes back: ${pin} is not past ${oldPin}`);
   // (a project that follows the core's releases takes, unreviewed, only what the core's owner chose to hand on: a sync

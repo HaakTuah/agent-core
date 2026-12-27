@@ -128,6 +128,23 @@ if (process.platform !== "win32") {
   ok(r.stdout.includes(`twice.mjs --fix --since ${since}\``), "the command the report gives keeps the old pin", r.stdout);
 }
 
+// A reusable checkout must establish its own history, even with no release tags.
+{
+  const dir = project("reused"), page = path.join(dir, "notes/zephyr-notes.md");
+  const pointer = () => fs.readFileSync(path.join(dir, "CLAUDE.md"), "utf8");
+  const shallow = path.join(core, ".git", "shallow");
+  fs.writeFileSync(shallow, pin + "\n");
+  try {
+    const held = run(dir, "--fix", ...fetched);
+    ok(held.status === 0 && /Mend: .*histor.*try again/u.test(held.stdout) && held.stdout.includes(earlier.slice(0, 7))
+      && held.stdout.includes("the job two taken out") && fs.existsSync(page) && pointer().includes("core/old/place.md"),
+      "unverified history allows independent findings and the job correction alone");
+  } finally { fs.unlinkSync(shallow); }
+  const retry = run(dir, "--fix", ...fetched);
+  ok(retry.status === 0 && !fs.existsSync(page) && pointer().includes("core/new/place.md"),
+    "restoring the same checkout restores verified corrections");
+}
+
 // The explicit pin remains readable even when the release's ancestry cannot be verified.
 {
   const dir = project("missing-main");

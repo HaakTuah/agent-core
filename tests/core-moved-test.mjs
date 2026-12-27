@@ -53,7 +53,7 @@ const script = fileURLToPath(new URL("../scripts/core-moved.mjs", import.meta.ur
 // (`core`: a scratch core, whose address the stand-in git puts in place of the core's and then runs git itself)
 // (`runs`: for each commit of main, the host's list of the runs its push started, as text, or "fail" where the host
 // does not answer; a commit not named has none)
-function program(pin, newest, issues, args = [], follows = undefined, core = "", extra = "", repository = "someone/project", runs = {}, { fault = "", copy = "", previous = "", history = "", deleted = false, branch = "main", head } = {}) {
+function program(pin, newest, issues, args = [], follows = undefined, core = "", extra = "", repository = "someone/project", runs = {}, { fault = "", copy = "", previous = "", history = "", deleted = false, branch = "main", head, shallow = "" } = {}) {
   const dir = scratchDir("core-moved-test-");
   const bin = path.join(dir, "bin"), log = path.join(dir, "calls");
   fs.mkdirSync(bin);
@@ -93,11 +93,12 @@ function program(pin, newest, issues, args = [], follows = undefined, core = "",
   }
   fs.writeFileSync(path.join(bin, "git"), core
     ? `#!/bin/sh\nprintf 'git %s\\n' "$*" >> "${log}"\n${stop}for a; do shift; [ "$a" = "https://github.com/${CORE}" ] && a="${core}"; set -- "$@" "$a"; done\nexec "${realGit}" "$@"\n`
-    : `#!/bin/sh\nprintf 'git %s\\n' "$*" >> "${log}"\nprintf '%s\\trefs/heads/main\\n' "${newest}"\n`, { mode: 0o755 });
+    : `#!/bin/sh\nprintf 'git %s\\n' "$*" >> "${log}"\ncase "$*" in *--is-shallow-repository) echo false; exit;; esac\nprintf '%s\\trefs/heads/main\\n' "${newest}"\n`, { mode: 0o755 });
   const entry = copy ? fileURLToPath(new URL("../scripts/sync.mjs", import.meta.url)) : script;
   const r = spawnSync(process.execPath, [entry, ...args], {
     cwd: dir, encoding: "utf8",
-    env: { PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: repository, TMPDIR: dir, GIT_ALLOW_PROTOCOL: "file" },
+    env: { PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: repository, TMPDIR: dir, GIT_ALLOW_PROTOCOL: "file",
+      ...shallow ? { GIT_SHALLOW_FILE: shallow } : {} },
   });
   const read = file => fs.readFileSync(path.join(dir, file), "utf8");
   return { status: r.status, out: r.stdout + r.stderr, calls: fs.existsSync(log) ? read("calls") : "",
@@ -171,6 +172,32 @@ else {
   r = update(c3, c3);
   ok(r.status === 0 && at(r, c3) && r.out.includes("already at"), "equality keeps the same-pin sync", r.out);
   gm("tag", "release-2", c3);
+  // Keep both ends in the fetch even when Git treats the tip as a root.
+  gm("tag", "release-1", c1);
+  const boundary = path.join(main, ".git", "boundary");
+  fs.writeFileSync(boundary, c3 + "\n");
+  const behind = (follows, options = {}) =>
+    program(c1, "", line(12, BOT, TITLE), [], follows, main, "", undefined, { [c3]: green }, options);
+  const edited = result => result.status === 0 && /gh issue edit 12/u.test(result.calls) && !/gh issue (close|create)/u.test(result.calls);
+  for (const follows of [undefined, releases]) {
+    r = behind(follows, { shallow: boundary });
+    ok(edited(r), "the caller's shallow boundary cannot hide a pending update", r.out);
+  }
+  const probe = "rev-parse --is-shallow-repository";
+  refused(behind(undefined, { history: probe }), "an unanswered history check cannot close the notice");
+  const shallow = path.join(main, ".git", "shallow");
+  fs.writeFileSync(shallow, c2 + "\n");
+  try {
+    for (const follows of [undefined, releases]) {
+      r = behind(follows);
+      ok(r.status === 1 && !/gh issue/u.test(r.calls) && mended(r.out) && /Mend: .*histor.*try again/iu.test(r.out),
+        "a shallow source leaves the notice alone and explains recovery", r.out);
+    }
+    r = update(c1, c3);
+    ok(r.status === 1 && at(r, c1) && mended(r.out), "incomplete core history leaves the copy and manifest intact", r.out);
+  } finally { fs.unlinkSync(shallow); }
+  ok(edited(behind(undefined)) && edited(behind(releases)), "a fresh fetch restores both notices");
+  gm("tag", "-d", "release-1");
   for (const follows of [undefined, releases]) {
     const notice = fault => program(c1, "", line(12, BOT, TITLE), [], follows, main, "", undefined, { [c3]: green }, { fault });
     r = notice(pair);
@@ -242,7 +269,7 @@ else {
       "a failed comparison at the newest release cannot invent a full reading", JSON.stringify(fault));
   }
   removeScratch(main);
-  // A project that follows the releases: the stand-in git answers every call alike, so the core it shows has no
+  // A project that follows the releases: the stand-in git shows a complete main with no
   // release, and with none cut there is nothing to take, whatever main holds (the releases themselves: releases-test.mjs).
   r = program(A, B, "", [], "| *follows* | `releases` |");
   ok(r.status === 0 && r.out.includes("no release yet: nothing") && !/gh issue/.test(r.calls) && /^git --git-dir=\S+ fetch /m.test(r.calls) && !/ls-remote/.test(r.calls), "following the releases, with none cut: nothing is done, and the core is fetched, not only asked for its main");
