@@ -1,8 +1,8 @@
 # Game design
 
-Read before a task changes a rule, a feature or how the computer players play, before a task changes a game's screen,
-and before a polish-lane task: the kinds `game-rule`, `screen` and `polish`. A feature is any move, rule or power a
-player can choose to use.
+Read before changing a game's rules, features, controls, pacing, computer play or screens,
+and before polish work. Use the kinds `game-rule`, `screen` and `polish` for play, screens and polish respectively.
+A feature is any move, rule or power a player can choose to use.
 
 Issue numbers refer to agent-core.
 
@@ -11,6 +11,27 @@ it and left out with it, as a project takes or leaves any module: `kinds/game/ga
 designs; `kinds/game/game-design.model-players.md`, a game with model players; `kinds/game/game-design.online.md`, a game played
 online; and `kinds/game/game-design.screen.md`, how a game played through a screen answers a player.
 
+- **Play the changed moment.** When a change affects controls, choices, feedback or pace, even with
+  the screen unchanged, the builder tries it in play before review.
+  - Choose from a cue in the game, observe the response and use it to choose the next move.
+    A model can play this way with suitable observations and controls, including text in a text
+    game. Distinguish those choices from scripted reactions, fixed inputs and watching a run.
+  - Are the controls intuitive and responsive? Does the player understand the choices and have
+    time to act? Retry to see whether practice helps. For example, after a miss, what
+    prompted an earlier jump? Separate tool delay from game delay. Paused play cannot show
+    real-time feel.
+  - Use screenshots for layout, clarity and what stands out. Use short recordings where motion,
+    timing, sound or a transition matters and can be observed. Keep the screen checks and
+    independent critique (`kinds/screens.md`, points 17 and 18).
+  - In the change, separate what happened and what informed the next choice from impressions
+    of fun, mastery, confusion or frustration. The owner decides enjoyment and direction.
+    Fix clear problems within approved goals through ordinary review and retry the affected
+    moment where possible. Queue uncertain design questions or larger changes as usual.
+  - The one condition that changes it is an unavailable method. Use only available, authorised
+    means. Say what remains untested and continue with what works. This adds no requirement
+    for tools, access, spending or approval and waives no safeguard.
+    Reason: identical scores can hide whether a player learned from a miss or guessed.
+    Held in part by `tests/round-trip-test.mjs` in the core for delivery. Reviewers judge the play evidence.
 - **The computer players never know who is a person.**
   - Nothing in the logic of the *computer players*, nor in *what they are shown*, says whether another player is a
     person; they judge every player by behaviour alone, so the game tests everyone alike.

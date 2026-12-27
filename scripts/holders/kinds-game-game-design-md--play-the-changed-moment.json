@@ -1,0 +1,7 @@
+{
+  "rule": "kinds/game/game-design.md: Play the changed moment",
+  "holder": "check: tests/round-trip-test.mjs, in part",
+  "behind": ["#3360"],
+  "number": "findings; outcome: usable",
+  "moment": "task"
+}

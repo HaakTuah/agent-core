@@ -18,7 +18,8 @@ import { inboxFile, slug } from "../scripts/look-keep.mjs";
 import { differencesOf, modulesOf } from "../scripts/manifest-reads.mjs";
 import { markdownReader } from "../scripts/markdown.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
-import { MODULES } from "../scripts/reading.mjs";
+import { MODULES, leftOut, library, reading as readingPlan, taken as selected } from "../scripts/reading.mjs";
+import { rulesOf } from "../scripts/rules.mjs";
 import { ownerOf } from "../scripts/releases.mjs";
 import { RETRIED } from "../scripts/removal-retries.mjs";
 import { npmOnce } from "../scripts/npm-once.mjs";
@@ -130,6 +131,19 @@ for (const c of CASES) {
   ok(taken instanceof Set && taken.has("game-design.md") === !!o.game && kinds?.has("game") === !!o.game &&
     [...taken].every(n => all.includes(n)) && taken.has("cleaning.md") && taken.has("users-data.md"),
     `  the modules it takes read as written`, taken instanceof Set ? [...taken].join(" ") : String(taken));
+
+  // Play can change without a screen change (#3360). Read the installed guide through the kit's manifest.
+  const guide = "kinds/game/game-design.md";
+  const guides = selected(library(p.dir, line.path), leftOut(held.manifest), line.path);
+  if (o.game) ok(rulesOf(guide, held.read(line.path + guide)).some(rule => rule.lead === "Play the changed moment"),
+    "  the game copy carries the play rule");
+  for (const role of ["builder", "reviewer"]) {
+    for (const task of ["game-rule", "screen", "polish", "update"]) {
+      const { start, task: files } = readingPlan(guides, { role, kinds: [task] });
+      ok(!start.includes(guide) && files.some(f => f.file === guide) === (!!o.game && task !== "update"),
+        `  ${o.name}: ${role} gets the play guide only for game work (${task})`);
+    }
+  }
 
   // the *purpose page* of a project that starts from an outline (#1867, point 2): found where the manifest's reading
   // names it, and read by outline.mjs with each of its headings found and nothing yet under any
