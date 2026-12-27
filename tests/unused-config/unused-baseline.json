@@ -5,9 +5,6 @@
   "scripts/code-shape.mjs": {
     "exports": 3
   },
-  "scripts/core-owned.mjs": {
-    "exports": 1
-  },
   "scripts/look.mjs": {
     "exports": 3
   },
