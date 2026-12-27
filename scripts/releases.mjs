@@ -267,8 +267,10 @@ export function pinOnLine(pin, line, dir) {
 // A supplied repository's commit graph can outlive the objects it describes.
 // Both reports need evidence from the objects still available locally.
 function suppliedRead(dir, args, input = "") {
+  // Older Git ignores GIT_NO_LAZY_FETCH. Allow no transport to a promisor remote.
+  const env = { ...plainEnv(), GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "" };
   return gitSync([`--git-dir=${dir}`, "-c", "core.commitGraph=false", ...args],
-    historyOptions({ cwd: dir, env: { ...plainEnv(), GIT_NO_LAZY_FETCH: "1" }, input, encoding: "utf8",
+    historyOptions({ cwd: dir, env, input, encoding: "utf8",
       timeout: 10000, killSignal: "SIGKILL", maxBuffer: MIB }));
 }
 

@@ -414,6 +414,35 @@ ok(splitOnly.status === 0 && providerNotice(splitOnly.out)?.startsWith(`Provider
   history("update-ref", "refs/heads/main", history("commit-tree", "HEAD^{tree}", "-p", unrelated, "-p", providerPin, "-m", "join"));
   fs.writeFileSync(boundary, providerPin + "\n");
   ok(unread(copy()), "a complete first parent cannot rule out ancestry hidden on another parent");
+
+  // An older Git ignores GIT_NO_LAZY_FETCH. Remove just that variable at
+  // process launch and let real Git try the clone's file-only origin.
+  fs.writeFileSync(path.join(tmp, "older-git.mjs"), `
+    import child from "node:child_process";
+    import { syncBuiltinESMExports } from "node:module";
+    const spawn = child.spawnSync;
+    child.spawnSync = (cmd, args, options) => {
+      if (cmd === "git") delete options.env.GIT_NO_LAZY_FETCH;
+      return spawn(cmd, args, options);
+    };
+    syncBuiltinESMExports();`);
+  fs.unlinkSync(boundary);
+  history("update-ref", "refs/heads/main", providerPin);
+  history("config", "remote.origin.promisor", "true");
+  history("config", "remote.origin.partialclonefilter", "blob:none");
+  fs.unlinkSync(path.join(bare, "objects", providerPin.slice(0, 2), providerPin.slice(2)));
+  const local = () => history("cat-file", "--batch-all-objects", "--batch-check=%(objectname)").includes(providerPin);
+  const partial = run(legacy, "--import", "../older-git.mjs", "core/scripts/attached.mjs", "--fetched", bare);
+  ok(unread(partial) && !local(), "a partial clone's missing main tip stays missing and the copy asks for a retry");
+  // Ask the provider reader directly, before any other use of the missing tip.
+  const warning = run(providers, "--import", "../older-git.mjs", "--input-type=module", "-e", `
+    import { providerChanges } from "./core/scripts/provider-changes.mjs";
+    const [, old, pin, dir] = process.argv;
+    console.log(providerChanges({ old, pin, copy: "core/" }, dir));`, target, providerPin, bare);
+  ok(warning.status === 0 && /Provider changes could not be compared.*Mend: .*full history/u.test(warning.out)
+    && !local(), "the provider reader asks for a retry without fetching the missing pin");
+  ok(history("-c", "core.commitGraph=false", "cat-file", "-t", providerPin) === "commit" && local(),
+    "an ordinary Git read can fetch that commit locally");
 }
 
 const retry = run(providers, sync, providerPin);
