@@ -71,10 +71,13 @@ existing assignments and authority. Check actual waits and running work before r
   project's issue, PR, pushed branch or permitted private handover below. Reuse existing
   records. Disposable drafts need no saving. Keep restrictions, approvals, independent
   verification and rule 9 reporting.
-- At delivery and hand-off, where safe, link to the authorised version the recipient can use.
-  For files give the pushed branch, revision and paths (`tasks/tools.md`). Neither a summary
-  nor a chat attachment replaces a needed file. Add only missing context safe to share,
-  including holds, failed attempts, work still local and the next safe step.
+- By delivery, make sure an authorised successor can tell from those records alone which
+  version you delivered and which evidence supports it. At delivery and hand-off, where safe,
+  link the recipient to the authorised version and evidence. For files give the pushed branch, revision
+  and paths both in the records and to the recipient (`tasks/tools.md`). Where unsafe or
+  unclear, report the gap as below. Neither a summary nor a chat attachment replaces a
+  needed file. Add only missing context safe to share, including holds, failed attempts,
+  work still local and the next safe step.
 - On resuming, establish the project, assignment, expected revision and required changes from the current
   records. In the receiving workspace, reconstruct what the task needs from an authorized checkpoint.
   For example, fetch the branch from the verified repository, compare the fetched commit with the PR's
@@ -82,9 +85,10 @@ existing assignments and authority. Check actual waits and running work before r
   or its test, a report or its evidence. Check confidential gaps through the private procedure below.
   Notes can point to evidence but cannot replace it or carry project files.
 - Protect originals, unfinished work and evidence from overwrite or cleanup. If no safe destination
-  exists or the recipient cannot verify retrieval, record the gap in the hand-off where permitted.
-  Report what remains at risk and tell the sender before cleanup where possible. Never claim
-  recovery of a missing, inaccessible, stale or chat-only file even if the sender can read it.
+  exists or the recipient cannot identify the work and evidence or verify retrieval, record the gap
+  where permitted, including in the hand-off. Report what remains at risk without disclosing
+  restricted details. Tell the sender before cleanup where possible. Never claim recovery
+  of an ambiguous, missing, inaccessible, stale or chat-only file even if the sender can read it.
   Reconcile with originals or redo missing work and affected verification within scope.
   Hold only what depends on the gap.
 - Look behind summaries. Read individual results at source and keep their attribution. Count only what they prove for the
