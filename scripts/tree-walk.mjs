@@ -62,7 +62,9 @@ function enclosing(node, outer) {
   const field = containers.get(node.type);
   const name = field && node.childForFieldName(field);
   if (!name || name.endIndex - name.startIndex > 256) return outer;
-  return nested(outer, name.type === "string" ? name.text.slice(1, -1) : name.text);
+  // Escape punctuation in a quoted key, including our own separators.
+  const key = name.type === "string" ? name.text.slice(1, -1).replace(/[^\p{ID_Continue}$]/gu, c => "#" + c.codePointAt(0) + "#") : name.text;
+  return nested(outer, key);
 }
 
 export function walkFunctions(root, { functionBody, nameOf, branches, isControl, rowsOf = bodyRows, outside = null }) {

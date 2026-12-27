@@ -143,6 +143,8 @@ const record = (texts, grown = {}) => {
   return written(numbers, grown, null, found.slots);
 };
 const id = "function: src/a.js#work", next = id + "#2", third = id + "#3";
+// Global and function entries can have the same group. They never cover one another.
+assert.equal(checkPush(fixture([16]), [["global: src/b.js: work", true]]).fail[0]?.kind, "function");
 const original = fixture([0, 16, 18]), saved = record(original, { [next]: "reason" });
 const raw = JSON.parse(saved), read = text => parseBaseline(text, "b.json", "restore it", cfg({}).marks);
 assert.deepEqual(Object.keys(raw.listed), [id, next]);
@@ -330,27 +332,56 @@ for (const depth of [false, true]) {
   const was = make([["A", a, 61], ["B", b, 61]]);
   const quoted = files => at("export const methods = {\n" +
     files["src/a.js"].replaceAll(/export class (\w+)/gu, '"$1":').replaceAll("} }", "} },") + "};");
-  for (const [before, after] of [
+  const keyed = files => at(quoted(files)["src/a.js"].replaceAll(/"(\w+)"/gu, '"$1-item"'));
+  for (const [before, after, limits = [a, b]] of [
     [was, make([["A", a + 1, 61], ["C", a - 1, 61]])],
+    [make([["A", b, 61], ["B", a, 61]]), make([["C", 0, 61], ["D", a + 1, 61]]), [b, a]],
+    [make([["A", b, 61], ["B", a, 61]]), make([["B", 0, 61], ["C", a + 1, 61]]), [b, a]],
     [quoted(was), quoted(make([["Q", 0], ["A", a + 1, 61], ["B", a - 1, 61]]))],
+    [keyed(was), keyed(make([["Q", 0], ["A", a + 1, 61], ["B", a - 1, 61]]))],
   ]) {
-    for (const base of [listed(rows([a, b], depth)), record(before)]) {
+    for (const base of [listed(rows(limits, depth)), record(before)]) {
       assert.ok(check(after, before, base).fail.length);
       assert.ok(check(after, before, base, record(after)).fail.length);
       assert.ok(push(after, before, base).fail.length);
     }
   }
   const calm = make([["A", 0, 61], ["B", b, 61]]);
+  // When both owners disappear use the older occupied order. The first
+  // active slot cannot cover a second one after the first becomes quiet.
+  const replaced = make([["A", 0, 60], ["B", a, 61]]);
+  for (const [current, fails] of [
+    [make([["C", 0, 61], ["D", a, 61]]), true],
+    [make([["C", a, 61], ["D", 0, 60]]), false],
+  ]) {
+    const previous = listed(rows([a], depth));
+    assert.equal(check(current, replaced, previous).fail.length > 0, fails);
+    assert.equal(push(current, replaced, previous).fail.length > 0, fails);
+  }
   const traded = make([["A", a, 61], ["C", 0, 61]]);
   for (const base of [listed(rows([0, b], depth)), record(calm)]) {
     assert.ok(check(traded, calm, base).fail.length);
     assert.ok(check(traded, calm, base, record(traded)).fail.length);
     assert.ok(push(traded, calm, base).fail.length);
   }
+  // A shifted method must fit its own limit. A replacement must fit
+  // both the earlier occupied order and the remaining limits one to one.
+  const three = make([["A", b, 61], ["B", a, 61], ["C", b + 1, 61]]);
+  for (const base of [listed(rows([b, a, b + 1], depth)), record(three)]) {
+    for (const [x, y, z, fails] of [[0, a, b + 1, false], [0, a + 1, b + 1, true], [0, a, b + 2, true], [a + 1, a, b, true]]) {
+      const next = make([["B", x, 61], ["D", y, 61], ["E", z, 61]]);
+      assert.equal(check(next, three, base).fail.length > 0, fails);
+      assert.equal(push(next, three, base).fail.length > 0, fails);
+      assert.equal(check(next, three, base, record(next)).fail.length > 0, fails);
+    }
+  }
   const text = quoted(make([["A", 0, 60], ["B", 0, 61]]));
   const warning = judge(at(text["src/a.js"].replace("return", "  n++;\nreturn")), text);
   assert.equal(warning.warnings.length, 1);
   assert.match(warning.warnings[0], /work \(line 2\)/);
+  const keyedText = keyed(make([["first", 0, 60], ["second", 0, 61]]));
+  const edited = at(keyedText["src/a.js"].replace("return", "  n++;\nreturn"));
+  assert.match(judge(edited, keyedText).warnings[0], /work \(line 2\)/);
 
   // A moved, literal suffix has no corresponding declaration at the old path.
   const literal = moved(mixed([["A", a, 61]], depth).replace("work", '"work#2"'));
@@ -358,5 +389,16 @@ for (const depth of [false, true]) {
   assert.deepEqual(check(literal, literal, legacy).fail, []);
   assert.deepEqual(check(literal, literal, legacy, record(literal)).fail, []);
   assert.deepEqual(verdict({ config: cfg({}), found: survey(literal, cfg({})), baselineText: legacy }).fail, []);
+  const pair = listed(rows([a, a], depth));
+  for (const name of ["work", '"work#2"']) {
+    const move = n => moved(mixed([["A", a, 61]], depth) + mixed([["B", n, 61]], depth).replace("work", name));
+    const same = move(a), worse = move(a + 1);
+    for (const text of [pair, record(same)]) {
+      assert.deepEqual(check(same, same, pair, text).fail, []);
+      assert.deepEqual(push(same, same, text).fail, []);
+      assert.ok(check(worse, same, text).fail.length);
+      assert.ok(push(worse, same, text).fail.length);
+    }
+  }
 }
 console.log("ok   function length advice, previous records, moves, depth, branches and repeated names");

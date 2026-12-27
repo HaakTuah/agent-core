@@ -288,6 +288,23 @@ if (process.platform !== "win32") { // (a link is made without a privilege only 
   ok(uncertain.every(x => x.status === 1 && mended(x.out) && /prior source.*SHAPE_BASE.*unchanged/.test(x.out) && x.out.includes("work#3"))
     && fs.readFileSync(path.join(at, "checks/old.json"), "utf8") === historical,
   "a baseless check and rewrite refuse the same unproved transfer without changing the old list", uncertain.map(x => x.out).join("\n"));
+  const edited = fs.readFileSync(path.join(at, "legacy/a.js"), "utf8");
+  const settings = { code: ["legacy"], baseline: "checks/old.json", changes: ["sample"] };
+  write("checks/shape.json", config(settings));
+  write("legacy/a.js", edited.replace("n++;\n", ""));
+  step("prior declarations");
+  write("legacy/a.js", edited);
+  write("checks/shape.json", config({ ...settings, changes: ["different"] }));
+  const changed = check(["--write"], "");
+  ok(changed.status === 1 && /prior source/.test(changed.out) && fs.readFileSync(path.join(at, "checks/old.json"), "utf8") === historical,
+    "a changed setting cannot authorize a rewrite using earlier declarations", changed.out);
+  write("checks/shape.json", JSON.stringify({ ...settings, marks: { lines: 60 } }, null, 2));
+  const beforePush = [check([], "HEAD"), check([], "")];
+  step("only a line, indentation and an explicit default");
+  const compared = [...beforePush, check([], ""), check(["--write"], ""), check([], "")];
+  ok(compared.every(x => x.status === 0) && beforePush.every(x => x.out.includes("work (line 1)"))
+    && same(JSON.parse(fs.readFileSync(path.join(at, "checks/old.json"), "utf8")).functionPositions, { "function: legacy/a.js#work#3": [3, "C"] }),
+  "equivalent settings retain the prior declarations on a PR, local edit, push and rewrite", compared.map(x => x.out).join("\n"));
   write("checks/shape.json", config({}));
   write("src/a.js", long("tall", 100));
   write("src/x.js", long("tall", 300));

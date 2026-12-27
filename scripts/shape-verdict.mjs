@@ -126,6 +126,9 @@ function raised(config, old) {
 }
 
 const asWritten = text => (typeof text === "string" ? text.replace(/\r\n/gu, "\n").trimEnd() : null); // (a baseline's text, whatever its line endings)
+// Compare validated settings including defaults and custom change names.
+// Keep declaration order, which breaks ties between matching systems.
+export const sameConfig = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const once = make => { let made = null; return () => (made ??= make()); };
 // The base (`standing`, its files), read once as this config reads its code: `found`, what the check finds there, and
 // `stood`, each breach's id to its numbers.
@@ -181,7 +184,7 @@ function coverAt({ listed, reads, grown }, base, marks, then, held, found) {
 export function thenOf(base, baseline, baselineText, config, found) {
   const old = base.config === null ? null : tolerant(() => parseConfig(base.config, base.name));
   const then = base.baseline === null ? null : tolerant(() => parseBaseline(base.baseline, base.name, "", (old ?? config).marks));
-  const own = old && JSON.stringify(old) !== JSON.stringify(config) ? readAt({ standing: () => (base.own ?? base.standing)(old) }, old) : base;
+  const own = old && !sameConfig(old, config) ? readAt({ standing: () => (base.own ?? base.standing)(old) }, old) : base;
   const wrote = asWritten(base.baseline) !== asWritten(baselineText);
   if (then?.listed.size) align(then, own.found(), null, true);
   if (baseline.listed.size) align(baseline, wrote ? found : own.found(), null, !wrote);

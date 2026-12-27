@@ -91,7 +91,7 @@ import fs from "node:fs";
 import { BOUND, git, noteScan, notLinked, offBy, rowNames, standing, standingAt, tolerant, where } from "./shape-files.mjs";
 import path from "node:path";
 import { align, available, numbersOf, parseBaseline, readerOf, said, unclaimed, unclaimedOf, written } from "./shape-baseline.mjs";
-import { byKind, lengthAdvice, missingPrior, plural, readAt, thenOf, verdict } from "./shape-verdict.mjs";
+import { byKind, lengthAdvice, missingPrior, plural, readAt, sameConfig, thenOf, verdict } from "./shape-verdict.mjs";
 import { bothSignals } from "./core-both.mjs";
 import { coreItself, manifestRead, manifestText } from "./core-path.mjs";
 import { andHidden } from "./hidden.mjs";
@@ -295,7 +295,7 @@ function previousSource(config, at, text, found, head = null) {
   if (!last) return null;
   const rev = isDeepStrictEqual(last.texts, found.texts) ? "HEAD^1" : "HEAD";
   const show = file => tolerant(() => git(["show", rev + ":" + file], { maxBuffer: BOUND }));
-  if (show(config.baseline) !== text || show(at) !== readOwn(at, { bound: BOUND })) return null;
+  if (show(config.baseline) !== text || !tolerant(() => sameConfig(parseConfig(show(at), at), config))) return null;
   if (rev === "HEAD" && head) return head.found();
   const prior = rev === "HEAD" ? last : tolerant(() => standingAt(rev, config));
   return prior && survey(prior.texts, config, prior.tests);
