@@ -16,6 +16,15 @@ import { COST } from "../step-checks.mjs";
 import { MIB } from "../own-read.mjs";
 import { Unwritten, inEnds, put, writable } from "../step-writers.mjs";
 
+// Both the checkout and the writer's comparison with HEAD rely on verified
+// Git objects. An incomplete inventory cannot certify or update the list.
+function verifiedProject(root, rev = null) {
+  const project = readProject(root, rev);
+  const { unread } = listing(root, "HEAD");
+  if (unread) throw new Unwritten(unread);
+  return project;
+}
+
 // The agent-tools check's own reading, with a missing list read as an empty one: what it would fail once written. The
 // core's licences.yml runs the check itself; a project that runs the licence script from a workflow of its own runs it
 // beside it, as of exact versions, and the config is the one that workflow passes: check-configs.mjs. { unread } where
@@ -29,7 +38,7 @@ function reading(p) {
   if (p.read(".codex/config.toml") !== null && !installed("smol-toml")) return { unread: `The core's packages are not installed, so \`.codex/config.toml\` could not be read for the tools it configures: run ${guardedStep(`${copyAt(p)}scripts/install.mjs`)}, then \`node ${copyAt(p)}scripts/steps.mjs\` again.` };
   // (read as the commits stand now, as the check itself reads them, never as an earlier reading in this process saw "HEAD")
   afresh();
-  const head = readProject(p.root), list = listed(config, file) ?? { keys: new Set(), problems: [] };
+  const head = verifiedProject(p.root), list = listed(config, file) ?? { keys: new Set(), problems: [] };
   const { problems, missing, pins, sources } = toolsCheck(head, list, [...kitHooks(undefined, coreOf(p.manifest)), ...kitSkills(p.root, coreOf(p.manifest))], file);
   // (a hook whose command is not the kit's form, or of a type that runs no command, is weighed, below; any other source, a
   // setting of a kind no kit writes or a file fetched that is no plain file, keeps the check's own mend, which only narrows
@@ -57,7 +66,7 @@ function exactly(r, p, busy) {
   const ran = k => { const hook = r.head.runs.get(k); return hook?.runs && hook.commands.length && hook.commands.every(c => !libraryOf(c) && own(fetchedBy(c))); };
   // (a hook's name holds its event, matcher and commands, so one HEAD's settings name in the same file is the same hook)
   let committed;
-  const stood = k => (committed ??= readProject(p.root, "HEAD")).tools.get(k) === r.head.tools.get(k);
+  const stood = k => (committed ??= verifiedProject(p.root, "HEAD")).tools.get(k) === r.head.tools.get(k);
   const hookOwn = k => { const at = r.head.tools.get(k); return filed(at) && ran(k) && (!busy.has(at) || stood(k)); };
   return r.missing.map(([k]) => k).filter(k => /^(?:skill|hook) /u.test(k) && !r.sources.some(([s]) => s === k)
     && (k.startsWith("skill ") ? own(r.head.tools.get(k)) : hookOwn(k)) && !stands(k));

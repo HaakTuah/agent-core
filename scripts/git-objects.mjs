@@ -7,12 +7,14 @@
 // (Atomics.wait), so nothing here is a promise. Wherever the batch cannot answer exactly as the single call did (a path
 // that holds a line's end, one git reads relative to a folder, a repository found by walking up from the root, git's own
 // variables set, a checkout another user owns, an object that is no file, a worker or a process that fails) the single call
-// is made. A batch answer differs from `git show`'s only where git read a name as something else than a file's: a
+// is made for path reads. By object id, originalBlob instead reports a failed read.
+// A batch answer differs from `git show`'s only where git read a name as something else than a file's: a
 // revision range ("b..main", "..") or a path filter ("*"), which the batch answers as the file or as nothing.
 import fs from "node:fs";
 import path from "node:path";
 import { MessageChannel, SHARE_ENV, Worker, isMainThread, workerData } from "node:worker_threads";
 import { awaitReply } from "./await-reply.mjs";
+import { OID } from "./fixes.mjs";
 import { textAt as showAt } from "./licences.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec, gitSpawn } from "./git-entry.mjs";
@@ -113,7 +115,7 @@ if (!isMainThread && workerData?.gitObjects) serve(workerData);
 // ---- the caller's side ----
 let channel = null;
 // One question to the worker, answered at once: { missing }, { oid, type, size, body? }, { ignored } or { failed }.
-function ask(key, args, line, batch, { cwd, ignore = false } = {}) {
+function ask(key, args, line, batch, { cwd = undefined, ignore = false } = {}) {
   if (channel === null) {
     try {
       const { port1, port2 } = new MessageChannel(), flag = new Int32Array(new SharedArrayBuffer(4));
@@ -173,6 +175,19 @@ export function objectAt(root, rev, at, { gitDir = null } = {}) {
   if (!dir || !plain(rev) || !plain(at) || /^\.{1,2}(\/|$)/u.test(at)) return undefined;
   const reply = ask(`${dir}\0check`, [`--git-dir=${dir}`, "--no-replace-objects", "cat-file", "--batch-check"], `${rev}:${at}`, false);
   return reply.failed ? undefined : reply.missing ? null : { oid: reply.oid, type: reply.type, size: reply.size };
+}
+
+// Read the listed blob itself, before decoding. Keep this process separate
+// from the one for paths, which honours replacements. Where a Git variable
+// or the working directory determines the repository, use the listing's cwd.
+export function originalBlob(root, id) {
+  if (typeof id !== "string" || !OID.test(id)) return null;
+  const dir = home(root), cwd = dir ? undefined : path.resolve(root);
+  const args = [...(dir ? [`--git-dir=${dir}`] : []), "--no-replace-objects", "cat-file", "--batch"];
+  const key = dir ?? JSON.stringify([cwd, ...GIT_PLACES.map(name => process.env[name])]);
+  const reply = ask(`${key}\0original`, args, id, true, { cwd });
+  if (reply.oid !== id || reply.type !== "blob" || !(reply.body instanceof Uint8Array) || reply.size !== reply.body.length) return null;
+  return Buffer.from(reply.body.buffer, reply.body.byteOffset, reply.body.byteLength);
 }
 
 // A file's text at a commit of the repository at `root`, or null where git cannot give it: `git show rev:file`, with

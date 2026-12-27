@@ -92,13 +92,20 @@ const HERE = fileURLToPath(new URL("..", import.meta.url));
 fs.cpSync(path.join(HERE, "scripts"), path.join(synced, "core/scripts"), { recursive: true });
 fs.cpSync(path.join(HERE, ".packages"), path.join(synced, "core/.packages"), { recursive: true, filter: parserLeftOut });
 fs.cpSync(path.join(HERE, "setup/template"), path.join(synced, "core/setup/template"), { recursive: true });
+// A sync carries the copy's ignore file. Keep installs local even when an earlier suite installed the scan engine.
+fs.copyFileSync(path.join(HERE, ".gitignore"), path.join(synced, "core/.gitignore"));
+const template = "core/setup/template/claude-settings.json.tmpl";
+change(synced, { "core/.packages/pypi/local-install": "an installed file" });
 git(synced, "add", "-A");
+const tracked = git(synced, "ls-files", "--", template, "core/.packages/node_modules", "core/.packages/pypi", "core/.packages/types/node_modules");
+ok(tracked === template, "a sync keeps its hook template in Git and installed packages out", tracked);
 git(synced, "commit", "-q", "-m", "the copy");
 const newKit = JSON.parse(KIT);
 newKit.hooks.Stop[0].hooks[0].command = "a newer stop";
-pr(synced, { "core/setup/template/claude-settings.json.tmpl": JSON.stringify(newKit, null, 2) });
+pr(synced, { [template]: JSON.stringify(newKit, null, 2) });
 const fromCopy = spawnSync(process.execPath, ["core/scripts/agent-tools.mjs", "checks/licences.json"], { cwd: synced, encoding: "utf8" });
-ok(fromCopy.status === 0 && !/FAIL/.test(fromCopy.stdout + fromCopy.stderr), "a sync that changes the kit's hooks fails no project whose hooks the base's kit wrote", fromCopy.stdout + fromCopy.stderr);
+ok(fromCopy.status === 0 && !/FAIL/.test(fromCopy.stdout + fromCopy.stderr), "a sync that changes the kit's hooks fails no project whose hooks the base's kit wrote",
+  `exit ${fromCopy.status} ${fromCopy.signal ?? ""} ${fromCopy.error?.message ?? ""}\n${fromCopy.stderr}${fromCopy.stdout}`);
 // the sync note's step: a list written, and the check run where the project runs the licence script itself
 const step = STEPS.filter(x => x.lead === "16 November 2026, an agent's own tools listed");
 const ownRun = "name: licences-own\n\non:\n  pull_request:\n\njobs:\n  licences:\n    runs-on: ubuntu-latest\n    steps:\n      - run: node core/scripts/licences.mjs checks/licences.json\n";
