@@ -8,7 +8,7 @@
 // settings, its default branch's rules and its secrets' names), the CI observations CLI's jobs export, and merge-line.mjs's facts (a branch's rules and protection, an
 // organisation's plan, the default branch's name, newest commit and runs) and its cancelling's reading of queued runs and pull requests.
 // workflow-run.mjs reads no answer of GitHub's (its contexts are the caller's). Test data is made up. Run by the core's
-// tests workflow (.github/workflows/tests.yml). Git and Node's own modules.
+// tests workflow (.github/workflows/tests.yml). Git, jq and Node's own modules.
 //
 //   node tests/hostile-github-test.mjs
 import { execFileSync, spawnSync } from "../scripts/check-runs.mjs";
@@ -135,17 +135,30 @@ ok(proved({ head: { sha: "../../etc/passwd" } }, [], scratch, A).length === 0 &&
 {
   const HEAD = "a".repeat(40), asked = [], row = issueLine(3, "t", "c", HEAD, repo, false, "", []);
   for (const parent of ["../../etc/passwd", "C:\\Windows", "<script>", "a".repeat(41), "", "A".repeat(40)]) for (const count of ["2", "x", "-1", "1e9", ""]) {
-    openPulls(repo, route => (asked.push(route), route.includes("/pulls?") ? row : `${at(0)} ${count} ${parent}\nm`));
+    openPulls(repo, route => (asked.push(route), route.includes("/pulls?") ? row : `${at(0)}\t${count}\t${parent}\t${HEAD}\nm`));
   }
   ok(asked.filter(r => r.includes("/commits/")).every(r => r.endsWith(`/commits/${HEAD}`)) && asked.filter(r => r.includes("/commits/")).length === 30,
     "a commit's first parent given as a path, markup, a wrong length or no hash, or a count that is no number, is never put in a route");
   const parent = "b".repeat(40);
-  asked.length = 0;
-  openPulls(repo, route => (asked.push(route), route.includes("/pulls?") ? row : `${at(0)} x ${parent}\nm`));
-  ok(asked.length === 2 && asked[1].endsWith(`/commits/${HEAD}`), "a bad count alone stops the walk even with a valid parent");
+  for (const count of ["x", "2.5", "1e9", "02", "2 "]) {
+    asked.length = 0;
+    openPulls(repo, route => (asked.push(route), route.includes("/pulls?") ? row : `${at(0)}\t${count}\t${parent}\t${HEAD}\nm`));
+    ok(asked.length === 2 && asked[1].endsWith(`/commits/${HEAD}`), `a bad count (${count}) alone stops the walk even with a valid parent`);
+  }
   let lastAsked = 0;
-  openPulls(repo, route => { if (route.includes("/pulls?")) return row; lastAsked++; return `${at(0)} 2 ${parent}\nm`; });
+  openPulls(repo, route => { if (route.includes("/pulls?")) return row; lastAsked++; return `${at(0)}\t2\t${parent}\t${route.slice(-40)}\nm`; });
   ok(lastAsked === 11, "a lane's commits are read at most 11 deep, however long its merges run", `${lastAsked}`);
+  // Exercise the projection itself before a missing field can look like a root or an empty message.
+  const report = (parents, message) => {
+    const input = JSON.stringify({ sha: HEAD, parents, commit: { committer: { date: at(0) }, message } });
+    const pulls = openPulls(repo, (route, jq) => route.includes("/pulls?") ? row :
+      execFileSync("jq", ["-r", jq], { input, encoding: "utf8" }).replaceAll("\r\n", "\n"));
+    return print(stalled(pulls, Date.parse(at(4)), 3), 1, 3);
+  };
+  for (const message of [undefined, null, false]) ok(report([], message).includes("could not read the next step"), "only a string establishes the message");
+  ok(report([], "").endsWith("names no next step") && report([], "Next: review").endsWith("no hand-off note"), "a real root can have an empty message or a next step");
+  ok(report([{ sha: parent }], "Next: review").endsWith("no hand-off note"), "a single parent leaves a readable step");
+  for (const parents of [undefined, null, ""]) ok(report(parents, "Next: wrong").includes("could not read the next step"), "only a parent array establishes a root");
 }
 ok(readings([[1, "../../etc/passwd", "x"], [2, "/etc/passwd", "x"]], repo, 1).length === 0, "a branch's repository given as a path is not this one");
 {

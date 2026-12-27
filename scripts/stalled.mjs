@@ -142,21 +142,32 @@ export function openPulls(repo, api) {
   return pulls;
 }
 
+// Check the reply before length and @tsv can turn missing fields into a root or an empty message.
+const COMMIT_ROW = `if (.parents | type) == "array" and (.commit.message | type) == "string" and (.sha | type) == "string"
+  and (.parents == [] or ((.parents[0] | type) == "object" and (.parents[0].sha | type) == "string"))
+  then ([.commit.committer.date, (.parents | length), .parents[0].sha, .sha] | @tsv) + "\\n" + .commit.message
+  else [.commit.committer.date] | @tsv end`;
+
 function newestCommit(p, repo, api) {
   let sha = p.sha;
+  p.stepUnread = true;
   for (let step = 0; step < MERGES_SKIPPED + 1; step++) {
     let answer;
-    try { answer = api(`repos/${repo}/commits/${sha}`, '([.commit.committer.date, (.parents | length), .parents[0].sha, .sha] | @tsv) + "\\n" + (.commit.message // "")'); } catch (e) {
+    try { answer = api(`repos/${repo}/commits/${sha}`, COMMIT_ROW); } catch (e) {
       if (step === 0) throw e;
       break; // (a parent that cannot be read: the message read so far stands)
     }
     const [head, ...message] = answer.split("\n");
-    const [at, parents, first, actual] = head.split(head.includes("\t") ? "\t" : " ");
+    const [at, parents, first, actual, ...extra] = head.split("\t");
     if (step === 0) p.at = at;
-    if (p.firstParents.length === step && actual === sha && ["1", "2"].includes(parents) && aCommit(first)) p.firstParents.push(first);
     p.message = message.join("\n");
-    p.stepUnread = parents !== "0" && parents !== "1";
-    if (!(Number(parents) >= 2) || !aCommit(first)) break;
+    if (actual !== sha || extra.length || !message.length) break;
+    if (parents === "0") { p.stepUnread = first !== ""; break; }
+    if (!aCommit(first)) break;
+    if (p.firstParents.length === step && ["1", "2"].includes(parents)) p.firstParents.push(first);
+    if (parents === "1") { p.stepUnread = false; break; }
+    const count = /^[1-9]\d*$/u.test(parents) ? Number(parents) : NaN;
+    if (!(count >= 2)) break;
     sha = first;
   }
 }
