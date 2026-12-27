@@ -12,7 +12,7 @@ import path from "node:path";
 import { CLOSES, DAYS, LINES, TITLE, closedSince, closesRead, closesSince, dueIssue, dueness, faultOf, ghApi, headed, loginsMasked, readGit, routeSaid, trialRuns, withFault } from "../scripts/release-due.mjs";
 import { CORE, CORE_ID } from "../scripts/core-address.mjs";
 import { PARTS, STEP, verifyFixtures } from "../scripts/trial-fixtures.mjs";
-import { DUE } from "../scripts/look.mjs";
+import { DUE, dueNow, plan } from "../scripts/look.mjs";
 import { follows } from "../scripts/merge-line.mjs";
 import { RUN_FIELDS } from "../scripts/main-checks.mjs";
 import { trialRecord } from "../scripts/release-trial.mjs";
@@ -83,11 +83,20 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
   const push = { ...passed, run_started_at: "2026-11-13T12:00:00Z", repository: repo, head_repository: repo, head_branch: "main", head_sha: tried,
     event: "push", path: ".github/workflows/tests.yml", id: 11, run_attempt: 2 };
   const route = `repos/${CORE}/actions/workflows/tests.yml/runs?head_sha=${tried}&branch=main&event=push&per_page=100`;
-  const host = (changes = {}, parts = PARTS) => query => {
+  const checks = sha => `repos/${CORE}/actions/runs?head_sha=${sha}&branch=main&event=push&per_page=100`;
+  const tests = sha => `repos/${CORE}/actions/workflows/tests.yml/runs?head_sha=${sha}&branch=main&per_page=100`;
+  const windows = `repos/${CORE}/actions/workflows/release.yml/runs?branch=main&status=completed&per_page=20`;
+  const jobs = `repos/${CORE}/actions/runs/17/jobs?per_page=100`;
+  const list = (...workflow_runs) => ({ total_count: workflow_runs.length, workflow_runs });
+  const check = { ...passed, path: ".github/workflows/check.yml", name: "check" };
+  const full = { ...push, event: "schedule", id: 12 };
+  const healthy = { [checks(tried)]: list(check), [checks(ran.tip)]: list(check), [windows]: list(), [tests(tried)]: list(full) };
+  const host = (changes = {}, parts = PARTS, answers = {}) => query => {
     if (query === route) return JSON.stringify({ total_count: 1, workflow_runs: [{ ...push, ...changes }] });
     if (query.endsWith("/runs/11/attempts/2/jobs?per_page=100")) return JSON.stringify({
       total_count: parts.length, jobs: parts.map((part, i) => ({ ...passed, ...times, id: i + 1, run_id: 11, run_attempt: 2, head_sha: tried,
         name: `upgrade (ubuntu-latest, ${part})`, steps: [{ ...passed, ...times, name: STEP }] })) });
+    if (Object.hasOwn(answers, query)) return JSON.stringify(answers[query]);
     throw new Error("unread");
   };
   const look = ask => dueIssue({ manifest: null, at: ran.since, repo: CORE }, () => ran,
@@ -99,9 +108,57 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
   const partial = host({}, PARTS.slice(1));
   ok(verifyFixtures(tried, current, partial) && look(partial).body?.includes("all five"),
     "even a partial successful rerun supersedes the old attempt but cannot qualify");
-  const unchanged = look(host({ run_attempt: 1 }));
-  ok(!unchanged.body && !unchanged.unread && !dueness(withFault({ ...ran, record: current }, CORE, host()), new Set(), ran.since).due,
+  const unchanged = look(host({ run_attempt: 1 }, PARTS, healthy));
+  ok(!unchanged.body && !unchanged.unread && !dueness(withFault({ ...ran, record: current }, CORE, host({}, PARTS, healthy)), new Set(), ran.since).due,
     "no repeat for an unchanged attempt or once the replacement record stands");
+  const action = answers => {
+    const [finding] = dueNow({}, [() => look(host({ run_attempt: 1 }, PARTS, answers))]);
+    return plan(finding.what, { state: "open", body: "renew" }, finding.unread);
+  };
+  const pushFault = { ...healthy, [checks(tried)]: list({ ...check, conclusion: "failure" }) };
+  const fullFault = { ...healthy, [tests(tried)]: list({ ...full, conclusion: "failure" }), [tests(ran.tip)]: list(full) };
+  const windowsFault = { ...healthy, [windows]: list({ id: 17, created_at: times.started_at }),
+    [jobs]: { total_count: 2, jobs: [{ ...passed, id: 1, name: "upgrade (windows-latest, older-pre, the release)", conclusion: "failure" },
+      { ...passed, id: 2, name: "upgrade (windows-latest, older-pre, main)" }] } };
+  for (const [why, answers, missing] of [
+    ["tip push", pushFault, checks(ran.tip)], ["tried push", pushFault, checks(tried)],
+    ["Windows runs", windowsFault, windows], ["Windows jobs", windowsFault, jobs],
+    ["tried full tests", fullFault, tests(tried)], ["tip full tests", fullFault, tests(ran.tip)],
+  ]) {
+    const lost = { ...answers };
+    delete lost[missing];
+    ok(action(lost) === "nothing", "an unchanged fixture attempt cannot close the issue on unread " + why);
+    ok(action(answers) === "update", "a retry confirms renewal from " + why);
+  }
+  ok(action(healthy) === "close" && action({ ...pushFault, [checks(ran.tip)]: pushFault[checks(tried)] }) === "close",
+    "a clean reading or a fault shared by main clears the need for renewal");
+  ok(action({ ...healthy, [checks(tried)]: list(null) }) === "nothing"
+    && action({ ...healthy, [windows]: list(null) }) === "nothing" && action({ ...windowsFault, [jobs]: { total_count: 1, jobs: [null] } }) === "nothing",
+    "malformed host rows prove neither a need to renew nor a clean reading");
+  const short = { total_count: 1, workflow_runs: [] };
+  ok([checks(tried), checks(ran.tip), windows, tests(tried)].every(key => action({ ...healthy, [key]: short }) === "nothing")
+    && action({ ...windowsFault, [jobs]: { total_count: 2, jobs: [] } }) === "nothing",
+    "a short host answer cannot establish a clean reading");
+  for (const [key, missing] of [[windows, { workflow_runs: [] }], [jobs, { jobs: [] }]]) {
+    ok(action({ ...windowsFault, [key]: missing }) === "nothing", "a missing count cannot clear a Windows failure: " + key);
+  }
+  const [badLeg, goodLeg] = windowsFault[jobs].jobs;
+  const repeated = rows => action({ ...windowsFault, [jobs]: { total_count: rows.length, jobs: rows } });
+  ok(repeated([badLeg, { ...goodLeg, id: badLeg.id }]) === "nothing",
+    "a repeated job id cannot establish a Windows comparison");
+  const conflict = { ...goodLeg, id: 3, conclusion: "failure" };
+  ok(repeated([badLeg, goodLeg, conflict]) === "nothing" && repeated([badLeg, conflict, goodLeg]) === "nothing",
+    "conflicting results for one Windows leg are unreadable in either order");
+  const cleared = { ...windowsFault, [jobs]: { total_count: 2, jobs: windowsFault[jobs].jobs.map(job => ({ ...job, ...passed })) } };
+  ok(action(cleared) === "close" && action({ ...cleared, [windows]: list(null, ...cleared[windows].workflow_runs) }) === "nothing",
+    "a paired pass clears the issue only with readable Windows history");
+  const recent = Array.from({ length: 20 }, (_, i) => ({ id: i + 17, created_at: times.started_at }));
+  const alone = Object.fromEntries(recent.map(r => [jobs.replace("/17/", `/${r.id}/`), { total_count: 0, jobs: [] }]));
+  const more = { ...healthy, ...alone, [windows]: { total_count: 21, workflow_runs: recent } };
+  ok(action(more) === "nothing" && action({ ...more, [jobs]: cleared[jobs] }) === "close",
+    "a bounded page needs a decisive comparison when an older run might still apply");
+  ok(action({ ...pushFault, [tests(tried)]: short }) === "update" && action({ ...windowsFault, [tests(tried)]: short }) === "update",
+    "a failed push or Windows comparison still proves renewal without full test results");
   ok([host({ run_attempt: "2" }), host({ id: 22 }), host({ status: "in_progress" }), () => "{"].every(ask => look(ask).unread),
     "unconfirmed supersession leaves the scheduled issue alone");
   ok(ghApi(route, false, (_, args) => ({ status: 0, stdout: args.join() })) === `api,${route}`,
@@ -125,10 +182,10 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
   commit("reports/release-trial.json", JSON.stringify({ commit: r2 }), "2026-11-13T12:00:00Z");
   ok(readGit(git).trialed === null, "a record of the release's own commit is the trial of the release already cut, not a new one");
   ok(warning().runs === false, "an already released target clears the workflow warning");
-  commit("QUEUE.md", `| #7 | any builder | ${"x".repeat(1 << 20)} |\n`, "2026-11-14T10:00:00Z");
+  const oversized = commit("QUEUE.md", `| #7 | any builder | ${"x".repeat(1 << 20)} |\n`, "2026-11-14T10:00:00Z");
   let refused = null;
   try { readGit(git); } catch (e) { refused = e.message; }
-  ok(/is past the 1048576 bytes the reader takes/.test(refused ?? ""), "a version of QUEUE.md past the reader's bound is refused, never read", refused);
+  ok(refused === `QUEUE.md at ${oversized.slice(0, 7)} is past the 1048576 bytes the reader takes`, "a version of QUEUE.md past the reader's bound is refused, never read", refused);
   const side = commit("QUEUE.md", "| #8 | any builder | nothing |\n", "2026-11-14T11:00:00Z");
   git(["reset", "-q", "--hard", "HEAD~2"]);
   execFileSync("git", ["merge", "-q", "--no-ff", "-m", "merge", side, "-X", "theirs"], { cwd: dir, env: { ...env, GIT_COMMITTER_DATE: "2026-11-14T12:00:00Z", GIT_AUTHOR_DATE: "2026-11-14T12:00:00Z" }, stdio: "ignore" });
@@ -142,6 +199,35 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
   ok(lost.unread && !lost.body, "failure to size a present queue cannot suppress the tenth close", JSON.stringify(lost));
   ok(/10 lines of QUEUE/.test(scheduled(git).body) && readGit(git, tenth).lines.length === 10,
     "a retry sees all ten closes, even after genuine queue deletion");
+  const ten = Array.from({ length: 10 }, (_, i) => `| #${i + 20} | any builder | nothing |\n`);
+  const queue = ten.join("");
+  const start = commit("QUEUE.md", queue.padEnd(1 << 20), "2026-11-14T14:00:00Z");
+  git(["tag", "release-3"]);
+  ok(/10 lines of QUEUE/.test(scheduled(git).body), "all ten closes count at the release itself with an empty queue log");
+  commit("tests/other", "unchanged queue", "2026-11-14T14:01:00Z");
+  ok(/10 lines of QUEUE/.test(scheduled(git).body), "the queue at the exact size limit counts even without a later change");
+  const substitute = (cmd, answer) => args => args[0] === cmd && args.at(-1).endsWith("QUEUE.md") ? answer : git(args);
+  for (const [cmd, value, reason] of [["log", "not a commit", "no valid commit"], ["ls-tree", "0100644 blob ", "not a regular file"],
+    ["cat-file", "x12", "size of QUEUE.md"], ["cat-file", "12x", "size of QUEUE.md"]]) {
+    const bad = scheduled(substitute(cmd, value));
+    ok(bad.unread?.includes(reason) && !bad.body, `malformed ${cmd} output cannot clear the issue: ${value}`, bad.unread);
+  }
+  git(["switch", "-qc", "ordered", start]);
+  const ordered = commit("QUEUE.md", ten.slice(1).join(""), "2026-11-14T14:02:00Z");
+  git(["tag", "release-4"]);
+  git(["switch", "-q", "main"]);
+  git(["merge", "-q", "--no-ff", "-s", "ours", "-m", "keep main's queue", ordered]);
+  ok(scheduled(unavailable(args => args[0] === "rev-list")).unread
+    && scheduled(args => args[0] === "rev-list" ? "1x" : git(args)).unread,
+    "a failed or malformed first-parent count leaves the issue alone");
+  ok(readGit(git).release.sha === ordered && /10 lines of QUEUE/.test(scheduled(git).body),
+    "an ordered side release with nine lines still counts the tenth kept by main at the merge");
+  git(["rm", "-q", "QUEUE.md"]);
+  git(["commit", "-qm", "delete after the merge"]);
+  ok(/10 lines of QUEUE/.test(scheduled(git).body), "later deletion still counts the queue main kept at the merge");
+  commit("QUEUE.md/child", "not a queue", "2026-11-14T14:03:00Z");
+  ok(scheduled(git).unread?.includes("not a regular file"), "a tree in place of the queue is not deletion");
+  git(["tag", "-d", "release-3", "release-4"]);
   git(["tag", "-d", "release-1"]); git(["tag", "-d", "release-2"]);
   ok(readGit(git) === null, "with no release cut, there is nothing to count from");
   let shallow = null;
@@ -178,9 +264,9 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
     }
     if (route.includes(`head_sha=${T}`)) return JSON.stringify(tried);
     if (route.includes(`head_sha=${H}`)) return JSON.stringify(tip);
-    if (route.startsWith(`repos/${R}/actions/workflows/release.yml/runs?`)) return JSON.stringify({ workflow_runs: release });
+    if (route.startsWith(`repos/${R}/actions/workflows/release.yml/runs?`)) return JSON.stringify({ total_count: release.length, workflow_runs: release });
     const j = /^repos\/[^/]+\/[^/]+\/actions\/runs\/(\d+)\/jobs/.exec(route);
-    if (j && j[1] in jobs) return JSON.stringify({ jobs: jobs[j[1]] });
+    if (j && j[1] in jobs) return JSON.stringify({ total_count: jobs[j[1]].length, jobs: jobs[j[1]].map((job, i) => ({ id: i + 1, ...job })) });
     throw new Error("gh could not read it: HTTP 404");
   };
   const run = (id, created_at) => ({ id, created_at });
@@ -340,13 +426,16 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
   const unreadMark = runsOf(quiet);
   const exact = { ref: "refs/heads/release-trial", object: { sha: mark } };
   for (const bad of [{ refs: [null] }, { refs: [{ ref: exact.ref }] }, { refs: [exact, exact] },
-    { refs: [{ ref: exact.ref + " invalid" }] }, { past: null }, { ofMain: "unknown" }]) {
+    { refs: [{ ref: exact.ref + " invalid" }] }, { past: null }, { past: "identical" }, { ofMain: "unknown" }]) {
     const result = runsOf(quiet, host(bad));
     ok(result.runs === null && /taken as running/.test(follows({ users: "releases", trial: result })),
       "an unreadable marker or comparison holds workflows: " + JSON.stringify(bad), result.said);
   }
-  ok(["behind", "diverged", "identical"].every(past => runsOf(quiet, host({ past })).runs === false)
+  ok(["behind", "diverged"].every(past => runsOf(quiet, host({ past })).runs === false)
     && runsOf(quiet, host({ ofMain: "behind" })).runs === false, "valid negative comparisons leave workflows free");
+  const retry = runsOf(quiet, host({ ofMain: "identical" }));
+  ok(retry.runs && /trial runs, its release not cut/.test(follows({ users: "releases", trial: retry })),
+    "the retry confirms the marker on main after the release");
   ok(badMark.runs === null && unreadMark.runs === null && /could not be read .*sign gh in/.test(unreadMark.said), "a branch out of its form, or one GitHub does not answer for, is not known, with its mend", `${badMark.said} | ${unreadMark.said}`);
   const unread = runsOf(null);
   ok(unread.runs === null && /could not be read .*git fetch --tags/.test(unread.said), "where git cannot read the releases, it is not known, with its mend", unread.said);
