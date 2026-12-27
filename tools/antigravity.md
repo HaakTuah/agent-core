@@ -94,9 +94,9 @@ independent review.
   include temporary folders. Check native reads and writes separately on disposable inputs,
   versions before and after, and actual effects. At CLI 1.5.21 a refusal could return success
   (#2384). Current local and cloud boundaries remain unverified.
-- *Condenses at:* not stated: it condenses older turns into a checkpoint as a conversation nears the model's context
-  limit, and its pages name no setting for that point. No hook is told of a condense: its start hook runs once, before
-  a conversation's first model call, and the input of the one before each model call names none, so none gives the
-  hand-off again. Its pages "Compact command (/compact)", "Context command (/context)" and "Hooks"
-  (antigravity.google), read on 5 December 2026.
+- *Condenses at:* On eligible models, `AGY_CLI_AUTO_COMPACT_OVERRIDE` sets the CLI threshold
+  as a token count (`K` and `M` accepted) or a percentage up to the model's context window.
+  `/context` and `/model` show the active override (CLI 1.5.15 changelog, read on 27 December 2026).
+  The kit sets no threshold and supplies no hand-off hook. The override and automatic
+  hand-off recovery after compaction remain unverified here.
 - **Its folders:** .agents and .agent, with GEMINI.md, which floor rule 3 protects.
