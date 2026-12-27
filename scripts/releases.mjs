@@ -259,24 +259,27 @@ export function pinOnLine(pin, line, dir) {
   throw unreadable(projectPin);
 }
 
-// Git lists a shallow cutoff as a root, but --header keeps the actual parent
-// lines. At a true root the author follows the tree immediately. Check only
-// that prefix of each NUL-delimited record, never the commit message.
+// Even a nonshallow repository can lack the line or a parent. Count reachable
+// roots without reading their messages. In a shallow repository Git can list
+// a cutoff as a root, so inspect the real parent lines in --header instead.
+// At a true root the author follows the tree immediately.
 function reachesOnlyRoots(line, dir) {
-  const roots = gitSync([`--git-dir=${dir}`, "rev-list", "--max-parents=0", "--header", line, "--"],
+  const shallow = shallowCore(dir);
+  const roots = gitSync([`--git-dir=${dir}`, "rev-list", "--max-parents=0", shallow ? "--header" : "--count", line, "--"],
     historyOptions({ cwd: dir, env: { ...plainEnv(), GIT_NO_LAZY_FETCH: "1" },
       timeout: 10000, killSignal: "SIGKILL", maxBuffer: MIB }));
   if (!answered(roots)) return false;
   const records = roots.stdout.toString();
+  if (!shallow) return /^[1-9][0-9]*\n$/u.test(records);
   return records.endsWith("\0") && records.slice(0, -1).split("\0")
     .every(record => /^[0-9a-f]{40}\ntree [0-9a-f]{40}\nauthor /u.test(record));
 }
 
-// A visible path proves ancestry. Only a cutoff on the compared line
-// can hide a path, even when another branch in the supplied core is shallow.
+// A visible path proves ancestry. Excluding the pin requires readable
+// history on the compared line, regardless of other branches.
 export function pinInSuppliedHistory(pin, line, dir) {
   if (pinOnLine(pin, line, dir)) return true;
-  if (shallowCore(dir) && !reachesOnlyRoots(line, dir)) throw unreadable(projectPin);
+  if (!reachesOnlyRoots(line, dir)) throw unreadable(projectPin);
   return false;
 }
 

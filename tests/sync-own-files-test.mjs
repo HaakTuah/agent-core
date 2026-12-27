@@ -325,13 +325,32 @@ ok(splitOnly.status === 0 && providerNotice(splitOnly.out)?.startsWith(`Provider
   const history = (...args) => git(tmp, `--git-dir=${bare}`, ...args);
   history("tag", "release-1", target);
   fs.writeFileSync(path.join(legacy, ".git/shallow"), git(legacy, "rev-parse", "HEAD") + "\n");
-  const copy = () => run(legacy, "core/scripts/attached.mjs", "--fetched", bare);
-  const advice = () => run(providers, "core/scripts/twice.mjs", "--fetched", bare, "--since", target);
+  const copy = (dir = bare) => run(legacy, "core/scripts/attached.mjs", "--fetched", dir);
+  const advice = (dir = bare) => run(providers, "core/scripts/twice.mjs", "--fetched", dir, "--since", target);
   const matched = r => r.status === 0 && /^attached: /u.test(r.out) && !/^- the copy: /mu.test(r.out);
   const unread = r => r.status === 0 && /Not read,[^]*^- the copy: .*pin.*main.*Mend: .*full history/mu.test(r.out)
     && !/no commit of the core's main/u.test(r.out);
   const mismatch = r => r.status === 0 && /^- the copy: .*no commit of the core's main\. Mend: sync/mu.test(r.out);
   const upgradeShown = r => r.status === 0 && notice && providerNotice(r.out) === notice;
+  // #3369. The copy needs main, but provider advice compares the two pins directly.
+  const supplied = path.join(tmp, "supplied");
+  git(tmp, "init", "-q", "--bare", supplied);
+  const absent = copy(supplied), unavailable = advice(supplied);
+  ok(unread(absent), "without main or the pin the copy comparison needs a retry", () => absent.out.slice(0, 800));
+  ok(unavailable.status === 0 && /Provider changes could not be compared.*Mend: .*full history/u.test(unavailable.out)
+    && !providerNotice(unavailable.out), "two missing pins cannot exclude a provider upgrade", () => unavailable.out.slice(0, 800));
+  const supply = (...args) => git(tmp, `--git-dir=${supplied}`, ...args);
+  const tree = supply("mktree"), message = path.join(tmp, "message");
+  fs.writeFileSync(message, "x".repeat(1 << 20));
+  const root = supply("commit-tree", tree, "-F", message);
+  supply("update-ref", "refs/heads/main", root);
+  ok(supply("rev-list", "main") === root && mismatch(copy(supplied)), "a complete main with a large root can exclude a missing pin");
+  supply("update-ref", "refs/heads/main", supply("commit-tree", tree, "-p", root, "-m", "tip"));
+  fs.unlinkSync(path.join(supplied, "objects", root.slice(0, 2), root.slice(2)));
+  ok(unread(copy(supplied)), "a readable main tip with a missing parent cannot exclude a missing pin");
+  supply("update-ref", "-d", "refs/heads/main");
+  supply("fetch", "-q", "--no-tags", bare, "refs/heads/main:refs/heads/other");
+  ok(unread(copy(supplied)) && upgradeShown(advice(supplied)), "both pins suffice for provider advice even without main");
   ok(matched(copy()) && upgradeShown(advice()), "a shallow project can compare both pins in a complete core");
   fs.writeFileSync(boundary, providerPin + "\n");
   const unknown = copy(), missing = advice();
