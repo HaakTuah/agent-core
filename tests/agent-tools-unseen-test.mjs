@@ -9,7 +9,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
-import { run, pr, project, listing, git, link, LINKS, asserting } from "../scripts/agent-tools-scratch.mjs";
+import { run, cli, pr, project, listing, git, link, LINKS, asserting, withHook, KIT_HOOK, script } from "../scripts/agent-tools-scratch.mjs";
+import { notDone, project as stepProject, report } from "../scripts/steps.mjs";
+import step from "../scripts/steps/360-an-agent-s-own-tools-listed.mjs";
+import { Unwritten } from "../scripts/step-writers.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 import { attributesChanging, linksOut } from "../scripts/agent-tools-unseen.mjs";
 
@@ -120,6 +123,52 @@ if (LINKS) {
   const away = project({ ...listing(), "docs/notes.md": "# notes\n", ".gitattributes": "docs/*.md filter=lfs\n" });
   const found = set => attributesChanging(away, "HEAD", set).map(([problem]) => problem);
   ok(found(new Set(["docs/notes.md"])).some(p => p.includes(`"docs/notes.md", ${SAYS} filter (lfs)`)) && !found(new Set()).length, "a file the check read, in a folder no tool reads, is held too, and not one it did not read", found(new Set(["docs/notes.md"])).join("\n"));
+}
+
+// Step 360 also reads the committed imports, independently of the command.
+{
+  const files = { ...listing(), "docs/rules.md": "# rules\n", "CLAUDE.md": "@docs/rules.md\n".padEnd(65537, "x") };
+  const dir = project(files);
+  const missed = () => notDone(dir, [step]);
+  ok(!missed().length, "a verified import leaves the tool list complete");
+  pr(dir, { ".gitattributes": "docs/*.md ident\n" });
+  const withLimit = check => {
+    const previous = process.env.GIT_OBJECTS_TEXT_MAX;
+    try { check(() => { process.env.GIT_OBJECTS_TEXT_MAX = "65536"; }); }
+    finally {
+      if (previous === undefined) delete process.env.GIT_OBJECTS_TEXT_MAX;
+      else process.env.GIT_OBJECTS_TEXT_MAX = previous;
+    }
+  };
+  withLimit(limit => {
+    limit();
+    const pending = missed(), message = report(pending);
+    ok(pending.length === 1 && pending[0].unread && message.includes("CLAUDE.md") && message.includes("Mend: restore"),
+      "the sync step gives the repair when it cannot verify an import", message);
+    fails(cli(dir), "the command refuses both incomplete inventories", '"CLAUDE.md" at "HEAD"', '"CLAUDE.md" at "HEAD^1"');
+  });
+  const retry = missed();
+  ok(retry[0]?.mend.includes("docs/rules.md") && retry[0].mend.includes("ident"),
+    "on retry the step checks the imported file's attribute", JSON.stringify(retry));
+  pr(dir, { ".gitattributes": null });
+  ok(!missed().length, "the same step reads done after the repair");
+
+  for (const when of ["initial", "committed"]) {
+    const settings = ".claude/settings.json", hook = project({ ...files, ...script, [settings]: withHook(KIT_HOOK) });
+    const config = () => fs.readFileSync(path.join(hook, "checks/licences.json"), "utf8"), before = config();
+    // A busy settings file requires a second reading, from HEAD.
+    let why = "";
+    withLimit(limit => {
+      if (when === "initial") limit();
+      const busy = { has(at) { if (at === settings) limit(); return at === settings; } };
+      try { step.write(stepProject(hook), busy); }
+      catch (e) { if (!(e instanceof Unwritten)) throw e; why = e.message; }
+    });
+    ok(why.includes("CLAUDE.md") && why.includes("Mend: restore") && config() === before,
+      `the writer leaves the list untouched after an incomplete ${when} reading`, why || config());
+    const wrote = step.write(stepProject(hook), new Set([settings]));
+    ok(wrote.includes("checks/licences.json") && !notDone(hook, [step]).length, `the ${when} reading recovers and lists the committed hook`);
+  }
 }
 
 done("what an agent tool may read that the commit's own files do not show");
