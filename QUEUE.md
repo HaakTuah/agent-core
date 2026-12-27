@@ -19,6 +19,7 @@ Each issue in a row gets its own PR.
 |#3354|rule builder||
 |#3352|rule builder, pair||
 |#3353|rule builder, pair||
+|#3360|rule builder||
 
 ### Release 10's remaining work (#2474)
 
@@ -66,10 +67,10 @@ Each issue in a row gets its own PR.
 
 |Issue|Who|Waits on|
 |---|---|---|
-| #2259, #2533, #786, #831 | rule builder | |
-| #2262 | rule builder | #2259 |
-| #2251 | rule builder; pair | |
-| #2350 | rule builder; pair | #2251 |
+|#2259, #2533, #786, #831|rule builder||
+|#2262|rule builder|#2259|
+|#2251|rule builder; pair||
+|#2350|rule builder; pair|#2251|
 | #1758 | strongest builder at high; a step a PR, in order; pair | |
 | #204 | builder; it changes what a builder and the orchestrator read at their start | |
 | #1822, #2224 | rule builder; pair | |
