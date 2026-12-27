@@ -326,6 +326,11 @@
      Citation lines allow 4,096 UTF-16 code units, 7 digits for text and frequency counts and 5 for rule counts.
      Outcome labels and values allow 120 and 300 characters respectively.
      hostile tests: `tests/state-report-test.mjs`, `tests/cited-test.mjs`, `tests/outcomes-test.mjs`.
+   - GitHub's open pull requests for `stale-reverts` in `.github/workflows/security-review.yml`.
+     The job checks statuses only after every page succeeds. It skips drafts and includes heads
+     when the optional boolean `draft` is absent. limits: one array of at most 100 entries per page,
+     40 lowercase hexadecimal digits per selected head SHA, 30 seconds per list request and
+     3 minutes for the job. hostile tests: `tests/security-review-workflow-test.mjs`.
    - the repository's open pull requests, each one's number, its head's commit and its head's and base's repositories,
      a fork's among them: read by the check that a head comes from a branch of the repository itself
      (`scripts/own-head.mjs`, for `scripts/pure-sync.mjs`, `scripts/pure-revert.mjs` and `scripts/attached.mjs`), which compares the repositories

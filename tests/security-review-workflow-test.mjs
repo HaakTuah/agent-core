@@ -56,8 +56,8 @@ log({ get: route });
 const found = Object.entries(data).find(([pattern]) => new RegExp(pattern).test(route));
 if (!found) { console.error("gh: Not Found (HTTP 404)"); process.exit(1); }
 const v = found[1];
+if (typeof v?.$raw === "string") { fs.writeFileSync(1, v.$raw); if (!v.$fail) process.exit(0); }
 if (v && v.$fail) { console.error("gh: " + v.$fail); process.exit(1); }
-if (typeof v?.$raw === "string") { process.stdout.write(v.$raw); process.exit(0); }
 if (v && v.$slow) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, v.$slow * 1000);
 if (a.includes("--jq")) { const f = a[a.indexOf("--jq") + 1]; if (!/^\\.\\w+$/.test(f)) process.exit(3); console.log(String(v?.[f.slice(1)] ?? "")); process.exit(0); }
 console.log(JSON.stringify(a.includes("--slurp") ? [v] : v));
@@ -330,7 +330,8 @@ const openPull = { draft: false, head: { sha: HEAD } }, draftPull = { draft: tru
 const pushed = (statuses, inputs = { advisory: false, root: "." }, hidden = false, pages = [[openPull, draftPull]]) => {
   const dir = fs.mkdtempSync(path.join(tmp, "push-")), ghData = path.join(dir, "data.json"), ghLog = path.join(dir, "log");
   const pulls = Object.fromEntries(pages.map((page, i) => [`pulls\\?state=open&per_page=100&page=${i + 1}$`, page]));
-  fs.writeFileSync(ghData, JSON.stringify({ ...pulls, [`commits/${HEAD}/statuses`]: statuses, [`commits/${OWN}/statuses`]: statuses }));
+  const byHead = Object.fromEntries([HEAD, OWN, SEEN].map(head => [`commits/${head}/statuses`, statuses]));
+  fs.writeFileSync(ghData, JSON.stringify({ ...pulls, ...byHead }));
   fs.writeFileSync(ghLog, "");
   const github = { event_name: "push", ref: "refs/heads/main", repository: "someone/project", actor: "someone", server_url: "https://github.com", run_id: "1", token: "not-a-token",
     event: { repository: { default_branch: "main", private: hidden } } };
@@ -353,6 +354,7 @@ const listed = (...pages) => pushed(passedRevert, undefined, false, pages);
 const full = [openPull, ...Array(99).fill(draftPull)], outage = { $fail: "Service Unavailable (HTTP 503) hidden-detail" };
 for (const [name, pages] of [
   ["first page unavailable", [outage]], ["later page unavailable", [full, outage]],
+  ["failed request with a valid empty list", [{ ...outage, $raw: "[]" }]],
   ["empty response", [{ $raw: "" }]], ["broken JSON", [{ $raw: "[hidden-detail" }]], ["wrong type", [{}]],
   ["oversized page", [[...full, draftPull]]], ["invalid draft", [[{ ...openPull, draft: "false" }]]],
   ["invalid head", [[openPull, { ...openPull, head: { sha: HEAD + "\n<hidden-detail>/.." } }]]],
@@ -368,6 +370,10 @@ ok(empty.stale.ran && empty.stale.passed && empty.log.length === 1 && !empty.out
 ok(recovered.stale.passed && recovered.log.length === 4 && recovered.log[1].get?.endsWith("&page=2")
   && recovered.posts[0]?.post.endsWith(`/statuses/${HEAD}`) && recovered.posts[0].body.state === "pending",
   "on recovery the job reads both pages before setting the earlier pure revert back to pending", recovered.out);
+const bothPages = listed(full, [{ head: { sha: SEEN } }]);
+ok(bothPages.stale.passed && bothPages.posts.length === 2 && [HEAD, SEEN].every(head =>
+  bothPages.posts.some(e => e.post.endsWith(`/statuses/${head}`) && e.body.state === "pending")),
+  "both pages contribute a pending status, including a head with no draft flag on page two", bothPages.out);
 
 // ---- the merge filter (P7), and a default branch whose core lacks clean-merges.mjs (R7) ----
 const fromMain = [{ sha: SEEN, parents: [{ sha: BASE }] }, { sha: HEAD, parents: [{ sha: SEEN }, { sha: MAIN }] }];
