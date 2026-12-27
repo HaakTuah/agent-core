@@ -2,6 +2,7 @@
 // Moved word for word out of shape.mjs, with nothing changed (#884); its other parts are shape-config.mjs, shape-baseline.mjs,
 // shape-survey.mjs, shape-files.mjs and shape-verdict.mjs.
 
+import { isDeepStrictEqual } from "node:util";
 import { align, available, claims, fileOf, groupOf, NUMBERS, parseBaseline, readerOf, said, unclaimed, unclaimedOf, within } from "./shape-baseline.mjs";
 import { LARGEST, MOST_NODES } from "./tree-walk.mjs";
 import { survey, unfollowed } from "./shape-survey.mjs";
@@ -126,9 +127,11 @@ function raised(config, old) {
 }
 
 const asWritten = text => (typeof text === "string" ? text.replace(/\r\n/gu, "\n").trimEnd() : null); // (a baseline's text, whatever its line endings)
-// Compare validated settings including defaults and custom change names.
-// Keep declaration order, which breaks ties between matching systems.
-export const sameConfig = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// System order breaks ties. Other object keys are unordered. Compare custom
+// markers by name since parsing builds a fresh predicate for each one.
+const settings = ({ systems, changes, ...rest }) =>
+  ({ ...rest, systems: Object.entries(systems), changes: changes.map(([name]) => name) });
+export const sameConfig = (a, b) => isDeepStrictEqual(settings(a), settings(b));
 const once = make => { let made = null; return () => (made ??= make()); };
 // The base (`standing`, its files), read once as this config reads its code: `found`, what the check finds there, and
 // `stood`, each breach's id to its numbers.

@@ -2,13 +2,21 @@
 import assert from "node:assert/strict";
 import { numbersOf, parseBaseline, written } from "../scripts/shape-baseline.mjs";
 import { survey } from "../scripts/shape.mjs";
-import { verdict } from "../scripts/shape-verdict.mjs";
+import { sameConfig, verdict } from "../scripts/shape-verdict.mjs";
 import lengthStep from "../scripts/steps/930-function-length.mjs";
 import { cfg, config, listed, mended } from "../scripts/shape-scratch.mjs";
 
 // Advice must not create a required cleanup step or a new baseline write.
 assert.equal(lengthStep.asks, "nothing");
 assert.equal(lengthStep.write, undefined);
+
+// Only the order of the systems themselves breaks ties between equal paths.
+const app = { domain: "rules", paths: ["src/"] }, lib = { paths: ["src/"] };
+const settings = cfg({ systems: { app, lib }, suites: { unit: 60, smoke: 30 }, changes: ["sample"] });
+const reordered = { suites: { smoke: 30, unit: 60 }, changes: ["sample"] };
+assert.ok(sameConfig(settings, cfg({ ...reordered, systems: { app: { paths: app.paths, domain: app.domain }, lib } })));
+assert.ok(!sameConfig(settings, cfg({ ...reordered, systems: { lib, app } })));
+assert.ok(!sameConfig(settings, cfg({ ...reordered, systems: { app, lib }, changes: ["other"] })));
 
 const source = (name, lines, body = "return n;") =>
   `export function ${name}(n) {\n${"  n++;\n".repeat(lines - 3)}  ${body}\n}\n`;
@@ -366,6 +374,31 @@ for (const depth of [false, true]) {
   }
   // A shifted method must fit its own limit. A replacement must fit
   // both the earlier occupied order and the remaining limits one to one.
+  const twoBefore = make([["A", b, 61], ["B", a, 61]]);
+  // A project can also allow more than the default in the other dimension.
+  const allowance = depth ? { branches: 18 } : { depth: 6 };
+  for (const excess of [0, 1]) {
+    const blocks = depth ? a : allowance.depth + excess;
+    const branches = depth ? allowance.branches + excess : a;
+    const body = "if(n){".repeat(blocks) + "return " + "n || ".repeat(branches - blocks) + "0;" + "}".repeat(blocks);
+    const now = at(mixed([["B", 0, 61]], depth) + mixed([["D", 0, 61]]).replace("return 0;", body));
+    const limits = rows([b, a], depth);
+    assert.equal(judge(now, twoBefore, limits, limits, allowance).fail.length, excess);
+  }
+  const mixedShift = n => {
+    const body = mixed([["D", n, 61]], depth);
+    const extra = depth ? body.replace("return 0;", "return n || 0;") :
+      body.replace("return n || ", "if(n){ return ").replace("0;", "0; }");
+    return at(mixed([["B", 0, 61]], depth) + extra);
+  };
+  for (const base of [listed(rows([b, a], depth)), record(twoBefore)]) {
+    for (const n of [a, a + 1]) {
+      const now = mixedShift(n);
+      assert.equal(check(now, twoBefore, base).fail.length > 0, n > a);
+      assert.equal(push(now, twoBefore, base).fail.length > 0, n > a);
+      assert.equal(check(now, twoBefore, base, record(now)).fail.length > 0, n > a);
+    }
+  }
   const three = make([["A", b, 61], ["B", a, 61], ["C", b + 1, 61]]);
   for (const base of [listed(rows([b, a, b + 1], depth)), record(three)]) {
     for (const [x, y, z, fails] of [[0, a, b + 1, false], [0, a + 1, b + 1, true], [0, a, b + 2, true], [a + 1, a, b, true]]) {
@@ -384,6 +417,28 @@ for (const depth of [false, true]) {
   assert.match(judge(edited, keyedText).warnings[0], /work \(line 2\)/);
 
   // A moved, literal suffix has no corresponding declaration at the old path.
+  const short = rows([a, a], depth).map(([key, n]) => [key, { ...n, lines: 3 }]);
+  const numeric = n => mixed([["C", n]], depth).replace("work", '"work#2"');
+  const ordinary = mixed([["A", a], ["B", 0]], depth);
+  const otherFile = { "src/z.js": mixed([["X", a], ["Y", a]], depth) };
+  const four = [...short, ...short.map(([key, n]) => [key.replace("a.js", "z.js"), n])];
+  for (const [fixture, entries] of [
+    [n => at(numeric(n) + ordinary), short],
+    [n => at(ordinary + numeric(n)), short],
+    [n => ({ ...moved(mixed([["A", a]], depth) + numeric(n)), ...otherFile }), four],
+  ]) {
+    const now = fixture(a), worse = fixture(a + 1);
+    const before = listed(entries), after = record(now);
+    assert.equal(read(after).listed.size, entries.length);
+    assert.deepEqual(checkPush(now, entries).fail, []);
+    assert.deepEqual(check(now, now, before, after).fail, []);
+    for (const base of [before, after]) {
+      assert.deepEqual(check(now, now, base).fail, []);
+      assert.deepEqual(push(now, now, base).fail, []);
+      assert.ok(check(worse, now, base).fail.length);
+      assert.ok(push(worse, now, base).fail.length);
+    }
+  }
   const literal = moved(mixed([["A", a, 61]], depth).replace("work", '"work#2"'));
   const legacy = listed([[next, rows([a], depth)[0][1]]]);
   assert.deepEqual(check(literal, literal, legacy).fail, []);

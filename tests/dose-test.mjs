@@ -333,15 +333,21 @@ ok(run(script, ["--sideways"]).status === 1 && mended(run(script, ["--sideways"]
   record("audit for the history bounds");
   delete listed[key(2)]; delete listed[key(3)];
   record("a batch within bounds");
-  const extend = (name, count, edit = () => "") => {
+  const progress = () => ({ known: /a cleaning batch is done/u.test(check(now).body), unknown: remains(root) });
+  const extend = (name, count, edit = () => "", inspect = progress) => {
     const history = Array.from({ length: count }, (_, i) =>
       `commit refs/heads/${name}\ncommitter t <t@example.invalid> 1700000000 +0000\ndata 1\nx\n` +
       (i ? "" : "from refs/heads/main\n") + edit(i)).join("");
     execFileSync("git", ["fast-import", "--quiet"], { cwd: root, input: history });
     g("symbolic-ref", "HEAD", "refs/heads/" + name);
-    try { return { known: /a cleaning batch is done/u.test(check(now).body), unknown: remains(root) }; }
+    try { return inspect(); }
     finally { g("symbolic-ref", "HEAD", "refs/heads/main"); }
   };
+  // The same cached JSON blob can have been a link in the intervening tree.
+  const blob = g("rev-parse", "main:checks/shape.json").trim();
+  const mode = value => i => `M ${i ? "100644" : value} ${blob} checks/shape.json\n`;
+  ok(extend("link", 2, mode("120000"), unknown), "a historical link preserves uncertainty and the owner reminder even after the mode is restored");
+  ok(extend("executable", 2, mode("100755")).known, "an executable regular file with identical contents preserves the batch");
   const changeConfig = i => {
     const text = JSON.stringify({ ...config, suites: { example: i + 1 } });
     return `M 100644 inline checks/shape.json\ndata ${text.length}\n${text}\n`;

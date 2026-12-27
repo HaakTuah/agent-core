@@ -392,5 +392,5 @@ export function survey(texts, config, tests = new Set(), watch = null) {
   read.unnamed = ctx.unnamed.length;
   read.tests = tests.size;
   for (const [k, kind] of [["screens", "screen"], ["timed", "timed"], ["processes", "process"], ["skips", "not run"]]) read[k] = new Set([...ctx.entries.keys()].filter(id => id.startsWith(`${kind}: `)).map(fileOf)).size;
-  return { entries: ctx.entries, long: ctx.long, slots: ctx.slots, quiet: ctx.quiet, read, unnamed: ctx.unnamed, readers: ctx.readers, reach: ctx.reach, scripts: new Set(ctx.scripts.keys()), unsure: ctx.unsure, texts };
+  return { entries: ctx.entries, long: ctx.long, slots: ctx.slots, quiet: ctx.quiet, marks: config.marks, read, unnamed: ctx.unnamed, readers: ctx.readers, reach: ctx.reach, scripts: new Set(ctx.scripts.keys()), unsure: ctx.unsure, texts };
 }

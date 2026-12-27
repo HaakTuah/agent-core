@@ -110,7 +110,7 @@ const declared = prior => new Map(prior.slots.map(({ stem, ids, owners, marked }
 function remaining({ moves, reserved }, stem, was, marked, free, found) {
   const fits = was.marked && marked.every((id, i) => {
     const now = found.entries.get(id), before = was.entries.get(was.marked[i]);
-    return !now || (before && within(now.n, before.n, {}, id));
+    return !now || (before && within(now.n, before.n, found.marks, id));
   });
   const occupied = new Set(fits ? marked.filter(id => free.has(id)) : marked);
   const order = occupied.values();
@@ -171,19 +171,32 @@ function recover(baseline, slots, stem, active, want) {
   }
 }
 
-// An older key ending in #2 could be a second occurrence or a first
-// literal. Across paths translate it only when no numbered method needs
-// that spelling. The same-file declarations below take precedence.
+// An older #2 may be an ordinal or a literal name. Reserve local spellings
+// first. Only unmatched ordinals compete with literals in other files.
 function literalNames({ listed, legacy }, groups, keys) {
   const slots = new Map();
-  const literals = new Set(groups.filter(g => g.literal).map(g => functionName(g.stem)));
-  for (const id of keys) literals.delete(functionName(id));
+  const local = new Set(groups.filter(g => g.literal && !keys.has(g.stem)).map(g => g.stem));
+  const moved = new Set([...local].filter(id => !listed.has(id)).map(functionName));
+  for (const id of keys) if (!listed.has(id)) moved.delete(functionName(id));
   for (const id of listed.keys()) {
     const stem = id.replace(/#\d+$/u, "");
-    if (id.startsWith("function: ") && id !== stem &&
-      (!Object.hasOwn(legacy, stem) || literals.has(functionName(id)))) slots.set(id, id + "#1");
+    if (id.startsWith("function: ") && id !== stem && !keys.has(id) &&
+      (!Object.hasOwn(legacy, stem) || local.has(id) || moved.has(functionName(id)))) slots.set(id, id + "#1");
   }
   return slots;
+}
+
+// A quiet neighbour can have the same source id as a reserved literal.
+// Only the literal can assign that old row to a source position.
+function legacyGroup({ ids, marked, stem, literal }, keys, slots, legacy) {
+  const recorded = [];
+  for (const [i, key] of ids.entries()) {
+    const id = literal && !i && !keys.has(stem) ? stem : key;
+    if (!Object.hasOwn(legacy, id) || (id !== stem && slots.has(id))) continue;
+    recorded.push(id);
+    slots.set(id, marked[i] ?? vacant(stem, i));
+  }
+  return recorded;
 }
 
 // Legacy ids counted every function over any of the three marks, skipping
@@ -193,11 +206,9 @@ function literalNames({ listed, legacy }, groups, keys) {
 function legacySlots(baseline, found, prior) {
   const keys = new Set(found.slots.flatMap(g => g.ids.slice(0, g.marked.length)));
   const slots = literalNames(baseline, found.slots, keys);
-  for (let { ids, marked, stem, literal } of found.slots) {
-    if (literal && !keys.has(stem)) ids = [stem, ...ids.slice(1)];
-    if (!ids.some(id => Object.hasOwn(baseline.legacy, id))) continue;
-    ids.forEach((id, i) => slots.set(id, marked[i] ?? vacant(stem, i)));
-    const recorded = ids.filter(id => Object.hasOwn(baseline.legacy, id));
+  for (const group of found.slots) {
+    const { ids, marked, stem } = group;
+    const recorded = legacyGroup(group, keys, slots, baseline.legacy);
 
     // Prefer the actual old claims. A comment may have shifted the old
     // threshold even where the counts match.
