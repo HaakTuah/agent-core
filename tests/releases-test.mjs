@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { STEPS } from "../scripts/steps.mjs";
 import { FOLDER, POINTER, QUIET, entries, notesAt, quiet, quietAt } from "../scripts/sync-notes.mjs";
-import { NOTES, OWN_FILES, RELEASE, ReleaseHistoryError, asksBetween, asksLeft, fetchCore, inBare, jumped, matters, namedReleases, newestRelease, past, releasesIn, staysAt, takenBetween } from "../scripts/releases.mjs";
+import { NOTES, OWN_FILES, RELEASE, ReleaseHistoryError, asksBetween, asksLeft, fetchCore, inBare, jumped, matters, namedReleases, newestRelease, past, pinsBefore, releasesIn, staysAt, takenBetween } from "../scripts/releases.mjs";
 import { scratchCore, victimRepo } from "../scripts/releases-scratch.mjs";
 
 let failed = 0, count = 0;
@@ -22,6 +22,14 @@ ok(RELEASE.test("release-1") && RELEASE.test("release-120") && !RELEASE.test("re
 const { tmp, git, core, commit, head, c1, c2, c3, c4, side, fetched } = scratchCore("releases-test-");
 
 let dir = fetched();
+const cwd = process.cwd();
+try {
+  process.chdir(core);
+  ok(pinsBefore("core-manifest.md", c4, dir).length === 0, "a project that never committed the manifest has no earlier pin");
+  let missing;
+  try { pinsBefore("core-manifest.md", c4, dir, "refs/heads/missing"); } catch (e) { missing = e; }
+  ok(missing instanceof ReleaseHistoryError && missing.message.includes("Mend:"), "an unreadable base cannot prove an empty history");
+} finally { process.chdir(cwd); }
 ok(releasesIn(dir).length === 0 && newestRelease(c1, dir) === null && !jumped(c1, dir), "a core with no tag has no release, and no copy is older than its last two");
 ok(past(c1, c3, dir) && past(c3, c3, dir) && !past(c3, c1, dir) && !past("0".repeat(40), c3, dir) && !past("not-a-commit", c3, dir), "a commit is past the ones it came from, and itself; what is no commit there is past nothing");
 

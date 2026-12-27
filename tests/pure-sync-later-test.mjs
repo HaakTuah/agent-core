@@ -86,14 +86,18 @@ const atOne = node(p, "core/scripts/sync.mjs");
 ok(atOne.status === 0 && atOne.out.includes("release-1") && git(p, "status", "--porcelain") === "", "where the newest release is the project's own pin, it takes nothing", atOne.out);
 git(theCore, "tag", "release-2", B);
 // Lose one answer in the command itself. The third lookup follows selection and the check of what changed.
-const loseRelease = (nth, script, environment) => {
+const loseRelease = (nth, script, environment, loseLog = false) => {
   const fault = `
     import child from "node:child_process";
     import { syncBuiltinESMExports } from "node:module";
     const run = child.execFileSync;
+    const spawn = child.spawnSync;
+    const log = (cmd, args) => ${loseLog} && cmd === "git" && args.includes("log") && args.at(-1) === "core-manifest.md";
+    child.spawnSync = (cmd, args, options) => log(cmd, args)
+      ? { status: 128, stdout: "", stderr: "private path" } : spawn(cmd, args, options);
     let count = 0;
     child.execFileSync = (cmd, args, options) => {
-      if (process.argv[1]?.endsWith("sync.mjs") && cmd === "git" && args.at(-1) === "refs/tags/release-2^{commit}" && ++count === ${nth})
+      if (log(cmd, args) || (process.argv[1]?.endsWith("sync.mjs") && cmd === "git" && args.at(-1) === "refs/tags/release-2^{commit}" && ++count === ${nth}))
         throw Object.assign(new Error("private path"), { status: 128 });
       return run(cmd, args, options);
     };
@@ -117,6 +121,10 @@ try {
   const unproved = loseRelease(1, path.join(theCore, "scripts", "pure-sync.mjs"), { ...reviewEnv, GITHUB_EVENT_PATH: event });
   ok(safeFailure(unproved) && !unproved.stdout.includes("sha="), "the proof refuses the exemption and prints only the recovery instructions on stderr");
   ok(!unproved.stdout.includes("NOT PURE"), "missing evidence is not a finding against the sync's content");
+  const lost = loseRelease(0, path.join(theCore, "scripts", "pure-sync.mjs"), { ...reviewEnv, GITHUB_EVENT_PATH: event }, true);
+  ok(lost.status === 1 && /Mend: .*project.*histor.*try again/iu.test(lost.stderr)
+    && !/NOT PURE|sha=|a pure sync|private path|\n +at /u.test(lost.stdout + lost.stderr),
+    "missing manifest history gives no exemption, content finding or private diagnostic", lost.stdout + lost.stderr);
   git(p, "branch", "-f", "main", other);
   const report = loseRelease(1, "core/scripts/attached.mjs", { ...reviewEnv, GITHUB_EVENT_PATH: event });
   const [completed, unread] = report.stdout.split(/^Not read, /mu);

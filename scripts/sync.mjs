@@ -21,7 +21,7 @@
 // Last line: yes
 // Done: stop --entries before local writes on an incomplete or dirty checkout, unsafe entry,
 // unverified copy or writer, unreadable workflow or required call change.
-// Stop before writing when a pin comparison fails.
+// Stop before writing when manifest history or a pin comparison cannot be read.
 //
 //   node core/scripts/sync.mjs              to the newest of what the project follows: the core's main at its newest
 //                                           commit whose checks all passed (greenMain), or its newest
@@ -56,7 +56,7 @@ import { readCore } from "./core-path.mjs";
 import { READ_MOST, ownFiles } from "./own-files.mjs";
 import { everyInstall, guardedStep, installed, notInstalled } from "./packages.mjs";
 import { started } from "./started.mjs";
-import { NOTES, ReleaseHistoryError, asksLeft, fetchCore, followsOf, gitDirOf, greenMain, hostSaid, inBare, jumped, newestRelease, pinAncestor, pinOnLine, pinsBefore, plainEnv, releasesIn, staysAt, untar } from "./releases.mjs";
+import { NOTES, ReleaseHistoryError, absentRef, asksLeft, fetchCore, followsOf, gitDirOf, greenMain, hostSaid, inBare, jumped, newestRelease, pinAncestor, pinOnLine, pinsBefore, plainEnv, releasesIn, staysAt, untar } from "./releases.mjs";
 import { FOLDER } from "./sync-notes.mjs";
 import { writersGiven } from "./step-checks-modules.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
@@ -244,18 +244,6 @@ function mainCalls() {
     return file => callsAt(read, commit, file);
   }
   return () => new Map();
-}
-
-// A listing can omit an unresolved ref. Only a confirmed absence permits fallback.
-// Before Git 2.43 (--exists), check both the exact ref and the symbolic name.
-function absentRef(read, ref) {
-  const result = read("show-ref", "--exists", ref);
-  if (result.error || result.stdout) return false;
-  if (result.status !== 129) return result.status === 2;
-  return [["show-ref", "--verify", "--quiet"], ["symbolic-ref", "--quiet"]].every(args => {
-    const probe = read(...args, ref);
-    return probe.status === 1 && !probe.error && !probe.stdout && !probe.stderr;
-  });
 }
 
 function callsAt(read, commit, file) {
