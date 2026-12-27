@@ -100,9 +100,15 @@ platform decisions, independent review, holds and owner control of usage and spe
   consent only if binding terms require it. Refresh affected proof on revision.
   Silence or uncertainty grants nothing. Never infer authority for wider scope, new
   material risk or reserved choices. Hold only affected steps. Continue the rest.
-- Before escalating check instructions, scope, host state and trade-offs. Group foreseeable
-  related decisions through the coordinator if present. Give the limit or choice, alternatives tried,
-  recommendation, consequences, work held and continuing, exact step and direct link if available.
+- As adviser or orchestrator, make every answer to the owner and every request for
+  their decision stand alone in plain English. Explain what happened and why it matters.
+  Assume the owner remembers no earlier decisions. Summarise the relevant ones and
+  explain how they apply now. Links support the explanation and never replace it.
+- Before escalating, check instructions, scope, host state and trade-offs. Group foreseeable
+  related decisions through the coordinator if present. When escalating or asking the owner
+  to decide, state the limit or choice, the alternatives tried, your recommendation and the
+  consequences. Spell out exactly what the owner must decide, if anything. Say what waits,
+  what continues and the exact step needed. Give a direct link if available.
 - List pending and reported decisions together in the hand-off (lease issue, else task or
   adviser record). Verify sources on change or succession. Retain authority, preferences,
   reporting state and history. Promptly retire stale requests and update questions, briefs,
@@ -113,7 +119,8 @@ platform decisions, independent review, holds and owner control of usage and spe
   Unattended, interrupt only for time-critical action, required notices or requested
   events. Never delay mandatory alerts.
 
-Reason: repeated asks stall work. Held in part by the reading test.
+Reason: repeated requests and missing context stall work.
+Held in part by the reading test for the shared pointer. Clarity needs judgment.
 
 **A change of tool loses nothing.** Keep state in the repository. Push each commit with its next
 step. Keep the *progress file* line and PR wait current (`roles/shared/work-flow.md`). In each
