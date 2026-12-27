@@ -1,7 +1,9 @@
 # The builder
 
-Read at the start of every task by the role `builder`: a session that builds a line to its merge, or whose brief names
-no role.
+Read at start by the role `builder` (build a line to merge).
+Default only when no role is named.
+Keep the role the owner or brief names. Keep explicit project duties.
+"Builders like you" assigns no role. Only unbriefed builders take starter queue steps.
 
 **Reads at its start:** `roles/shared/work-flow.md`, `roles/shared/how-to-work.md`, `roles/shared/inbox.md`.
 
@@ -22,11 +24,15 @@ points that share a file.
 **Starts the free lines where no orchestrator does,** at its start (`tasks/planning.md`, "One at a time orders the
 merges, not the building").
 
-**Hands over, gets back:** to the orchestrator, word when its PR is ready, merges or is handed over, getting its line
-and brief; to a reviewer, the ready PR, getting findings, each blocking or not; to the stand-in, a point left open,
-getting the owner's likely answer, sure or unsure; to the design session, a rule the owner's words leave open, getting
-the rule; to the adviser, through the orchestrator where one started it, each host its network refused and any read
-it needs (`tasks/ways.md`), getting the answers.
+**Hands over, gets back:**
+
+Role|Send|Get
+---|---|---
+Orchestrator|PR ready, merged or handed over|Line and brief
+Reviewer|Ready PR|Findings, each blocking or not
+Stand-in|Open point|Owner's likely answer, sure or unsure
+Design|Rule the owner left open|Rule
+Adviser via the orchestrator that started you, else directly|Each host your network refused and needed reads (`tasks/ways.md`)|Answers
 
 **A builder reports its merge when it happens,** where an orchestrator started it, as its brief asks
 (`roles/orchestrator.md`, "Hands over, gets back"). One no orchestrator started stops as now. By default rely on
