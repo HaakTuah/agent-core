@@ -47,6 +47,11 @@ const proj = body({ core: false, month: "2026-11", measures: { at: "checks/copie
   counts: { pin: "a".repeat(40), behind: 3, steps: 2, merged: { all: 4, sync: 1, upkeep: 1, update: 0, own: 2 } }, scripts: "core/scripts" });
 ok(proj.includes("- copies: 4 old copies in its baseline (`checks/copies-baseline.json`), 6 at the last report.") && proj.includes("- #7 Steps of a release not done: open since 2026-11-01."),
   "a project's report: its baseline against the last report's, and what is overdue", proj);
+for (const [name, report] of Object.entries({ quietCore: read, quietProject: proj0(), core, proj })) {
+  const step = report.split("**What the reviews found twice**")[1]?.split("\n\n")[0] ?? "";
+  ok(/orchestrator/i.test(step) && /missed|overlooked/i.test(step) && /reward|incentive/i.test(step),
+    `${name}: remind the orchestrator to look for missed faults and harmful incentives even in a quiet month (#3370)`, step);
+}
 const shaped = body({ core: true, month: "2026-12", measures: null, shape: { at: ".github/shape-baseline.json", count: 40, state: "paying down" }, previous: "- how the code is put together: 56 old breaches in its baseline", overdue: [], scripts: "scripts" });
 ok(shaped.includes("- how the code is put together: 40 old breaches in its baseline (`.github/shape-baseline.json`), 56 at the last report; the codebase is paying down.") && !/no baseline may stand/.test(shaped),
   "the shape check's baseline is a measure of the report, with its count at the last one and the state it gives", shaped);
