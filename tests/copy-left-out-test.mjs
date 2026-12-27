@@ -249,8 +249,15 @@ const PAIRS = {
     const [a, b] = [fails({ ...whole, "core/AGENTS.md": "# A\n\n@floor.md\n", "core/CLAUDE.md": "# Nothing pulled in\n" }), fails({ ...whole, "CLAUDE.md": "# Nothing pulled in\n" })];
     return [a.length > 0, b.length > 0, `inside: ${a.join("; ")}\noutside: ${b.join("; ")}`];
   }],
-  "shape.mjs": ["the script, from the copy, with no config of the project's (the starter kit's): a function past the line mark", () =>
-    inProject({ "src/a.js": "export const a = 1;\n" }, { "core/x/long.js": LONG }, { "src/long.js": LONG }, ({ dir, base }) => node(dir, "shape.mjs", [], { SHAPE_BASE: base }))],
+  "shape.mjs": ["the script, from the copy, with the starter kit's config: a short function past the branching mark", () => {
+    const pair = (text, report) => inProject({ "src/a.js": "export const a = 1;\n" }, { "core/x/long.js": text }, { "src/long.js": text },
+      ({ dir, base }) => report(node(dir, "shape.mjs", [], { SHAPE_BASE: base })));
+    const [inside, outside, detail] = pair(LONG, ({ failed, out }) => ({ failed: failed ? null : /::warning::.*long\.js#long .*73 lines/u.test(out), out }));
+    held(inside === false && outside === true, "length alone passes in both places and earns advice only outside the copy",
+      "the shape check failed on length alone or warned in the wrong place", "keep length advisory and the starter kit's exclusion of the copy", detail);
+    const many = `export function many(x) {\n${"  if (x) x++;\n".repeat(16)}}\n`;
+    return pair(many, ({ failed, out }) => ({ failed: failed && !/long\.js#many .*16 branch points/u.test(out) ? null : failed, out }));
+  }],
   "choices.mjs": ["the script, from the copy: a choice record added and argued on no line", () => {
     const record = "# Choices\n\n## Choice: a store of saved games\n\nReopens it: never.\n";
     return inProject({}, { "core/CHOICES.md": record }, { "docs/choices.md": record }, ({ dir, base }) => node(dir, "choices.mjs", [], { CHOICES_BASE: base }));
