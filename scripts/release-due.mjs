@@ -1,5 +1,5 @@
 // Last line: yes
-// Done: require a fresh reading on confirmed supersession and leave the scheduled issue alone on uncertainty.
+// Done: require a fresh reading on confirmed supersession. Keep the workflow warning and scheduled issue on unreadable evidence.
 // Whether a release's trial is due in the core (AGENTS.md, "One batch, then one release"; #1413, point 4): once LINES
 // lines of QUEUE.md have merged since the newest release, or DAYS days have passed since it with at least one merged.
 // A line merged is an issue a line of QUEUE.md named, at the newest release's commit or in any version of the file
@@ -26,7 +26,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "./core-address.mjs";
-import { aCommit, aLogin, aRepository, oneLine, parseBounded } from "./guards.mjs";
+import { aBranch, aCommit, aLogin, aRepository, oneLine, parseBounded } from "./guards.mjs";
 import { LARGEST, linesOf } from "./queue.mjs";
 import { RECORD_HOLD, TRIAL, TRIAL_BRANCH, trialAt } from "./release-trial.mjs";
 import { fixturePush } from "./trial-fixtures.mjs";
@@ -34,7 +34,7 @@ import { TESTS, fullRun, inFull } from "./full-tests.mjs";
 import { MAIN_LEG, RUN_FIELDS, TRIED_LEG, runsAt } from "./main-checks.mjs";
 
 import { timeOf } from "./moment.mjs";
-import { OWN, RELEASE, going, held } from "./releases.mjs";
+import { OWN, going, held, releasesIn } from "./releases.mjs";
 import { cutWay } from "./release-way.mjs";
 import { writersOf } from "./review-writers.mjs";
 import { started } from "./started.mjs";
@@ -46,7 +46,7 @@ guardProcess();
 export const LINES = 10, DAYS = 7, PAGES = 30, EVENT_PAGES = 10, CLOSES = 100;
 export const TITLE = "A release's trial is due";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SHA = /^[0-9a-f]{40}$/u, DAY = 86400000;
+const DAY = 86400000;
 const UNREAD_MEND = own`Mend: run node scripts/release-due.mjs again once gh answers; where it still cannot read one whose work merged, an account that can write the repository reopens it and closes it as completed`;
 
 const gitIn = dir => args => gitExec(args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }).trim();
@@ -63,32 +63,43 @@ export const ghApi = (route, head = false, run = spawnSync) => {
   return r.stdout;
 };
 
+// Only a successful tree lookup can establish that a file is absent.
+function present(git, rev, file) {
+  const entry = git(["ls-tree", "-z", rev, "--", file]);
+  if (entry === "") return false;
+  if (!/^100(?:644|755) blob /u.test(entry)) throw new Error(`${file} is not a regular file`);
+  return true;
+}
+
+function queueLines(git, sha, head) {
+  const log = git(["log", "--first-parent", "--format=%H", `${sha}..${head}`, "--", "QUEUE.md"]);
+  const lines = new Set();
+  const versions = log ? [sha, ...log.split("\n")] : [sha];
+  for (const v of versions) {
+    if (!aCommit(v)) throw new Error("the queue history names no valid commit");
+    if (!present(git, v, "QUEUE.md")) continue;
+    const size = git(["cat-file", "-s", `${v}:QUEUE.md`]);
+    if (!/^\d+$/u.test(size)) throw new Error("the size of QUEUE.md could not be read");
+    if (Number(size) > LARGEST) throw new Error(`QUEUE.md at ${v.slice(0, 7)} is past the ${LARGEST} bytes the reader takes`);
+    const text = git(["show", `${v}:QUEUE.md`]);
+    for (const line of linesOf(text)) for (const n of line.issues) lines.add(n);
+  }
+  return [...lines].sort((a, b) => a - b);
+}
+
 // The newest release on main and what the count rests on, read from git: { release: { name, sha, at }, lines, trialed }
 // or null where no release is merged into `head`. `at` is the time of the commit the release stands on; `lines` the
 // issues the lines of QUEUE.md named at that commit and in each version of the file since, on main's newest commit `head`;
 // `trialed` the commit the trial's record on `head` names where it is past the release and holds no cut (trialAt), else
 // null: a trial that stopped the cut is to be run again; `renew` as trialOf says. Main's own versions alone (--first-parent); a shallow clone throws.
 export function readGit(git, head = "HEAD") {
-  const tags = git(["tag", "--list", "release-*", "--merged", head]).split("\n").map(t => t.trim()).filter(t => RELEASE.test(t));
-  if (!tags.length) {
-    if (git(["rev-parse", "--is-shallow-repository"]) === "true") throw new Error("the clone is shallow, so the releases merged into main cannot be read");
-    return null;
-  }
-  const name = tags.sort((a, b) => Number(RELEASE.exec(b)[1]) - Number(RELEASE.exec(a)[1]))[0];
-  const sha = git(["rev-parse", "--verify", `refs/tags/${name}^{commit}`]);
-  if (!SHA.test(sha)) throw new Error(`${name} leads to no commit`);
+  if (git(["rev-parse", "--is-shallow-repository"]) !== "false") throw new Error("the clone is shallow or its full history could not be confirmed");
+  const [release] = releasesIn(git(["rev-parse", "--absolute-git-dir"]), head);
+  if (!release) return null;
+  const { name, sha } = release;
   const at = git(["show", "-s", "--format=%cI", sha]);
-  const versions = [sha, ...git(["log", "--first-parent", "--format=%H", `${sha}..${head}`, "--", "QUEUE.md"]).split("\n").filter(s => SHA.test(s))];
-  const lines = new Set();
-  for (const v of versions) {
-    let size = null;
-    try { size = Number(git(["cat-file", "-s", `${v}:QUEUE.md`])); } catch { /* (no QUEUE.md in that version) */ }
-    if (size === null) continue;
-    if (!(size <= LARGEST)) throw new Error(`QUEUE.md at ${v.slice(0, 7)} is past the ${LARGEST} bytes the reader takes`);
-    const text = git(["show", `${v}:QUEUE.md`]);
-    for (const line of linesOf(text)) for (const n of line.issues) lines.add(n);
-  }
-  return { release: { name, sha, at }, lines: [...lines].sort((a, b) => a - b), ...trialOf(git, head, sha) };
+  if (timeOf(at) === null) throw new Error("the release commit has no valid time");
+  return { release: { name, sha, at }, lines: queueLines(git, sha, head), ...trialOf(git, head, sha) };
 }
 
 // The trial readGit reads on `head` past the release at `sha`: `trialed` as readGit says, and `renew` where the commit
@@ -96,18 +107,25 @@ export function readGit(git, head = "HEAD") {
 // commit is due whatever the count (#2413): { tried, files }, `trialed` then null; else null. `tip`, where `trialed`
 // stands, is `head`'s commit, and `since` the time the record last changed on it, which faultOf reads.
 function trialOf(git, head, sha) {
-  let record;
+  const none = { trialed: null, renew: null };
+  if (!present(git, head, TRIAL)) return none;
+  const text = git(["show", `${head}:${TRIAL}`]);
+  const commit = parseBounded(text)?.commit;
+  if (!aCommit(commit)) throw new Error("the trial record names no valid commit");
+  if (commit === sha) return none;
   try {
-    const commit = parseBounded(git(["show", `${head}:${TRIAL}`]))?.commit;
-    if (aCommit(commit) && commit !== sha) {
-      git(["merge-base", "--is-ancestor", sha, commit]);
-      record = trialAt(commit, git, head).record;
-    }
-  } catch { /* (no record, none past the release) */ }
-  if (!record) return { trialed: null, renew: null };
+    git(["merge-base", "--is-ancestor", sha, commit]);
+  } catch (error) {
+    if (error?.status === 1 && !error.signal && !error.code) return none;
+    throw error;
+  }
+  // A target past the release holds workflows even if this same record cannot qualify a cut.
+  const { record } = trialAt(commit, () => text, head);
+  if (!record) return { ...none, pending: commit };
   const trialed = record.commit;
   const tip = git(["rev-parse", "--verify", `${head}^{commit}`]);
   const way = cutWay(git, trialed, tip);
+  if (way.way === "unread") throw new Error("the changes since the trial could not be read");
   if (way.way === "renew") return { trialed: null, renew: { tried: trialed, files: way.files } };
   return { trialed, record, renew: null, tip, since: git(["log", "-1", "--first-parent", "--format=%cI", head, "--", TRIAL]) };
 }
@@ -413,7 +431,7 @@ export function dueIssue({ manifest, at, repo }, read = () => readGit(gitIn(ROOT
 export function trialRuns({ head = "HEAD", repo = CORE } = {}, read = () => readGit(gitIn(ROOT), head), ask = ghApi) {
   try {
     const r = released(read());
-    const recorded = r.trialed ?? r.renew?.tried;
+    const recorded = r.trialed ?? r.renew?.tried ?? r.pending;
     if (recorded) return { runs: true, said: `the trial's record names ${recorded.slice(0, 7)}, past ${r.release.name}, whose release is not cut yet` };
     const marked = markOf(repo, r.release.sha, ask);
     if (marked) return { runs: true, said: `the branch ${TRIAL_BRANCH} marks ${marked.slice(0, 7)}, past ${r.release.name}, as the commit a trial tries, whose release is not cut yet` };
@@ -426,12 +444,19 @@ export function trialRuns({ head = "HEAD", repo = CORE } = {}, read = () => read
 function markOf(repo, sha, ask) {
   if (!aRepository(repo) || !aCommit(sha)) throw new Error("the repository or the release's commit is out of its form");
   const refs = parseBounded(ask(`repos/${repo}/git/matching-refs/heads/${TRIAL_BRANCH}`));
-  if (!Array.isArray(refs)) throw new Error(`the refs of ${TRIAL_BRANCH} are no list`);
-  const mark = refs.find(f => f?.ref === `refs/heads/${TRIAL_BRANCH}`)?.object?.sha;
-  if (mark === undefined) return null;
-  if (!aCommit(mark)) throw new Error(`the branch ${TRIAL_BRANCH} names no commit in its form`);
+  const ref = `refs/heads/${TRIAL_BRANCH}`;
+  if (!Array.isArray(refs) || refs.some(row => !aBranch(row?.ref) || !row.ref.startsWith(ref)))
+    throw new Error(`the refs of ${TRIAL_BRANCH} could not be read`);
+  const exact = refs.filter(row => row.ref === ref);
+  if (!exact.length) return null;
+  const mark = exact[0].object?.sha;
+  if (exact.length !== 1 || !aCommit(mark)) throw new Error(`the branch ${TRIAL_BRANCH} names no single commit in its form`);
   if (mark === sha) return null;
-  const status = route => parseBounded(ask(route))?.status;
+  const status = route => {
+    const value = parseBounded(ask(route))?.status;
+    if (!["ahead", "behind", "diverged", "identical"].includes(value)) throw new Error(`the comparison of ${TRIAL_BRANCH} could not be read`);
+    return value;
+  };
   if (status(`repos/${repo}/compare/${sha}...${mark}?per_page=1`) !== "ahead") return null;
   return ["ahead", "identical"].includes(status(`repos/${repo}/compare/${mark}...main?per_page=1`)) ? mark : null;
 }

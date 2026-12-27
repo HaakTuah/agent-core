@@ -13,6 +13,7 @@ import { CLOSES, DAYS, LINES, TITLE, closedSince, closesRead, closesSince, dueIs
 import { CORE, CORE_ID } from "../scripts/core-address.mjs";
 import { PARTS, STEP, verifyFixtures } from "../scripts/trial-fixtures.mjs";
 import { DUE } from "../scripts/look.mjs";
+import { follows } from "../scripts/merge-line.mjs";
 import { RUN_FIELDS } from "../scripts/main-checks.mjs";
 import { trialRecord } from "../scripts/release-trial.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
@@ -37,11 +38,45 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
   ok(read.release.name === "release-2" && read.release.sha === r2 && read.release.at.startsWith("2026-11-10"), "the newest release by its number, with the time of the commit it stands on", JSON.stringify(read.release));
   ok(read.lines.join() === "2,3,4,5,6", "the lines read at the release's commit and in each version of QUEUE.md since, every issue a line names first, none from before the release", read.lines.join());
   ok(read.trialed === null, "with no trial's record, no trial has run");
+  const warning = (run = git) => trialRuns({}, () => readGit(run), () => "[]");
+  ok(warning().runs === false, "an absent record and an absent marker leave workflows free");
 
   const tried = commit("scripts/x.mjs", "\n", "2026-11-13T10:00:00Z");
   commit("reports/release-trial.json", JSON.stringify({ commit: tried, day: "2026-12-16", run: 11, attempt: 1, fixtures: 5, adoption: { verdict: "attached: yes", seconds: 1, bytes: 15, beside: null, grew: null } }), "2026-11-13T11:00:00Z");
   const ran = readGit(git);
+  const unavailable = (matches, failure = { status: 128 }) => args => {
+    if (matches(args)) throw Object.assign(new Error("unavailable"), failure);
+    return git(args);
+  };
+  for (const [what, fails] of [
+    ["record listing", args => args[0] === "ls-tree" && args.at(-1) === "reports/release-trial.json"],
+    ["record read", args => args.at(-1) === "HEAD:reports/release-trial.json"],
+    ["trial ancestry", args => args[0] === "merge-base" && args.at(-1) === tried],
+    ["workflow comparison", args => args[0] === "diff"],
+  ]) {
+    const result = warning(unavailable(fails));
+    ok(result.runs === null && /taken as running/.test(follows({ users: "releases", trial: result })),
+      "the workflow warning survives a failed " + what, result.said);
+  }
+  for (const cause of [{ status: 1, code: "EPERM" }, { status: 1, signal: "SIGTERM" }])
+    ok(warning(unavailable(args => args[0] === "merge-base" && args.at(-1) === tried, cause)).runs === null,
+      "a process error alongside exit 1 proves nothing about ancestry");
+  ok(warning().runs === true, "a fresh read finds the recorded trial");
   ok(ran.trialed === tried && ran.tip === git(["rev-parse", "HEAD"]) && Date.parse(ran.since) === Date.parse("2026-11-13T11:00:00Z"), "a trial's record past the release that holds no cut is read as a trial that has run, with main's newest commit and the time the record changed, which faultOf reads", JSON.stringify(ran));
+  git(["switch", "-qc", "side", "release-1"]);
+  const other = commit("tests/example", "side", "2026-11-13T11:01:00Z");
+  git(["tag", "-a", "-m", "other", "release-3"]);
+  git(["switch", "-q", "main"]);
+  git(["merge", "-q", "--no-ff", "-m", "merge", other]);
+  const tag = git(["rev-parse", "refs/tags/release-3"]);
+  const object = path.join(dir, ".git", "objects", tag.slice(0, 2), tag.slice(2));
+  fs.renameSync(object, object + ".missing");
+  try { ok(warning().runs === null, "a listed tag with a missing object keeps the warning"); }
+  finally { fs.renameSync(object + ".missing", object); }
+  const merged = readGit(git);
+  ok(merged.release.sha === r2 && merged.trialed === tried && trialRuns({}, () => merged, () => "[]").runs === true,
+    "a higher tag on a merged branch that never followed release-2 cannot hide the pending trial", merged.release.name);
+  git(["tag", "-d", "release-3"]);
   // The same successful push can be rerun after its record merged. Only a fresh reading can qualify it.
   const repo = { id: CORE_ID, full_name: CORE }, passed = { status: "completed", conclusion: "success" };
   const times = { started_at: "2026-11-13T12:00:01Z", completed_at: "2026-11-13T12:02:11Z" };
@@ -82,8 +117,14 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
   ok(readGit(git).trialed === null, "a trial's record that stops the cut is no trial that has run: one is to be run again");
   commit("reports/release-trial.json", JSON.stringify({ commit: tried }), "2026-11-13T11:45:00Z");
   ok(readGit(git).trialed === null, "a record in no form the trial writes is no trial that has run");
+  ok(warning().runs === true, "an incomplete record past the release still holds workflows");
+  commit("reports/release-trial.json", JSON.stringify({ commit: other }), "2026-11-13T11:46:00Z");
+  ok(warning().runs === false, "a genuine negative ancestry answer clears the warning");
+  commit("reports/release-trial.json", "{}", "2026-11-13T11:50:00Z");
+  ok(warning().runs === null, "a present record without a usable commit is unreadable");
   commit("reports/release-trial.json", JSON.stringify({ commit: r2 }), "2026-11-13T12:00:00Z");
   ok(readGit(git).trialed === null, "a record of the release's own commit is the trial of the release already cut, not a new one");
+  ok(warning().runs === false, "an already released target clears the workflow warning");
   commit("QUEUE.md", `| #7 | any builder | ${"x".repeat(1 << 20)} |\n`, "2026-11-14T10:00:00Z");
   let refused = null;
   try { readGit(git); } catch (e) { refused = e.message; }
@@ -92,6 +133,15 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
   git(["reset", "-q", "--hard", "HEAD~2"]);
   execFileSync("git", ["merge", "-q", "--no-ff", "-m", "merge", side, "-X", "theirs"], { cwd: dir, env: { ...env, GIT_COMMITTER_DATE: "2026-11-14T12:00:00Z", GIT_AUTHOR_DATE: "2026-11-14T12:00:00Z" }, stdio: "ignore" });
   ok(readGit(git).lines.join() === "2,3,4,5,6,8", "only main's own versions of QUEUE.md are read, never those a merged branch held on its way", readGit(git).lines.join());
+  const tenth = commit("QUEUE.md", "| #7 and #9 and #10 and #11 | any builder | nothing |\n", "2026-11-14T13:00:00Z");
+  git(["rm", "-q", "QUEUE.md"]);
+  git(["commit", "-qm", "delete queue"]);
+  const scheduled = run => dueIssue({ manifest: null, at: "2026-11-15T00:00:00Z" }, () => readGit(run),
+    (_, numbers) => ({ counted: new Set(numbers), unread: [], other: [] }));
+  const lost = scheduled(unavailable(args => args[0] === "cat-file" && args.includes("-s") && args.at(-1) === r2 + ":QUEUE.md"));
+  ok(lost.unread && !lost.body, "failure to size a present queue cannot suppress the tenth close", JSON.stringify(lost));
+  ok(/10 lines of QUEUE/.test(scheduled(git).body) && readGit(git, tenth).lines.length === 10,
+    "a retry sees all ten closes, even after genuine queue deletion");
   git(["tag", "-d", "release-1"]); git(["tag", "-d", "release-2"]);
   ok(readGit(git) === null, "with no release cut, there is nothing to count from");
   let shallow = null;
@@ -288,6 +338,15 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
   ok(runsOf(quiet, host({ ofMain: "diverged" })).runs === false && runsOf(quiet, host({ ofMain: "identical" })).runs === true, "a branch on a commit not of main marks no trial; one on main's newest does");
   const badMark = runsOf(quiet, host({ refs: [{ ref: "refs/heads/release-trial", object: { sha: "not a sha" } }] }));
   const unreadMark = runsOf(quiet);
+  const exact = { ref: "refs/heads/release-trial", object: { sha: mark } };
+  for (const bad of [{ refs: [null] }, { refs: [{ ref: exact.ref }] }, { refs: [exact, exact] },
+    { refs: [{ ref: exact.ref + " invalid" }] }, { past: null }, { ofMain: "unknown" }]) {
+    const result = runsOf(quiet, host(bad));
+    ok(result.runs === null && /taken as running/.test(follows({ users: "releases", trial: result })),
+      "an unreadable marker or comparison holds workflows: " + JSON.stringify(bad), result.said);
+  }
+  ok(["behind", "diverged", "identical"].every(past => runsOf(quiet, host({ past })).runs === false)
+    && runsOf(quiet, host({ ofMain: "behind" })).runs === false, "valid negative comparisons leave workflows free");
   ok(badMark.runs === null && unreadMark.runs === null && /could not be read .*sign gh in/.test(unreadMark.said), "a branch out of its form, or one GitHub does not answer for, is not known, with its mend", `${badMark.said} | ${unreadMark.said}`);
   const unread = runsOf(null);
   ok(unread.runs === null && /could not be read .*git fetch --tags/.test(unread.said), "where git cannot read the releases, it is not known, with its mend", unread.said);
