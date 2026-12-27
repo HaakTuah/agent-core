@@ -1,0 +1,7 @@
+{
+  "rule": "tools/other-builders.md: The tests you are given are the contract",
+  "behind": ["#1118.2"],
+  "number": "correction: does not work; outcome: robust",
+  "moment": "start",
+  "noCheck": "A diff cannot identify every test supplied in a brief or tell whether an added line silently weakens one. See #1118, point 2."
+}
