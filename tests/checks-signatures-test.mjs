@@ -62,8 +62,18 @@ if (process.platform !== "win32") {
   const bin = path.join(tmp, "npm-bin");
   fs.mkdirSync(bin, { recursive: true });
   // (its name built from pieces, so that the licence scan reads no npm command here)
-  fs.writeFileSync(path.join(bin, ["n", "pm"].join("")), '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "$NPM_STANDS_AS"; exit 0; fi\necho "ran $(basename "$0") $*"\n', { mode: 0o755 });
-  const under = version => run(dir, ["signatures", "--signatures", "web"], { BASE_SHA: base, NPM_STANDS_AS: version, PATH: `${bin}${path.delimiter}${env.PATH}` });
+  fs.writeFileSync(path.join(bin, ["n", "pm"].join("")), `#!/bin/sh
+if [ "$1" = "--version" ]; then echo "$NPM_STANDS_AS"; exit 0; fi
+echo "ran $(basename "$0") $*"
+echo "$1" >> "$CALLS"
+if [ "$1" = "$FAIL_AT" ]; then echo "$REASON" >&2; exit 1; fi
+`, { mode: 0o755 });
+  const calls = path.join(tmp, "npm-calls");
+  function under(version, failAt = "", reason = "") {
+    fs.writeFileSync(calls, "");
+    return run(dir, ["signatures", "--signatures", "web"], { BASE_SHA: base, NPM_STANDS_AS: version, PATH: `${bin}${path.delimiter}${env.PATH}`,
+      CALLS: calls, FAIL_AT: failAt, REASON: reason });
+  }
   for (const v of ["10.9.9", "11.14.1", ""]) {
     const old = under(v);
     ok(old.status === 1 && !/^ran npm ci/m.test(old.out) && /^FAIL .*--allow-remote.*Mend: /m.test(old.out) && mended(old.out) && npmRefused(old.out) === (v ? "11.15.0" : null) && (!v || old.out.includes(`--ignore-scripts npm@${npmRefused(old.out)}`)), `signatures: under npm ${v || "whose version cannot be read"} it installs nothing and fails, saying the mend${v ? ", in the words check.mjs reads to leave the job unrun on this machine" : ", which check.mjs leaves failed, since the change may be why"} (#1262)`, old.out);
@@ -83,7 +93,17 @@ if (process.platform !== "win32") {
   // mend sends the session to install npm)
   const gone = run(dir, ["signatures", "--signatures", "no-such-folder"], { BASE_SHA: base, PATH: nonpm });
   ok(gone.status !== 0 && !/install npm beside Node/.test(gone.out) && /Mend: hand this check a folder that exists/.test(gone.out) && /1 of 1 checks failed, each saying its mend above/.test(gone.out), "signatures: with no npm and the folder missing, the mend names the folder, never npm", gone.out);
+  // #3318: exercise the exit status and diagnostics here. Only the upgraded project's own run can verify its packages.
+  for (const [step, reason] of [["ci", "lock file mismatch"], ["audit", "signature metadata unavailable (ETIMEDOUT)"], ["audit", "invalid signature"]]) {
+    const failed = under("11.15.0", step, reason), attempts = fs.readFileSync(calls, "utf8");
+    const stopped = step === "ci" ? attempts === "ci\n" && /^1 of 1 checks failed.*: Install from the lock file/m.test(failed.out)
+      : attempts === "ci\naudit\n" && /^ran npm audit signatures$/m.test(failed.out) && /^1 of 2 checks failed.*: The registry's signature/m.test(failed.out);
+    ok(failed.status === 1 && stopped && failed.out.includes(reason) && !/checks passed|ran licence-installed\.mjs/.test(failed.out),
+      `signatures: stop at ${step} without retry on ${reason}`, `${failed.out}\nCalls: ${attempts}`);
+  }
   const now = under("11.15.0");
+  ok(fs.readFileSync(calls, "utf8") === "ci\naudit\n" && /^ran licence-installed\.mjs /m.test(now.out) && /^ok +3 checks passed$/m.test(now.out),
+    "signatures: a separate successful run installs and checks again before checking licences", now.out);
   ok(now.status === 0 && /^ran npm ci --ignore-scripts --no-audit --no-fund --allow-git=none --allow-remote=none --allow-file=none$/m.test(now.out) && /^ran npm audit signatures$/m.test(now.out), "and under npm 11.15.0, which reads them all, it installs and checks the signatures", now.out);
 }
 
