@@ -323,11 +323,19 @@ function windowsJobs(list) {
   return new Set(legs.map(j => j.name)).size === legs.length ? legs : null;
 }
 
-// Compare only matching parts in the same run. A retry on the tried commit alone can
-// clear a fault only if every newest finished retry passed strictly after that comparison.
+// A record push can test the tried commit alone. For a fresh record, its newest
+// results for this part must agree on a pass, whether or not main was tested too.
 function windowsPart(rows) {
   const tested = job => !["neutral", "skipped"].includes(job.conclusion);
-  const pairs = rows.filter(r => r.main && tested(r.job) && tested(r.main));
+  const tried = rows.filter(r => tested(r.job));
+  const unresolved = tried.some(r => r.at === tried[0].at && (!finished(r.job) || r.job.conclusion !== "success"));
+  const pairs = tried.filter(r => r.main && tested(r.main));
+  return { unresolved, ...windowsComparison(rows, pairs) };
+}
+
+// Compare only matching parts in the same run. A retry on the tried commit alone can
+// clear a fault only if every newest finished retry passed strictly after that comparison.
+function windowsComparison(rows, pairs) {
   const [newest] = pairs;
   if (!newest) return { compared: false };
   const paired = pairs.filter(r => r.at === newest.at);
@@ -336,7 +344,7 @@ function windowsPart(rows) {
   if (retries.length && retries.filter(r => r.at === retries[0].at).every(r => r.job.conclusion === "success"))
     return { compared: true };
   const faults = paired.filter(r => r.job.conclusion !== "success" && r.main.conclusion === "success");
-  if (!faults.length) return { compared: true, sharedFailure: paired.some(r => r.job.conclusion !== "success") };
+  if (!faults.length) return { compared: true };
   if (faults.length !== paired.length) return { conflict: true };
   const outcomes = [...new Set(faults.map(r => r.job.conclusion))].sort();
   return { compared: true, fault: `${newest.job.name}: ${outcomes.join(", ")}` };
@@ -377,7 +385,7 @@ function windowsAfter(repo, since, read, superseded) {
   const parts = [...results.values()];
   if (parts.some(p => p.pending)) return undefined;
   const faults = parts.filter(p => p.fault).map(p => p.fault).sort();
-  const incomplete = page.more || page.malformed || parts.some(p => p.conflict || (superseded && p.sharedFailure));
+  const incomplete = page.more || page.malformed || parts.some(p => p.conflict || (superseded && p.unresolved));
   return incomplete && !faults.length ? null : faults;
 }
 

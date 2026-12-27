@@ -320,6 +320,40 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
       "a strictly later paired Windows pass resolves the tie");
   }
   const partPair = part => pair.map(row => ({ ...row, name: row.name.replace("older-pre", part) }));
+  // A record push can test only the release. A failure there cannot tell us whether main cleared it.
+  const triedOnly = { ...retryWindows, [jobs]: jobsOf([badLeg]) };
+  const [pass] = pair;
+  const observed = (initial, newer, order = [first, later]) => ({
+    ...retryWindows, [windows]: list(...order), [jobs]: jobsOf(initial),
+    [jobs.replace("/17/", "/18/")]: jobsOf(newer.map((job, i) => ({ ...job, id: i + 10 })))
+  });
+  ok(noticeFor(push, triedOnly) && noticeFor(push, retryWindows, "main"),
+    "a failed Windows part alone preserves either notice until main passes the same part in a comparison");
+  const released = PARTS.map((part, i) => ({ ...partPair(part)[0], id: i + 1 }));
+  const failedPart = released.map(row => row.name === badLeg.name ? { ...row, conclusion: "failure" } : row);
+  ok(noticeFor(push, { ...triedOnly, [jobs]: jobsOf(failedPart) })
+    && noticeFor(push, observed(failedPart, released), "tried"),
+    "a record push with one failed Windows part waits for recovery even when all other parts pass");
+  ok(noticeFor(push, { ...triedOnly, [jobs]: jobsOf([pending(badLeg)]) }),
+    "a Windows part still running alone cannot establish the destination");
+  for (const conclusion of ["skipped", "neutral"]) {
+    ok(noticeFor(push, { ...triedOnly, [jobs]: jobsOf([badLeg, { ...goodLeg, conclusion }]) })
+      && noticeFor(push, observed([badLeg], [{ ...pass, conclusion }])),
+      "a " + conclusion + " main leg or later retry cannot clear an unpaired failure");
+  }
+  for (const order of [[first, tie], [tie, first]])
+    ok(noticeFor(push, observed([badLeg], pair, order)) && noticeFor(push, observed([badLeg], [pass], order)),
+      "a tied Windows pass with or without main cannot clear a failure on the tried commit alone", JSON.stringify(order));
+  ok(noticeFor(push, observed(pair, [badLeg])) && noticeFor(push, observed([badLeg], partPair("newer-npm"))),
+    "neither an earlier comparison nor recovery of another part clears an unpaired failure");
+  ok(noticeFor(push, observed([badLeg], [pass]), "tried") && noticeFor(push, observed([badLeg], pair), "tried"),
+    "a strictly later pass of the failed part restores the fresh-record destination with or without main");
+  const [otherTried, otherMain] = partPair("newer-npm");
+  ok(noticeFor(push, observed([badLeg], [{ ...otherTried, conclusion: "failure" }, otherMain]), "main"),
+    "main can clear a different Windows fault while one part still lacks a comparison");
+  for (const proof of [separate, retryFull])
+    ok(noticeFor(push, { ...proof, [windows]: triedOnly[windows], [jobs]: triedOnly[jobs] }, "main"),
+      "an independent fault cleared on main settles the destination despite an unpaired Windows failure");
   for (const rows of [partPair("newer-npm"), ...["skipped", "neutral"].flatMap(conclusion => [
     [{ ...badLeg, conclusion }, goodLeg], [badLeg, { ...goodLeg, conclusion }]])])
     ok(action(retry(rows, later, first)) === "update", "only recovery of the failed Windows part clears it", rows[0].name);
