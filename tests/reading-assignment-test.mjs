@@ -1,6 +1,8 @@
 // #3359. A correct file list still gave reviewers and advisers a builder's job.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { BEGIN, END, converged } from "../scripts/core-owned.mjs";
+import { ENTRY } from "../scripts/entry-files.mjs";
 import { files, TEMPLATES } from "../scripts/kit-files.mjs";
 import { library, reading, taken, leftOut } from "../scripts/reading.mjs";
 import { root } from "../scripts/scratch-core.mjs";
@@ -33,6 +35,42 @@ const fallback = words(read("roles/builder.md"));
 assert.match(fallback, /Default only when no role.*in person with no role asks once/);
 assert.match(fallback, /by default.*builder.*roles\/adviser\.md.*first answer asks/i);
 assert.match(words(kit["AGENTS.md"]), /owner or your brief.*core\/roles\/builder\.md.*ask the owner/);
+// Release 11's greeting and queue directions survive sync outside the core's part.
+// Include a project duty that still applies to a named reader.
+const older = `The owner decides; builders like you build it.
+${BEGIN}
+@core-manifest.md
+@core/floor/security.md
+@core/roles/builder.md
+@core/roles/shared/how-to-work.md
+@core/roles/shared/inbox.md
+@core/roles/shared/work-flow.md
+${END}
+A session handed a brief starts from it instead (\`core/tools/other-builders.md\`).
+1. Take the main lane's next entry in \`docs/PROGRESS.md\`.
+2. Read what that command prints for it, as a builder, and what that entry names.
+Reviewers here also check the glossary.
+`;
+const sync = converged("AGENTS.md", older, kit["AGENTS.md"]);
+assert.equal(sync.left, undefined);
+const upgraded = sync.text ?? older;
+assert.equal(upgraded, older);
+// Check that the imported introduction addresses the old greeting, assignments,
+// unbriefed work and local duties. Reviewers judge what it says about each.
+const intro = fallback.split("**Reads at its start:**")[0];
+assert.match(intro, /builders like you/i);
+assert.match(intro, /\bowner\b/i);
+assert.match(intro, /\bbrief\b/i);
+assert.match(intro, /\b(queue|main lane)\b/i);
+assert.match(intro, /\bunbriefed\b|\b(no|without a) brief\b/i);
+assert.match(intro, /\bproject\b/i);
+// Claude imports through AGENTS without the other-tools guide.
+const { pulls } = ENTRY.find(e => e.file === "CLAUDE.md");
+assert.ok(pulls(kit["CLAUDE.md"]).includes("AGENTS.md"));
+for (const entry of [kit["AGENTS.md"], upgraded]) {
+  assert.ok(pulls(entry).includes("core/roles/builder.md"));
+  assert.ok(pulls(entry).includes("core/roles/shared/work-flow.md"));
+}
 for (const prefix of ["", "core/"]) {
   const entry = prefix ? kit["AGENTS.md"] : read("AGENTS.md");
   const rules = prefix ? taken(core, leftOut(kit["core-manifest.md"]), prefix) : core;

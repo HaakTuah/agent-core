@@ -5,7 +5,7 @@ Read at the start of each task by every tool but `claude` (`tools/claude.md`).
 Keep the role the owner or your brief assigns. If none, first follow `roles/builder.md`.
 Reviewers judge independently without editing the work.
 
-- Follow `AGENTS.md`, its role and task plan, and your tool's part (`tasks/tools.md`).
+- Follow `AGENTS.md` for your role and task, and your tool's part (`tasks/tools.md`).
   Ordinarily read every `@` file in full. Keep shared duties including the stop switch.
 - With a brief, read only what it and the project require.
 - **The tests you are given are the contract:** never change, skip or weaken them.
