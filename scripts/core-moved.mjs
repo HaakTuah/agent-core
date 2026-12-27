@@ -8,7 +8,7 @@
 // (.github/workflows/core-moved.yml), with a token that may write issues and nothing else. Git, gh and Node's own
 // modules; run from the project's root.
 // Last line: yes
-// Done: leave the notice untouched when the pin comparison fails.
+// Done: leave the notice untouched when the core fetch is incomplete or the pin comparison fails.
 //
 //   node core/scripts/core-moved.mjs          the check, as the workflow runs it (GITHUB_REPOSITORY and GH_TOKEN set)
 //   node core/scripts/core-moved.mjs --dry    reports pending notices and the sync check, without writing

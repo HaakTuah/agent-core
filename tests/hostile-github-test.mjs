@@ -192,7 +192,7 @@ ok(!/^(?:green|none)$/u.test(checksOf([run("x")], { total_count: "1", state: "fa
 
 // ---- core-moved.mjs whole, with a git and a gh that answer as told (shell scripts: not on Windows) ----
 if (process.platform !== "win32") {
-  const program = (main, issues, type = "commit\n") => {
+  const program = (main, issues, type = "commit\n", depth = "false\n", diagnostic = "") => {
     const dir = fs.mkdtempSync(path.join(scratch, "moved-")), bin = path.join(dir, "bin"), log = path.join(dir, "calls");
     fs.mkdirSync(bin);
     fs.writeFileSync(path.join(dir, "core-manifest.md"), `Core: ${CORE} at ${A}, copied whole under core/ (never edited here).\n\n| Slot | Here |\n| --- | --- |\n| *owner's account* | \`an-owner\` |\n| *follows* | \`main\` |\n`);
@@ -200,8 +200,11 @@ if (process.platform !== "win32") {
     fs.writeFileSync(path.join(dir, "issues"), issues);
     // Main's history can be hostile. The project pin A is a commit behind B.
     fs.writeFileSync(path.join(dir, "type"), type);
+    fs.writeFileSync(path.join(dir, "depth"), depth);
+    fs.writeFileSync(path.join(dir, "diagnostic"), diagnostic);
     fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh
 case " $* " in
+  *" rev-parse --is-shallow-repository ") cat "${dir}/depth"; cat "${dir}/diagnostic" >&2 ;;
   *" rev-list "*) cat "${path.join(dir, "main")}" ;;
   *" cat-file "*) read -r pin && [ "$pin" = "${A}" ] && cat "${path.join(dir, "type")}" ;;
   *" merge-base --is-ancestor ${A} ${B} ") exit 0 ;;
@@ -222,6 +225,12 @@ esac
   const r = program(`${B}\n`, hostile);
   ok(r.status === 0 && /^gh issue create /m.test(r.calls) && !/issue (?:edit|close)/.test(r.calls) && !["etc/passwd", "<script>"].some(w => r.calls.includes(w)), "hostile issue lines name no issue to edit or close, and nothing of them is used: a new one opens");
   const open = hostile + issueLine(12, BOT, TITLE);
+  for (const [depth, warning] of [[""], ["true\n"], ["false\ntrue\n"], ["false\n", "private diagnostic"]]) {
+    const unknown = program(`${B}\n`, open, undefined, depth, warning);
+    ok(unknown.status === 1 && mended(unknown.out) && /Mend: .*history/u.test(unknown.out)
+      && !unknown.calls && !/private diagnostic|\n +at /u.test(unknown.out),
+      "only a clean, complete history answer permits checking updates", unknown.out);
+  }
   const malformed = program(`${B}\n`, open, `${B}\n`);
   ok(malformed.status === 1 && mended(malformed.out) && /Mend: .*history/u.test(malformed.out)
     && !/^gh issue /mu.test(malformed.calls) && !malformed.out.includes(B),

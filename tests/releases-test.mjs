@@ -180,6 +180,28 @@ try {
 } finally { delete process.env.GIT_DIR; delete process.env.GIT_WORK_TREE; }
 ok(releasesIn(pointed)[0]?.name === "release-5" && git(victim, "rev-parse", "HEAD") === own && git(victim, "config", "--get", "core.bare") === "false" && git(victim, "tag").trim() === "", "with git pointed at a project's repository, the core is still fetched into its own folder and the project's is left as it was");
 
+// Git in the source gives the expected main history independently of the caller's environment.
+const complete = git(core, "rev-list", "main");
+const boundary = path.join(victim, ".git", "shallow");
+fs.writeFileSync(boundary, own + "\n");
+try {
+  process.chdir(victim);
+  ok(git(victim, "rev-parse", "--is-shallow-repository") === "true" && past(c1, c4, fetched()),
+    "a shallow project can still fetch and compare the complete core");
+  const file = path.join(tmp, "boundary");
+  fs.writeFileSync(file, c4 + "\n");
+  for (const name of ["GIT_SHALLOW_FILE", "GIT_GRAFT_FILE"]) {
+    process.env[name] = file;
+    try {
+      const fresh = fetched();
+      ok(inBare(fresh, ["rev-list", "main"]).trim() === complete && newestRelease(c1, fresh)?.moved,
+        `${name} cannot change the fetched history or its release decision`);
+    } finally { delete process.env[name]; }
+  }
+  ok(fs.readFileSync(boundary, "utf8") === own + "\n" && fs.readFileSync(file, "utf8") === c4 + "\n",
+    "the project's own boundary and the caller's file are untouched");
+} finally { process.chdir(cwd); }
+
 
 console.log(failed ? `${failed} of ${count} failed` : `ok   ${count} assertions on the core's releases`);
 process.exitCode = failed ? 1 : 0;

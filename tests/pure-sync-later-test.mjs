@@ -8,6 +8,7 @@
 //
 //   node tests/pure-sync-later-test.mjs
 import { spawnSync } from "node:child_process";
+import { unlinkSync } from "node:fs";
 import path from "node:path";
 import { CORE, OWNER } from "../scripts/core-address.mjs";
 import { SKILLS } from "../scripts/core-owned.mjs";
@@ -131,6 +132,13 @@ try {
   ok(report.status === 0 && !completed.includes("- the sync:") && unread?.includes(`- the sync: pure-sync.mjs from the core's side stopped: ${unproved.stderr.trim()}`),
     "the attachment report lists the child proof's retry under Not read, without advising content removal", report.stdout.match(/^- the sync: .*$/mu)?.[0]);
 } finally { git(p, "branch", "-f", "main", base); git(p, "remote", "set-url", "origin", origin); }
+write(theCore, ".git/shallow", A + "\n");
+try {
+  const incomplete = pure();
+  ok(incomplete.status === 1 && /Mend: .*histor.*try again/iu.test(incomplete.out)
+    && !/NOT PURE|sha=|a pure sync|\n +at /u.test(incomplete.out),
+    "a shallow core gives no review exemption or content finding, only a way to retry", incomplete.out);
+} finally { unlinkSync(path.join(theCore, ".git/shallow")); }
 const released = pure();
 ok(released.status === 0 && released.out.includes("a pure sync"), "  a sync to a release, in a project that follows the releases, is pure", released.out);
 // (it takes a commit of main that is no release only through review: the sync is made, and is no pure sync; core archive 201)
