@@ -148,7 +148,10 @@ function coverAt({ listed, reads, grown }, base, marks, then, held, found) {
   const before = then?.listed ?? new Map(), readers = base.found().readers;
   const joins = new Map([...listed].filter(([id, n]) => said(grown, id) && !(before.has(id) && within(n, before.get(id), {}, id))));
   const prior = new Map([...base.stood()].map(([id, n]) => [id, held.get(id) ?? n]));
-  const under = new Map([...readUnder(available(prior, found, base.found()), reads, readers, id => listed.has(id))].filter(([id]) => !joins.has(id)));
+  const pool = available(prior, found, base.found());
+  const under = readUnder(pool, reads, readers, id => listed.has(id));
+  for (const id of joins.keys()) under.delete(id);
+  Object.assign(under, { standing: pool.standing });
   const backed = claims(new Map([...listed].filter(([id]) => !joins.has(id))), under, marks).taken;
   return new Map([...listed].filter(([id]) => joins.has(id) || backed.has(id)));
 }
@@ -166,8 +169,8 @@ export function thenOf(base, baseline, baselineText, config, found) {
   const then = base.baseline === null ? null : tolerant(() => parseBaseline(base.baseline, base.name, "", (old ?? config).marks));
   const own = old && JSON.stringify(old) !== JSON.stringify(config) ? readAt({ standing: () => (base.own ?? base.standing)(old) }, old) : base;
   const wrote = asWritten(base.baseline) !== asWritten(baselineText);
-  if (then?.listed.size) align(then, own.found());
-  if (baseline.listed.size) align(baseline, wrote ? found : own.found());
+  if (then?.listed.size) align(then, own.found(), null, true);
+  if (baseline.listed.size) align(baseline, wrote ? found : own.found(), null, !wrote);
   const under = then ? heldAt(then, own, (old ?? config).marks) : new Map(), read = new Set(under.values());
   const held = new Map([...under].map(([at, id]) => [at, then.listed.get(id)]));
   const active = new Set(available(under, found, own.found()).values());

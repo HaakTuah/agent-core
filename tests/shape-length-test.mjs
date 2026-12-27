@@ -1,8 +1,14 @@
 // #3352. A changed long function earns advice. Only branching and depth count against old records.
 import assert from "node:assert/strict";
 import { numbersOf, parseBaseline, written } from "../scripts/shape-baseline.mjs";
-import { survey, verdict } from "../scripts/shape.mjs";
+import { survey } from "../scripts/shape.mjs";
+import { verdict } from "../scripts/shape-verdict.mjs";
+import lengthStep from "../scripts/steps/930-function-length.mjs";
 import { cfg, config, listed, mended } from "../scripts/shape-scratch.mjs";
+
+// Advice must not create a required cleanup step or a new baseline write.
+assert.equal(lengthStep.asks, "nothing");
+assert.equal(lengthStep.write, undefined);
 
 const source = (name, lines, body = "return n;") =>
   `export function ${name}(n) {\n${"  n++;\n".repeat(lines - 3)}  ${body}\n}\n`;
@@ -256,4 +262,79 @@ assert.deepEqual(check(movedEarlier, activeFirst, savedFirst).fail, []);
 assert.deepEqual(check(movedEarlier, movedEarlier, savedFirst).fail, []);
 assert.deepEqual(verdict({ config: cfg({}), found: survey(movedEarlier, cfg({})), baselineText: savedFirst }).fail, []);
 
+// An improvement and a later comment can cancel out in the old row count.
+// Use the actual previous declarations, including on a push.
+for (const depth of [false, true]) {
+  const [a, b] = depth ? [5, 7] : [16, 18];
+  const make = list => at(mixed(list, depth));
+  const push = (now, was, text) => verdict({ config: cfg({}), found: survey(now, cfg({})), baselineText: text,
+    previous: () => survey(was, cfg({})) });
+  const earlier = make([["A", 0, 60], ["B", a, 61], ["C", 0, 60]]);
+  const noted = at(earlier["src/a.js"].replace("return", "// explanation\nreturn"));
+  const old = listed(rows([a, 0], depth));
+  assert.deepEqual(check(noted, earlier, old).fail, []);
+  assert.deepEqual(push(noted, earlier, old).fail, []);
+  assert.deepEqual(check(noted, noted, old).fail, []);
+  assert.ok(push(noted, make([["A", a, 61], ["B", 0, 61], ["C", 0, 60]]), old).fail.length);
+  // Without a prior source, keep the refusal for swapping active limits.
+  assert.ok(checkPush(make([["A", 0, 61], ["B", a, 61]]), rows([a, 0], depth)).fail.length);
+  // Delete C and shorten B before the upgrade. The comment in A restores
+  // the old row count. The unchanged next PR must keep the same protection.
+  const shifted = make([["A", 0, 60], ["B", b]]);
+  const comment = at(shifted["src/a.js"].replace("return", "// useful\nreturn"));
+  const earlierRows = rows([b, a], depth);
+  earlierRows[1][1].lines = 3;
+  const listing = listed(earlierRows);
+  assert.deepEqual(push(comment, shifted, listing).fail, []);
+  assert.deepEqual(check(comment, comment, listing).fail, []);
+  assert.deepEqual(check(comment, comment, listing, record(comment)).fail, []);
+  const direct = make([["A", b, 61], ["B", a]]);
+  assert.ok(push(comment, direct, listing).fail.length);
+  assert.ok(check(comment, direct, listing).fail.length);
+  // A previously repaired method may have released a larger allowance.
+  // Follow the survivor's actual claim, even when its position shifted.
+  const survived = make([["A", 0, 60], ["B", a, 61]]);
+  const raised = make([["A", 0, 60], ["B", b, 61]]);
+  const two = rows([b, a], depth);
+  two[0][1].lines = 60;
+  assert.ok(check(raised, survived, listed(two)).fail.length);
+  assert.ok(push(raised, survived, listed(two)).fail.length);
+  const quiet = make([["A", 0, 60], ["B", 0, 61]]);
+  assert.ok(push(raised, quiet, old).fail.length);
+  const both = rows([a, b], depth);
+  both.forEach(([, n]) => { n.lines = 60; });
+  const only = make([["A", 0, 60], ["B", b, 60]]);
+  assert.deepEqual(push(raised, only, listed(both)).fail, []);
+  const was = make([["A", a, 61], ["B", b, 61]]);
+  const quoted = files => at("export const methods = {\n" +
+    files["src/a.js"].replaceAll(/export class (\w+)/gu, '"$1":').replaceAll("} }", "} },") + "};");
+  for (const [before, after] of [
+    [was, make([["A", a + 1, 61], ["C", a - 1, 61]])],
+    [quoted(was), quoted(make([["Q", 0], ["A", a + 1, 61], ["B", a - 1, 61]]))],
+  ]) {
+    for (const base of [listed(rows([a, b], depth)), record(before)]) {
+      assert.ok(check(after, before, base).fail.length);
+      assert.ok(check(after, before, base, record(after)).fail.length);
+      assert.ok(push(after, before, base).fail.length);
+    }
+  }
+  const calm = make([["A", 0, 61], ["B", b, 61]]);
+  const traded = make([["A", a, 61], ["C", 0, 61]]);
+  for (const base of [listed(rows([0, b], depth)), record(calm)]) {
+    assert.ok(check(traded, calm, base).fail.length);
+    assert.ok(check(traded, calm, base, record(traded)).fail.length);
+    assert.ok(push(traded, calm, base).fail.length);
+  }
+  const text = quoted(make([["A", 0, 60], ["B", 0, 61]]));
+  const warning = judge(at(text["src/a.js"].replace("return", "  n++;\nreturn")), text);
+  assert.equal(warning.warnings.length, 1);
+  assert.match(warning.warnings[0], /work \(line 2\)/);
+
+  // A moved, literal suffix has no corresponding declaration at the old path.
+  const literal = moved(mixed([["A", a, 61]], depth).replace("work", '"work#2"'));
+  const legacy = listed([[next, rows([a], depth)[0][1]]]);
+  assert.deepEqual(check(literal, literal, legacy).fail, []);
+  assert.deepEqual(check(literal, literal, legacy, record(literal)).fail, []);
+  assert.deepEqual(verdict({ config: cfg({}), found: survey(literal, cfg({})), baselineText: legacy }).fail, []);
+}
 console.log("ok   function length advice, previous records, moves, depth, branches and repeated names");

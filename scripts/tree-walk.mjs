@@ -61,7 +61,8 @@ function nested(outer, name) {
 function enclosing(node, outer) {
   const field = containers.get(node.type);
   const name = field && node.childForFieldName(field);
-  return name && name.endIndex - name.startIndex <= 256 ? nested(outer, name.text) : outer;
+  if (!name || name.endIndex - name.startIndex > 256) return outer;
+  return nested(outer, name.type === "string" ? name.text.slice(1, -1) : name.text);
 }
 
 export function walkFunctions(root, { functionBody, nameOf, branches, isControl, rowsOf = bodyRows, outside = null }) {

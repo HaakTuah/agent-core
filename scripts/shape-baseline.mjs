@@ -60,6 +60,9 @@ export function claims(want, pool, marks = {}, groups = groupOf) {
   for (const [id, n] of want) { if (free.has(id) && within(n, free.get(id), marks, id)) { free.delete(id); taken.set(id, id); } else later.set(id, n); }
   for (const id of want.keys()) free.delete(id); // one that stands, and grew, lends its place to no other
   const fits = new Map([...later].map(([id, n]) => {
+    // A continuing declaration already tried its own limit. Only a move
+    // can use a different declaration's vacated limit.
+    if (pool.standing?.has(id)) return [id, []];
     const { kind, group } = groups(id);
     const covers = ([other, listed]) => { const o = groups(other); return o.kind === kind && o.group === group && within(n, listed, marks, id); };
     return [id, [...free].filter(covers).sort((a, b) => size(a) - size(b) || a[0].localeCompare(b[0])).map(([other]) => other)];
@@ -99,8 +102,8 @@ const vacant = (stem, i) => stem + "#" + (MOST_NODES + i + 1);
 // repeated names within the same container and for anonymous functions.
 const declared = prior => new Map(prior.slots.map(({ stem, ids, owners }) =>
   [stem, new Map(ids.map((id, i) => [id, owners[i]]))]));
-function places(prior, found) {
-  const moves = new Map();
+function places(prior, found, listed, quiet = null) {
+  const moves = new Map(), standing = new Set();
   for (const { stem, ids, owners } of found.slots) {
     const was = prior.get(stem);
     if (!was || !was.size) continue;
@@ -110,72 +113,110 @@ function places(prior, found) {
       const same = free.get(owner);
       if (owner && !same && found.quiet.has(id)) moves.set(id, vacant(stem, ordinal(id)));
       else if (!owner || same?.length !== 1 || !left.delete(ids[same[0]])) lost.push(id);
-      else moves.set(id, ids[same[0]]);
+      else {
+        const target = ids[same[0]];
+        moves.set(id, target);
+        if (listed.has(id) || quiet?.has(id)) standing.add(target);
+      }
     }
     // Missing or changed names keep their own slots where possible.
     const displaced = lost.filter(id => !left.delete(id));
     const order = [...left];
     displaced.forEach((id, i) => moves.set(id, order[i]));
   }
-  return moves;
+  return { moves, standing };
 }
 
 // A function still in place and now under both limits cannot lend its entry
 // to a different function. A move leaves its old position vacant.
 export function available(listed, found, prior = null) {
   const b = { listed, grown: {} };
-  if (prior && listed.size) moveSlots(b, places(declared(prior), found));
+  if (prior && listed.size) moveSlots(b, places(declared(prior), found, listed, prior.quiet));
   const slots = b.listed;
-  return new Map([...slots].filter(([id]) => !found.quiet.has(id)));
+  return Object.assign(new Map([...slots].filter(([id]) => !found.quiet.has(id))), { standing: slots.standing });
+}
+
+// A prior accepted source can outlive the edit that shifted the ordinals.
+// Require one distinct record for every limit, and grant no more than the
+// prior source actually held. A raw list without that source proves less.
+function recover(baseline, slots, stem, active, want) {
+  const keys = new Map(active.map((id, i) => [vacant(stem, i), id]));
+  const open = new Map([...keys].map(([key, id]) => [key, baseline.listed.get(id)]));
+  const match = claims(want, open, baseline.marks);
+  if (match.left.length) return;
+  for (const [key, id] of keys) slots.set(id, key);
+  for (const [target, key] of match.taken) {
+    const id = keys.get(key);
+    slots.set(id, target);
+    baseline.listed.set(id, numbersOf(want.get(target)));
+  }
+}
+
+// A legacy writer never started a sequence at #2. Without a first
+// sibling the numeric ending belongs to the name, even after a move.
+function literalNames({ listed, legacy }) {
+  const slots = new Map();
+  for (const id of listed.keys()) {
+    const stem = id.replace(/#\d+$/u, "");
+    if (id.startsWith("function: ") && id !== stem && !Object.hasOwn(legacy, stem)) slots.set(id, id + "#1");
+  }
+  return slots;
 }
 
 // Legacy ids counted every function over any of the three marks, skipping
 // short, quiet neighbours. Translate *all* these slots before filtering. An
 // unused row stays free for the same one-to-one claims as before, even when
 // an unlisted neighbour occupies its old ordinal or the function moved.
-function legacySlots(baseline, found) {
-  const slots = new Map();
+function legacySlots(baseline, found, prior) {
+  const slots = literalNames(baseline);
   const keys = new Set(found.slots.flatMap(g => g.ids.slice(0, g.marked.length)));
   for (let { ids, marked, stem, literal } of found.slots) {
     if (literal && !keys.has(stem)) ids = [stem, ...ids.slice(1)];
     if (!ids.some(id => Object.hasOwn(baseline.legacy, id))) continue;
     ids.forEach((id, i) => slots.set(id, marked[i] ?? vacant(stem, i)));
     const recorded = ids.filter(id => Object.hasOwn(baseline.legacy, id));
-    if (marked.length === recorded.length) continue;
-    // A comment may have shifted the old threshold. Only if those old
-    // claims no longer fit, compare blocking rows in their original order.
+
+    // Prefer the actual old claims. A comment may have shifted the old
+    // threshold even where the counts match.
     const active = recorded.filter(id => baseline.listed.has(id));
     const held = marked.filter(id => !found.quiet.has(id));
-    if (!held.length || active.length !== held.length) continue;
-    const pool = new Map(active.map(id => [slots.get(id), baseline.listed.get(id)]));
+    if (!held.length || active.length < held.length) continue;
     const want = new Map(held.map(id => [id, found.entries.get(id).n]));
-    if (!claims(want, available(pool, found), baseline.marks).left.length) continue;
-    active.forEach((id, i) => slots.set(id, held[i]));
-    baseline.shifted = true;
+    if (prior) {
+      // A missing row may have released a larger limit to the next
+      // ordinal. The previous source proves only what still stood there.
+      const shifted = active.length !== held.length || active.some((id, i) => slots.get(id) !== held[i]);
+      if (shifted || marked.length !== recorded.length) recover(baseline, slots, stem, active, want);
+    } else if (marked.length !== recorded.length && active.length === held.length) {
+      const pool = new Map(active.map(id => [slots.get(id), baseline.listed.get(id)]));
+      if (!claims(want, available(pool, found), baseline.marks).left.length) continue;
+      active.forEach((id, i) => slots.set(id, held[i]));
+      baseline.inferred = true;
+    }
   }
-  return slots;
+  return { moves: slots };
 }
 
-// Prefer a prior source over guessing whether a shift was a comment
-// or the transfer of an allowance. No extra read on the ordinary path.
-export function align(baseline, found, previous = null) {
-  if (!baseline.legacy) return moveSlots(baseline, places(baseline.owners, found));
-  const slots = legacySlots(baseline, found);
-  const prior = baseline.shifted && previous?.();
-  if (!prior) {
-    baseline.inferred = baseline.shifted;
-    return moveSlots(baseline, slots);
+// Compare repeated declarations against a matching prior source when one
+// exists. A repair and a new comment can leave the old row count unchanged.
+export function align(baseline, found, previous = null, onBase = false) {
+  const repeated = found.slots.some(({ ids }) => ids.length > 1 && ids.some(id => baseline.listed.has(id)));
+  const prior = repeated && previous?.();
+  const source = prior || found;
+  moveSlots(baseline, baseline.legacy ? legacySlots(baseline, source, onBase || prior) : places(baseline.owners, source, baseline.listed));
+  if (prior) {
+    baseline.listed = available(baseline.listed, prior);
+    moveSlots(baseline, places(declared(prior), found, baseline.listed, prior.quiet));
   }
-  moveSlots(baseline, legacySlots(baseline, prior));
-  moveSlots(baseline, places(declared(prior), found));
 }
 
 // Keep reasons on their own entry. Never combine two entries.
-function moveSlots(baseline, slots) {
+function moveSlots(baseline, { moves: slots, standing = null }) {
   if (!slots.size) return;
   /** @returns {[string, unknown]} */
   const move = ([id, n]) => [slots.get(id) ?? id, n];
   baseline.listed = new Map([...baseline.listed].map(move));
+  if (standing) baseline.listed.standing = standing;
   baseline.grown = Object.fromEntries(Object.entries(baseline.grown).map(move));
   baseline.legacy = null;
 }
@@ -219,7 +260,7 @@ function readPositions(b, table, at, restore) {
     b.owners.get(stem).set(target, owner);
     slots.set(id, target);
   }
-  moveSlots(b, slots);
+  moveSlots(b, { moves: slots });
 }
 
 // Retire length-only entries without renumbering any of their neighbours.
@@ -269,7 +310,7 @@ export function written(listed, grown, audited, groups = []) {
     });
   }
   const table = { listed, grown };
-  moveSlots(table, slots);
+  moveSlots(table, { moves: slots });
   return JSON.stringify({ ...(audited ? { audited } : {}), functionPositions, reads: Object.keys(READERS),
     ...(Object.keys(grown).length ? { grown: table.grown } : {}), listed: sorted(table.listed) }, null, 2) + "\n";
 }

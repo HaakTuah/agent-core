@@ -8,7 +8,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { auditDue, auditIsDue, auditOf, BATCH, cleaningDue, DAYS, DEBT, fileOf, MOVED, named, reading, rulesOf, STANDARD, stateOf, TITLES, worstFirst } from "../scripts/dose.mjs";
+import { auditDue, auditIsDue, auditOf, BATCH, cleaningDue, DAYS, DEBT, configOf, fileOf, MOVED, named, reading, rulesOf, STANDARD, stateOf, TITLES, worstFirst } from "../scripts/dose.mjs";
+import { atAudit } from "../scripts/dose-history.mjs";
 import { plan } from "../scripts/look-keep.mjs";
 import { dueNow } from "../scripts/look.mjs";
 import { mended } from "../scripts/mend.mjs";
@@ -215,6 +216,8 @@ ok(run(script, ["--sideways"]).status === 1 && mended(run(script, ["--sideways"]
   write("b.json", { listed });
   g("add", "-A"); g("commit", "-q", "-m", "pre-audit listing");
   record("old audit");
+  const recovered = () => atAudit(configOf(manifest, root), root, audited);
+  ok(recovered() === 18, "recover the blocking subtotal from the old audit, before any rewrite");
   const still = () => {
     const notice = check(later);
     return check(now).body === null && notice.owner === true && /no smaller.*18 then/u.test(notice.body);
@@ -261,6 +264,7 @@ ok(run(script, ["--sideways"]).status === 1 && mended(run(script, ["--sideways"]
   ok(remains(shallow) && !cut(now).body && cut(later).owner && /cannot compare/u.test(cut(later).body), "a shallow copy claims no batch from a partial history");
   removeScratch(shallow);
   write("shape.json", { baseline: "checks/b.json", code: ["src"], marks: { depth: 5 } });
+  ok(recovered() === null, "a changed depth limit makes the old subtotal incomparable");
   ok(unknown(), "a different config cannot stand in for the one audited");
   write("shape.json", { baseline: "checks/b.json", code: ["src"] });
   audited.read++;
