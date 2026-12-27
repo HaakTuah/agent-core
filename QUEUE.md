@@ -20,6 +20,7 @@ Each issue in a row gets its own PR.
 |#3352|rule builder, pair||
 |#3353|rule builder, pair||
 |#3360|rule builder||
+|#3361|rule builder, pair||
 
 ### Release 10's remaining work (#2474)
 
@@ -81,11 +82,11 @@ Each issue in a row gets its own PR.
 |---|---|---|
 | #2043, its note's row "Stop paying for finished reviews" | rule builder | |
 | #2336, #2338, #2337 | rule builder | |
-| #2278, #2371, #2387, #2411, #2043's four rows | rule builder | |
-| #1011, #1548's 4, 7, 9 and 16, #2428's last point | rule builder | #1548: #2391, #2411 |
-| #1957 | rule builder; floor rule 3's yes: comment 7591926525 | #1968 |
-| #974 | rule builder | |
-| #1060 | rule builder | #1052; after #974 |
+|#2278, #2371, #2387, #2411, #2043's four rows|rule builder||
+|#1011, #1548's 4, 7, 9 and 16, #2428's last point|rule builder|#1548: #2391, #2411|
+|#1957|rule builder; floor rule 3's yes: comment 7591926525|#1968|
+|#974|rule builder||
+|#1060|rule builder|#1052; after #974|
 | #1123, #1566 | rule builder | after #974 |
 | #1867 | rule builder; pair; a PR a point; point 3 only the design check's brief and review (the stand-in's bounds); not the `--page` note | |
 | #2385, #2391, #2384's rule part, #2227, #2241, #2252, #2253, #2293, #2587 to #2589, #2595 to #2597 | rule builder | |
