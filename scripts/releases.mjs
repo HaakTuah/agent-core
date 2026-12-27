@@ -249,14 +249,43 @@ export const pinAncestor = (older, newer, dir) =>
 
 // A manifest can name an object the fetched core does not hold. Only Git's
 // explicit answer excludes it. A failed lookup is not evidence of absence.
+const objectTypes = ["cat-file", "--batch-check=%(objecttype)"];
+function pinIsCommit(pin, type) {
+  if (type === "commit\n") return true;
+  if ([`${pin} missing\n`, "tree\n", "blob\n", "tag\n"].includes(type)) return false;
+  throw unreadable(projectPin);
+}
+
 export function pinOnLine(pin, line, dir) {
   if (!SHA.test(pin)) return false;
-  const result = gitSync([`--git-dir=${dir}`, "cat-file", "--batch-check=%(objecttype)"],
+  const result = gitSync([`--git-dir=${dir}`, ...objectTypes],
     historyOptions({ cwd: dir, encoding: "utf8", input: `${pin}\n` }));
   if (result.error || result.signal || result.status !== 0 || result.stderr) throw unreadable(projectPin);
-  if (result.stdout === "commit\n") return pinAncestor(pin, line, dir);
-  if ([`${pin} missing\n`, "tree\n", "blob\n", "tag\n"].includes(result.stdout)) return false;
-  throw unreadable(projectPin);
+  return pinIsCommit(pin, result.stdout) && pinAncestor(pin, line, dir);
+}
+
+// A supplied repository's commit graph can outlive the objects it describes.
+// Both reports need evidence from the objects still available locally.
+function suppliedRead(dir, args, input = "") {
+  return gitSync([`--git-dir=${dir}`, "-c", "core.commitGraph=false", ...args],
+    historyOptions({ cwd: dir, env: { ...plainEnv(), GIT_NO_LAZY_FETCH: "1" }, input, encoding: "utf8",
+      timeout: 10000, killSignal: "SIGKILL", maxBuffer: MIB }));
+}
+
+// Revision parsing can substitute a different branch or tag for a missing main.
+function suppliedMain(dir) {
+  const ref = suppliedRead(dir, ["show-ref", "--verify", "--hash", "refs/heads/main"]);
+  if (!answered(ref) || !/^[0-9a-f]{40}\n$/u.test(ref.stdout)) throw unreadable("the core's main");
+  return ref.stdout.slice(0, -1);
+}
+
+function visibleAncestor(pin, tip, dir) {
+  const types = suppliedRead(dir, objectTypes, `${tip}\n${pin}\n`);
+  if (!answered(types) || !types.stdout.startsWith("commit\n")) throw unreadable(projectPin);
+  if (!pinIsCommit(pin, types.stdout.slice("commit\n".length))) return false;
+  const match = suppliedRead(dir, ancestry(pin, tip));
+  if (match.error || match.signal || match.stdout || match.stderr || ![0, 1].includes(match.status)) throw unreadable(projectPin);
+  return match.status === 0;
 }
 
 // Even a nonshallow repository can lack the line or a parent. Count reachable
@@ -265,11 +294,9 @@ export function pinOnLine(pin, line, dir) {
 // At a true root the author follows the tree immediately.
 function reachesOnlyRoots(line, dir) {
   const shallow = shallowCore(dir);
-  const roots = gitSync([`--git-dir=${dir}`, "rev-list", "--max-parents=0", shallow ? "--header" : "--count", line, "--"],
-    historyOptions({ cwd: dir, env: { ...plainEnv(), GIT_NO_LAZY_FETCH: "1" },
-      timeout: 10000, killSignal: "SIGKILL", maxBuffer: MIB }));
+  const roots = suppliedRead(dir, ["rev-list", "--max-parents=0", shallow ? "--header" : "--count", line, "--"]);
   if (!answered(roots)) return false;
-  const records = roots.stdout.toString();
+  const records = roots.stdout;
   if (!shallow) return /^[1-9][0-9]*\n$/u.test(records);
   return records.endsWith("\0") && records.slice(0, -1).split("\0")
     .every(record => /^[0-9a-f]{40}\ntree [0-9a-f]{40}\nauthor /u.test(record));
@@ -278,8 +305,10 @@ function reachesOnlyRoots(line, dir) {
 // A visible path proves ancestry. Excluding the pin requires readable
 // history on the compared line, regardless of other branches.
 export function pinInSuppliedHistory(pin, line, dir) {
-  if (pinOnLine(pin, line, dir)) return true;
-  if (!reachesOnlyRoots(line, dir)) throw unreadable(projectPin);
+  const tip = line === "refs/heads/main" ? suppliedMain(dir) : line;
+  if (!SHA.test(tip) || !SHA.test(pin)) throw unreadable(projectPin);
+  if (visibleAncestor(pin, tip, dir)) return true;
+  if (!reachesOnlyRoots(tip, dir)) throw unreadable(projectPin);
   return false;
 }
 

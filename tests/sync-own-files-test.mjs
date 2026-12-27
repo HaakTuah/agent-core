@@ -13,6 +13,7 @@ import { CORE } from "../scripts/core-address.mjs";
 import { MARK } from "../scripts/core-owned.mjs";
 import { kits, plan } from "../scripts/converge.mjs";
 import { differences, fresh } from "../scripts/fresh.mjs";
+import { providerChanges } from "../scripts/provider-changes.mjs";
 import { project as held, notDone, STEPS } from "../scripts/steps.mjs";
 import { hostSays, removeScratch, scratch, scratchEnv, tally } from "../scripts/scratch-core.mjs";
 
@@ -343,6 +344,10 @@ ok(splitOnly.status === 0 && providerNotice(splitOnly.out)?.startsWith(`Provider
   const tree = supply("mktree"), message = path.join(tmp, "message");
   fs.writeFileSync(message, "x".repeat(1 << 20));
   const root = supply("commit-tree", tree, "-F", message);
+  const similar = "refs/heads/refs/heads/main";
+  supply("update-ref", similar, root);
+  ok(unread(copy(supplied)), "another branch cannot exclude a missing pin in place of main");
+  supply("update-ref", "-d", similar);
   supply("update-ref", "refs/heads/main", root);
   ok(supply("rev-list", "main") === root && mismatch(copy(supplied)), "a complete main with a large root can exclude a missing pin");
   supply("update-ref", "refs/heads/main", supply("commit-tree", tree, "-p", root, "-m", "tip"));
@@ -351,6 +356,37 @@ ok(splitOnly.status === 0 && providerNotice(splitOnly.out)?.startsWith(`Provider
   supply("update-ref", "-d", "refs/heads/main");
   supply("fetch", "-q", "--no-tags", bare, "refs/heads/main:refs/heads/other");
   ok(unread(copy(supplied)) && upgradeShown(advice(supplied)), "both pins suffice for provider advice even without main");
+  supply("update-ref", "refs/tags/refs/heads/main", providerPin);
+  ok(unread(copy(supplied)), "a tag named refs/heads/main cannot establish a match");
+  supply("update-ref", "refs/heads/main", pin);
+  ok(mismatch(copy(supplied)), "the exact main excludes a later pin even beside a tag that contains it");
+  supply("update-ref", "refs/heads/main", providerPin);
+  ok(matched(copy(supplied)), "the exact main can establish a match beside that tag");
+
+  // Git can still traverse a cached commit graph after losing an object on the path.
+  history("commit-graph", "write", "--reachable");
+  for (const [sha, lost] of [[target, "pinned ancestor"], [primaryPin, "intermediate commit"]]) {
+    const object = path.join(bare, "objects", sha.slice(0, 2), sha.slice(2));
+    fs.renameSync(object, `${object}.saved`);
+    try {
+      ok(unread(copy()), `a commit graph cannot replace a missing ${lost}`);
+      if (sha === target) {
+        // The earlier tree can fail in twice.mjs before it asks for provider advice (#3373).
+        const cwd = process.cwd();
+        process.chdir(providers);
+        try {
+          const warning = providerChanges({ old: target, pin: providerPin, copy: "core/" }, bare);
+          ok(/Provider changes could not be compared.*Mend: .*full history/u.test(warning ?? ""),
+            "the provider reader needs a retry when the graph still names the missing old pin");
+        } finally { process.chdir(cwd); }
+      } else {
+        const cached = advice();
+        ok(cached.status === 0 && /Provider changes could not be compared.*Mend: .*full history/u.test(cached.out)
+          && !providerNotice(cached.out) && cached.out.includes("What the project holds twice"),
+          "a commit graph cannot suppress the provider retry for a missing intermediate commit");
+      }
+    } finally { fs.renameSync(`${object}.saved`, object); }
+  }
   ok(matched(copy()) && upgradeShown(advice()), "a shallow project can compare both pins in a complete core");
   fs.writeFileSync(boundary, providerPin + "\n");
   const unknown = copy(), missing = advice();
