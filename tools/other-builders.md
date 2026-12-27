@@ -11,8 +11,6 @@ Reviewers judge independently without editing the work.
 - **The tests you are given are the contract:** never change, skip or weaken them.
   If one seems wrong, report why and leave that part. Nothing changes it.
   Reason: edits can hide bugs. Held by nothing yet.
-- Run the *other builders' checks* before you finish, save where your system is not the one the manifest's row *test
-  system* names (`tasks/tests.md`, "Tests are asked only where they can run").
 - Report missing test requirements. Never bypass them.
 - Report readings, ideas, bugs and each helper's contribution.
 
@@ -22,3 +20,5 @@ Reviewers judge independently without editing the work.
   unless host writes are reserved. Your briefer pushes for plug-ins and handles reviews and merge.
 - Otherwise finish per `roles/shared/work-flow.md`.
 - Make the given tests pass.
+- Run the *other builders' checks* before you finish, save where your system is not the one the manifest's row *test
+  system* names (`tasks/tests.md`, "Tests are asked only where they can run").
