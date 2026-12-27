@@ -17,6 +17,7 @@ import { readPages } from "./gh-pages.mjs";
 import { sinceIncluding, timeOf } from "./moment.mjs";
 import { REPO } from "./core-cost.mjs";
 import { parseBounded, seen } from "./guards.mjs";
+import { linesOf } from "./pr-head.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -25,7 +26,46 @@ guardProcess();
 
 // (no two runs that can take the same spaces or stars, so a line of any shape is read in time in step with its length)
 export const VERDICT = /stand-in['’]s verdict(?:,? updated)?\**\s*(?:[:(]\s*)?(?:(?<!\*)\*+\s*)?(yes|later|no)\b/i;
-const ANSWER = /stand-in['’]s verdict (matched|missed)\b/i;
+
+// Reports can follow an attribution or another sentence. Read assertions in visible prose,
+// not a quoted example, a question or a choice of outcomes. Conflicting reports decide nothing.
+const ANSWER = /^(?:(?:[-*+]|\d+[.)])\s+)?[*_]{0,2}(?:the )?stand-in['’]s verdict (matched|missed)\b/iu;
+function reportIn(sentence) {
+  const mark = ANSWER.exec(sentence);
+  if (!mark || sentence.includes("?")) return null;
+  const after = sentence.slice(mark[0].length);
+  if (/^[*_]{0,2}\s*(?:[/|]|\(?(?:or|if|is)\b)/iu.test(after)) return null;
+  const result = mark[1].toLowerCase();
+  const opposite = result === "matched" ? /\bmissed\b/iu : /\bmatched\b/iu;
+  return opposite.test(after) ? null : result;
+}
+
+// A label introduces one example paragraph. A quoted block (omitted by linesOf)
+// also consumes the label, so the real answer below it remains visible.
+function reportText(body) {
+  const lines = [];
+  let example = null;
+  for (const { prose, text, at } of linesOf(body, null, { wrapped: true })) {
+    if (at > lines.length + 1 || (example === "body" && !text.trim())) example = null;
+    if (/\bexamples?:[*_]*$/iu.test(text.trimEnd())) example = "label";
+    else if (example && text.trim()) example = "body";
+    lines[at - 1] = example ? "" : prose.trim();
+  }
+  return lines.join("\n").trim();
+}
+
+function answerOf(body) {
+  if (typeof body !== "string" || !/stand-in['’]s verdict/iu.test(body)) return null;
+  let answer = null;
+  // A soft wrap alone doesn't start a new assertion or end a choice of outcomes.
+  for (const sentence of reportText(body).split(/\n{2,}|(?<=:)\n|(?<=[.!?;])\s+/u)) {
+    const result = reportIn(sentence);
+    if (!result) continue;
+    if (answer && answer !== result) return null;
+    answer = result;
+  }
+  return answer;
+}
 
 // The kind and sureness of a verdict, from a comment's first line, or null where the line holds none or quotes one
 // (">", as an answer to a verdict may open with it). "Not sure" is unsure.
@@ -62,7 +102,7 @@ export const tally = comments => tallyOf(comments.filter(c => c.writer).map(mark
 function markOf({ issue, at, body }) {
   const v = verdict(body);
   if (v) return { issue, at, v };
-  const answer = ANSWER.exec(String(body ?? ""))?.[1].toLowerCase();
+  const answer = answerOf(body);
   return answer ? { issue, at, answer } : null;
 }
 

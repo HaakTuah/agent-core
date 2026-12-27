@@ -38,6 +38,33 @@ ok(same(t.answers, { matched: { unsure: 1, "no verdict seen": 1 }, missed: { sur
 ok(print(t, "some-one/x") === "The stand-in's record in some-one/x, from 8 comments:\n  verdicts on ideas: 3 (sure yes 1, unsure later 1, unsure yes 1)\n  the owner's answers marked: 3, matched 2 (no verdict seen: 1 of 1; sure: 0 of 1; unsure: 1 of 1)", "the printed record", print(t, "some-one/x"));
 ok(print(tally([]), "some-one/x") === "The stand-in's record in some-one/x, from 0 comments:\n  verdicts on ideas: 0\n  the owner's answers marked: 0, matched 0", "an empty record prints its zeros");
 
+// #3381: a reminder can precede a real answer. Count reports, never mentions or the number of points covered.
+const reminder = "Please record later whether the stand-in's verdict matched or missed.";
+const match = "The stand-in's verdict matched", miss = "The stand-in's verdict missed";
+const reports = (...bodies) => tally(bodies.map((body, at) => c("1", at, body))).answers;
+ok(same(reports(reminder, `${miss}.`), { matched: {}, missed: { "no verdict seen": 1 } }),
+  "only the later miss counts without a prediction");
+ok(same(reports("The stand-in's verdict: yes, unsure.", reminder, `${miss}.`), { matched: {}, missed: { unsure: 1 } }),
+  "the reminder gives no extra answer to an unsure prediction");
+for (const body of [
+  `${match} or missed: report this later.`, `${miss}/matched`, `${match}?`, `${miss} and matched.`,
+  `${match} (or missed).`, `${miss} the owner's answer?`, `Example:\n\n${match}.`,
+  `${miss}, or matched.`, `${match} but ${miss}.`,
+  `Please record later whether\n${match}.`, `${match}\nor missed.`,
+  `Examples:\n${match}.\n${miss}.`, `    ${match}.\n    ${miss}.`,
+  `Example: ${match}.`, `- Say "${miss}" or "matched".`, `“${match}.”`, `\`${miss}.\``,
+  `> From an earlier reply. ${match}.`, `    ${miss}.`, `<!--\n${match}.\n-->`, `~~~\n${miss}.\n~~~`,
+  `${match}.\n${miss}.`, `${miss}. ${match}.`, [match], null,
+]) ok(same(reports(body), { matched: {}, missed: {} }), "no answer from " + JSON.stringify(body));
+ok(same(reports(`From a builder session:\n\n${match} on each (yes, unsure).\n- One\n- Two\n${match}.`,
+  `Example: "${miss}."\n${match} (yes, unsure).`, `- ${match} and the owner confirmed it.`),
+  { matched: { "no verdict seen": 3 }, missed: {} }),
+  "keep separate reports on the same issue, one per comment, even after a quoted opposite");
+ok(same(reports(`Updated:\r\n> ${match}.\r\n\r\n**The stand-in’s verdict MISSED:** it was unsure.`,
+  `<!-- ${match}. -->\n${miss} this time.`, `Examples:\n> ${match}.\n> ${miss}.\n\n${miss}.`),
+  { matched: {}, missed: { "no verdict seen": 3 } }),
+  "keep a later report after a quotation or hidden text");
+
 const i = (issue, owner = true) => ({ issue, title: issue, owner });
 const l = lacking([i("7"), i("8"), i("9"), i("11"), i("12", false)], [
   c("8", "2026-11-12T16:30:00Z", "**The stand-in's verdict, updated: yes (sure)**"),

@@ -5,6 +5,7 @@ import * as reviews from "../scripts/review-record.mjs";
 import * as prune from "../scripts/pruning-read.mjs";
 import * as records from "../scripts/stand-in-record.mjs";
 import { weakOf } from "../scripts/check-cost.mjs";
+import { readPages } from "../scripts/gh-pages.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
 import { pagesOf } from "../scripts/labels.mjs";
 import { scratchHistory } from "../scripts/scratch-shallow.mjs";
@@ -72,6 +73,19 @@ const record = open => records.recordOf(repo, owner, open, (route, jq, keep) => 
 });
 assert.match(record(false), /from 4 comments:[\s\S]*sure later 1[\s\S]*matched 1 \(sure: 1 of 1\)/u);
 assert.match(record(true), /no verdict of the stand-in's: 1\n  #1 Missing[\s\S]*"later": 1\n  #2 Later$/u);
+
+// #3381: a full page of reminders must not hide a real answer on the next page.
+const pending = ["1", filed, "O", "The stand-in's verdict matched or missed: to be said later."];
+const report = records.recordOf(repo, owner, false, (route, jq, keep) => readPages(route, page =>
+  page.endsWith("page=1") ? Array(100).fill(pending) : [
+    ["1", at, "o", "From a builder session:\n\nThe stand-in's verdict missed: it was unsure."],
+    ["1", filed, "other", comment.body],
+    ["2", at, "O", "Answer:\nThe stand-in's verdict matched (yes, sure)."],
+    ["2", filed, "o", "The stand-in's verdict, updated: yes (sure)."],
+    ["2", at, "o", "The stand-in's verdict missed.\nThe stand-in's verdict matched."],
+  ], keep));
+assert.equal(report, "The stand-in's record in o/r, from 105 comments:\n  verdicts on ideas: 1 (sure yes 1)\n"
+  + "  the owner's answers marked: 2, matched 1 (no verdict seen: 0 of 1; sure: 1 of 1)");
 
 const bot = { login: CODEX, type: "Bot" };
 const find = { user: bot, body: "<!-- codex-security-review-finding:v1 -->\n![P1 Badge]\nRule: core/tasks/x.md: One" };
