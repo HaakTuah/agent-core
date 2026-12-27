@@ -29,12 +29,16 @@ const { src, clone } = scratchHistory("step-names-", ["A", "B", "C"].map((name, 
       ...(i === 1 ? [] : [check(i ? "After" : "Gone", "gap")]),
       ...(i ? [] : [check("Job", "job")]),
     ], i ? [check("Another job", "job")] : []),
-    [other]: yaml([check("A", "other")]),
+    [other]: yaml([check("A", "other"), { run: "node scripts/unnamed.mjs" }]),
     ".github/workflows/large.yml": (i ? "" : "#" + "x".repeat(LONGEST) + "\n") + yaml([check(name, "large")]),
     ".github/workflows/gap.yml": i === 1 ? "jobs: [invalid" : yaml([check(name, "gap")]),
   },
 })));
 const steps = await stepsAt(src), rule = R("tasks/a.md", "A rule");
+// #3353. The unnamed command counts for neither its workflow nor its script.
+const matches = stepsOf(other, steps);
+ok(matches.length === 1 && matches[0] === other + "#A" && !stepsOf("scripts/unnamed.mjs", steps).length,
+  "only the named step matches in a mixed workflow", JSON.stringify(matches));
 const span = (at, fired) => ({ at, from: "2026-01-01T00:00:00Z", recorded: true, fired, prevented: {} });
 const p = [span("2026-01-01", { [id("A")]: 2, [id("Same")]: 3, [`${other}#A`]: 4 }), span("2026-01-03", {})];
 const lines = list({ all: [rule], named: { [rule.key]: "check: scripts/a.mjs" }, numbers: {}, cases: [], steps,

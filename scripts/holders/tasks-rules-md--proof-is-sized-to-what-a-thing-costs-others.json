@@ -1,7 +1,7 @@
 {
   "rule": "tasks/rules.md: Proof is sized to what a thing costs others",
-  "behind": [249, "#3289.1"],
+  "behind": [249, "#3289.1", "#3353"],
   "moment": "task",
   "number": "findings; outcome: robust",
-  "noCheck": "A script cannot tell what existing safeguards miss or whether the benefit justifies the cost on correct work."
+  "holder": "check: tests/reading-check-test.mjs, in part"
 }

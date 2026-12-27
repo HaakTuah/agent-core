@@ -70,6 +70,11 @@ for (const report of [text, full]) {
   assert.match(report, /reach means possible delivery.*only Claude settings/u);
   assert.match(report, /path alone cannot show whether a hook ran, delivered the rule, intervened or changed an outcome.*coverage on other providers/u);
   assert.match(report, /A shared step cannot identify which check failed/u);
+  // #3353. Check the mention and the old misstatement. Review judges the explanation.
+  const words = report.toLowerCase().replace(/\s+/gu, " ");
+  assert.ok(words.includes("workflow") && words.includes(" named steps"), "mention named steps in the workflow guidance");
+  assert.ok(!words.includes("workflow match covers every step"));
+  assert.ok(report.includes("tasks/rules.md") && report.includes("orchestrator"), "route comparisons to the orchestrator");
   assert.match(report, /An intervention alone cannot show harm prevented/u);
   assert.match(report, /Silence cannot rule out deterrence/u);
   assert.doesNotMatch(report, /its check fired|its check never fired|it changes nothing/u);

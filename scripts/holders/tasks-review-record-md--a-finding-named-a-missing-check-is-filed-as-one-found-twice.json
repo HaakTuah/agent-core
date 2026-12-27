@@ -1,5 +1,7 @@
 {
   "rule": "tasks/review-record.md: A finding named a missing check is filed as one found twice",
-  "behind": ["#1120"],
-  "number": "findings; outcome: fast"
+  "behind": ["#1120", "#3353"],
+  "moment": "task",
+  "number": "findings; outcome: fast",
+  "noCheck": "Listing a request cannot establish that an issue takes it. Deciding whether an existing issue in other words covers that breach needs review under the current rule."
 }

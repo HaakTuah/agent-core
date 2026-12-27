@@ -7,7 +7,8 @@ import { mended } from "../scripts/mend.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { mock } from "node:test";
-import { FLOOR, START, THERE, calledByPaths, coreAt, faults, gather, kindsOf, knownOf, leftOut, library, reading, taken, whenOf } from "../scripts/reading.mjs";
+import { FLOOR, START, THERE, calledByPaths, coreAt, faults, gather, kindsOf, knownOf, leftOut, library, opening, reading, taken, whenOf } from "../scripts/reading.mjs";
+import { pointed } from "../scripts/rule.mjs";
 import { rulesOf } from "../scripts/rules.mjs";
 import { eq, run, texts } from "../scripts/reading-scratch.mjs";
 import { root, scratchDir, tally } from "../scripts/scratch-core.mjs";
@@ -123,6 +124,15 @@ const ordinary = { role: "builder", tools: ["codex"], kinds: ["host"] };
 for (const lib of [taken(library(root, ""), new Set()), visible]) {
   const plan = (overrides = {}) => reading(lib, { ...ordinary, ...overrides });
   const needs = options => plan(options).task.some(t => t.file === auto);
+  // #3353 checks selection only. The proposed staged case still needs an independent design
+  // reader: offer a new blocking check and task-only advice without figures. Only the check
+  // needs a number. No selector can tell whether the reader judged the benefit correctly.
+  const rules = "tasks/rules.md";
+  for (const [role, kind] of [["builder", "rule"], ["reviewer", "rule"], ["orchestrator", "audit"]]) {
+    const work = plan({ role, kinds: [kind] });
+    ok(!work.start.includes(rules) && work.task.some(t => t.file === rules),
+      `the ${role} gets the rule test on demand for ${kind} work`);
+  }
   for (const role of ["builder", "reviewer"]) {
     const work = { role, kinds: ["host", "bug", "check", "test", "input"], paths: ["scripts/merge-line.mjs", "tests/merge-line-test.mjs"] };
     const full = plan({ ...work, tools: [] }).task;
@@ -161,7 +171,13 @@ for (const wording of ["", "(for `other` sessions)", "(for `claude` sessions) (f
 
 // A project's own PR check can be a script or a step in a workflow (#2596).
 const tests = "tasks/tests.md";
-const mend = rulesOf(tests, fs.readFileSync(path.join(core, tests), "utf8"))
+const testGuide = fs.readFileSync(path.join(core, tests), "utf8");
+// #3353. Check the opening's target. Review judges when the guide says to apply it.
+const targets = rulesOf("tasks/rules.md", fs.readFileSync(path.join(core, "tasks/rules.md"), "utf8"));
+ok(pointed({ file: tests }, opening(testGuide), targets).some(r => r.lead === "Proof is sized to what a thing costs others") &&
+  ["builder", "reviewer"].every(role => reading(visible, { role, kinds: ["check"] }).task.some(t => t.file === tests)),
+  "both check readers get a pointer to the existing rule test");
+const mend = rulesOf(tests, testGuide)
   .find(r => r.lead === "A PR check says how to mend each failure");
 for (const kind of ["check", "workflow"]) {
   const plan = reading(visible, { role: "builder", kinds: [kind] });

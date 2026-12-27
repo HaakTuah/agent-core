@@ -1,6 +1,7 @@
 # The test for a rule
 
-Read by whoever writes or changes a rule: the kind `rule` and the paths `AGENTS.md`, `floor/`, `roles/`, `tasks/`,
+Read by whoever writes or changes a rule. Also read for check design, review of a check and audits.
+The triggers are the kinds `rule` and `audit` and the paths `AGENTS.md`, `floor/`, `roles/`, `tasks/`,
 `tools/` and `core-changes/`.
 
 Issue numbers refer to agent-core.
@@ -17,9 +18,26 @@ Issue numbers refer to agent-core.
   more cost and no gain, and a rule that only blocks gives them nothing to do. Held by the review guidelines ("A rule
   file changed"), and the standing word by the staged case `order-for-now`.
 - **Proof is sized to what a thing costs others** (#303). When adding a safeguard, show
-  what failure it catches that existing safeguards miss and the cost it adds to correct work.
-  Reuse evidence. Measure related safeguards together where that shows cumulative cost
-  without hiding gaps.
+  which failure it catches that existing safeguards miss and what it costs on correct work.
+  Reuse evidence. Measure related costs together where that reveals their sum without hiding gaps.
+  - When designing or reviewing a rule or check, test what it rewards.
+    Can clearer, safer or more maintainable work score worse? Can worse work score better?
+    For example, compare a sound improvement, a real fault and a cosmetic edit.
+    Reuse cases that guard against regression in the check's tests.
+    Automate what the simplest reliable check of the requirement can establish.
+    Report only that much. Leave judgment to review, with a warning where useful.
+  - At each existing periodic review the orchestrator looks for missed faults and harmful
+    incentives. Devise and simulate promising new or revised rules and checks. In that review
+    compare them with current practice and simpler options, including removal or review alone.
+    Which mistakes escape? What happens to good work? Justify complexity, new or existing,
+    by a strong gain in protection or engineering value given errors, upkeep and the cost to
+    sound work. No quota or blanket retest.
+  - The orchestrator follows through and may adopt worthwhile improvements to approved
+    goals through normal review and approvals. Fix a demonstrated harmful incentive at its
+    cause by changing or removing the offending rule or check through that process. Verify
+    equivalent protection first. Never bypass a check or make work worse to pass.
+    Simulation grants no permission. A new obligation needs the owner's decision.
+
   The design check asks for a number showing the addition pays only when a PR adds text
   a role reads at its start, a check that can fail a PR, a test adding at least a tenth
   of its suite's time mark (`tasks/tests.md`) or a choice one PR cannot reverse
@@ -28,7 +46,8 @@ Issue numbers refer to agent-core.
   A new measure must cost less than keeping the addition and be counted by script.
   Nothing changes it. Every rule still names its number ("Every rule says what holds it").
   Reason: small costs recur and proof can cost more than it saves.
-  Held by the review guidelines ("A rule file changed").
+  Held in part by `tests/reading-check-test.mjs` for selection. The review guidelines
+  ("A rule file changed") cover the judgment. No check judges the trade-off.
 - **A rule is written in the form a check can hold**. By default a rule of the floor, the modules, `AGENTS.md` or
   `core-changes/` takes a form whose breach a check reads without guessing: whoever writes or changes one looks first
   for such a form, the rule as asked or one slightly different, writes it, and names the check under "What holds it".
