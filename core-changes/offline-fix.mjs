@@ -87,11 +87,27 @@ const inputs = new Set(["reading", "git-entry", "started", "revision", "tool-hoo
 const script = file => /^scripts\/[a-z0-9-]+\.mjs$/u.test(file);
 const test = file => /^tests\/[a-z0-9-]+-test\.mjs$/u.test(file) && !file.includes("network");
 
+function stagedContent(git, base, changes) {
+  const fields = git("diff", "--cached", "--no-renames", "--raw", "--no-abbrev", "-z", base, "--").split("\0");
+  const remaining = new Set(changes), edited = [];
+  const mismatch = "Git status and the staged paths disagree. Recheck the checkout.";
+  if (fields.pop() !== "" || fields.length !== 2 * changes.length) fail(mismatch);
+  for (let i = 0; i < fields.length; i += 2) {
+    const file = fields[i + 1];
+    const entry = /^:100(?:644|755) 100(?:644|755) ([a-f0-9]{40}) ([a-f0-9]{40}) M$/u.exec(fields[i]);
+    if (!entry || entry.includes("0".repeat(40)) || !remaining.delete("M  " + file)) fail(mismatch);
+    if (entry[1] !== entry[2]) edited.push(file);
+  }
+  return edited;
+}
+
 export function checkIndex(git, planned, base, changes) {
-  const files = git("diff", "--cached", "--no-renames", "--name-only", "-z", base, "--").split("\0").filter(Boolean);
-  if (files.length !== changes.length || files.some(file => !changes.includes("M  " + file)))
-    fail("Git status and the staged paths disagree. Recheck the checkout.");
-  if (!files.some(test)) fail("Stage both the fix and its regression test.");
+  const files = stagedContent(git, base, changes);
+  const onlyTests = changes.every(row => test(row.slice(3)));
+  if (!files.some(test) || (!onlyTests && !files.some(script))) {
+    if (files.length === changes.length) fail("Stage both the fix and its regression test.");
+    fail("Stage content changes for both the fix and its regression test. File mode alone does not count.");
+  }
   try { git("diff", "--cached", "--check", base, "--"); }
   catch (error) {
     // The next line of Git's diagnostic can contain sensitive source. Give locations only.
