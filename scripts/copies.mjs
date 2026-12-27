@@ -53,7 +53,7 @@ import { projectAt } from "./core-path.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { keysOf, shapeFaults } from "./schemas.mjs";
 import { didNotRun, installed } from "./packages.mjs";
-import { anchorsOf, markdownNow, plain, pointersIn, sectionIn } from "./markdown.mjs";
+import { anchorsOf, markdownNow, pointersIn, sectionIn } from "./markdown.mjs";
 import { uncommented } from "./yaml-keys.mjs";
 import { listForm, listNow, valuesTwice } from "./copies-values.mjs";
 import { KIND as TEST_KIND, MEND as TEST_MEND, ofTest, standing, testFiles } from "./copies-tests.mjs";
@@ -140,25 +140,31 @@ function proseUnits(text) {
   });
   return out;
 }
-// Match the pointer reader's blocks to the words actually indexed. Never guess an offset when
-// Markdown rewrote a block. Keep the whole index: words next to a pointer still count.
-function sectionSpans(text) {
-  const md = markdownNow(text), lines = text.split("\n").map(l => l.trim());
-  const source = lines.join(" "), starts = [], words = [], refs = new Map();
-  let offset = 0, count = 0;
-  for (const line of lines) {
-    starts.push(offset);
-    words.push(count);
-    offset += line.length + 1;
-    count += proseUnits(line).length;
+// Markdown drops quote markers and joins wrapped lines. Locate its words in the
+// original index so a list number or neighbouring prose never becomes part of a title.
+function sectionSpans(source, text, units) {
+  const md = markdownNow(text), starts = new Map(), refs = new Map();
+  units.forEach(({ line }, at) => { if (!starts.has(line - 1)) starts.set(line - 1, at); });
+  const matches = (words, at) => words.every((w, i) => w.t === units[at + i]?.t);
+  function span(anchor) {
+    const words = proseUnits(anchor.title);
+    let found;
+    for (let at = starts.get(anchor.from); units[at]?.line === anchor.from + 1; at++) {
+      if (!matches(words, at)) continue;
+      if (found) return; // the parser gives the line, not which occurrence
+      found = { start: at, end: at + words.length };
+    }
+    return found;
   }
   for (const b of md.blocks) {
-    const block = b.text.trim();
-    if (!source.startsWith(block, starts[b.i])) continue;
-    let at = words[b.i], cursor = 0;
+    const block = b.text;
+    let at = starts.get(b.i), cursor = 0;
+    if (at === undefined || !matches(proseUnits(block), at)) continue;
     for (const group of pointersIn(block)) {
-      const file = group.find(a => a.file)?.file, title = group.find(a => a.title)?.title;
-      if (group.length !== 2 || !file || !title) continue;
+      const path = group.find(a => a.file)?.file, title = group.find(a => a.title)?.title;
+      if (group.length !== 2 || !path || !title) continue;
+      // A core rule keeps the core's root after sync. A project's own rule keeps the project's.
+      const file = source.startsWith(CORE) ? CORE + path.replace(/^core\//u, "") : path;
       at += proseUnits(block.slice(cursor, group[0].start)).length;
       cursor = group[1].end;
       const end = at + proseUnits(block.slice(group[0].start, cursor)).length;
@@ -166,12 +172,12 @@ function sectionSpans(text) {
       at = end;
     }
   }
-  return { anchors: anchorsOf(md), refs, words, lines };
+  return { anchors: anchorsOf(md), refs, span };
 }
 
 // Each place must fit inside a direct path and quoted title naming the same exact anchor.
 // The anchor itself may account for one place. Resolve only against the bounded prose we read.
-function sectionReferences(texts) {
+function sectionReferences(texts, perFile) {
   const docs = new Map(), sources = new Set();
   for (const [file, text] of texts) if (text.includes("`")) sources.add(file);
   function doc(file) {
@@ -179,7 +185,7 @@ function sectionReferences(texts) {
       const text = texts.get(file);
       let spans = null;
       if (text && file.endsWith(".md") && Buffer.byteLength(text) <= PROSE && !/\r(?!\n)/u.test(text)) {
-        try { spans = sectionSpans(text); } catch { /* unreadable Markdown grants no credit */ }
+        try { spans = sectionSpans(file, text, perFile.get(file)); } catch { /* unreadable Markdown grants no credit */ }
       }
       docs.set(file, spans);
     }
@@ -191,11 +197,12 @@ function sectionReferences(texts) {
     if (!ref || refs.filter(r => !r).length > 1) return false;
     const target = doc(ref.file), a = target && sectionIn(target.anchors, ref.title);
     if (a?.title !== ref.title || target.anchors.some(b => b !== a && b.title === ref.title)) return false;
-    const start = target.words[a.from], title = plain(target.lines[a.from] ?? "").replace(/^[-*+# ]+/u, "");
+    const title = target.span(a);
+    if (!title) return false;
     return places.every((p, i) => {
       const r = refs[i];
       if (r) return r.file === ref.file && r.title === ref.title && p.at + len <= r.end;
-      return p.file === ref.file && title.startsWith(ref.title) && p.at >= start && p.at + len <= start + proseUnits(ref.title).length;
+      return p.file === ref.file && p.at >= title.start && p.at + len <= title.end;
     });
   };
 }
@@ -263,7 +270,7 @@ function find(files, units, size, joiner, minChars, read = f => ownText(f, { bou
     return text;
   });
   const dup = apartPlaces(seen, size);
-  const reference = texts.size && dup.size && installed("marked") ? sectionReferences(texts) : null;
+  const reference = texts.size && dup.size && installed("marked") ? sectionReferences(texts, perFile) : null;
   const references = [];
   const copies = [], used = new Set();
   // The index keeps each window's first place in file order. Where two places stand apart, the
@@ -538,8 +545,9 @@ counted(base.windows, BASELINE);
 // A project may already have listed the same words. Preserve those counts for comparison
 // and lowering, without adding reference windows to a new baseline.
 for (const c of runs[1].references) {
-  for (const h of c.windows) if (h in base.windows) places.set(h, c.places.length);
-  if (c.windows.every(h => h in base.windows)) found.push(c);
+  const windows = c.windows.filter(h => h in base.windows);
+  for (const h of windows) places.set(h, c.places.length);
+  if (windows.length) found.push({ ...c, windows });
 }
 // (a list of values, where it stands, holds keys of a value each to a whole count of one or more: copies-values.mjs)
 const valuesOf = (b, where) => {

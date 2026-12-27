@@ -181,7 +181,20 @@ try {
   ok(r.status === 1 && mended(r.out) && /^FAIL: a new copy: .*docs\//m.test(r.out), "without the Markdown reader the ordinary check still runs", r.out);
   r = refs(`“${long}” in \`${target}\`\n`, "", `## ${long}\n`);
   ok(r.status === 0 && /no new copies \(0 old/.test(r.out), "a title long enough to match its heading points to that one source", r.out);
+  const quoted = `> Read \`${target}\`,\n> "${long}".`;
+  const wrapped = long.replace("low ", "low\n") + "\n---";
+  for (const [kind, lead] of [["numbered", `1. **${long}**.`], ["wrapped", wrapped], ["quoted", `> **${long}**.`]]) {
+    r = refs(`“${long}” in \`${target}\``, "", lead);
+    ok(r.status === 0 && /no new copies \(0 old/.test(r.out), `a reference matches just the words of a ${kind} lead`, r.out);
+  }
+  r = refs(quoted, "", wrapped);
+  ok(r.status === 0 && /no new copies \(0 old/.test(r.out), "a wrapped block quote names a wrapped heading", r.out);
+  r = refs(`> See ${pointer}`, `> Read ${pointer}`);
+  ok(r.status === 0 && /no new copies \(0 old/.test(r.out), "a block quote keeps the reference at its actual position", r.out);
   for (const [why, one, two, rule] of [
+    ["a shared word in a quote", `> Read ${pointer}`, `Read ${pointer}`, anchor],
+    ["a shared word after a numbered lead", quoted + " now", "", `1. **${long}** now`],
+    ["a shared word after a wrapped heading", quoted + " now", "", wrapped + "\nnow"],
     ["an ordinary repetition", pointer, "docs rule md " + title, anchor],
     ["an unrelated path", pointer, pointer.replace("rule", "Rule"), anchor],
     ["a missing section", pointer, pointer, "# Other"],
@@ -204,7 +217,36 @@ try {
   const firstRefs = check({}, "--first");
   r = refs(pointer, pointer);
   ok(firstRefs.status === 0 && r.status === 0 && /no new copies \(1 old/.test(r.out), "already listed words still count against the old baseline", r.out);
+  for (const suffix of ["", " now"]) {
+    const ref = pointer.replace(title, title + suffix), rule = anchor.replace(title, title + suffix);
+    r = refs(ref, ref, rule);
+    ok(r.status === 0, "a listed window at its old count passes even if its neighbour is new", r.out);
+    r = refs(ref, ref, rule + "\n" + ref);
+    ok(r.status === 1 && mended(r.out) && /^FAIL: a new copy: .*docs\//m.test(r.out),
+      "a third occurrence fails even when only part of the reference was listed", r.out);
+  }
   g("rm", "-q", "-f", "docs/one.md", "docs/two.md", target);
+  // The same reference in the core and in its copy (#2246). A project's rule
+  // with the same relative path must never stand in for a missing core rule.
+  const adviser = "roles/adviser.md", lead = "It carries three yeses of the owner's, logged first";
+  const point = `\`${adviser}\`, "${lead}"`;
+  const named = prefix => [prefix + "tasks/one.md", prefix + "tools/two.md", prefix + adviser];
+  put(held, JSON.stringify({ windows: {} }));
+  for (const prefix of ["", "core/"]) {
+    const [one, two, rule] = named(prefix);
+    put(one, "See " + point);
+    put(two, "Read " + point);
+    if (!prefix) put(rule, `**${lead}**`);
+    g("add", one, two, rule);
+    put("checks/copies.json", JSON.stringify({ baseline: held, prose: named(prefix), proseFromSecurity: false }));
+    r = check();
+    ok(r.status === 0 && /no new copies \(0 old/.test(r.out), `a direct section reference works under ${prefix || "the root"}`, r.out);
+    const otherRoot = prefix ? "" : "core/";
+    put("checks/copies.json", JSON.stringify({ baseline: held, prose: [one, two, otherRoot + adviser], proseFromSecurity: false }));
+    r = check();
+    ok(r.status === 1 && mended(r.out) && /^FAIL: a new copy:/m.test(r.out), "the other root's rule gives no credit", r.out);
+  }
+  g("rm", "-q", "-f", ...named(""), ...named("core/").slice(0, 2));
   fs.rmSync(path.join(dir, held));
 
   // (against the base, the config is held to every file the base's read, an agent tool's among them)
