@@ -192,6 +192,81 @@ const unread = cleaningDue({ manifest, at: now, root: dir });
 ok(unread.body === null && /no "listed" object/.test(unread.unread) && run(script).status === 1 && mended(run(script).out), "a baseline that cannot be read leaves the look's issue as it stands, and the script fails with the mend", `${unread.unread}\n${run(script).out}`);
 ok(run(script, ["--sideways"]).status === 1 && mended(run(script, ["--sideways"]).out), "an option it does not know is refused, with its mend");
 
+// #3352. Compare the same measures before and after older length records leave the file.
+{
+  const root = scratchDir("dose-length-");
+  const g = (...args) => git("-C", root, ...args);
+  const write = (name, value) => fs.writeFileSync(path.join(root, "checks", name), JSON.stringify(value));
+  const check = at => auditIsDue({ manifest, at, root });
+  const share = () => Number(/What it got: (\d+) of/u.exec(cleaningDue({ manifest, at: now, root }).body)?.[1]);
+  const record = label => { write("b.json", { audited, listed }); g("add", "-A"); g("commit", "-q", "-m", label); };
+  const audited = { day: new Date(Date.parse(now) - 86400000).toISOString().slice(0, 10), listed: 20, read: 100 };
+  const entries = Array.from({ length: 20 }, (_, i) => [`function: src/a.js#f${i}`, { lines: 100, depth: i === 3 ? 6 : 0, branches: i === 2 ? 17 : i < 4 ? 0 : 16 }]);
+  const listed = Object.fromEntries(entries);
+  const key = i => entries[i][0];
+  g("init", "-q", "-b", "main");
+  fs.mkdirSync(path.join(root, "checks"));
+  fs.mkdirSync(path.join(root, "src"));
+  fs.writeFileSync(path.join(root, "src/a.js"), Array.from({ length: 100 }, (_, i) => `export function f${i}() {}\n`).join(""));
+  write("shape.json", { baseline: "checks/b.json", code: ["src"] });
+  record("old audit");
+  const still = () => {
+    const notice = check(later);
+    return check(now).body === null && notice.owner === true && /no smaller.*18 then/u.test(notice.body);
+  };
+  ok(still() && share() === 0, "an unchanged legacy audit excludes length on both sides and keeps the owner's notice");
+  delete listed[key(0)]; delete listed[key(1)];
+  record("retired entries gone");
+  ok(still() && share() === 0, "dropping old length-only records completes no batch, earns no credit and keeps the notice");
+  listed[key(4)].lines--;
+  record("one line shorter");
+  ok(share() === 0, "one line shorter on a mixed entry earns no cleaning credit");
+  const before = share();
+  listed[key(2)].branches--; listed[key(2)].lines += 2;
+  record("one fewer branch");
+  ok(share() === before + 1, "a branch removed counts despite two extra lines");
+  listed[key(3)].depth--; listed[key(3)].lines += 2;
+  record("one less level");
+  ok(share() === before + 2, "a level removed also counts despite two extra lines");
+  delete listed[key(5)];
+  record("one repaired");
+  ok(check(now).body === null && check(later).owner === false, "a real repair removes the notice but is short of a batch after conversion");
+  delete listed[key(6)];
+  record("a second repair");
+  ok(/a cleaning batch is done.*16.*18/u.test(check(now).body) && share() === 4, "a tenth smaller than the comparable audit makes a real batch");
+  const unknown = () => {
+    const notice = check(later);
+    return check(now).body === null && notice.owner === true && /cannot compare/u.test(notice.body) && !/no smaller/u.test(notice.body);
+  };
+  const shallow = shallowCopy(root, "shallow", 1);
+  const cut = at => auditIsDue({ manifest, at, root: shallow });
+  ok(!cut(now).body && cut(later).owner && /cannot compare/u.test(cut(later).body), "a shallow copy claims no batch from a partial history");
+  removeScratch(shallow);
+  write("shape.json", { baseline: "checks/b.json", code: ["src"], marks: { depth: 5 } });
+  ok(unknown(), "a different config cannot stand in for the one audited");
+  write("shape.json", { baseline: "checks/b.json", code: ["src"] });
+  audited.read++;
+  record("a conflicting audit on the same day");
+  ok(unknown(), "conflicting records for one day leave progress uncertain and the owner informed");
+  const note = "change: src/a.js: revision";
+  listed[note] = { count: 3 };
+  record("a comment count");
+  listed[note].count--;
+  record("a comment removed");
+  ok(share() === 5, "historical counts still credit smaller non-function entries");
+  listed[key(0)] = entries[0][1]; listed[key(1)] = entries[1][1];
+  audited.day = now.slice(0, 10); audited.listed = 17;
+  record("a new audit already counted the 17 held entries");
+  delete listed[key(0)]; delete listed[key(1)]; delete listed[key(8)];
+  record("length-only records gone with one repair");
+  ok(check(now).body === null && check(later).owner === false && share() === 6, "a new audit never loses the old length entries twice");
+  g("mv", "checks/b.json", "checks/other.json");
+  write("shape.json", { baseline: "checks/other.json", code: ["src"] });
+  g("add", "-A"); g("commit", "-q", "-m", "baseline moved");
+  ok(unknown(), "an audit carried over from a different path cannot prove a batch");
+  removeScratch(root);
+}
+
 // the core's own: its AGENTS.md names its config, and its state is read from it
 const core = fileURLToPath(new URL("..", import.meta.url));
 const own = reading(rulesOf(null, core).rules, core);
