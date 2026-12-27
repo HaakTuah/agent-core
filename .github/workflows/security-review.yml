@@ -551,9 +551,19 @@ jobs:
           grep -qF -e --read-status "$ROOT/scripts/printer.mjs" 2> /dev/null || unset 'printed[2]'
           : > "$d/heads"; page=1 missed=
           while :; do
-            timeout 30 gh api "repos/$REPO/pulls?state=open&per_page=100&page=$page" > "$d/pulls.json"
+            # Validate one complete page before using any heads. An empty array is a valid last page.
+            if ! timeout 30 gh api "repos/$REPO/pulls?state=open&per_page=100&page=$page" > "$d/pulls.json" 2>/dev/null \
+              || ! count=$(jq -se '
+                def valid:
+                  ((has("draft") | not) or (.draft | type == "boolean"))
+                  and (.draft or (.head.sha | type == "string" and length == 40 and test("^[0-9a-f]{40}$")));
+                select(length == 1) | .[0] | select(type == "array" and length <= 100 and all(.[]; valid)) | length
+              ' "$d/pulls.json" 2>/dev/null); then
+              echo "::error::FAIL Cannot read open pull requests (page $page). All pure revert passes remain unchecked. Mend: Hold merges and claim the failure. After GitHub can list the requests, rerun this failed job once on this commit. If it fails again, file a bug and fix it without another rerun."
+              exit 1
+            fi
             jq -r '.[] | select(.draft | not) | .head.sha' "$d/pulls.json" >> "$d/heads"
-            [ "$(jq length "$d/pulls.json")" -eq 100 ] || break
+            [ "$count" -eq 100 ] || break
             page=$((page + 1))
           done
           while read -r sha; do
