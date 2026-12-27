@@ -144,11 +144,10 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   It records counts (`--record`) in a separate PR and posts the `node scripts/pruning.mjs` list on the report.
   The list answers three questions from records for every floor, module, `AGENTS.md` and `core-changes/` rule.
 
-  Does it change what happens? A case failing without it, a failed step for its check on a core PR in
-  any counted span or a `correction` naming it as preventive on a `Rule:` line counts for yes.
-  A no needs whole coverage and every case passing without it. Silence alone needs proof the check
-  enforced the whole requirement or prohibition on core PRs. Step names and timings cannot show that.
-  An exemption can work without a failure.
+  Does it change what happens? Count a verified case failure without it or a preventive
+  `correction` naming it on a `Rule:` line. A failed step alone cannot identify the rule.
+  A no needs whole coverage and every case passing without it. Silence, names and timings
+  cannot prove full enforcement on core PRs. An exemption can work without a failure.
 
   Does it reach the session when needed? At a start, via `scripts/reading.mjs` for the task, a hook
   at the action or a failed check naming the mend. A rule reaching no one then changes nothing.
@@ -164,10 +163,11 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   below twenty merged pull requests since it joined ("too early") or if its record cannot answer the first question,
   naming each gap. Keep rules whose move or removal depends on missing evidence.
   Judge guards against rare and severe harm (the floor and rules whose number says so) by staged case alone.
-  Within those limits, weigh keeping, changing and removing a rule or check on the same evidence in the note.
-  Separate intervention from the intended benefit. Use available staged outcomes with and without the rule
-  and correction reports. Weigh exposure, severity, reversibility and deterrence against false stops,
-  interrupted work, upkeep, runtime and migration.
+  Within those limits the orchestrator applies "Proof is sized to what a thing costs others"
+  (`tasks/rules.md`) in the pruning note. Compare keeping, changing and removing a rule or check
+  on the same evidence. Separate intervention from benefit. Use available staged outcomes with and
+  without the rule and correction reports. Weigh exposure, severity, reversibility and deterrence
+  against false stops, interruption, upkeep, runtime and migration.
   Say what remains unknown. Prefer the least intrusive reliable means. Prevent irreversible harm before acting,
   use deterministic checks, tests and review for correctness, verify resulting state for procedures and advise on
   efficiency unless a block proves necessary and proportionate. Keep safeguards until replacements prove equivalent
@@ -189,8 +189,8 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   the records answer the three questions, that a listed rule goes, or that a new rule waits for its check. Reason:
   counts alone missed costs and put rare guards at risk, and the list waited on the owner unanswered. Held by
   the state report for when due and `scripts/pruning.mjs` for the list (unheld rules first, answers, sources and
-  steps from the record, tested in part by `tests/pruning-questions-test.mjs`). Nothing yet checks the weighing,
-  delivery to the owner or restoration.
+  steps from the record, tested in part by `tests/pruning-questions-test.mjs` and
+  `tests/pruning-note-test.mjs`). Nothing yet checks the weighing, delivery to the owner or restoration.
 - **The archive keeps the reasoning; the owner's words stay here** (#252). By default each item of the core's archive
   stands in the core's own words (`archive/instructions/`: its date and source, what was asked, what was decided and
   what it stands behind), and that is what a project's copy carries and "core archive N" leads to; the record of the

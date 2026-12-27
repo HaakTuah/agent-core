@@ -70,6 +70,10 @@ for (const report of [text, full]) {
   assert.match(report, /reach means possible delivery.*only Claude settings/u);
   assert.match(report, /path alone cannot show whether a hook ran, delivered the rule, intervened or changed an outcome.*coverage on other providers/u);
   assert.match(report, /A shared step cannot identify which check failed/u);
+  // #3353. stepsAt reads named steps only. Neither rendering can claim full workflow coverage.
+  assert.ok(/workflow[^.\n]{0,60}\bnamed steps\b/iu.test(report) && !/workflow match covers every step/iu.test(report),
+    "make the limit on workflow matches visible");
+  assert.ok(report.includes("tasks/rules.md") && report.includes("orchestrator"), "route comparisons to the orchestrator");
   assert.match(report, /An intervention alone cannot show harm prevented/u);
   assert.match(report, /Silence cannot rule out deterrence/u);
   assert.doesNotMatch(report, /its check fired|its check never fired|it changes nothing/u);

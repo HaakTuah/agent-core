@@ -6,14 +6,19 @@ Read where the monthly state report's step leads, and when its findings list cha
 Issue numbers refer to agent-core.
 
 - **A finding seen twice becomes a check** (#254). By default a kind of finding stays a point a
-  review holds a change to, and needs nothing more. The one condition that changes it is a second pull request
+  review holds a change to. The one condition that changes it is a second pull request
   whose findings name the same standing rule (the core's or the project's own in `AGENTS.md` or `SECURITY.md`).
   `core/scripts/review-record.mjs` lists it under "Found twice" from their lines `Rule:` ("A finding names its rule"
-  in `roles/shared/review-guidelines.md`). Then the session that takes the monthly state report, which
-  names the step, files for each rule listed that no open issue takes an issue naming the breach the findings share:
-  for a rule of the project's own, in the project, for a check that reads that breach exactly; for one of the core's,
-  in the core (`README.md`, "Reporting to the core"; in the core, its own), for such a check or, where none can read
-  it exactly, a staged case (`scripts/staged/`). The issue stays open until one holds it; each is a test for a rule
+  in `roles/shared/review-guidelines.md`). At each monthly review the orchestrator looks for
+  missed faults and harmful incentives (`tasks/rules.md`, "Proof is sized to what a thing costs
+  others", where taken). For each listed standing rule the session taking the monthly report
+  files an issue unless an open one covers it, in the project for its rules and in the core
+  for the core's (`README.md`, "Reporting to the core"). If no shared breach is established,
+  record the distinct findings or missing evidence there for investigation. Keep them in review.
+  Two citations alone warrant no check. A single explicit request below still counts on its own.
+  For a shared breach or such a request, name the breach in the issue and seek a check that
+  reads it exactly or, for a core rule where none can, a staged case (`scripts/staged/`).
+  That check issue stays open until one holds it. Each is a test for a rule
   that stands, which needs no word of the owner's where the *owner's account* files it, and one another account files
   is answered as "Reporting to the core" says. It does not mean that a finding seen once waits for anything, that
   reviews stop raising the point before its holder merges, that a plain bug, which names no rule, is counted, nor that
@@ -22,7 +27,7 @@ Issue numbers refer to agent-core.
   for the rules two pull requests' findings name and the opening of the monthly state report respectively,
   with no check that the issues are filed.
   - **A finding named a missing check is filed as one found twice** (#1120). By default a kind of finding becomes a
-    check once a second pull request's findings name its rule. The one condition that changes it: a finding whose line
+    check once a second pull request shows the same breach of its rule. The one condition that changes it: a finding whose line
     `Job:` says `next check` (`roles/shared/review-guidelines.md`, "A reviewer does four jobs") and whose own line
     `Rule:`, directly above it, names a rule that stands, a find of Codex's the same. `core/scripts/review-record.mjs`
     lists each by its pull request and rule under "Named a missing check on a rule that stands", and the session that
