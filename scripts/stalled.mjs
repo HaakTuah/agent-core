@@ -92,11 +92,16 @@ export function stalled(pulls, now, hours, states = null) {
 // A title or a branch's name as it may be printed: no control characters.
 const plain = text => String(text ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ");
 
+function nextNotice(lane) {
+  if (lane.stepUnread) return "; could not read the next step from the newest non-merge commit";
+  return namesNext(lane.message) ? "" : "; its newest commit that is no merge names no next step";
+}
+
 export function print(lanes, open, hours, given = []) {
   const said = given.length ? [`As the way reports, not judged by the clock: ${given.length} of ${open} open`, ...given.map(l => `  #${l.number} ${plain(l.ref)}: ${l.state} (${plain(l.title)})`)] : [];
   if (!lanes.length) return [`No lane stalled: ${open} open, none ${given.length ? "of the rest " : ""}without a push for over ${hours} h.`, ...said].join("\n");
   return [`Stalled, no push for over ${hours} h: ${lanes.length} of ${open} open`,
-    ...lanes.map(l => `  #${l.number} ${plain(l.ref)}: ${l.waited.toFixed(1)} h since ${l.at} (${plain(l.title)})${handedOff(l.body) ? "" : "; no hand-off note"}${namesNext(l.message) ? "" : "; its newest commit that is no merge names no next step"}`), ...said].join("\n");
+    ...lanes.map(l => `  #${l.number} ${plain(l.ref)}: ${l.waited.toFixed(1)} h since ${l.at} (${plain(l.title)})${handedOff(l.body) ? "" : "; no hand-off note"}${nextNotice(l)}`), ...said].join("\n");
 }
 
 // Whether work went on in the last `hours` (a day by default) at `now`: a push to a pull request of the repository's
@@ -126,7 +131,7 @@ const openRoute = repo => `repos/${repo}/pulls?state=open`;
 // A missing body projects as false. GitHub's explicit null says the pull request has no description.
 const PULL_ROW = '[.number, .title, .head.ref, .head.sha, .head.repo.full_name, .draft, (if has("body") then .body else false end), (.labels | if type == "array" then map(if type == "object" then .name else null end) else null end), .base.ref, .base.repo.default_branch]';
 
-// For each local branch, keep the listed head's time and the latest non-merge message for Next:.
+// Keep the head's time and the last message read. Only a known non-merge can settle Next:.
 // Only the unbroken first-parent links witnessed on those same reads can prove an older hand-off.
 export function openPulls(repo, api) {
   const pulls = paged(api, openRoute(repo), `.[] | ${PULL_ROW} + [.base.sha] | @json`, OPEN_PAGES)
@@ -137,20 +142,32 @@ export function openPulls(repo, api) {
   return pulls;
 }
 
+// Check the reply before length and @tsv can turn missing fields into a root or an empty message.
+const COMMIT_ROW = `if (.parents | type) == "array" and (.commit.message | type) == "string" and (.sha | type) == "string"
+  and (.parents == [] or ((.parents[0] | type) == "object" and (.parents[0].sha | type) == "string"))
+  then ([.commit.committer.date, (.parents | length), .parents[0].sha, .sha] | @tsv) + "\\n" + .commit.message
+  else [.commit.committer.date] | @tsv end`;
+
 function newestCommit(p, repo, api) {
   let sha = p.sha;
+  p.stepUnread = true;
   for (let step = 0; step < MERGES_SKIPPED + 1; step++) {
     let answer;
-    try { answer = api(`repos/${repo}/commits/${sha}`, '([.commit.committer.date, (.parents | length), .parents[0].sha, .sha] | @tsv) + "\\n" + (.commit.message // "")'); } catch (e) {
+    try { answer = api(`repos/${repo}/commits/${sha}`, COMMIT_ROW); } catch (e) {
       if (step === 0) throw e;
       break; // (a parent that cannot be read: the message read so far stands)
     }
     const [head, ...message] = answer.split("\n");
-    const [at, parents, first, actual] = head.split(head.includes("\t") ? "\t" : " ");
+    const [at, parents, first, actual, ...extra] = head.split("\t");
     if (step === 0) p.at = at;
-    if (p.firstParents.length === step && actual === sha && ["1", "2"].includes(parents) && aCommit(first)) p.firstParents.push(first);
     p.message = message.join("\n");
-    if (!(Number(parents) >= 2) || !aCommit(first)) break;
+    if (actual !== sha || extra.length || !message.length) break;
+    if (parents === "0") { p.stepUnread = first !== ""; break; }
+    if (!aCommit(first)) break;
+    if (p.firstParents.length === step && ["1", "2"].includes(parents)) p.firstParents.push(first);
+    if (parents === "1") { p.stepUnread = false; break; }
+    const count = /^[1-9]\d*$/u.test(parents) ? Number(parents) : NaN;
+    if (!(count >= 2)) break;
     sha = first;
   }
 }
