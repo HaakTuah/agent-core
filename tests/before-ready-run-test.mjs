@@ -241,7 +241,8 @@ if (fs.existsSync("base-only") && !fs.existsSync("staged")) {
   branch("deleted"); git(dir, "rm", "old"); commit("deleted");
   branch("claim"); write(dir, "inventory/a.md", "other\n"); commit("claim");
   write(dir, "staged", "x"); git(dir, "add", "staged");
-  const args = [description("body"), "--base", "main"];
+  const draft = "## What the owner can try\nTry sample-command.\n~~~\nREADME.md\nWaits on: checks\n~~~\n<!-- README -->\n";
+  const args = [description(draft), "--base", "main"];
   // Use the checkout's own entry point, with its YAML reader, without committing the tools to the fixture.
   for (const f of ["scripts", ".packages/package.json", ".packages/package-lock.json", ".packages/node_modules/.package-lock.json", ".packages/node_modules/yaml"])
     fs.cpSync(path.join(path.dirname(script), "..", f), path.join(dir, f), { recursive: true });
@@ -258,6 +259,8 @@ if (fs.existsSync("base-only") && !fs.existsSync("staged")) {
     "an alias for the same checkout still checks the committed inventory and cleans up its worktree", aliased.stderr);
   const outside = run(dir, ...args);
   ok(outside.status === 0 && !outside.out.includes(entry), "an entry point outside this checkout cannot run its test", outside.out);
+  const notesOnDraft = out => out.split("\n").filter(line => line.startsWith("note Draft"));
+  ok(!notesOnDraft(outside.out).length, "a different checkout gets no core draft advice");
   for (const change of ["deleted", "moved", "added", "content"]) {
     git(dir, "checkout", "-q", change);
     const x = local();
@@ -267,14 +270,23 @@ if (fs.existsSync("base-only") && !fs.existsSync("staged")) {
   git(dir, "commit", "-qm", "repair", "--", "staged");
   const repaired = local();
   ok(repaired.status === 0 && repaired.stdout.includes(check), "the inventory test runs and passes once the repair is committed", repaired.stderr);
+  const hints = notesOnDraft(repaired.stdout);
+  ok(hints.length === 2 && hints.some(line => line.includes("What the owner can try") && line.includes("whether the README is current"))
+    && hints.some(line => line.includes("Waits on:") && line.includes("if required")) && !repaired.stdout.includes("sample-command"),
+    "offline preflight advises on both omissions without echoing text or counting hidden examples", hints.join("\n"));
+  args[0] = description(draft + "Waits on: a review\n");
   const edit = (file, text) => { write(dir, file, text); git(dir, "commit", "-qm", "edit", "--", file); };
   edit("old", phrase);
   write(dir, "old", "edited");
   const duplicate = local();
+  ok(notesOnDraft(duplicate.stdout).length === 1 && notesOnDraft(duplicate.stdout)[0].includes("README"),
+    "adding a wait clears only that hint even when a separate check fails");
+  args[0] = description(draft + "### **What the owner can try**\r\n`ReadMe.md` needs updating.\r\nWaits on: #7\r\n");
   ok(duplicate.status === 1 && duplicate.stderr.includes("a new copy: base-only:1-1 and old:1-1") && mended(duplicate.stderr),
     "the committed merge fails with the duplicate and its remedy despite a local repair", duplicate.stderr);
   edit("old", phrase.replace("twelve", "different"));
   const clean = local();
+  ok(!notesOnDraft(clean.stdout).length, "a repeated heading and a mixed-case inline filename need no particular status wording");
   ok(clean.status === 0 && clean.stdout.match(/no new copies/gu)?.length === 1 && !clean.stderr.includes("a new copy"),
     "eleven shared words pass once with no duplicate remedy", clean.stderr);
   edit(config, JSON.stringify({ baseline: "list.json", prose: ["old"] }));

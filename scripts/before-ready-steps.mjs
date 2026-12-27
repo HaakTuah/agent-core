@@ -4,12 +4,22 @@
 import path from "node:path";
 import { localEnv } from "./before-ready-env.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { seen } from "./guards.mjs";
 import { DONE, LAST, openingOf } from "./last-line.mjs";
 import { own } from "./own-mend.mjs";
 import { ownText } from "./own-read.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
+import { waitsOn } from "./pr-waits.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
+
+// Look for omissions only. A mention anywhere says nothing about currency or the rules at opening.
+export function draftAdvice(body, { ownCore, hostAnswered }) {
+  if (!ownCore) return;
+  const visible = seen(body.replace(/\r\n?/gu, "\n"));
+  if (!/readme/iu.test(visible)) console.log('note Draft has no visible README mention. Under "What the owner can try", say whether the README is current (tasks/reviews.md, point 12).');
+  if (!hostAnswered && !waitsOn(visible)) console.log('note Draft has no visible "Waits on:" line. Verify on GitHub and add the current wait if required.');
+}
 
 // These direct suite commands can stop a step. Other modes can merely report.
 // Only a reading can identify every guard or judge its declarations (floor topic 9).

@@ -31,7 +31,7 @@ import { fileURLToPath } from "node:url";
 import { bothSignals } from "./core-both.mjs";
 import { MANIFEST, coreItself, corePath } from "./core-path.mjs";
 import { CORE_ROOT, ownText, readOwn } from "./own-read.mjs";
-import { CONDITIONS, guardAdvice, hostStep, runSteps, stepInputs } from "./before-ready-steps.mjs";
+import { CONDITIONS, draftAdvice, guardAdvice, hostStep, runSteps, stepInputs } from "./before-ready-steps.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { hostTime } from "./pr-waits.mjs";
 import { started } from "./started.mjs";
@@ -231,7 +231,8 @@ async function checks(session, { top, tree, scratch, made, project, body, create
     return;
   }
   // A copy never runs the enclosing repository's tests, even if its manifest is missing.
-  if (ownCheckout && coreItself(tree)) {
+  const ownCore = ownCheckout && coreItself(tree);
+  if (ownCore) {
     guardAdvice(tree, base);
     const available = (file, what) => {
       if (ownText(path.join(tree, file), { root: tree, linked: false, head: 1 })) return true;
@@ -249,6 +250,7 @@ async function checks(session, { top, tree, scratch, made, project, body, create
     if (available(check, "inventory")) await run(check, process.execPath, [check], { BASE_SHA: base });
   }
   const answers = repo && await bounded(session, "gh", "gh", ["api", `repos/${repo}`], { env: localEnv(hostEnv(repo, { GH_TOKEN: process.env.GH_TOKEN })), stdio: "ignore" });
+  draftAdvice(body, { ownCore, hostAnswered: answers });
   if (!answers) console.log(own`note gh could not read the repository. Description checks that need the base may be skipped. Mend: look for skips even on "ok" lines and verify results on GitHub.`);
   for (const s of steps) {
     if (s.host) { console.log(`== ${s.name}\nnote read on the host alone: ${s.note}`); continue; }
