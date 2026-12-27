@@ -12,6 +12,7 @@ import path from "node:path";
 import { INPUTS } from "./rule-files.mjs";
 import { whole } from "./core-owned.mjs";
 import { READ_MOST } from "./own-files.mjs";
+import { own } from "./own-mend.mjs";
 import { readOwn } from "./own-read.mjs";
 import { inBare } from "./releases.mjs";
 import { ownText } from "./twice-text.mjs";
@@ -55,7 +56,21 @@ function coreBlobs(p) {
   }
   return byId;
 }
-export const listTree = (bare, sha) => inBare(bare, ["ls-tree", "-r", "-z", sha], { maxBuffer: 1 << 28 }).split("\0").flatMap(l => { const m = /^\d+ blob ([0-9a-f]{40})\t(.+)$/su.exec(l); return m ? [{ id: m[1], file: m[2] }] : []; });
+
+// A diff can use the commit graph or skip an unchanged subtree. Neither proves we can list the files.
+export class UnreadTree extends Error {}
+export function listTree(bare, sha) {
+  let out;
+  try { out = inBare(bare, ["ls-tree", "-r", "-z", sha], { maxBuffer: 1 << 28 }); }
+  catch (e) {
+    if (e.refused || !(e.status > 0)) throw e;
+    throw new UnreadTree(own`Could not compare ${sha.slice(0, 7)} because Git could not list its files. No changes were made. Mend: fetch the full history and try again.`);
+  }
+  return out.split("\0").flatMap(l => {
+    const m = /^\d+ blob ([0-9a-f]{40})\t(.+)$/su.exec(l);
+    return m ? [{ id: m[1], file: m[2] }] : [];
+  });
+}
 
 // The files outside the copy equal byte for byte to one of the core's: { file, core, at, goes, why }, `goes` where it
 // may go (below), else `why` it stays for the auditor.
