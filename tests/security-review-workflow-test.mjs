@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { checkoutStandIn, removeScratch, root, scratchDir, scratchEnv, tally } from "../scripts/scratch-core.mjs";
 import { DONE, LAST, openingOf } from "../scripts/last-line.mjs";
+import { mended } from "../scripts/mend.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { runWorkflow } from "../scripts/workflow-run.mjs";
 
@@ -55,6 +56,7 @@ log({ get: route });
 const found = Object.entries(data).find(([pattern]) => new RegExp(pattern).test(route));
 if (!found) { console.error("gh: Not Found (HTTP 404)"); process.exit(1); }
 const v = found[1];
+if (typeof v?.$raw === "string") { fs.writeFileSync(1, v.$raw); if (!v.$fail) process.exit(0); }
 if (v && v.$fail) { console.error("gh: " + v.$fail); process.exit(1); }
 if (v && v.$slow) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, v.$slow * 1000);
 if (a.includes("--jq")) { const f = a[a.indexOf("--jq") + 1]; if (!/^\\.\\w+$/.test(f)) process.exit(3); console.log(String(v?.[f.slice(1)] ?? "")); process.exit(0); }
@@ -324,9 +326,12 @@ ok(moved.passed && /The default branch moved since the proof/u.test(moved.out) &
   "  and not where the default branch moved since the proof: it gets its review as any pull request", show(moved));
 
 // ---- at a push to main, a pure revert's pass is set back to waiting (#309): that alone, not where it advises ----
-const pushed = (statuses, inputs = { advisory: false, root: "." }, hidden = false) => {
+const openPull = { draft: false, head: { sha: HEAD } }, draftPull = { draft: true, head: { sha: OWN } };
+const pushed = (statuses, inputs = { advisory: false, root: "." }, hidden = false, pages = [[openPull, draftPull]]) => {
   const dir = fs.mkdtempSync(path.join(tmp, "push-")), ghData = path.join(dir, "data.json"), ghLog = path.join(dir, "log");
-  fs.writeFileSync(ghData, JSON.stringify({ "pulls\\?state=open": [{ draft: false, head: { sha: HEAD } }, { draft: true, head: { sha: OWN } }], [`commits/${HEAD}/statuses`]: statuses, [`commits/${OWN}/statuses`]: statuses }));
+  const pulls = Object.fromEntries(pages.map((page, i) => [`pulls\\?state=open&per_page=100&page=${i + 1}$`, page]));
+  const byHead = Object.fromEntries([HEAD, OWN, SEEN].map(head => [`commits/${head}/statuses`, statuses]));
+  fs.writeFileSync(ghData, JSON.stringify({ ...pulls, ...byHead }));
   fs.writeFileSync(ghLog, "");
   const github = { event_name: "push", ref: "refs/heads/main", repository: "someone/project", actor: "someone", server_url: "https://github.com", run_id: "1", token: "not-a-token",
     event: { repository: { default_branch: "main", private: hidden } } };
@@ -334,7 +339,8 @@ const pushed = (statuses, inputs = { advisory: false, root: "." }, hidden = fals
     base: { ...env, PATH: `${fx.bin}${path.delimiter}${env.PATH}`, GH_DATA: ghData, GH_LOG: ghLog },
     uses: { "actions/checkout": checkoutStandIn(env, tmp), "actions/setup-node": () => {} } });
   const log = fs.readFileSync(ghLog, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
-  return { jobs, posts: log.filter((e) => e.post) };
+  const stale = jobs.find(j => j.job === "stale-reverts");
+  return { jobs, log, stale, out: stale.steps.map(s => s.out).join(""), posts: log.filter((e) => e.post) };
 };
 const passedRevert = [{ context: "security-review", state: "success", description: "a pure revert of the newest merge, abcdef1, as pure-revert.mjs proves: no review needed" }];
 const setBack = pushed(passedRevert), notRevert = pushed([{ context: "security-review", state: "success", description: "the review ran" }]), revertAdvised = pushed(passedRevert, { advisory: true, root: "." }), privateSetBack = pushed(passedRevert, undefined, true);
@@ -342,6 +348,32 @@ ok(setBack.posts.length === 1 && setBack.posts[0].post.includes(`statuses/${HEAD
   && privateSetBack.posts.length === 1
   && !setBack.jobs.find((j) => j.id === "report")?.ran, "a push to main sets back an open pull request's pass as a pure revert, not a draft's, nor any other pass, nor where the status advises; in a private repository with no input private too",
   JSON.stringify([setBack, notRevert, revertAdvised, privateSetBack].map((r) => r.posts)));
+
+// #3180: a failed page leaves even earlier heads unchecked. Only a separate run can recover.
+const listed = (...pages) => pushed(passedRevert, undefined, false, pages);
+const full = [openPull, ...Array(99).fill(draftPull)], outage = { $fail: "Service Unavailable (HTTP 503) hidden-detail" };
+for (const [name, pages] of [
+  ["first page unavailable", [outage]], ["later page unavailable", [full, outage]],
+  ["failed request with a valid empty list", [{ ...outage, $raw: "[]" }]],
+  ["empty response", [{ $raw: "" }]], ["broken JSON", [{ $raw: "[hidden-detail" }]], ["wrong type", [{}]],
+  ["oversized page", [[...full, draftPull]]], ["invalid draft", [[{ ...openPull, draft: "false" }]]],
+  ["invalid head", [[openPull, { ...openPull, head: { sha: HEAD + "\n<hidden-detail>/.." } }]]],
+  ["two responses", [{ $raw: "[] []" }]],
+]) {
+  const { stale, log, out } = listed(...pages);
+  ok(stale.ran && !stale.passed && log.length === pages.length && log.every((e, i) => e.get?.endsWith(`/pulls?state=open&per_page=100&page=${i + 1}`))
+    && mended(out) && out.includes(`open pull requests (page ${pages.length})`) && /pure revert.*unchecked.*Mend:.*After GitHub.*rerun.*once.*fails again.*file a bug/u.test(out)
+    && !out.includes("hidden-detail"), `${name} fails with one recovery step and no status reads or writes`, out);
+}
+const empty = listed([]), recovered = listed(full, []);
+ok(empty.stale.ran && empty.stale.passed && empty.log.length === 1 && !empty.out.includes("Mend:"), "a valid empty list needs no status action");
+ok(recovered.stale.passed && recovered.log.length === 4 && recovered.log[1].get?.endsWith("&page=2")
+  && recovered.posts[0]?.post.endsWith(`/statuses/${HEAD}`) && recovered.posts[0].body.state === "pending",
+  "on recovery the job reads both pages before setting the earlier pure revert back to pending", recovered.out);
+const bothPages = listed(full, [{ head: { sha: SEEN } }]);
+ok(bothPages.stale.passed && bothPages.posts.length === 2 && [HEAD, SEEN].every(head =>
+  bothPages.posts.some(e => e.post.endsWith(`/statuses/${head}`) && e.body.state === "pending")),
+  "both pages contribute a pending status, including a head with no draft flag on page two", bothPages.out);
 
 // ---- the merge filter (P7), and a default branch whose core lacks clean-merges.mjs (R7) ----
 const fromMain = [{ sha: SEEN, parents: [{ sha: BASE }] }, { sha: HEAD, parents: [{ sha: SEEN }, { sha: MAIN }] }];
