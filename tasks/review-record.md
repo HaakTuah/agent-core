@@ -10,8 +10,8 @@ Issue numbers refer to agent-core.
   whose findings name the same standing rule (the core's or the project's own in `AGENTS.md` or `SECURITY.md`).
   `core/scripts/review-record.mjs` lists it under "Found twice" from their lines `Rule:` ("A finding names its rule"
   in `roles/shared/review-guidelines.md`). At each monthly review the orchestrator looks for
-  missed faults and harmful incentives (`tasks/rules.md`, "Proof is sized to what a thing costs
-  others", where taken). For each listed standing rule the session taking the monthly report
+  missed faults and harmful incentives ("Proof is sized to what a thing costs others",
+  `tasks/rules.md`, where taken). For each listed standing rule the session taking the monthly report
   files an issue unless an open one covers it, in the project for its rules and in the core
   for the core's (`README.md`, "Reporting to the core"). If no shared breach is established,
   record the distinct findings or missing evidence there for investigation. Keep them in review.
