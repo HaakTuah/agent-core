@@ -265,6 +265,9 @@ for (const bad of [[], ["x"], ["0"], ["-1"], ["2.5"], ["1e6"], ["9999999999"]]) 
 for (const low of ["1", String(MARGIN), String(MIN_MARK + MARGIN - 1)]) {
   r = run({ CLAUDE_CONFIG_DIR: blocked, CLAUDE_CODE_SESSION_ID: session }, "--context", "--condenses", low);
   ok(r.status === 2 && r.stdout === "" && /^FAIL: --condenses \d+ leaves too little room .* Mend: /u.test(r.stderr), `a --condenses that leaves a mark under the minimum is refused, saying the mend: ${low}`, `${r.status} ${r.stdout} ${r.stderr}`);
+  ok(r.stderr.slice(r.stderr.indexOf("Mend: ")) ===
+    "Mend: your tool condenses too early for a hand-over by context. Each time it condenses, reread your hand-off and continue.\n",
+    `at ${low}, explain how to continue without offering an unreachable mark (#1543)`, r.stderr);
 }
 r = run({ CLAUDE_CONFIG_DIR: blocked, CLAUDE_CODE_SESSION_ID: session }, "--condenses", "224000");
 ok(r.status === 2 && r.stdout === "" && /^FAIL: --condenses is read only with --context\. Mend: /u.test(r.stderr), "--condenses without --context fails, saying the mend", `${r.status} ${r.stdout} ${r.stderr}`);

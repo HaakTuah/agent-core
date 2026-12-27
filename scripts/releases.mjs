@@ -22,7 +22,7 @@ import { repoOf } from "./inbox.mjs";
 import { MIB, ownText } from "./own-read.mjs";
 import { own } from "./own-mend.mjs";
 import { MODULES, THERE, leftOut } from "./reading.mjs";
-import { elsewhere, guardProcess } from "./revision.mjs";
+import { NULL_DEVICE, elsewhere, guardProcess, guardedEnv } from "./revision.mjs";
 import { gitExec, gitSync } from "./git-entry.mjs";
 import { entries, notesAt, quietAt } from "./sync-notes.mjs";
 import { LOOK, OWN, passed, checksAt } from "./main-checks.mjs";
@@ -40,12 +40,14 @@ export { NOTES } from "./sync-notes.mjs";
 export const plainEnv = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !elsewhere.test(name)));
 
 // Read the original objects and their parents throughout a core history decision.
-// An empty graft path keeps Git from falling back to a local graft file. Leave
-// the repository's own shallow boundary visible, including in a reused checkout.
+// Keep the repository's shallow boundary but ignore local grafts. Git for Windows
+// warns on an empty path. Use the null device and turn off only the deprecation
+// hint Git gives when it opens a graft file, even an empty one (#3362).
 function historyOptions(options) {
   const env = { ...(options.env ?? plainEnv()) };
   for (const key of Object.keys(env)) if (/^GIT_((SHALLOW|GRAFT)_FILE|NO_REPLACE_OBJECTS)$/iu.test(key)) delete env[key];
-  return { ...options, env: { ...env, GIT_GRAFT_FILE: "", GIT_NO_REPLACE_OBJECTS: "1" } };
+  return { ...options, env: guardedEnv({ ...env, GIT_GRAFT_FILE: NULL_DEVICE, GIT_NO_REPLACE_OBJECTS: "1" },
+    ["-c", "advice.graftFileDeprecated=false"]) };
 }
 export const coreGit = (args, options) => gitExec(args, historyOptions(options));
 

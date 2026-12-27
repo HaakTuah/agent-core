@@ -2,7 +2,7 @@
 
 Read by a session of the tool `antigravity`, and by whoever hands it a task or a review. The following
 [CLI reference](https://antigravity.google/docs/cli/reference/) and linked Google pages were
-read on 18 December 2026. They describe options. Access, enforcement and results here remain unverified.
+read on 18 December 2026 unless dated otherwise. Access, enforcement and results here remain unverified.
 
 - **Handed a task:** give the brief first in a fresh local App, editor or `agy` conversation
   in the project. For a [headless](https://antigravity.google/docs/cli/headless/) turn on an
@@ -12,17 +12,25 @@ read on 18 December 2026. They describe options. Access, enforcement and results
   access to the revision and post the returned judgment as in `tasks/reviews.md`, point 7.
 - *Through a plug-in:* no review route established.
 - *On the host:* no review app established. A cloud conversation can take a direct brief.
-- *Cloud:* [Remote Agents](https://antigravity.google/docs/remote-agents/) run on Google's
-  infrastructure, unlike Remote Control of a local machine. Use an authorised remote project
-  in the web app or App, or interactive `agy --remote-agent --project="$project"` (CLI 1.4.12+).
-  Requires an eligible Google account (Pro, Ultra or enabled work plan). No remote print mode.
+- *Cloud:* [Remote Agents](https://antigravity.google/docs/remote-agents.md) run on Google's
+  infrastructure, unlike Remote Control of a local machine. Google lists every personal
+  plan, including Free and Plus, for remote sessions. GitHub repository attachments
+  and OAuth Marketplace plugins require personal accounts. On eligible Gemini Team and
+  Workspace pay-as-you-go plans, an admin must have enabled Hosted remote agents
+  (App 2.40.0+, CLI 1.5.28+). Gemini Enterprise is excluded.
+  Use an authorised remote project in the web app or App, or interactive
+  `agy --remote-agent --project="$project"` (documented in CLI 1.5.0). No remote print mode.
   Verify the selected project (a miss can open the default), attached repository, revision,
   setup and separate grants. Repository install commands and background terminals can run
   before project setup. Remote rules include persistent user settings, repository `AGENTS.md`,
   GEMINI.md and shared skills. Check actual readings. Local protections do not travel.
-  Remote defaults to Turbo. Compare Request Review and scoped grants in isolation. No remote Auto.
+  Remote defaults to Turbo. Compare Request Review (`proceed-in-sandbox` on CLI 1.5.26+)
+  and scoped grants in isolation. No remote Auto (Remote Agents and
+  [changelog](https://antigravity.google/docs/changelog.md), read on 27 December 2026).
 - *Starts a session:* the local CLI takes a fresh brief. Survival after its starter ends is unstated.
   Recurring [automations](https://antigravity.google/docs/commands/automation/) persist across sessions.
+  Cloud automations require Google AI Pro or Ultra, or an eligible work account as above
+  (Remote Agents, read on 27 December 2026).
   Each Web cloud run starts a fresh conversation. Local App runs can reuse one. New automations
   start paused and need authorisation and activation. Unattended runs deny actions requiring approval.
   Flash Lite, Flash and Pro labels alone cannot qualify a model or effort.
@@ -86,9 +94,9 @@ independent review.
   include temporary folders. Check native reads and writes separately on disposable inputs,
   versions before and after, and actual effects. At CLI 1.5.21 a refusal could return success
   (#2384). Current local and cloud boundaries remain unverified.
-- *Condenses at:* not stated: it condenses older turns into a checkpoint as a conversation nears the model's context
-  limit, and its pages name no setting for that point. No hook is told of a condense: its start hook runs once, before
-  a conversation's first model call, and the input of the one before each model call names none, so none gives the
-  hand-off again. Its pages "Compact command (/compact)", "Context command (/context)" and "Hooks"
-  (antigravity.google), read on 5 December 2026.
+- *Condenses at:* On eligible models, `AGY_CLI_AUTO_COMPACT_OVERRIDE` sets the CLI threshold
+  as a token count (`K` and `M` accepted) or a percentage up to the model's context window.
+  `/context` and `/model` show the active override (CLI 1.5.15 changelog, read on 27 December 2026).
+  The kit sets no threshold and supplies no hand-off hook. The override and automatic
+  hand-off recovery after compaction remain unverified here.
 - **Its folders:** .agents and .agent, with GEMINI.md, which floor rule 3 protects.

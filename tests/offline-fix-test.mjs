@@ -324,6 +324,18 @@ try {
   assert.deepEqual(cli(check), { status: 0, out: "" });
   change("restore", "--staged", "--worktree", code, test);
 
+  // Set the executable bit through Git even where the filesystem ignores it.
+  for (const [modeOnly, edited] of [[code, test], [test, code]]) {
+    fs.appendFileSync(at(edited), "// private\n");
+    change("add", edited);
+    change("add", "--chmod=+x", modeOnly);
+    change("restore", "--worktree", modeOnly);
+    rejected(check, /stage.*content.*mode/i);
+    fs.appendFileSync(at(modeOnly), "// case contents\n");
+    change("add", "--chmod=+x", modeOnly);
+    assert.deepEqual(cli(check), { status: 0, out: "" });
+    change("restore", "--staged", "--worktree", code, test);
+  }
   fs.appendFileSync(at(code), "// fix\n");
   rejected(builder, /clean checkout/);
   change("add", code);
@@ -351,6 +363,16 @@ try {
   warned([...builder, "--check"]);
   assert.equal(change("ls-files", "--stage"), staged);
   assert.deepEqual(cli([...builder, "--check"]), { status: 0, out: "" });
+  const raw = change("diff", "--cached", "--raw", "--no-abbrev", "-z", "--no-renames", base, "--");
+  const rows = [code, test].map(file => "M  " + file);
+  for (const bad of [raw.slice(0, -1), raw.replace(test, code), raw.replace(/^:100/, ":bad"), raw + "private",
+    raw.replace(" M\0", " T\0"), raw.replace(/[a-f0-9]{40}/, "0".repeat(40))])
+    assert.throws(() => trial.checkIndex(() => bad, [code, test], base, rows), /staged paths disagree/);
+  change("add", "--chmod=+x", other);
+  change("restore", "--worktree", other);
+  rejected(check, /Unassigned/);
+  assert.equal(guide(dir, [...builder, other, "--check"]), "");
+  change("restore", "--staged", "--worktree", other);
   assert.equal(read(builder, "tools/codex.md"), restored);
   fs.appendFileSync(at(other), "// another case\n");
   rejected([...builder, "--check"], /Unassigned/);

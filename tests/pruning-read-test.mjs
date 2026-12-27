@@ -40,8 +40,8 @@ const p = [span("2026-01-01", { [id("A")]: 2, [id("Same")]: 3, [`${other}#A`]: 4
 const lines = list({ all: [rule], named: { [rule.key]: "check: scripts/a.mjs" }, numbers: {}, cases: [], steps,
   starts: new Set([rule.key]), record: { prunings: p }, since: "2026-01-01", joined: () => 30 });
 const said = lines.find(line => line.includes(rule.key));
-ok(said?.includes(`Changes what happens: yes, 2 recorded step failures on pull requests (${id("C")})`),
-  "a check that fired under its first name alone still changes what happens after two renames", said);
+ok(said?.startsWith("- Not judged") && said.includes(`2 recorded step failures on pull requests (${id("C")})`),
+  "after two renames the step keeps its count without deciding the rule's effect", said);
 const before = JSON.stringify(p), seen = ever([...p, span("2026-01-04", { [id("B")]: 5, [id("C")]: 7 })], null, steps);
 ok(seen.fired[id("C")] === 14 && seen.fired[id("Same")] === 3 && seen.fired[`${other}#A`] === 4
   && Object.keys(seen.fired).length === 3 && JSON.stringify(p) === before,
@@ -105,8 +105,8 @@ const answer = (steps, now, script) => {
 const after = combined(atC, back);
 ok(saved.fired[id("B")] === 1 && saved.numbers.overlap === 1 && saved.fireRevisions?.[workflow] === revision(first.src)
   && JSON.stringify(back) === JSON.stringify(saved), "a saved fire records its workflow revision and counts overlapping holders once");
-ok(after.fired[id("C")] === 1 && !after.fired[id("B")] && answer(atC, after, "a") === "yes" && answer(atC, after, "fresh") === "no",
-  "a later reuse cannot steal an earlier failure from the script that actually failed", JSON.stringify(after));
+ok(after.fired[id("C")] === 1 && !after.fired[id("B")] && answer(atC, after, "a") === "unread" && answer(atC, after, "fresh") === "no",
+  "the failure blocks a no only for the original step, even after name reuse", JSON.stringify(after));
 const plain = { [workflow]: [...atC[workflow]] };
 ok(answer(atC, combined(plain, back), "fresh") === "unread" && answer(atC, combined(undefined, back), "fresh") === "unread",
   "a recorded revision requires proof even when a caller has no history reader");
@@ -126,7 +126,8 @@ ok(early.fired[id("C")] === 1 && !early.fired[id("B")] && late.fired[id("B")] ==
 const wrongReuse = wronglyOf([bug(`Fired wrongly: ${id("B")}`)], { owner: "owner", from: "2026-01-01", to: "2026-01-03", known: new Set(stepsOf(workflow, atC)), steps: atC });
 ok(!Object.keys(wrongReuse).length, "a wrong-fire report naming an ambiguous step cannot implicate the new script");
 const returned = await stepsAt(scratchHistory("returned-", versions(["A", "B", "A", "C"])).src);
-ok(answer(returned, combined(returned, p[0]), "a") === "yes", "the same step returning to its own name preserves the chain");
+const chain = combined(returned, p[0]);
+ok(chain.fired[id("C")] === 2 && answer(returned, chain, "a") === "unread", "the same step returning to its own name preserves the chain");
 
 const missing = combined(steps, span("2026-01-02", unread));
 ok(["gap", "large"].every(x => answer(steps, missing, x) === "unread") && answer(steps, missing, "same") === "no",
@@ -151,12 +152,13 @@ async function repeated(copies) {
     return out + Array.from({ length: copies - 1 }, (_, i) => `${raw}\0${pad}${i}\0`).join("");
   };
   const loaded = await stepsAt(large.src, run);
-  const result = answer(loaded, combined(loaded, p[0]), "a");
+  const result = combined(loaded, p[0]);
+  ok(answer(loaded, result, "a") === "unread", "neither a counted step nor missing history settles the rule's effect");
   ok(calls.length === 4 && calls.every(([time, bytes], i) => time === 10000 && bytes === (i < 2 ? 1 : 64) * 1024 * 1024),
     "history uses four bounded Git calls even with repeated blobs", JSON.stringify(calls));
-  return result;
+  return result.fired[id("B")];
 }
-ok(await repeated(255) === "yes" && await repeated(256) === "unread",
+ok(await repeated(255) === 2 && await repeated(256) === undefined,
   "only the extra copy bringing the workflow total beyond 64 MiB breaks the proof");
 
 // A workflow can contain the separator, as can the old and new names. Runs supply the two fields separately.
@@ -170,9 +172,12 @@ const hashRepo = scratchHistory("hash-", ["A#first", "B#next"].map((name, i) => 
 })));
 const hashes = await stepsAt(hashRepo.src), oldHash = `${hash}#A#first`, newHash = `${hash}#B#next`;
 const hashSpan = await record(hashes, "B#next", revision(hashRepo.src), hash);
-const atHash = data => answer(hashes, combined(hashes, { ...span("2026-01-03", {}), ...data }), "hash");
-ok(hashSpan.fired[newHash] === 1 && hashSpan.numbers.overlap === 1 && atHash(hashSpan) === "yes"
-  && atHash({ fired: { [oldHash]: 1 } }) === "yes", "a hash in either field preserves a current and a legacy fire");
+const atHash = data => {
+  const result = combined(hashes, { ...span("2026-01-03", {}), ...data });
+  return result.fired[newHash] === 1 && answer(hashes, result, "hash") === "unread";
+};
+ok(hashSpan.fired[newHash] === 1 && hashSpan.numbers.overlap === 1 && atHash(hashSpan)
+  && atHash({ fired: { [oldHash]: 1 } }), "a hash in either field preserves a current and a legacy fire");
 ok(filesOf(newHash, hashes)[0] === "scripts/hash.mjs" && wronglyOf([bug(`Fired wrongly: ${oldHash}`)],
   { owner: "owner", from: "2026-01-01", to: "2026-01-03", known: new Set([newHash]), steps: hashes })[newHash] === 1,
   "the cost and wrong-fire readers use the whole workflow path");
