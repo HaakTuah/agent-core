@@ -8,15 +8,15 @@
 // git.
 //
 //   node tests/twice-test.mjs
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
 import { closeness, unitsOf } from "../scripts/twice-text.mjs";
 import { findings, projectOf, report, withoutJob } from "../scripts/twice.mjs";
 import { untar } from "../scripts/releases.mjs";
-import { root, tally } from "../scripts/scratch-core.mjs";
-import { A, FLOOR, GUIDE_OLD, LONE, NEAR, OTHER, RULE, SAFE, STALE_OLD, WORKFLOW, core, earlier, fetched, git, project, run, tmp, write } from "../scripts/twice-scratch.mjs";
+import { root, scratchEnv, tally } from "../scripts/scratch-core.mjs";
+import { A, FLOOR, GUIDE_OLD, LONE, NEAR, OTHER, RULE, SAFE, STALE_OLD, WORKFLOW, core, earlier, fetched, git, pin, project, run, tmp, write } from "../scripts/twice-scratch.mjs";
 
 const { ok, done } = tally();
 
@@ -154,6 +154,44 @@ if (process.platform !== "win32") {
   ok(retry.status === 0 && kept() && !fs.existsSync(ordinary) && /docs\/quartz\.md is .*the floor's text/u.test(retry.stdout),
     "with history restored --fix keeps the protected bytes and removes the ordinary duplicate");
   ok(fs.readFileSync(claude, "utf8").includes("core/new/place.md"), "the retry can move the verified pointer");
+}
+
+// Follow the actual command offered for an independent job. The current copy alone
+// would allow a deletion that the requested pin vetoes.
+{
+  const dir = project("retry"), page = path.join(dir, "notes/zephyr-notes.md");
+  write(core, { "floor/topic.md": LONE });
+  git(core, "commit", "-qam", "protect the current page");
+  const since = git(core, "rev-parse", "HEAD");
+  const scripts = path.join(dir, "core/scripts"), missing = path.join(tmp, "missing");
+  fs.renameSync(scripts, `${scripts}-fixture`);
+  fs.symlinkSync(path.join(root, "scripts"), scripts, "junction");
+  const read = (repo, ...args) => spawnSync(process.execPath, args,
+    { cwd: dir, encoding: "utf8", env: scratchEnv(repo, tmp) });
+  const lost = read(missing, "core/scripts/twice.mjs", "--since", since);
+  const offer = /`node (core\/scripts\/twice\.mjs --fix[^`]*)`/u.exec(lost.stdout)?.[1];
+  ok(lost.status === 0 && lost.stdout.includes("could not be fetched") && offer === `core/scripts/twice.mjs --fix --since ${since}`,
+    "a failed fetch keeps the requested pin on the offered workflow repair", offer);
+  const held = offer && read(missing, ...offer.split(" "));
+  ok(held?.status === 0 && held.stdout.includes("the job two taken out") && held.stdout.includes("could not be fetched")
+    && fs.existsSync(page), "the offered command still withholds deletion offline and repairs the independent job", held?.stdout);
+  const retry = offer && read(core, ...offer.split(" "));
+  ok(retry?.status === 0 && /zephyr-notes\.md is .*the floor's text/u.test(retry.stdout)
+    && fs.existsSync(page), "following the offered command fetches again and keeps the protected file", retry?.stdout);
+  const more = report(Array(41).fill({ line: "match", fix: null }), "core/", null, false, since);
+  ok(more.includes(`--all --since ${since}`), "the auditor's continuation also keeps the pin");
+  git(core, "tag", "release-2");
+  const releases = run(project("releases"), "--fetched", path.join(core, ".git"));
+  ok(releases.stdout.includes(`--fix --since ${pin}`), "a sync without an old pin still offers to fetch the releases again");
+}
+
+{
+  for (const args of [["--since"], ["--fetched", path.join(core, ".git"), "--since", "bad-pin"]]) {
+    const dir = project(`bad-pin-${args.length}`);
+    const r = run(dir, "--fix", ...args);
+    ok(r.status === 0 && r.stdout.includes("Mend:") && !r.stdout.includes("bad-pin") && !r.stdout.includes("twice.mjs --fix")
+      && fs.existsSync(path.join(dir, "notes/zephyr-notes.md")), "a missing or invalid pin never becomes a current-only repair", r.stdout);
+  }
 }
 
 // Without the core fetched: what an earlier copy held is not found, and a pointer to a path left is listed alone.

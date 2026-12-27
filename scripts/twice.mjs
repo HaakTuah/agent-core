@@ -31,10 +31,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { parseArgs } from "node:util";
 import { RETRIED } from "./removal-retries.mjs";
 import { CORE } from "./core-address.mjs";
 import { whole } from "./core-owned.mjs";
 import { MANIFEST, readCore } from "./core-path.mjs";
+import { aCommit } from "./guards.mjs";
 import { ownFiles } from "./own-files.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 import { ownText } from "./own-read.mjs";
@@ -138,7 +140,7 @@ function comparisonPins(p, pin, since) {
     p.incompleteHistory = true;
     console.log("Release comparisons are unavailable.", e instanceof ReleaseHistoryError ? e.message : "The release history could not be read.");
   }
-  return [...new Set([since, ...releases.map(r => r.sha)])].filter(s => s && s !== pin && /^[0-9a-f]{40}$/u.test(s));
+  return [...new Set([since, ...releases.map(r => r.sha)])].filter(s => s !== pin && aCommit(s));
 }
 
 // The earlier copies (the old pin and each release before the pin) and the files the core moved unchanged since them: a
@@ -203,25 +205,38 @@ export function fix(p, found) {
 
 // What the command prints; past MOST lines for the auditor, the count of the rest, unless `all`.
 export const MOST = 40;
-export function report(found, copy, fixed = null, all = false, since = null) {
+export function report(found, copy, fixed = null, all = false, since = null, fetched = false) {
   const head = `What the project holds twice, or against the core (${copy}tasks/core-reading.md, "The reading asks what a project holds twice"):`;
   if (!found.length) return `${head} nothing the scripts read.`;
   const exact = found.filter(f => f.fix), close = found.filter(f => !f.fix);
   const lines = [head];
+  // A sync's temporary repository may be gone by the time the project acts.
+  const repeat = flag => fetched && !since ? `repeating the original comparison with \`${flag}\``
+    : `\`node ${copy}scripts/twice.mjs ${flag}${since ? ` --since ${since}` : ""}\``;
   if (fixed) lines.push(fixed.length ? `Corrected, for a pull request of its own that the usual reviews read:\n  ${fixed.join("\n  ")}` : "Nothing was corrected.");
-  else if (exact.length) lines.push(`Exact, which \`node ${copy}scripts/twice.mjs --fix${since ? ` --since ${since}` : ""}\` corrects${since ? " (the core fetched again, for its earlier copies)" : ""}, in a pull request of its own that the usual reviews read, the project's tests run before it is ready:\n  ${exact.map(f => f.line).join("\n  ")}`);
+  else if (exact.length) lines.push(`Exact, which ${repeat("--fix")} corrects${since ? " (the core fetched again, for its earlier copies)" : ""}, in a pull request of its own that the usual reviews read, the project's tests run before it is ready:\n  ${exact.map(f => f.line).join("\n  ")}`);
   const shown = all ? close : close.slice(0, MOST), more = close.length - shown.length;
-  if (close.length) lines.push(`For the auditor, by meaning (the same, stricter or narrower, different, contradicting, or unsure), none corrected:\n  ${shown.map(f => f.line).join("\n  ")}${more ? `\n  and ${more} more: \`node ${copy}scripts/twice.mjs --all\` lists every one` : ""}`);
+  if (close.length) lines.push(`For the auditor, by meaning (the same, stricter or narrower, different, contradicting, or unsure), none corrected:\n  ${shown.map(f => f.line).join("\n  ")}${more ? `\n  and ${more} more: ${repeat("--all")} lists every one` : ""}`);
   return lines.join("\n");
+}
+
+// A malformed history request must never become a current-only repair.
+function inputs() {
+  const options = /** @type {const} */ ({ since: { type: "string" }, fetched: { type: "string" }, fix: { type: "boolean" }, all: { type: "boolean" } });
+  try {
+    const { values, tokens } = parseArgs({ options, tokens: true });
+    if (tokens.length !== Object.keys(values).length || values.fetched === "" || (values.since !== undefined && !aCommit(values.since))) return null;
+    return values;
+  } catch { return null; }
 }
 
 // With --since and no --fetched, the core is fetched into a temporary folder, removed however the run ends; where it
 // cannot be, what the earlier copies would find is not read, and the run says so.
-if (started(import.meta.url)) {
-  const arg = n => { const i = process.argv.indexOf(n); return i < 0 ? null : process.argv[i + 1]; };
-  const since = arg("--since"), tmp = since && !arg("--fetched") ? fs.mkdtempSync(path.join(os.tmpdir(), "core-twice-")) : null;
+function main(args) {
+  const { since, fetched: folder, fix: correct, all } = args;
+  const tmp = since && !folder ? fs.mkdtempSync(path.join(os.tmpdir(), "core-twice-")) : null;
   try {
-    let fetched = arg("--fetched") && path.resolve(arg("--fetched"));
+    let fetched = folder && path.resolve(folder);
     if (tmp) { try { fetchCore(tmp); fetched = tmp; } catch (e) { console.log(`The core could not be fetched (${String(e.stderr || e.message).trim().split("\n")[0]}): what an earlier copy would show is not read.`); } }
     const p = projectOf(process.cwd(), { fetched, since });
     if (!p) console.log("No copy of the core stands here (the core's own repository, or no manifest's \"Core:\" line names a copy that stands): nothing is read.");
@@ -231,7 +246,15 @@ if (started(import.meta.url)) {
         if (providers) console.log(providers);
       }
       const found = findings(p);
-      console.log(report(found, p.copy, process.argv.includes("--fix") ? fix(p, found) : null, process.argv.includes("--all"), p.earlier.length ? since : null));
+      // Keep the requested history even if none of it could be read. A sync
+      // without an old pin still compares releases, fetched again via the current pin.
+      console.log(report(found, p.copy, correct ? fix(p, found) : null, all, since ?? (fetched ? p.pin : null), Boolean(fetched)));
     }
   } finally { if (tmp) fs.rmSync(tmp, { recursive: true, force: true, ...RETRIED }); }
+}
+
+if (started(import.meta.url)) {
+  const args = inputs();
+  if (args) main(args);
+  else console.log(ownMend`No comparison was made. Mend: give each option once, with a full lowercase commit SHA after --since and a bare repository folder after --fetched.`);
 }
