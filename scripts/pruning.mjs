@@ -5,9 +5,8 @@
 // since the last pruning, and adds the list this prints. The list answers, of each rule of the floor, the modules and
 // the core's own, its AGENTS.md and core-changes/ (#1202), the three questions of pruning-questions.mjs (beside this
 // file; #2407), each from a record: whether it changes what happens (a staged case that failed without it, read by
-// --set and --read; a step of a workflow that runs its check and failed on a pull request, read from GitHub's record of
-// each failed run's jobs and their steps, and from the workflows' steps as the core's own reader of YAML gives them,
-// parse-yaml.mjs; a correction whose line "Rule:" names it), whether it reaches the session when its case comes up (read
+// --set and --read, or a correction whose line "Rule:" names it). GitHub's step counts alone cannot identify
+// which rule mattered. The other questions ask whether it reaches the session when its case comes up (read
 // at a start, its file picked by reading.mjs, its check named in .claude/settings.json or failing on a pull
 // request), and what it costs where it lives (its bytes read in the span, its checks' run time, the bugs against its
 // check, the review rounds its findings caused). It lists each rule that moves or goes, with the question that decided

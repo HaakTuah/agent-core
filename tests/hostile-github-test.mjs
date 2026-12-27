@@ -17,8 +17,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../scripts/core-address.mjs";
 import { TITLE, openIssue } from "../scripts/core-moved.mjs";
-import { RELEASE, fetchCore, hostAccount, ownerOf, releasesIn } from "../scripts/releases.mjs";
-import { elsewhere } from "../scripts/revision.mjs";
+import { RELEASE, fetchCore, hostAccount, inBare, ownerOf, releasesIn } from "../scripts/releases.mjs";
+import { NULL_DEVICE, elsewhere } from "../scripts/revision.mjs";
 import { OWN, held } from "../scripts/release.mjs";
 import { read as runnersRead } from "../scripts/runners.mjs";
 import { line, measure, median, waited } from "../scripts/wait.mjs";
@@ -197,6 +197,14 @@ ok(!/^(?:green|none)$/u.test(checksOf([run("x")], { total_count: "1", state: "fa
   git("checkout", "-q", "-b", "side"); const side = commit("side"); git("checkout", "-q", "main");
   for (const [tag, on] of [["release-1", c1], ["release-2", c2], ["release-3", c1], ["release-4", side], ...["release-01", "release-0", "release-9999999999", "release-7a", ...(process.platform === "win32" ? [] : ["release-<b>"])].map(t => [t, c2])]) git("tag", tag, on);
   git("tag", "-a", "-m", "a tree", "release-5", `${c2}^{tree}`);
+  // An empty graft path can look quiet on Linux but warn on Windows (#3362).
+  const dir = path.join(src, ".git");
+  ok(inBare(dir, ["rev-parse", "--git-path", "info/grafts"]).trim() === NULL_DEVICE,
+    "Git reads grafts from the null device even where an empty path would be silent");
+  let negative;
+  try { inBare(dir, ["merge-base", "--is-ancestor", c2, c1]); } catch (error) { negative = error; }
+  ok(negative?.status === 1 && !negative.code && !negative.signal && negative.stdout === "" && negative.stderr === "",
+    "Git cleanly rejects the newer commit as an ancestor of the older one");
   const bare = path.join(scratch, "bare"), empty = path.join(scratch, "empty"), t0 = Date.now();
   fs.mkdirSync(bare); fs.mkdirSync(empty);
   fetchCore(bare, src);

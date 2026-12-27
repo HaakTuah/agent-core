@@ -286,7 +286,7 @@ if (started(import.meta.url)) {
         console.error(ownMend`FAIL: --condenses needs a whole number of tokens after it. Mend: give where the session's tool shows it condenses, or leave --condenses out for the mark of ` + n(MARK));
         process.exitCode = 2;
       } else if (at >= 0 && Number(given) < MIN_MARK + MARGIN) {
-        console.error(ownMend`FAIL: --condenses ${given} leaves too little room for the hand-over mark, which sits ${n(MARGIN)} below it and may not fall under ${n(MIN_MARK)}. Mend: give where the session's tool shows it condenses, at ${n(MIN_MARK + MARGIN)} or more, or leave --condenses out for the mark of ${n(MARK)}`);
+        console.error(ownMend`FAIL: --condenses ${given} leaves too little room for the hand-over mark, which sits ${n(MARGIN)} below it and may not fall under ${n(MIN_MARK)}. Mend: your tool condenses too early for a hand-over by context. Each time it condenses, reread your hand-off and continue.`);
         process.exitCode = 2;
       } else {
         const now = context(ownRecord(home(), process.env.CLAUDE_CODE_SESSION_ID));

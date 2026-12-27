@@ -54,9 +54,9 @@ const both = { without: { review: stale, other: { verdict: "pass", removal: { ..
 ok([false, true].every(harm => judge(stale, { cases: [review, other], now: both, harm }).answer === "unread"),
   "a verified pass beside an unverified failure leaves a gap");
 const independent = { ...both, fired: { "w#B": 1 }, prevented: { [added]: 1 } };
-ok(show(judge(stale, { now: independent, runs: [["w#B"]] }).sources) === show(["step", "correction"])
+ok(show(judge(stale, { now: independent, runs: [["w#B"]] }).sources) === show(["correction"])
   && judge(stale, { now: independent, runs: [["w#B"]], harm: true }).answer === "unread",
-  "an old failure gets no credit beside independent positives, which still do not apply to rare harm");
+  "only the correction counts beside an old result and step failure, and only for ordinary harm");
 const verified = { verdict: "fail", removal: { ...removal, name: other.name } };
 ok([false, true].every(harm => {
   const now = { without: { review: stale, other: verified } };
@@ -71,10 +71,12 @@ const resultOf = ({ name, inPart }, verdict) => ({ verdict, removal: {
 } });
 const now = { at: "2026-11-01", from: "2026-09-01T00:00:00Z", whole: true, fired: { "w#A": 2 }, prevented: { k: 1 }, without: { a: resultOf(a, "fail"), b: resultOf(b, "pass") } };
 const base = { texts, key: "x", checks: [], runs: [], cases: [], harm: false, now };
-ok(changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]] }).answer === "yes" && changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]] }).why[0] === "2 recorded step failures on pull requests (w#A)",
-  "a failed step counts toward change without attributing it to a particular check");
+const fired = { ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]] };
+ok(changes(fired).answer === "unread" && changes(fired).why[0].includes("2 recorded step failures on pull requests (w#A)")
+  && changes({ ...fired, cases: [b] }).answer === "unread", "a step count cannot identify the rule or allow a no beside a pass");
+ok(show(changes({ ...fired, cases: [a], key: "k" }).sources) === show(["case", "correction"]), "only direct positives count");
 ok(changes({ ...base, key: "k" }).why[0] === "1 correction names it as one that would have prevented it" && changes({ ...base, cases: [a] }).why[0] === "its staged case a failed without it",
-  "so does a rule a correction names, and one whose staged case failed without it");
+  "a correction names a rule and a staged case fails without one");
 const no = changes({ ...base, checks: ["scripts/b.mjs"], runs: [["w#B"]], cases: [b] });
 ok(no.answer === "no" && show(no.why) === show(["its staged case b passed without it", "no recorded step failure from 2026-09-01T00:00:00Z to 2026-11-01 (w#B)", "no correction names it"]),
   "a quiet step, a pass without the rule and no correction show no recorded change", show(no));
@@ -94,8 +96,8 @@ ok(changes(base).answer === "unread" && changes(base).why[0].startsWith("no chec
   "a rule nothing holds is not judged, since a correction, its one record left, can say yes but never alone a no");
 const late = changes({ ...base, checks: ["scripts/b.mjs"], runs: [["w#B"]], now: { ...now, whole: false } });
 ok(late.answer === "unread" && late.why[0] === "step failures before 2026-09-01T00:00:00Z were not counted, or the core's start could not be read from git"
-  && changes({ ...base, checks: ["scripts/a.mjs"], runs: [["w#A"]], now: { ...now, whole: false } }).answer === "yes",
-  "a check that never fired in spans that do not reach back to the core's start is not judged; one that fired in them is", show(late));
+  && changes({ ...fired, now: { ...now, whole: false } }).why.includes(late.why[0]),
+  "an incomplete span remains a gap even with a failed step", show(late));
 const uncertain = changes({ ...quiet, partial: true, now: { ...now, unreadFires: ["w"] } });
 ok(uncertain.answer === "unread" && show(uncertain.why) === show([
   "the workflow history cannot identify every failed step for scripts/b.mjs", "its checks hold it only in part",

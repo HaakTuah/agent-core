@@ -44,14 +44,16 @@ const answer = (span, script) => {
   const checks = ["scripts/" + script + ".mjs"], runs = checks.map(c => stepsOf(c, steps));
   const now = ever([{ at: to, from, recorded: true, prevented: {}, ...span }], from, steps);
   // A whole staged pass would support a no only if the history is clear.
-  return changes({ key: "rule", checks, runs, harm: false, ...wholePass(now, { key: "rule", text: "a rule" }) }).answer;
+  const result = changes({ key: "rule", checks, runs, harm: false, ...wholePass(now, { key: "rule", text: "a rule" }) });
+  if (result.answer === "unread" && runs[0].some(id => now.fired[id] === 1)) return "matched";
+  return result.answer;
 };
 const legacy = { fired: { [shared]: 1 } };
 ok(answer(legacy, "left") === "unread" && answer({ ...legacy, fireRevisions: { [longer]: old } }, "left") === "unread",
   "a retired workflow cannot give its old count to the same key in the shorter one");
-ok(answer({ ...legacy, fireRevisions: { [file]: current } }, "left") === "yes"
-  && answer({ fired: { [file + "#other"]: 1 } }, "left") === "yes", "an explicit origin and an unambiguous old name remain evidence");
-ok(answer({ fired: { [longer + "#other"]: 1 } }, "separate") === "yes",
+ok(answer({ ...legacy, fireRevisions: { [file]: current } }, "left") === "matched"
+  && answer({ fired: { [file + "#other"]: 1 } }, "left") === "matched", "an explicit origin and an unambiguous old name identify a step but leave the rule unjudged");
+ok(answer({ fired: { [longer + "#other"]: 1 } }, "separate") === "matched",
   "a retired path that never held this name leaves one meaning");
 const wrong = wronglyOf([{ created_at: from, user: { login: "own" }, body: "Fired wrongly: " + shared }],
   { owner: "own", from, to, known, steps });
@@ -65,7 +67,7 @@ const run = pull_requests => runsRead({ repo: "a/b", from, to, steps, known,
       created_at: "2026-01-03T00:00:00Z", conclusion: "failure" }] }),
 });
 const agreed = run([pull(old)]);
-ok(agreed.fired[file + "#B"] === 1 && answer(agreed, "x") === "yes" && answer(agreed, "y") === "no",
+ok(agreed.fired[file + "#B"] === 1 && answer(agreed, "x") === "matched" && answer(agreed, "y") === "no",
   "the same workflow on distinct PR and base commits proves the rename");
 for (const [why, pulls] of [
   ["a base-only change", [pull(base)]], ["the head alone", undefined], ["no associated PR", []],
