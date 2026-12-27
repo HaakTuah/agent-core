@@ -12,7 +12,7 @@ import path from "node:path";
 import child, { execFileSync, spawnSync } from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
-import { SCRIPT, git, env, KIT, project, pr, front } from "../scripts/agent-tools-scratch.mjs";
+import { SCRIPT, git, env, KIT, project, pr, front, write } from "../scripts/agent-tools-scratch.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { commitReader, listing, prefetch, textOf } from "../scripts/agent-tools-listing.mjs";
 import { afresh } from "../scripts/agent-tools.mjs";
@@ -44,8 +44,8 @@ function big(files) {
   return dir;
 }
 // The command's run in `dir`, with Node's heap bounded to `heap` megabytes where given: { status, out, seconds }.
-function ran(dir, heap, timeout) {
-  const at = Date.now(), r = spawnSync(process.execPath, [SCRIPT, "checks/licences.json"], { cwd: dir, encoding: "utf8", timeout, maxBuffer: 1 << 28, env: { ...env, ...(heap ? { NODE_OPTIONS: `--max-old-space-size=${heap}` } : {}) } });
+function ran(dir, heap, timeout, variables = {}) {
+  const at = Date.now(), r = spawnSync(process.execPath, [SCRIPT, "checks/licences.json"], { cwd: dir, encoding: "utf8", timeout, maxBuffer: 1 << 28, env: { ...env, ...variables, ...(heap ? { NODE_OPTIONS: `--max-old-space-size=${heap}` } : {}) } });
   return { status: r.status, out: `${r.stdout}${r.stderr}`, seconds: (Date.now() - at) / 1000 };
 }
 const deep = n => { const out = {}; let at = ""; for (let i = 0; i < n; i++) { at += at ? "/d" : "d"; out[`${at}/f.txt`] = "x\n"; } return out; };
@@ -108,6 +108,7 @@ function batches(run, reply = out => out, mode = "--batch") {
     ["bad end", out => { out[out.length - 1] = 0; return out; }],
     ["extra bytes", out => Buffer.concat([out, Buffer.from("extra")])],
     ["wrong id", out => { out.fill(48, 0, 40); return out; }],
+    ["damaged body", out => { out[out.indexOf("original")] ^= 1; return out; }],
     ["refused", () => { throw new Error("refused"); }],
     ["truncated sizes", out => out.subarray(0, out.indexOf(10) + 1), "--batch-check"],
     ["oversize", out => Buffer.from(out.toString().replace("blob 8", "blob 65537")), "--batch-check"],
@@ -149,6 +150,62 @@ for (const bytes of [65536, 65537]) {
       : clean(r) && /as the base held it[^\n]*rev\.md/u.test(r.out),
       `at ${bytes} bytes the inventory ${changed ? "refuses a new entry" : "recognizes a standing entry"}`);
   }
+}
+
+// A listed file that Git cannot supply must not look like an absent one.
+// Intercept the worker's reply inside the command, after the real Git read.
+{
+  const dir = pr(project({ "CLAUDE.md": "@notes.md\n@missing.md\n".padEnd(65537, "x"), "notes.md": "# notes\n" }), { "README.md": "change\n" });
+  ok(clean(ran(dir, 200, MINUTE)), "a readable file with an absent import passes");
+  const refused = ran(dir, 200, MINUTE, { GIT_OBJECTS_TEXT_MAX: "65536" });
+  ok(refused.status === 1 && /FAIL: [^\n]*CLAUDE\.md/u.test(refused.out) && mended(refused.out),
+    "the worker's size limit refuses an incomplete comparison", refused.out);
+  for (const [why, change] of [
+    ["failed", "result.message = { failed: true }"],
+    ["truncated", "reply.body = reply.body.subarray(1)"],
+    ["corrupt", "reply.body[0] ^= 1"],
+  ]) {
+    const probe = `
+      import threads from "node:worker_threads";
+      import { syncBuiltinESMExports } from "node:module";
+      const receive = threads.receiveMessageOnPort;
+      threads.receiveMessageOnPort = port => {
+        const result = receive(port), reply = result?.message;
+        if (reply?.body?.length === 65537) { ${change}; }
+        return result;
+      };
+      syncBuiltinESMExports();
+    `;
+    const r = spawnSync(process.execPath, ["--import", "data:text/javascript," + encodeURIComponent(probe), SCRIPT, "checks/licences.json"],
+      { cwd: dir, encoding: "utf8", env, timeout: MINUTE });
+    ok(r.status === 1 && /FAIL: [^\n]*CLAUDE\.md[^\n]*Mend: /u.test(r.stderr) && mended(r.stderr) && !/^ok /mu.test(r.stdout),
+      `a ${why} reply for a listed file refuses the comparison with a mend`, r.stderr);
+  }
+}
+
+// Count actual process starts on cache misses, including the worker's own.
+{
+  const dir = project(), trace = path.join(scratchDir("agent-tools-"), "git.jsonl"), expected = new Map();
+  for (let i = 0; i < 64; i++) {
+    const body = Buffer.from(`# a${i}\n`.padEnd(65537, "x"));
+    body[body.length - 1] = 255;
+    for (const name of ["one", "two"]) {
+      const file = `.claude/agents/${name}/a${i}.md`;
+      write(dir, file, body);
+      expected.set(file, body.toString("utf8"));
+    }
+  }
+  git(dir, "add", ".claude");
+  git(dir, "commit", "-q", "-m", "legacy text");
+  pr(dir, { "README.md": "change\n" });
+  const r = ran(dir, 200, MINUTE, { GIT_TRACE2_EVENT: trace });
+  const starts = fs.readFileSync(trace, "utf8").trim().split("\n").map(line => JSON.parse(line)).filter(e => e.event === "start");
+  const readers = starts.filter(e => e.argv.includes("cat-file")).length;
+  ok(clean(r) && readers > 0 && readers < 16 && starts.length < 100,
+    `128 oversized files with non-UTF-8 bytes share readers (${readers} cat-file, ${starts.length} Git starts)`, r.out.slice(0, 300));
+  afresh();
+  const { read } = commitReader(dir, "HEAD");
+  ok([...expected].every(([file, text]) => read(file) === text), "each alias decodes the original Git bytes");
 }
 
 // Exactly fill the cache with distinct texts, then cross it. Check work as

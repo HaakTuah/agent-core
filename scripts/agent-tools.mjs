@@ -220,6 +220,7 @@ export function printed(root, file, opts) {
   // (the base read once a run, for both)
   const base = opts?.base === undefined ? baseOf(root) : opts.base;
   const { fail, notes } = run(root, file, { ...opts, base }), partly = partlyUnread(root, base);
+  for (const { unread } of listings.values()) if (unread) fail.push(unread);
   const lines = [...(partly ? [["out", `${opener("warning")}${partly}`]] : []), ...notes.map(n => ["out", `note ${logged(n)}`]), ...fail.map(f => ["err", `FAIL: ${logged(f)}`]),
     ["out", fail.length ? `${fail.length} of the agent's own tools not as floor topic 15 asks` : "ok   every tool the project configures for its agents is listed"]];
   return { lines, status: fail.length ? 1 : 0 };

@@ -2,10 +2,12 @@
 // its links share), and what a path holds in a commit: its entry, its kind, whether it is a file, a link or a library's.
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { textAt, exactPath, objectAt as objectIn } from "./git-objects.mjs";
+import { textAt, exactPath, objectAt as objectIn, originalBlob } from "./git-objects.mjs";
+import { own } from "./own-mend.mjs";
+import { show } from "./agent-tools-entries.mjs";
 import { parentFolders } from "./rule-files.mjs";
 import { guardProcess } from "./revision.mjs";
-import { gitExec, gitSync } from "./git-entry.mjs";
+import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
 // A commit's files as its one listing holds them, nothing followed: what a path is (reached()), a file's text, the names
@@ -98,28 +100,30 @@ export function textOf(root, rev, at) {
   return held === undefined ? keep(texts, key, textAt(root, rev, at)) : held;
 }
 
-// A comparison needs the listed object even when it fell outside a batch.
-// Check the path reader's answer against Git's blob id. A replacement or a
-// lossy UTF-8 decoding needs the original bytes, kept out of the path cache.
+// Verify the original bytes before decoding, which can lose information.
 function matches(id, body) {
   return createHash(id.length === 64 ? "sha256" : "sha1")
-    .update(`blob ${Buffer.byteLength(body)}\0`).update(body).digest("hex") === id;
+    .update(`blob ${body.length}\0`).update(body).digest("hex") === id;
+}
+function originals(root) {
+  if (!byRoot.has(root)) byRoot.set(root, new Map());
+  return byRoot.get(root);
 }
 export function committedText(root, rev, at) {
-  const id = listing(root, rev).ids.get(at);
-  if (!id) return null;
-  const cached = byRoot.get(root)?.get(id);
+  const l = listing(root, rev), id = l.ids.get(at);
+  if (id === undefined) return null;
+  const cache = originals(root), cached = cache.get(id);
   if (cached !== undefined) return cached;
-  const text = textOf(root, rev, at);
-  if (text !== null && matches(id, text)) return text;
-  const got = gitSync(["--no-replace-objects", "cat-file", "blob", id], {
-    cwd: root, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"],
-  });
-  return !got.error && got.status === 0 && matches(id, got.stdout) ? got.stdout.toString("utf8") : null;
+  const body = originalBlob(root, id);
+  if (body && matches(id, body)) return keep(cache, id, body.toString("utf8"));
+  // An incomplete comparison cannot establish a baseline, even if both
+  // commits have the same gap. Report it independently of the findings.
+  l.unread ??= own`git could not verify ${show(at)} at ${show(rev)} for the agent inventory. Mend: restore the complete Git objects and retry with files of at most 256 MiB`;
+  return null;
 }
 
 // Allow room for a full object id, type, size and line ends per body.
-// Any error leaves those paths to textOf()'s individual read.
+// Any error leaves those objects to the individual reader.
 function batch(root, mode, ids) {
   try {
     return gitExec(["--no-replace-objects", "cat-file", mode, "--buffer"], {
@@ -138,7 +142,9 @@ function bodies(root, cache, entries) {
   for (const { id, size } of entries) {
     const header = `${id} blob ${size}\n`, start = offset + header.length, end = start + size;
     if (out[end] !== 10 || out.toString("utf8", offset, start) !== header) return;
-    complete.push([id, out.subarray(start, end)]);
+    const body = out.subarray(start, end);
+    if (!matches(id, body)) return;
+    complete.push([id, body]);
     offset = end + 1;
   }
   if (offset !== out.length) return;
@@ -146,7 +152,7 @@ function bodies(root, cache, entries) {
 }
 
 // UTF-8 byte length bounds decoded code units. Reserve bytes before asking for
-// bodies, charge actual text lengths afterwards, and leave larger files to textOf().
+// bodies, charge actual text lengths afterwards, and leave larger files to the worker.
 function fetchFitting(root, cache, ids) {
   const lines = batch(root, "--batch-check", ids)?.toString("utf8").split("\n");
   if (!lines || lines.pop() !== "" || lines.length !== ids.length) return;
@@ -169,8 +175,7 @@ function fetchFitting(root, cache, ids) {
 
 export function prefetch(root, rev, paths) {
   const l = listing(root, rev), pending = new Map(), want = new Set();
-  if (!byRoot.has(root)) byRoot.set(root, new Map());
-  const cache = byRoot.get(root);
+  const cache = originals(root);
   for (const at of paths) {
     if (!l.blobs.has(at) && !l.linked.has(at)) continue;
     const key = textKey(root, rev, at), id = l.ids.get(at);
