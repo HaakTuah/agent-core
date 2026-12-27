@@ -72,16 +72,32 @@ ok(standingStill({ queue, closed, pulls: [old], notices: [], now, latest: "2026-
 {
   const repo = "o/r", sha = n => String(n).padStart(40, "0"), row = `[7,"t","lane/x","${sha(1)}","o/r",false,"",[]]`;
   const pullsOf = commits => openPulls(repo, route => route.includes("/pulls?") ? row : commits[route.split("/commits/")[1]] ?? "");
+  const report = pull => print(stalled([pull], Date.parse("2026-11-28T00:00:00Z"), 3), 1, 3);
+  const unread = "; could not read the next step from the newest non-merge commit";
   let got = pullsOf({ [sha(1)]: "2026-11-27T10:00:00Z\nWrite x\n\nNext: y\n" })[0];
   ok(got.at === "2026-11-27T10:00:00Z" && got.message === "Write x\n\nNext: y\n" && namesNext(got.message), "a pull request's newest commit: its time, and its whole message, not its first line");
   got = pullsOf({ [sha(1)]: "2026-11-27T12:00:00Z 2 " + sha(2) + "\nMerge main into lane", [sha(2)]: "2026-11-27T10:00:00Z 1 " + sha(3) + "\nWrite x\n\nNext: y" })[0];
   ok(got.at === "2026-11-27T12:00:00Z" && namesNext(got.message) && got.message.startsWith("Write x"), "a merge of the base as the newest commit: its time stands, the message is the newest commit's that is no merge", JSON.stringify(got));
+  ok(report(got).endsWith("no hand-off note"), "a step read past a merge clears the warning");
   const chain = {}, asked = [];
   for (let i = 1; i <= MERGES_SKIPPED + 5; i++) chain[sha(i)] = `2026-11-27T12:00:00Z 2 ${sha(i + 1)}\nMerge`;
   got = openPulls(repo, route => (asked.push(route), route.includes("/pulls?") ? row : chain[route.split("/commits/")[1]] ?? ""))[0];
   ok(!namesNext(got.message) && asked.length === 1 + MERGES_SKIPPED + 1, "a long run of merges is stepped back over only so far, and names no step", `${asked.length}`);
+  ok(report(got).endsWith(unread), "a merge at the read limit leaves the step unknown");
+  chain[sha(MERGES_SKIPPED + 1)] = "2026-11-27T10:00:00Z 1 " + sha(99) + "\nNext: review";
+  ok(report(pullsOf(chain)[0]).endsWith("no hand-off note"), "a step at the last allowed read still counts");
   got = openPulls(repo, route => { if (route.includes("/pulls?")) return row; if (route.endsWith(sha(1))) return "2026-11-27T12:00:00Z 2 " + sha(2) + "\nMerge"; throw new Error("rate limit"); })[0];
   ok(got.at === "2026-11-27T12:00:00Z" && got.message === "Merge", "a parent that cannot be read ends the stepping back, the message read so far standing");
+  ok(report(got).endsWith(unread), "a failed parent read does not prove the step missing");
+  const merge = "2026-11-27T12:00:00Z 2 " + sha(2) + "\nNext: ignore this merge";
+  const broken = pullsOf({ [sha(1)]: merge, get [sha(2)]() { throw new Error("rate limit"); } });
+  ok(report(broken[0]).endsWith(unread), "a merge's own step cannot hide a failed parent read");
+  for (const parent of ["", "2026-11-27T10:00:00Z 2 bad\nNext: wrong", "2026-11-27T10:00:00Z x " + sha(3) + "\nNext: wrong"])
+    ok(report(pullsOf({ [sha(1)]: merge, [sha(2)]: parent })[0]).endsWith(unread), `an invalid parent cannot supply a step: ${JSON.stringify(parent)}`);
+  ok(report(pullsOf({ [sha(1)]: merge, [sha(2)]: "2026-11-27T10:00:00Z 0\nStart" })[0]).endsWith("names no next step"),
+    "a readable root without a step overrides the merge's suggestion");
+  ok(report(pullsOf({ [sha(1)]: "2026-11-27T12:00:00Z 1 " + sha(2) + "\nNext: review" })[0]).endsWith("no hand-off note"),
+    "a readable non-merge head with a step needs no warning");
   let threw = false;
   try { openPulls(repo, route => { if (route.includes("/pulls?")) return row; throw new Error("no"); }); } catch { threw = true; }
   ok(threw, "the head commit that cannot be read still throws, as before");

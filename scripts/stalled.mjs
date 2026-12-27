@@ -92,11 +92,16 @@ export function stalled(pulls, now, hours, states = null) {
 // A title or a branch's name as it may be printed: no control characters.
 const plain = text => String(text ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ");
 
+function nextNotice(lane) {
+  if (lane.stepUnread) return "; could not read the next step from the newest non-merge commit";
+  return namesNext(lane.message) ? "" : "; its newest commit that is no merge names no next step";
+}
+
 export function print(lanes, open, hours, given = []) {
   const said = given.length ? [`As the way reports, not judged by the clock: ${given.length} of ${open} open`, ...given.map(l => `  #${l.number} ${plain(l.ref)}: ${l.state} (${plain(l.title)})`)] : [];
   if (!lanes.length) return [`No lane stalled: ${open} open, none ${given.length ? "of the rest " : ""}without a push for over ${hours} h.`, ...said].join("\n");
   return [`Stalled, no push for over ${hours} h: ${lanes.length} of ${open} open`,
-    ...lanes.map(l => `  #${l.number} ${plain(l.ref)}: ${l.waited.toFixed(1)} h since ${l.at} (${plain(l.title)})${handedOff(l.body) ? "" : "; no hand-off note"}${namesNext(l.message) ? "" : "; its newest commit that is no merge names no next step"}`), ...said].join("\n");
+    ...lanes.map(l => `  #${l.number} ${plain(l.ref)}: ${l.waited.toFixed(1)} h since ${l.at} (${plain(l.title)})${handedOff(l.body) ? "" : "; no hand-off note"}${nextNotice(l)}`), ...said].join("\n");
 }
 
 // Whether work went on in the last `hours` (a day by default) at `now`: a push to a pull request of the repository's
@@ -126,7 +131,7 @@ const openRoute = repo => `repos/${repo}/pulls?state=open`;
 // A missing body projects as false. GitHub's explicit null says the pull request has no description.
 const PULL_ROW = '[.number, .title, .head.ref, .head.sha, .head.repo.full_name, .draft, (if has("body") then .body else false end), (.labels | if type == "array" then map(if type == "object" then .name else null end) else null end), .base.ref, .base.repo.default_branch]';
 
-// For each local branch, keep the listed head's time and the latest non-merge message for Next:.
+// Keep the head's time and the last message read. Only a known non-merge can settle Next:.
 // Only the unbroken first-parent links witnessed on those same reads can prove an older hand-off.
 export function openPulls(repo, api) {
   const pulls = paged(api, openRoute(repo), `.[] | ${PULL_ROW} + [.base.sha] | @json`, OPEN_PAGES)
@@ -150,6 +155,7 @@ function newestCommit(p, repo, api) {
     if (step === 0) p.at = at;
     if (p.firstParents.length === step && actual === sha && ["1", "2"].includes(parents) && aCommit(first)) p.firstParents.push(first);
     p.message = message.join("\n");
+    p.stepUnread = parents !== "0" && parents !== "1";
     if (!(Number(parents) >= 2) || !aCommit(first)) break;
     sha = first;
   }
