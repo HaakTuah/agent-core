@@ -182,7 +182,7 @@ export function list(input) {
     reading(p, now, seen),
     ...(goes.length ? [] : ["- Nothing moves or goes."]),
     "- A yes on reach means possible delivery. The hook lookup reads only Claude settings. A script path alone cannot show whether a hook ran, delivered the rule, intervened or changed an outcome. It says nothing about coverage on other providers.",
-    "- A failed step counts toward change. A shared step cannot identify which check failed. An intervention alone cannot show harm prevented. Silence cannot rule out deterrence. Compare the outcome with and without the rule in staged cases and examine what correction reports attribute to it. Say where the benefit remains unknown.",
+    "- A workflow match covers every step. A script match means a command mentions it. A shared step cannot identify which check failed. Step counts alone leave the rule's effect unknown. An intervention alone cannot show harm prevented. Silence cannot rule out deterrence. Compare staged outcomes with and without the rule and examine what corrections attribute to it. Say where the benefit remains unknown.",
     ...(refs ? decisions(rows, refs, now, numbers) : rows.map(x => lineOf(x.r, x, numbers[x.r.key], now))),
     `- Stays: ${stays} rule${stays === 1 ? "" : "s"} read on need with a yes for both change and reach and no recorded check cost, however rare the case.`,
     ...checks,
