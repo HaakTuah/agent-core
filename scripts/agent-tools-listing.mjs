@@ -73,52 +73,94 @@ export function libraryHolds(root, rev, library, rest) {
 // (each library's module repository, and whether it holds a commit, git asked once a run for each hook that reads there)
 export const modules = new Map();
 const once = (key, ask) => { if (!modules.has(key)) modules.set(key, ask()); return modules.get(key); };
-// What a commit holds at a path as text, as git-objects.mjs's textAt() gives it (null where it holds no file there), asked
-// of git once for each path in a run, and for many paths at once by prefetch(), so that a tree of thousands of files costs
-// a few git calls and not one for each file (#696). A text longer than TEXT_KEPT, or past the bytes kept in all, is not
-// kept, so what stays in memory is bounded and such a file is asked again as before.
+// A path read alone can see a replacement object or fail. Share only complete,
+// unreplaced Git bodies within one repository, and only for paths prefetched.
 export const texts = new Map();
-const TEXT_KEPT = 1 << 16, TEXT_ALL = 1 << 26, BATCH = 4096;
+const byRoot = new Map();
+const TEXT_KEPT = 1 << 16, TEXT_ALL = 1 << 26, BATCH = 4096, BODY_BYTES = 1 << 22;
 let textsHeld = 0;
-export const forgetTexts = () => { texts.clear(); textsHeld = 0; };
+export const forgetTexts = () => { texts.clear(); byRoot.clear(); textsHeld = 0; };
 const textKey = (root, rev, at) => `${root}\0${rev}\0${at}`;
-function keep(key, text) {
-  if (text !== null && (text.length > TEXT_KEPT || textsHeld + text.length > TEXT_ALL)) return text;
+function keep(cache, key, text) {
+  if (text !== null && (text.length > TEXT_KEPT || textsHeld + text.length > TEXT_ALL)) {
+    // Remember the reader even when its answer is too large. A later prefetch
+    // of this path must not substitute an alias's unreplaced object.
+    cache.set(key, undefined);
+    return text;
+  }
   if (text !== null) textsHeld += text.length;
-  texts.set(key, text);
+  cache.set(key, text);
   return text;
 }
 export function textOf(root, rev, at) {
-  const key = textKey(root, rev, at);
-  return texts.has(key) ? texts.get(key) : keep(key, textAt(root, rev, at));
+  const key = textKey(root, rev, at), held = texts.get(key);
+  return held === undefined ? keep(texts, key, textAt(root, rev, at)) : held;
 }
-// The texts of the files and links `paths` of the commit `rev` hold, one `git cat-file --batch` for each BATCH of them, asked
-// by the objects the commit's listing names (as the rest of this check reads it, replace objects unread, and with no walk of
-// a folder of thousands of names for each), kept for textOf(). A path the listing holds no file or link at is left to
-// textOf(); so is any answer but a blob's, a refusal, and a reply that does not parse to its end, which textOf() asks git of
-// that path alone, as it did.
-export function prefetch(root, rev, paths) {
-  const l = listing(root, rev), want = [...new Set(paths)].filter(at => (l.blobs.has(at) || l.linked.has(at)) && !texts.has(textKey(root, rev, at)));
-  for (let from = 0; from < want.length; from += BATCH) {
-    const chunk = want.slice(from, from + BATCH);
-    let out;
-    // This call sends the whole batch and waits for EOF, so Git need not flush after every object.
-    try { out = gitExec(["--no-replace-objects", "cat-file", "--batch", "--buffer"], { cwd: root, input: `${chunk.map(at => l.ids.get(at)).join("\n")}\n`, maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "ignore"] }); } catch { continue; }
-    const got = [];
-    let at = 0;
-    for (const name of chunk) {
-      const end = out.indexOf(10, at);
-      if (end < 0) break;
-      const head = out.subarray(at, end).toString("utf8"), found = /^[0-9a-f]{40,64} (\w+) (\d+)$/u.exec(head), size = Number(found?.[2]);
-      if (found) {
-        if (end + 1 + size >= out.length) break;
-        if (found[1] === "blob") got.push([name, out.subarray(end + 1, end + 1 + size).toString("utf8")]);
-        at = end + 2 + size;
-      } else if (head === `${l.ids.get(name)} missing`) at = end + 1; else break;
-    }
-    // (a reply read to its end, each answer in the order asked, is the one kept)
-    if (at === out.length) for (const [name, text] of got) keep(textKey(root, rev, name), text);
+
+// Allow room for a full object id, type, size and line ends per body.
+// Any error leaves those paths to textOf()'s individual read.
+function batch(root, mode, ids) {
+  try {
+    return gitExec(["--no-replace-objects", "cat-file", mode, "--buffer"], {
+      cwd: root, input: ids.join("\n") + "\n", maxBuffer: BODY_BYTES + 80 * BATCH, stdio: ["pipe", "pipe", "ignore"],
+    });
+  } catch { return null; }
+}
+
+// Require the whole ordered reply, including each final newline, before
+// admitting any body. Even a truncation between objects loses the batch.
+function bodies(root, cache, entries) {
+  const out = batch(root, "--batch", entries.map(e => e.id));
+  if (!out) return;
+  const complete = [];
+  let offset = 0;
+  for (const { id, size } of entries) {
+    const header = `${id} blob ${size}\n`, start = offset + header.length, end = start + size;
+    if (out[end] !== 10 || out.toString("utf8", offset, start) !== header) return;
+    complete.push([id, out.subarray(start, end)]);
+    offset = end + 1;
   }
+  if (offset !== out.length) return;
+  for (const [id, body] of complete) keep(cache, id, body.toString("utf8"));
+}
+
+// UTF-8 byte length bounds decoded code units. Reserve bytes before asking for
+// bodies, charge actual text lengths afterwards, and leave larger files to textOf().
+function fetchFitting(root, cache, ids) {
+  const lines = batch(root, "--batch-check", ids)?.toString("utf8").split("\n");
+  if (!lines || lines.pop() !== "" || lines.length !== ids.length) return;
+  let entries = [], bytes = 0;
+  for (const [i, id] of ids.entries()) {
+    const found = /^([0-9a-f]{40,64}) blob (\d+)$/u.exec(lines[i]);
+    if (!found || found[1] !== id) continue;
+    const size = Number(found[2]);
+    if (size > TEXT_KEPT || textsHeld + bytes + size > TEXT_ALL) continue;
+    if (bytes + size > BODY_BYTES) {
+      bodies(root, cache, entries);
+      entries = [];
+      bytes = 0;
+    }
+    entries.push({ id, size });
+    bytes += size;
+  }
+  if (entries.length) bodies(root, cache, entries);
+}
+
+export function prefetch(root, rev, paths) {
+  const l = listing(root, rev), pending = new Map(), want = new Set();
+  if (!byRoot.has(root)) byRoot.set(root, new Map());
+  const cache = byRoot.get(root);
+  for (const at of paths) {
+    if (!l.blobs.has(at) && !l.linked.has(at)) continue;
+    const key = textKey(root, rev, at), id = l.ids.get(at);
+    if (texts.has(key)) continue;
+    pending.set(key, id);
+    if (!cache.has(id)) want.add(id);
+  }
+  const ids = [...want];
+  for (let from = 0; from < ids.length && textsHeld < TEXT_ALL; from += BATCH)
+    fetchFitting(root, cache, ids.slice(from, from + BATCH));
+  for (const [key, id] of pending) if (cache.has(id)) texts.set(key, cache.get(id));
 }
 // The path a walk at a commit reached, and what it is there: the checkout's root, which no listing names (as a link to
 // ".." from a folder at the root leads to), and any folder a "tree", a file a "blob", anything else a submodule's.

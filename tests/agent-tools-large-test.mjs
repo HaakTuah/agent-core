@@ -9,10 +9,11 @@
 import { batched, FILES, MINUTE } from "./agent-tools-work.mjs";
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync, spawnSync } from "node:child_process";
+import child, { execFileSync, spawnSync } from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
 import { scratchDir, tally } from "../scripts/scratch-core.mjs";
-import { SCRIPT, git, env, KIT } from "../scripts/agent-tools-scratch.mjs";
-import { listing } from "../scripts/agent-tools-listing.mjs";
+import { SCRIPT, git, env, KIT, project, pr } from "../scripts/agent-tools-scratch.mjs";
+import { listing, prefetch, textOf } from "../scripts/agent-tools-listing.mjs";
 import { afresh } from "../scripts/agent-tools.mjs";
 
 const { ok, done } = tally();
@@ -42,12 +43,128 @@ function big(files) {
   return dir;
 }
 // The command's run in `dir`, with Node's heap bounded to `heap` megabytes where given: { status, out, seconds }.
-function ran(dir, heap) {
-  const at = Date.now(), r = spawnSync(process.execPath, [SCRIPT, "checks/licences.json"], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 28, env: { ...env, ...(heap ? { NODE_OPTIONS: `--max-old-space-size=${heap}` } : {}) } });
+function ran(dir, heap, timeout) {
+  const at = Date.now(), r = spawnSync(process.execPath, [SCRIPT, "checks/licences.json"], { cwd: dir, encoding: "utf8", timeout, maxBuffer: 1 << 28, env: { ...env, ...(heap ? { NODE_OPTIONS: `--max-old-space-size=${heap}` } : {}) } });
   return { status: r.status, out: `${r.stdout}${r.stderr}`, seconds: (Date.now() - at) / 1000 };
 }
 const deep = n => { const out = {}; let at = ""; for (let i = 0; i < n; i++) { at += at ? "/d" : "d"; out[`${at}/f.txt`] = "x\n"; } return out; };
 const clean = r => r.status === 0 && /^ok /mu.test(r.out) && !/FAIL/u.test(r.out);
+
+// Observe the actual Git bodies, including ones fetched but never used. A damaged
+// answer must leave every path in that batch to the ordinary reader.
+function batches(run, reply = out => out, mode = "--batch") {
+  const exec = child.execFileSync, ids = [];
+  let largest = 0;
+  child.execFileSync = (file, args, options) => {
+    const out = exec(file, args, options);
+    if (file !== "git" || !args.includes("cat-file") || !args.includes(mode)) return out;
+    ids.push(...options.input.toString().trimEnd().split("\n"));
+    largest = Math.max(largest, out.length);
+    return reply(out);
+  };
+  syncBuiltinESMExports();
+  try { run(); } finally { child.execFileSync = exec; syncBuiltinESMExports(); }
+  return { ids, largest };
+}
+
+// One object shared between paths, links and commits, but never between repositories.
+{
+  const text = "# a1\n".padEnd(4096, "x");
+  const files = { a: text, b: text, plain: "a", link: { link: "a" }, empty: "", utf: "é\0中\n" };
+  const dirs = [big(files), big(files)];
+  afresh();
+  const { ids } = batches(() => {
+    for (const dir of dirs) for (const rev of ["main", "HEAD"]) {
+      prefetch(dir, rev, [...Object.keys(files), "a", "missing", "README.md"]);
+      const read = at => textOf(dir, rev, at);
+      ok(read("a") === text && read("b") === text && read("link") === "a" && read("plain") === "a"
+        && read("empty") === "" && read("utf") === files.utf && read("missing") === null
+        && read("README.md") === (rev === "main" ? "a\n" : "b\n"), "read the exact texts and absence at each revision");
+    }
+  });
+  ok(ids.length === 12 && new Set(ids).size === 6, "fetch each distinct Git body once per repository", ids.length);
+
+  const absent = big({}), id = git(dirs[0], "rev-parse", "HEAD:a");
+  const tree = execFileSync("git", ["mktree", "--missing"], {
+    cwd: absent, env, input: `100644 blob ${id}\ta\n`, encoding: "utf8",
+  }).trim();
+  const rev = git(absent, "commit-tree", tree, "-m", "a missing object");
+  prefetch(absent, rev, ["a"]);
+  ok(textOf(absent, rev, "a") === null, "a missing object stays unread even if another repository has its text");
+}
+
+{
+  const dir = big({ a: "original", b: "next", other: "replaced", alias: "original" });
+  // A path read alone uses Git's replacement. A prefetched object never does.
+  git(dir, "replace", git(dir, "rev-parse", "HEAD:a"), git(dir, "rev-parse", "HEAD:other"));
+  const read = at => textOf(dir, "HEAD", at);
+  afresh();
+  prefetch(dir, "HEAD", ["a"]);
+  ok(read("a") === "original" && read("alias") === "replaced", "only a prefetched path uses the unreplaced object");
+  for (const [why, damage, mode] of [
+    ["truncated", out => out.subarray(0, out.indexOf("original\n") + 9)],
+    ["bad end", out => { out[out.length - 1] = 0; return out; }],
+    ["extra bytes", out => Buffer.concat([out, Buffer.from("extra")])],
+    ["wrong id", out => { out.fill(48, 0, 40); return out; }],
+    ["refused", () => { throw new Error("refused"); }],
+    ["truncated sizes", out => out.subarray(0, out.indexOf(10) + 1), "--batch-check"],
+    ["oversize", out => Buffer.from(out.toString().replace("blob 8", "blob 65537")), "--batch-check"],
+    ["non-blob", out => Buffer.from(out.toString().replace("blob", "tree")), "--batch-check"],
+  ]) {
+    afresh();
+    const { ids } = batches(() => prefetch(dir, "HEAD", ["a", "b"]), damage, mode);
+    ok(ids.length === 2 && read("a") === "replaced" && read("b") === "next",
+      `batch fallback (${why}) reads the first path individually`);
+  }
+}
+
+// A previous path read must still win when an alias fills the shared cache,
+// even when the replacement itself was too long to keep.
+for (const replaced of ["short", "x".repeat(65537)]) {
+  const dir = big({ a: "original", b: "original", other: replaced });
+  git(dir, "replace", git(dir, "rev-parse", "HEAD:a"), git(dir, "rev-parse", "HEAD:other"));
+  afresh();
+  const first = textOf(dir, "HEAD", "a");
+  prefetch(dir, "main", ["b"]);
+  prefetch(dir, "HEAD", ["a"]);
+  ok(first === replaced && textOf(dir, "HEAD", "a") === replaced && textOf(dir, "main", "b") === "original",
+    `a ${replaced.length}-character replacement stays specific to the path already read`);
+}
+
+// Exactly fill the cache with distinct texts, then cross it. Check work as
+// well as the CLI's heap: a batch held outside the JS heap also costs memory.
+{
+  const file = i => `.claude/agents/a${i}.md`;
+  const body = (i, size) => `# a${i}\n`.padEnd(size, "x");
+  const limit = 65536, paths = Array.from({ length: 1024 }, (_, i) => file(i));
+  const files = Object.fromEntries(paths.map((at, i) => [at, body(i, limit)]));
+  files[file("large")] = body(1024, limit + 1);
+  files[file("alias")] = files[file("large")];
+  files[file("last")] = body(1025, limit - 1);
+  const dir = pr(project(files), { "README.md": "next\n" });
+  const r = ran(dir, 200, MINUTE);
+  ok(clean(r), "large agent files fit a 200 MB heap and finish within the resource limit", r.out.slice(0, 300));
+  afresh();
+  const { ids, largest } = batches(() => {
+    for (const rev of ["HEAD^1", "HEAD"]) {
+      prefetch(dir, rev, [file("large"), ...paths, file("alias"), file("last")]);
+      ok(Object.keys(files).every(at => textOf(dir, rev, at) === files[at]), "read all texts at and across both cache limits");
+    }
+  });
+  const wanted = new Set(paths.map(at => listing(dir, "HEAD").ids.get(at)));
+  ok(ids.length === paths.length && new Set(ids).size === paths.length && ids.every(id => wanted.has(id))
+    && largest <= 8 * 1024 * 1024, "bound each reply and fetch only the bodies that fit, once", `${ids.length} bodies, ${largest} bytes`);
+  afresh();
+  git(dir, "replace", git(dir, "rev-parse", "HEAD:" + file("large")), git(dir, "rev-parse", "HEAD:README.md"));
+  const readLarge = () => textOf(dir, "HEAD", file("large"));
+  prefetch(dir, "HEAD", [file("large")]);
+  const first = readLarge();
+  prefetch(dir, "HEAD", paths);
+  prefetch(dir, "HEAD", [file("large"), file("alias")]);
+  ok(first === "next\n" && readLarge() === first && textOf(dir, "HEAD", file("alias")) === first,
+    "both paths of an oversized object stay on the path reader across subsequent batches");
+  afresh();
+}
 
 // ---- a path of many folders: the memory of reading it does not grow with the cube of its depth ----
 // (the heap is held to 200 MB; a path of 1,500 folders, a file on each, needed more than 1.5 GB before the fix, the
