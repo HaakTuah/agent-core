@@ -143,13 +143,23 @@ function proseUnits(text) {
 // Markdown drops quote markers and joins wrapped lines. Locate its words in the
 // original index so a list number or neighbouring prose never becomes part of a title.
 function sectionSpans(source, text, units) {
-  const md = markdownNow(text), starts = new Map(), refs = new Map();
-  units.forEach(({ line }, at) => { if (!starts.has(line - 1)) starts.set(line - 1, at); });
+  const md = markdownNow(text), refs = new Map();
+  // The first indexed word on or after a Markdown line, even if that line is
+  // punctuation alone. Markdown counts lines from zero and the index from one.
+  function start(line) {
+    let lo = 0, hi = units.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (units[mid].line <= line) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
   const matches = (words, at) => words.every((w, i) => w.t === units[at + i]?.t);
   function span(anchor) {
     const words = proseUnits(anchor.title);
     let found;
-    for (let at = starts.get(anchor.from); units[at]?.line === anchor.from + 1; at++) {
+    for (let at = start(anchor.from); units[at]?.line === anchor.from + 1; at++) {
       if (!matches(words, at)) continue;
       if (found) return; // the parser gives the line, not which occurrence
       found = { start: at, end: at + words.length };
@@ -158,8 +168,8 @@ function sectionSpans(source, text, units) {
   }
   for (const b of md.blocks) {
     const block = b.text;
-    let at = starts.get(b.i), cursor = 0;
-    if (at === undefined || !matches(proseUnits(block), at)) continue;
+    let at = start(b.i), cursor = 0;
+    if (!matches(proseUnits(block), at)) continue;
     for (const group of pointersIn(block)) {
       const path = group.find(a => a.file)?.file, title = group.find(a => a.title)?.title;
       if (group.length !== 2 || !path || !title) continue;

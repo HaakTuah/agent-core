@@ -191,7 +191,13 @@ try {
   ok(r.status === 0 && /no new copies \(0 old/.test(r.out), "a wrapped block quote names a wrapped heading", r.out);
   r = refs(`> See ${pointer}`, `> Read ${pointer}`);
   ok(r.status === 0 && /no new copies \(0 old/.test(r.out), "a block quote keeps the reference at its actual position", r.out);
+  r = refs("(\n" + pointer + ")", "Read " + pointer);
+  ok(r.status === 0 && /no new copies \(0 old/.test(r.out), "a paragraph can open on punctuation alone", r.out);
+  r = refs("See below.\n\n> (\n> [\n> " + pointer + "])", "Read " + pointer);
+  ok(r.status === 0 && /no new copies \(0 old/.test(r.out), "the quote's first word can follow several lines of punctuation", r.out);
   for (const [why, one, two, rule] of [
+    ["a shared word before the opening line", "Read\n\n(\n" + pointer + ")", "Read " + pointer, anchor],
+    ["a shared word after the closing mark", "(\n" + pointer + ") now", "Read " + pointer + " now", anchor],
     ["a shared word in a quote", `> Read ${pointer}`, `Read ${pointer}`, anchor],
     ["a shared word after a numbered lead", quoted + " now", "", `1. **${long}** now`],
     ["a shared word after a wrapped heading", quoted + " now", "", wrapped + "\nnow"],
