@@ -6,8 +6,8 @@ Finish the most at full quality and least lifetime cost.
 
 - **The work never waits** (floor rule 14). Do approved work and reasonably necessary implementation,
   fixes and support. Recheck affected proof. Renew consent only as scope or binding terms require. Keep holds.
-  Silence grants nothing. Before asking or notifying the owner use "Owner decisions" (`tasks/tools.md`).
-  Wake only for concrete expected change or necessary work. Give readings and grounds under
+  Silence grants nothing. Before owner contact use "Owner decisions" (`tasks/tools.md`).
+  Wake only for concrete expected change or necessary work. Justify readings under
   "Readings taken" in the *report*. Nothing changes it. Reason: asking twice stalls work. Held in part by reading tests.
 - **A question from the owner is a question:** answer it; act on it when the owner says so.
 - **Run independent work concurrently** if faster without lower quality or higher expected
@@ -20,8 +20,9 @@ Finish the most at full quality and least lifetime cost.
   Weigh upkeep and access (`tasks/choices.md`).
 - **A need is stated in numbers where there is one:** in feature tasks quantify speed, size or memory
   needs users feel. Invent none. Unstated needs hide misses.
-- **Read little, print little.** Be as brief as readers' knowledge and access reliably allow.
-  Prefer changes and source links. Keep requirements, authority, judgment and uncertainty.
+- **Read little, print little.** Be as brief as readers' knowledge and access allow.
+  Prefer changes and source links owners can skip. Keep requirements, authority,
+  judgment and uncertainty.
   Prefer deterministic execution for mechanical work (setup, checks). On repeats or
   before assigning work use `tasks/helpers.md`. Recheck on relevant input or assumption changes.
   Read only what tasks name (*large file* matches only). Scripts show summaries and

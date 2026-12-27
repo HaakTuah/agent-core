@@ -143,7 +143,8 @@ Pick any eligible tool still tied.
   Reason: builders once stopped unseen with days left. Held in part by `scripts/stalled.mjs`, which flags
   a day without a push or merge despite available lines and no such notice from the owner's account.
 - **One yes covers a whole job**. Deliver the approved roadmap as working, integrated software.
-  Report outcomes where you work. Use "Owner decisions" (`tasks/tools.md`) before escalation.
+  Report outcomes where you work. Use "Owner decisions" (`tasks/tools.md`)
+  for plain replies to owners or escalation.
   - Show each delay's dependency and evidence (failure, demonstrated inability, binding
     platform limit, mandatory procedure, material risk or owner instruction). Try safe
     authorised operations. Preferences alone, speculation and missing optional capabilities
@@ -152,8 +153,8 @@ Pick any eligible tool still tied.
     floor rule 14 and explicit holds.
   - Clear the critical path first. Continue independent builds and integration across PRs,
     releases and the roadmap. Records, research and side work cannot replace delivery.
-    Justify extra steps, sessions, tests and investigations with evidence. Reuse matching
-    proof unless inputs change, defects warrant reruns or duties require them.
+    Back extra steps, sessions, tests and investigations with evidence. Reuse matching proof
+    unless inputs change or a defect or duty calls for a rerun.
   - Warn an available adviser of likely discretionary stops while working. Agree when
     to check back, do so and recheck before sign-off. Projects needn't use or await one.
     Honour owner choices. Keep owner and hand-off routes. Stop at once for safety.
