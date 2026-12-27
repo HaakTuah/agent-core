@@ -192,21 +192,28 @@ ok(!/^(?:green|none)$/u.test(checksOf([run("x")], { total_count: "1", state: "fa
 
 // ---- core-moved.mjs whole, with a git and a gh that answer as told (shell scripts: not on Windows) ----
 if (process.platform !== "win32") {
-  const program = (main, issues) => {
+  const program = (main, issues, type = "commit\n") => {
     const dir = fs.mkdtempSync(path.join(scratch, "moved-")), bin = path.join(dir, "bin"), log = path.join(dir, "calls");
     fs.mkdirSync(bin);
     fs.writeFileSync(path.join(dir, "core-manifest.md"), `Core: ${CORE} at ${A}, copied whole under core/ (never edited here).\n\n| Slot | Here |\n| --- | --- |\n| *owner's account* | \`an-owner\` |\n| *follows* | \`main\` |\n`);
     fs.writeFileSync(path.join(dir, "main"), main);
     fs.writeFileSync(path.join(dir, "issues"), issues);
-    fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh\ncat "${path.join(dir, "main")}"\n`, { mode: 0o755 });
+    // Main's history can be hostile. The project pin A is a commit behind B.
+    fs.writeFileSync(path.join(dir, "type"), type);
+    fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh
+case " $* " in
+  *" rev-list "*) cat "${path.join(dir, "main")}" ;;
+  *" cat-file "*) read -r pin && [ "$pin" = "${A}" ] && cat "${path.join(dir, "type")}" ;;
+  *" merge-base --is-ancestor ${A} ${B} ") exit 0 ;;
+  *" merge-base "*) exit 1 ;;
+esac
+`, { mode: 0o755 });
     // (the checks of main's commits, asked of the host, all passed: the newest whose did is what the project takes)
     fs.writeFileSync(path.join(dir, "green"), JSON.stringify({ total_count: 1, workflow_runs: [{ name: "tests", path: ".github/workflows/tests.yml", event: "push", status: "completed", conclusion: "success" }] }));
     fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\nprintf 'gh %s\\n' "$*" >> "${log}"\ncase "$2" in *actions/runs*) cat "${path.join(dir, "green")}"; exit 0;; esac\n[ "$1" = api ] && cat "${path.join(dir, "issues")}"\nexit 0\n`, { mode: 0o755 });
     const r = spawnSync(process.execPath, [script("./core-moved.mjs")], { cwd: dir, encoding: "utf8", env: { PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: repo, TMPDIR: dir } });
     return { status: r.status, out: `${r.stdout}${r.stderr}`, calls: fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "" };
   };
-  // (the stand-in git answers every call with the file "main": the fetch, and main's history, which the newest
-  // commit whose checks passed is read from; #733)
   for (const [main, what] of [["../../etc/passwd", "a path"], [A.toUpperCase(), "a commit in capitals"], [`<script>${B}`, "markup"], ["", "nothing"]]) {
     const t0 = Date.now(), r = program(main && `${main}${HEADS}`, "");
     ok(Date.now() - t0 < 5000 && r.status === 0 && /none of the last 0 commits/.test(r.out) && !/^gh (issue|api repos\/[^ ]*\/actions)/m.test(r.calls) && !["etc/passwd", "<script>"].some(w => r.calls.includes(w)) && !/\n\s+at /.test(r.out), `the core's main given as ${what}: no commit taken of it, no check asked for, nothing of it used, and no stack`, r.out + r.calls);
@@ -214,6 +221,14 @@ if (process.platform !== "win32") {
   const hostile = [...[[Number.MAX_SAFE_INTEGER + 2, BOT, TITLE], [-1, BOT, TITLE], ["../../etc/passwd", BOT, TITLE], [7, "a-stranger", TITLE], [8, BOT, `${TITLE}<script>`], [9, BOT, TITLE, "x"]].map(a => issueLine(...a)), "not json", ""].join("\n");
   const r = program(`${B}\n`, hostile);
   ok(r.status === 0 && /^gh issue create /m.test(r.calls) && !/issue (?:edit|close)/.test(r.calls) && !["etc/passwd", "<script>"].some(w => r.calls.includes(w)), "hostile issue lines name no issue to edit or close, and nothing of them is used: a new one opens");
+  const open = hostile + issueLine(12, BOT, TITLE);
+  const malformed = program(`${B}\n`, open, `${B}\n`);
+  ok(malformed.status === 1 && mended(malformed.out) && /Mend: .*history/u.test(malformed.out)
+    && !/^gh issue /mu.test(malformed.calls) && !malformed.out.includes(B),
+    "a SHA instead of the pin's object type leaves the notice untouched and explains how to retry");
+  const restored = program(`${B}\n`, open);
+  ok(restored.status === 0 && /^gh issue edit 12 /mu.test(restored.calls) && restored.calls.match(/^gh issue /gmu)?.length === 1,
+    "with the pin lookup restored only the genuine notice is updated");
 }
 
 // ---- runners.mjs: whether the repository is private, as the host answers (#733) ----
