@@ -124,17 +124,17 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
     if (Object.hasOwn(answers, query)) return JSON.stringify(answers[query]);
     throw new Error("unread");
   };
-  const look = ask => dueIssue({ manifest: null, at: ran.since, repo: CORE }, () => ran,
+  const look = (ask, history = ran) => dueIssue({ manifest: null, at: ran.since, repo: CORE }, () => history,
     () => ({ counted: new Set(), unread: [], other: [] }), ask);
-  const current = { ...ran.record, attempt: 2 }, next = look(host());
+  const replaced = { ...healthy, [checks(tried)]: list(push, check), [tests(tried)]: list(push, full) };
+  const current = { ...ran.record, attempt: 2 }, next = look(host({}, PARTS, replaced));
   ok(verifyFixtures(tried, ran.record, host()) && !verifyFixtures(tried, current, host())
     && next.body?.includes("attempt 2") && next.body.includes("fresh reading and record")
     && trialRuns({}, () => ran).runs, "a successful rerun holds the old cut, requires a new record and keeps the workflow hold", JSON.stringify(next));
-  const partial = host({}, PARTS.slice(1));
+  const partial = host({}, PARTS.slice(1), replaced);
   ok(verifyFixtures(tried, current, partial) && look(partial).body?.includes("all five"),
     "even a partial successful rerun supersedes the old attempt but cannot qualify");
   const unchanged = look(host({ run_attempt: 1 }, PARTS, healthy));
-  const replaced = { ...healthy, [checks(tried)]: list(push, check), [tests(tried)]: list(push, full) };
   ok(!unchanged.body && !unchanged.unread && !dueness(withFault({ ...ran, record: current }, CORE, host({}, PARTS, replaced)), new Set(), ran.since).due,
     "no repeat for an unchanged attempt or once the replacement record stands");
   const action = answers => {
@@ -147,29 +147,60 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
     [jobs]: { total_count: 2, jobs: [{ ...passed, id: 1, name: "upgrade (windows-latest, older-pre, the release)", conclusion: "failure" },
       { ...passed, id: 2, name: "upgrade (windows-latest, older-pre, main)" }] } };
   // The look has two possible destinations. Check the action and the instruction the builder receives.
-  const noticeFor = (attempt, answers, target) => {
-    const [finding] = dueNow({}, [() => look(host(attempt, PARTS, answers))]);
+  const mainNotice = look(host(fixture, PARTS, pushFault)).body;
+  const noticeFor = (attempt, answers, target, history = ran) => {
+    const [finding] = dueNow({}, [() => look(host(attempt, PARTS, answers), history)]);
     const decide = issue => plan(finding.what, issue, finding.unread);
-    const open = decide({ state: "open", body: "renew" });
-    if (!target) return open === "nothing" && decide() === "nothing" && finding.unread && !finding.what;
+    const existing = body => decide({ state: "open", body });
+    if (!target) return existing(mainNotice) === "nothing" && existing(next.body) === "nothing"
+      && decide() === "nothing" && finding.unread && !finding.what;
     const main = "main's newest commit whose checks all passed", same = "the same commit after its checks pass";
     const onMain = target === "main";
-    return open === "update" && decide() === "open" && finding.what?.includes(RECORD_HOLD)
+    return existing(onMain ? next.body : mainNotice) === "update" && decide() === "open" && finding.what?.includes(RECORD_HOLD)
       && finding.what.includes(onMain ? main : same) && !finding.what.includes(onMain ? same : main)
       && finding.what.includes(onMain ? "a renewed trial" : "fresh reading and record on " + tried);
   };
   const attempts = (row, other = check) => ({ ...healthy, [checks(tried)]: list(row, other), [tests(tried)]: list(row, full) });
   const failedPush = { ...push, conclusion: "failure" }, failedCheck = { ...check, conclusion: "failure" };
+  const separate = attempts(push, failedCheck);
+  const triedPush = checks(tried), mainPush = checks(ran.tip);
+  const retryFull = { ...fullFault, [triedPush]: replaced[triedPush], [tests(tried)]: list(push, { ...full, conclusion: "failure" }) };
+  const retryWindows = { ...windowsFault, [triedPush]: replaced[triedPush], [tests(tried)]: replaced[tests(tried)] };
+  const without = (answers, ...keys) => {
+    const remaining = { ...answers };
+    for (const key of keys) delete remaining[key];
+    return remaining;
+  };
+  const pending = row => ({ ...row, status: "queued", conclusion: null });
+  ok(mainNotice?.includes("main's newest commit whose checks all passed") && next.body?.includes("the same commit after its checks pass"),
+    "the notices at risk name different destinations");
+  ok(noticeFor(push, without(replaced, mainPush), "tried"),
+    "a clear tried commit needs a fresh record even when main's push list is unavailable");
+  ok(noticeFor(push, { ...replaced, [mainPush]: list(pending(tipCheck)) }, "tried"),
+    "main's unfinished push cannot change a confirmed destination on the tried commit");
+  for (const [name, answers] of [
+    ["only the fixture reading", {}],
+    ["no tried push list", without(separate, triedPush)],
+    ["no main push list to confirm a repair", without(separate, mainPush)],
+    ["neither push list", without(separate, triedPush, mainPush)],
+    ["two malformed push lists", { ...separate, [triedPush]: null, [mainPush]: null }],
+    ["two empty replies", { ...separate, [triedPush]: undefined, [mainPush]: undefined }],
+    ["the other tried check still pending", attempts(push, pending(check))],
+    ["a pending check on main beside a failed tried push", { ...separate, [mainPush]: list(pending(tipCheck)) }],
+    ["a conflicting main run", { ...replaced, [mainPush]: list({ ...tipCheck, id: check.id }) }],
+    ["unknown Windows history", without(replaced, windows, mainPush)],
+    ["unknown full tests", without(replaced, tests(tried), mainPush)],
+  ]) ok(noticeFor(push, answers), "supersession leaves both notices untouched with " + name);
   ok(noticeFor(failedPush, attempts(failedPush), "main"),
     "a failed newer attempt of the recorded push calls for renewal on green main");
-  ok(noticeFor(push, attempts(push, failedCheck), "main"),
-    "a superseding success cannot send a builder back to a commit whose other push failed");
+  ok(noticeFor(push, separate, "main"),
+    "restoring both lists identifies main after a superseding success and a separate failed push");
   const recovered = { ...push, run_attempt: 3 };
   ok(noticeFor(recovered, attempts(recovered), "tried") && noticeFor(push, replaced, "tried"),
     "a passing retry clears the fault but requires a fresh record on the tried commit");
-  ok(noticeFor(push, { ...windowsFault, ...replaced, [windows]: windowsFault[windows] }, "main"),
+  ok(noticeFor(push, retryWindows, "main"),
     "a proven Windows fault takes precedence over successful supersession");
-  ok(noticeFor(push, { ...fullFault, [checks(tried)]: list(push, check), [tests(tried)]: list(push, { ...full, conclusion: "failure" }) }, "main"),
+  ok(noticeFor(push, retryFull, "main"),
     "a proven full-test fault takes precedence over successful supersession");
   const projected = ({ id, path, event, status, conclusion, display_title = null, run_started_at }) =>
     ({ id, path, event, status, conclusion, display_title, run_started_at });
@@ -179,6 +210,13 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
   const denied = { ...fixture, conclusion: "failure" };
   const tipPush = { ...fixture, id: 19, head_sha: ran.tip };
   const tipFull = fullFault[tests(ran.tip)].workflow_runs[0];
+  for (const [kind, evidence] of [["full-test", retryFull], ["Windows", retryWindows]]) {
+    ok(noticeFor(push, without(evidence, mainPush)) && noticeFor(push, { ...evidence, [mainPush]: list({ ...tipCheck, conclusion: "failure" }) }),
+      "a " + kind + " fault on the tried commit cannot choose a destination until main's push passes");
+  }
+  const sharedFull = { ...retryFull, [tests(ran.tip)]: list({ ...tipFull, conclusion: "failure" }) };
+  ok(noticeFor(push, sharedFull) && noticeFor(push, retryFull, "main") && noticeFor(push, replaced, "tried"),
+    "a shared full failure leaves the notice alone until main or the tried commit recovers");
   const tipResults = row => ({ ...fullFault, [checks(ran.tip)]: list(tipCheck, tipPush), [tests(ran.tip)]: list(row, tipFull) });
   for (const [name, row, answers] of [
     ["failure on the recorded success", denied, attempts(denied)],
@@ -251,6 +289,12 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
     ok(action({ ...windowsFault, [key]: missing }) === "nothing", "a missing count cannot clear a Windows failure: " + key);
   }
   const [badLeg, goodLeg] = windowsFault[jobs].jobs;
+  const sharedWindows = { ...retryWindows, [jobs]: { total_count: 2, jobs: [badLeg, { ...goodLeg, conclusion: "failure" }] } };
+  ok(noticeFor(push, sharedWindows) && noticeFor(push, retryWindows, "main"),
+    "a shared Windows failure leaves the notice alone until main clears the fault");
+  for (const evidence of [sharedFull, sharedWindows])
+    ok(noticeFor(push, { ...evidence, [triedPush]: separate[triedPush] }, "main"),
+      "a shared failure leaves an independently confirmed renewal on main intact");
   const repeated = rows => action({ ...windowsFault, [jobs]: { total_count: rows.length, jobs: rows } });
   ok(repeated([badLeg, { ...goodLeg, id: badLeg.id }]) === "nothing",
     "a repeated job id cannot establish a Windows comparison");
@@ -258,6 +302,8 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
   ok(repeated([badLeg, goodLeg, conflict]) === "nothing" && repeated([badLeg, conflict, goodLeg]) === "nothing",
     "conflicting results for one Windows leg are unreadable in either order");
   const cleared = { ...windowsFault, [jobs]: { total_count: 2, jobs: windowsFault[jobs].jobs.map(job => ({ ...job, ...passed })) } };
+  ok(noticeFor(push, { ...sharedWindows, [jobs]: cleared[jobs] }, "tried"),
+    "a confirmed Windows recovery restores the destination on the tried commit");
   ok(action(cleared) === "close" && action({ ...cleared, [windows]: list(null, ...cleared[windows].workflow_runs) }) === "nothing",
     "a paired pass clears the issue only with readable Windows history");
   const [first] = windowsFault[windows].workflow_runs;
@@ -308,6 +354,8 @@ const commit = (file, text, when) => { fs.mkdirSync(path.dirname(path.join(dir, 
   const onHead = readGit(git);
   commit("scripts/y.mjs", "\n", "2026-11-13T11:20:00Z");
   const renewed = readGit(git);
+  ok(noticeFor(push, {}, "main", renewed),
+    "a workflow change with a shipping change independently requires renewal on main");
   ok(onHead.trialed === tried && onHead.renew === null && renewed.trialed === null && renewed.renew?.tried === tried && renewed.renew.files.join() === "scripts/y.mjs",
     "where the core's own workflows alone changed since the commit tried, the trial has run, its cut standing on main's newest; where what ships changed too, a renewed trial is due", JSON.stringify({ onHead, renewed }));
   commit("reports/release-trial.json", JSON.stringify(trialRecord(tried, "2026-11-13", [[{ "a.yml/x": "passed" }, { "a.yml/x": "failed" }]], [{ pure: true, from: "release-2" }], [{ none: "another-owner" }])), "2026-11-13T11:30:00Z");

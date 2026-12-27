@@ -177,7 +177,7 @@ function pushChecks(list, sha) {
   if (rows.some(r => typeof r.path !== "string" || !r.path.trim() || !readable(r)
     || (r.event !== undefined && r.event !== "push") || !atCommit(r, sha))) return null;
   const reasons = held(list);
-  return reasons.some(waiting) ? null : { sha, rows, reasons };
+  return { sha, rows, reasons, pending: reasons.some(waiting) };
 }
 
 // The tests listing projects away some push fields. Compare everything it
@@ -224,24 +224,26 @@ function renewal(repo, tried, tip, since, ask, record = null) {
 }
 
 function compareChecks(repo, tried, tip, changed, read, current, superseded) {
-  const pushed = sha => read(`repos/${repo}/actions/runs?head_sha=${sha}&branch=main&event=push&per_page=100`);
-  const before = pushed(tried), after = pushed(tip);
-  // Even on its own, a verified successful retry invalidates the previous record.
-  if (before === undefined && after === undefined && superseded) return [];
-  const original = pushChecks(before, tried), main = pushChecks(after, tip);
-  if (!original || !main || !distinctIds([...original.rows, ...main.rows])) return null;
+  const pushed = sha => pushChecks(read(`repos/${repo}/actions/runs?head_sha=${sha}&branch=main&event=push&per_page=100`), sha);
+  const original = pushed(tried);
+  if (!original || original.pending) return null;
   if (current && !matchesAttempt(original, current)) return null;
-  // Neither commit is a destination for a replacement while both pushes fail.
-  if (main.reasons.length) return superseded && original.reasons.length ? null : [];
-  return faults(repo, original, main, changed, read);
+  const main = pushed(tip);
+  if (main && !distinctIds([...original.rows, ...main.rows])) return null;
+  // Only a renewal on main needs its push to pass. A successful retry still
+  // needs a fresh record on the tried commit if that commit is clear.
+  const green = main && !main.reasons.length;
+  if (!green && !superseded) return main && !main.pending ? [] : null;
+  const reasons = faults(repo, original, main, changed, read, superseded);
+  return reasons?.length && !green ? null : reasons;
 }
 
-function faults(repo, original, main, changed, read) {
-  const windows = windowsAfter(repo, changed, read);
+function faults(repo, original, main, changed, read, superseded) {
+  const windows = windowsAfter(repo, changed, read, superseded);
   // An unfinished paired comparison holds the decision. Otherwise an independent
   // fault suffices if a source is missing. Contradictory observations do not.
   if (windows === undefined) return null;
-  const full = fullFault(repo, original, main, read);
+  const full = fullFault(repo, original, main, read, superseded);
   if (full === undefined) return null;
   const reasons = [...original.reasons, ...(full ?? []), ...(windows ?? [])];
   return !reasons.length && (full === null || windows === null) ? null : reasons;
@@ -267,7 +269,7 @@ const settledTests = list => inFull(list).every(r => finished(r) && timeOf(r.run
 // The lists overlap exactly on the tests pushes of this commit.
 function consistentTests(list, push, other) {
   const runs = list.workflow_runs;
-  if (!distinctIds([...runs, ...other.rows])) return false;
+  if (other && !distinctIds([...runs, ...other.rows])) return false;
   const byId = new Map(push.rows.map(r => [r.id, r]));
   for (const row of runs) {
     if (!atCommit(row, push.sha)) return false;
@@ -280,7 +282,7 @@ function consistentTests(list, push, other) {
 
 // Compare only a confirmed full-test failure. Missing evidence is null and
 // conflicting observations of the same run are undefined.
-function fullFault(repo, original, main, read) {
+function fullFault(repo, original, main, read, superseded) {
   const full = push => runsAt(`repos/${repo}${TEST_RUNS}head_sha=${push.sha}&branch=main`, read);
   const tried = full(original);
   if (!readableTests(tried)) return null;
@@ -289,11 +291,14 @@ function fullFault(repo, original, main, read) {
   if (!inFull(tried).length) return [];
   const why = fullRun(tried);
   if (!why) return [];
+  if (!main || main.reasons.length) return null;
   const tip = full(main);
   if (!readableTests(tip)) return null;
   if (!consistentTests(tip, main, original) || !distinctIds([...tried.workflow_runs, ...tip.workflow_runs])) return undefined;
   if (!settledTests(tip)) return null;
-  return fullRun(tip) === null ? [oneLine(why).slice(0, 120)] : [];
+  // A shared failure proves no renewal but also cannot direct a replacement to the tried commit.
+  if (fullRun(tip) !== null) return superseded ? null : [];
+  return [oneLine(why).slice(0, 120)];
 }
 
 function windowsRuns(page, since) {
@@ -331,7 +336,7 @@ function windowsPart(rows) {
   if (retries.length && retries.filter(r => r.at === retries[0].at).every(r => r.job.conclusion === "success"))
     return { compared: true };
   const faults = paired.filter(r => r.job.conclusion !== "success" && r.main.conclusion === "success");
-  if (!faults.length) return { compared: true };
+  if (!faults.length) return { compared: true, sharedFailure: paired.some(r => r.job.conclusion !== "success") };
   if (faults.length !== paired.length) return { conflict: true };
   const outcomes = [...new Set(faults.map(r => r.job.conclusion))].sort();
   return { compared: true, fault: `${newest.job.name}: ${outcomes.join(", ")}` };
@@ -351,7 +356,7 @@ function windowsRows(jobs, at) {
 // Keep each part's history newest first, including all runs tied at the same instant.
 // A partial comparison says nothing about the parts it did not test. Once the entire
 // matrix has been compared, older runs cannot change the decision.
-function windowsAfter(repo, since, read) {
+function windowsAfter(repo, since, read, superseded) {
   const page = windowsRuns(read(`repos/${repo}/actions/workflows/${path.basename(OWN)}/runs?branch=main&status=completed&per_page=20`), since);
   if (!page) return null;
   const rows = [];
@@ -372,7 +377,7 @@ function windowsAfter(repo, since, read) {
   const parts = [...results.values()];
   if (parts.some(p => p.pending)) return undefined;
   const faults = parts.filter(p => p.fault).map(p => p.fault).sort();
-  const incomplete = page.more || page.malformed || parts.some(p => p.conflict);
+  const incomplete = page.more || page.malformed || parts.some(p => p.conflict || (superseded && p.sharedFailure));
   return incomplete && !faults.length ? null : faults;
 }
 
