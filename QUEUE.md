@@ -16,6 +16,9 @@ Each issue in a row gets its own PR.
 |#3193|rule builder, pair for publication safeguards||
 |#2965|rule builder, pair, reversible trial now, owner reviews the working implementation||
 |#3315|rule builder, pair||
+|#3354|rule builder||
+|#3352|rule builder, pair||
+|#3353|rule builder, pair||
 
 ### Release 10's remaining work (#2474)
 
@@ -45,19 +48,19 @@ Each issue in a row gets its own PR.
 | #534 | builder; CI costs | |
 | #534 | builder; ruleset JSON | |
 | #2676 | builder; investigate | |
-| #2681 | rule builder | |
-| #2265, points 2 to 10 | each by its kind | |
-| #2463 | rule builder; then its arms in turn | |
-| #1796 | rule builder; on a branch till #692's 13 trial finds the reading's change ahead; pair | after #692 |
-| #692, points 1 and 6 | rule builder; a PR a point | |
-| #767 | rule builder; point 5 | |
-| #587 | rule builder; it may change the floor's topics and what every role reads at its start | |
-| #502, case 2 | rule builder; it changes what every role reads at its start | |
-| #593, points 4 and 12 | rule builder; it changes what a builder reads at its start | |
-| #650, #679 to #682, #707, #739, #907, #2553, #2612 | rule builder | |
-| #1046 | rule builder | #2463 |
-| #1052 | rule builder | after #1046 |
-| #1185 | rule builder | #1052 |
+|#2681|rule builder||
+|#2265, points 2 to 10|each by its kind||
+|#2463|rule builder; then its arms in turn||
+|#1796|rule builder; on a branch till #692's 13 trial finds the reading's change ahead; pair|after #692|
+|#692, points 1 and 6|rule builder; a PR a point||
+|#767|rule builder; point 5||
+|#587|rule builder; it may change the floor's topics and what every role reads at its start||
+|#502, case 2|rule builder; it changes what every role reads at its start||
+|#593, points 4 and 12|rule builder; it changes what a builder reads at its start||
+|#650, #679 to #682, #707, #739, #907, #2553, #2612|rule builder||
+|#1046|rule builder|#2463|
+|#1052|rule builder|after #1046|
+|#1185|rule builder|#1052|
 
 ### Hooks, guards and the floor
 
