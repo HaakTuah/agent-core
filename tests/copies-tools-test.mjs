@@ -145,8 +145,62 @@ try {
   fs.rmSync(path.join(dir, "core/.packages/node_modules/a"), { recursive: true, force: true });
   fs.rmSync(path.join(dir, "checks/code-baseline.json"));
 
-  // (against the base, the config is held to every file the base's read, an agent tool's among them)
   const cfgWas = fs.readFileSync(path.join(dir, "checks/copies.json"), "utf8");
+  // A reference can reach the twelve words of a copy with the path or with its title alone (#1716).
+  const target = "docs/rule.md", title = "Give each item its own place on the shelf";
+  const pointer = `\`${target}\`, "${title}"`, anchor = `**${title}**.\n`;
+  const stub = `# Moved:\n\nNow in [\`${target}\`](rule.md): **${title}**.\n`;
+  const long = "A red box is put on a low shelf by the door";
+  const held = "checks/refs.json";
+  put("checks/copies.json", JSON.stringify({ baseline: held, prose: ["docs/*.md"], proseFromSecurity: false }));
+  put(held, JSON.stringify({ windows: {} }));
+  const refs = (one, two, rule = anchor) => {
+    put("docs/one.md", one);
+    put("docs/two.md", two);
+    put(target, rule);
+    g("add", "docs");
+    return check();
+  };
+  r = refs(`See ${pointer}.\n`, `Read ${pointer.replace(", ", ",\r\n  ")}.\r\n`);
+  ok(r.status === 0 && /no new copies \(0 old/.test(r.out), "two exact section references across line endings are not copies", r.out);
+  fs.rmSync(path.join(dir, held));
+  r = check({}, "--first");
+  ok(r.status === 0 && !Object.keys(JSON.parse(fs.readFileSync(path.join(dir, held), "utf8")).windows).length,
+    "verified references add no debt to a new project", r.out);
+  const marked = path.join(dir, "core/.packages/node_modules/marked");
+  fs.renameSync(marked, marked + "-aside");
+  r = check();
+  fs.renameSync(marked + "-aside", marked);
+  ok(r.status === 1 && mended(r.out) && /^FAIL: a new copy: .*docs\//m.test(r.out), "without the Markdown reader the ordinary check still runs", r.out);
+  r = refs(`“${long}” in \`${target}\`\n`, "", `## ${long}\n`);
+  ok(r.status === 0 && /no new copies \(0 old/.test(r.out), "a title long enough to match its heading points to that one source", r.out);
+  for (const [why, one, two, rule] of [
+    ["an ordinary repetition", pointer, "docs rule md " + title, anchor],
+    ["an unrelated path", pointer, pointer.replace("rule", "Rule"), anchor],
+    ["a missing section", pointer, pointer, "# Other"],
+    ["an ambiguous section", pointer, pointer, anchor + "\n## " + title],
+    ["a title prefix", pointer, pointer, "## " + title + " before lunch"],
+    ["a shared word before the pointer", "Keep " + pointer, "Keep " + pointer, anchor],
+    ["a shared word after the pointer", pointer + " here", pointer + " here", anchor],
+    ["a second occurrence outside the pointer", pointer, pointer + "\n\ndocs rule md " + title, anchor],
+    ["a stub with a link and a bold lead", stub, stub, anchor],
+    ["a code example", pointer, `~~~\n${pointer}\n~~~`, anchor],
+    ["Markdown too deep to verify", pointer, pointer, anchor + "> ".repeat(250) + "Stop"],
+    ["an unreadable destination", pointer, pointer, anchor + "x".repeat(1 << 20)],
+    ["a second copy of the heading", `\`${target}\`, "${long}"`, long, `## ${long}`],
+  ]) {
+    r = refs(one, two, rule);
+    ok(r.status === 1 && mended(r.out) && /^FAIL: a new copy: .*docs\//m.test(r.out), `${why} still fails with the copy's mend`, r.out);
+  }
+  refs(pointer, "docs rule md " + title);
+  fs.rmSync(path.join(dir, held));
+  const firstRefs = check({}, "--first");
+  r = refs(pointer, pointer);
+  ok(firstRefs.status === 0 && r.status === 0 && /no new copies \(1 old/.test(r.out), "already listed words still count against the old baseline", r.out);
+  g("rm", "-q", "-f", "docs/one.md", "docs/two.md", target);
+  fs.rmSync(path.join(dir, held));
+
+  // (against the base, the config is held to every file the base's read, an agent tool's among them)
   put("checks/copies.json", `${JSON.stringify({ baseline: "checks/copies-baseline.json", prose: ["AGENTS.md", "SECURITY.md", "docs/a.md"], proseFromSecurity: false })}\n`);
   r = check({ COPIES_BASE: written });
   put("checks/copies.json", cfgWas);
