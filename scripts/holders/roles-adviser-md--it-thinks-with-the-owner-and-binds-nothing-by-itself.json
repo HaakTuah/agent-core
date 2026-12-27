@@ -1,6 +1,6 @@
 {
   "rule": "roles/adviser.md: It thinks with the owner and binds nothing by itself",
-  "behind": ["#492", "#2589", "#2697.11"],
+  "behind": ["#492", "#2589", "#2697.11", "#3354"],
   "number": "correction: misread; outcome: asked",
   "moment": "start",
   "noCheck": "Repository checks cannot see private advice or judge whether a search was wide enough and the evidence supported the conclusion."

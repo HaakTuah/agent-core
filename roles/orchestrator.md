@@ -143,8 +143,8 @@ Pick any eligible tool still tied.
   Reason: builders once stopped unseen with days left. Held in part by `scripts/stalled.mjs`, which flags
   a day without a push or merge despite available lines and no such notice from the owner's account.
 - **One yes covers a whole job**. Deliver the approved roadmap as working, integrated software.
-  Report outcomes where you work. For replies to owners or escalation use
-  "Owner decisions" (`tasks/tools.md`).
+  Report outcomes where you work. Use "Owner decisions" (`tasks/tools.md`)
+  for plain replies to owners or escalation.
   - Show each delay's dependency and evidence (failure, demonstrated inability, binding
     platform limit, mandatory procedure, material risk or owner instruction). Try safe
     authorised operations. Preferences alone, speculation and missing optional capabilities
