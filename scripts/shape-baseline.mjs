@@ -181,17 +181,17 @@ function legacySlots(baseline, found, prior) {
     const active = recorded.filter(id => baseline.listed.has(id));
     const held = marked.filter(id => !found.quiet.has(id));
     if (!held.length || active.length < held.length) continue;
-    const want = new Map(held.map(id => [id, found.entries.get(id).n]));
+    const shifted = active.length !== held.length || active.some((id, i) => slots.get(id) !== held[i]);
+    if (!shifted && marked.length === recorded.length) continue;
     if (prior) {
       // A missing row may have released a larger limit to the next
       // ordinal. The previous source proves only what still stood there.
-      const shifted = active.length !== held.length || active.some((id, i) => slots.get(id) !== held[i]);
-      if (shifted || marked.length !== recorded.length) recover(baseline, slots, stem, active, want);
-    } else if (marked.length !== recorded.length && active.length === held.length) {
-      const pool = new Map(active.map(id => [slots.get(id), baseline.listed.get(id)]));
-      if (!claims(want, available(pool, found), baseline.marks).left.length) continue;
-      active.forEach((id, i) => slots.set(id, held[i]));
-      baseline.inferred = true;
+      recover(baseline, slots, stem, active, new Map(held.map(id => [id, found.entries.get(id).n])));
+    } else if (ids.length > 1) {
+      // Keep the old claims. The edited source alone cannot establish
+      // which declaration owned a displaced limit.
+      baseline.unverified ??= new Set();
+      for (const id of held) baseline.unverified.add(id);
     }
   }
   return { moves: slots };

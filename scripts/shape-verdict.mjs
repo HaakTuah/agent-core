@@ -56,7 +56,7 @@ const SAID = {
 // breach that still stands where the base held it claims that one first, so a new one of its name takes no
 // breach's place that covers itself. Of a reader the baseline does not list (`unread`), one the base held, or any where
 // no base is told, is `later`: reported, never failed, until --write lists it. The rest are new, each kind with its mend.
-function fresh({ config, at, self, found, current, base, news, unread }) {
+function fresh({ config, at, self, found, current, base, news, unread, baseline }) {
   // (a file the readers cannot follow that the base held, its text as the base holds it, or any where no base is told,
   // is said, never failed: a reader that comes to take less, a file past a smaller size or one a newer grammar reads
   // otherwise, turns nothing that stood red, and only one a pull request adds or changes fails: tasks/code-shape.md,
@@ -65,8 +65,14 @@ function fresh({ config, at, self, found, current, base, news, unread }) {
   const lost = id => groupOf(id).kind === "lost" && !unread(id);
   const unchanged = id => base.standing().texts[fileOf(id)] === found.texts[fileOf(id)];
   const later = base ? [] : news.filter(unread), unfollowed = base ? [] : news.filter(lost);
-  if (!base) news = news.filter(id => !unread(id) && !lost(id));
   const fail = [];
+  let unresolved = false;
+  if (!base) {
+    news = news.filter(id => !unread(id) && !lost(id));
+    fail.push(...missingPrior(baseline, news, current));
+    unresolved = fail.length > 0;
+    if (unresolved) news = news.filter(id => !baseline.unverified.has(id));
+  }
   if (base && news.length) {
     const left = new Set(unclaimedOf(news, current, available(base.stood(), found, base.found()), config.marks));
     const excused = id => lost(id) && unchanged(id);
@@ -76,7 +82,15 @@ function fresh({ config, at, self, found, current, base, news, unread }) {
     news = news.filter(id => left.has(id));
     if (readMore.length) fail.push([ownMend`FAIL: ${plural(readMore.length, "breach", "breaches")} that ${base.name} held already ${readMore.length === 1 ? "is" : "are"} not in ${config.baseline}: the config reads more than it did, the baseline was lowered past what stands, or the entry is listed under another id, where a breach stands now. Mend: list them where they stand with SHAPE_BASE=${base.name} node ${self} ${at} --write, and commit the baseline`, ...some(readMore, current)]);
   }
-  return { fail: [...fail, ...byKind(news, found, current, config)], later, unfollowed };
+  return { fail: [...fail, ...byKind(news, found, current, config)], later, unfollowed, unresolved };
+}
+
+// Both the check and the writer must leave an unproved allowance in place.
+export function missingPrior(baseline, news, current) {
+  const ids = baseline.unverified && news.filter(id => baseline.unverified.has(id));
+  if (!ids?.length) return [];
+  return [Object.assign([ownMend`FAIL: branching or nesting exceeds the older record for a repeated name. No matching prior source establishes whose allowance it was. Mend: set SHAPE_BASE to a verified commit before the edit and check again. If needed, use this checker with --write in a reviewed change on the verified unchanged earlier source only. Never use the edited source as its own base`,
+    ...some(ids, current)], { kind: "function" })];
 }
 
 // The files lost that stood before, said, never failed (fresh, above).
@@ -259,30 +273,33 @@ export function verdict({ config, at, self, found, baselineText, base, previous 
   if (!base) align(baseline, found, previous);
   const told = base ? thenOf(readAt(base, config), baseline, baselineText, config, found) : null;
   const news = unclaimed(new Map([...current].sort(([a], [b]) => unread(a) - unread(b))), told?.covers ?? available(baseline.listed, found), config.marks);
-  const { fail, later, unfollowed } = fresh({ config, at, self, found, current, base, news, unread });
-  const lowered = staleOf({ config, at, self, baseline, wrote: told?.wrote, gone });
+  const { fail, later, unfollowed, unresolved } = fresh({ config, at, self, found, current, base, news, unread, baseline });
+  const lowered = staleOf({ config, at, self, baseline, wrote: told?.wrote, gone, unresolved });
   fail.push(...lowered.fail);
-  if (!base && baseline.inferred) lowered.notes.push("Repeated names in the older baseline have no matching prior source. Compared branching and nesting in order. Only a check with SHAPE_BASE can verify which function changed.");
   if (told) fail.push(...againstBase({ config, at, self, baseline, base, found, ...told }));
   const reread = [...baseline.listed.keys()].filter(id => !current.has(id) && unread(id) && !kept(id)).length;
-  return { fail, warnings: lengthAdvice(found, base, config), notes: [...notesOf(found.read), ...lowered.notes, ...unfollowedNote({ config, at, self, base, unfollowed }), ...unlisted({ config, at, self, reads, later, reread })], listed: baseline.listed.size, read: found.read, kept: [...baseline.listed.keys()].filter(kept).length };
+  const older = unlisted({ config, at, self, reads, later, reread, unresolved });
+  return { fail, warnings: lengthAdvice(found, base, config), notes: [...notesOf(found.read), ...lowered.notes, ...unfollowedNote({ config, at, self, base, unfollowed }), ...older], listed: baseline.listed.size, read: found.read, kept: [...baseline.listed.keys()].filter(kept).length };
 }
 
 // The entries a baseline lists that are gone or moved now (`gone`): { fail, notes }. One that only shrank passes as it
 // is listed, since --write lowers its numbers whenever it is run; one gone or moved fails only a change that writes the
 // baseline, which then writes it whole, and is said, never failed, where the change only improves on it (#750, point 5).
-function staleOf({ config, at, self, baseline, wrote, gone }) {
+function staleOf({ config, at, self, baseline, wrote, gone, unresolved }) {
   const stale = [...baseline.listed.keys()].filter(gone), n = stale.length, they = n === 1 ? ["is", "it"] : ["are", "them"];
   if (!n) return { fail: [], notes: [] };
+  if (unresolved) return { fail: [], notes: [`Compare the earlier source before removing entries from ${config.baseline}.`, ...some(stale, baseline.listed)] };
   const what = `${config.baseline} lists ${plural(n, "entry", "entries")} that ${they[0]} gone or moved now`;
   if (wrote) return { fail: [[ownMend`FAIL: ${what}, and this change writes the baseline. Mend: run node ${self} ${at} --write and commit the baseline it lowers`, ...some(stale, baseline.listed)]], notes: [] };
   return { fail: [], notes: [`${what}, which fails nothing: the code improved on the baseline. The lowered baseline leaves ${they[1]} out; node ${self} ${at} --write writes it, in the next pull request that changes the baseline or a cleaning task: ${some(stale, baseline.listed).map(l => l.trim()).join("; ")}`] };
 }
 
 // What a baseline written before a reader came does not list yet, said, never failed.
-function unlisted({ config, at, self, reads, later, reread }) {
+function unlisted({ config, at, self, reads, later, reread, unresolved }) {
   const missing = applicableReaders(config).filter(r => !reads.has(r)).map(r => READERS[r]);
   if (!missing.length) return [];
   const found = [later.length ? `${plural(later.length, "breach", "breaches")} that stood before ${later.length === 1 ? "is" : "are"} not listed yet` : "", reread ? `${plural(reread, "entry", "entries")} listed there ${reread === 1 ? "reads" : "read"} otherwise now` : ""].filter(Boolean);
-  return [`${config.baseline} was written before the check read ${missing.join(", ")}${found.length ? `: ${found.join(", and ")}` : ""}. Nothing fails over ${found.length ? "them" : "it"}; node ${self} ${at} --write lists what stands, and the baseline it writes is committed`];
+  const history = `${config.baseline} was written before the check read ${missing.join(", ")}${found.length ? `: ${found.join(", and ")}` : ""}`;
+  if (unresolved) return [history];
+  return [`${history}. Nothing fails over ${found.length ? "them" : "it"}; node ${self} ${at} --write lists what stands, and the baseline it writes is committed`];
 }

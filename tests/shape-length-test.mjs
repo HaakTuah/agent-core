@@ -111,14 +111,28 @@ for (const depth of [false, true]) {
   }
 }
 
-// A comment on an unlisted sibling must not change how the next push reads the
-// untouched methods, even if the baseline predates advice.
+// A comment on an unlisted sibling does not change the other methods' limits.
+// The same final files can also come from transferring an allowance. Without
+// earlier source the old structural refusal must stand.
 const together = methods([0, 16, 20], false), shorter = at(together["src/a.js"].replace("  n++;\n", ""));
 const checkPush = (file, entries) => verdict({ config: cfg({}), found: survey(file, cfg({})), baselineText: listed(entries) });
+const unresolved = (file, entries, name) => {
+  const { fail, notes } = checkPush(file, entries);
+  assert.equal(fail.length, 1);
+  assert.equal(fail[0].kind, "function");
+  assert.match(fail[0][0], /prior source.*SHAPE_BASE.*unchanged/);
+  assert.ok(fail[0][1].includes(name + " (line "));
+  assert.doesNotMatch(notes.join(" "), /improved|--write/);
+};
 for (const [now, was, oldRows] of [[together, shorter, rows([16, 20], false)], [shorter, together, rows([0, 16, 20], false)]]) {
   assert.deepEqual(judge(now, was, oldRows).fail, []);
-  assert.deepEqual(checkPush(now, oldRows).fail, []);
+  assert.deepEqual(verdict({ config: cfg({}), found: survey(now, cfg({})), baselineText: listed(oldRows),
+    previous: () => survey(was, cfg({})) }).fail, []);
+  unresolved(now, oldRows, "work#3");
 }
+assert.deepEqual(checkPush(at(comment), legacy).fail, []);
+assert.deepEqual(checkPush(at(comment + source("work", 80)), legacy).fail, []);
+assert.deepEqual(checkPush(methods([16, 20], false), rows([16, 20], false).map(([key, n]) => [key, { ...n, lines: 60 }])).fail, []);
 
 // An older reader numbers only marked methods. Keep those ids on disk,
 // carrying their actual positions and reasons through a round trip.
@@ -183,9 +197,7 @@ for (const lines of [3, 61]) {
   const oldRows = rows([0, 16], false);
   oldRows[1][1].lines = lines;
   assert.deepEqual(judge(after, at(before), oldRows).fail, []);
-  const push = checkPush(after, oldRows);
-  assert.deepEqual(push.fail, []);
-  assert.match(push.notes.join(" "), /prior source/);
+  unresolved(after, oldRows, "work#3");
   const withHistory = first => verdict({ config: cfg({}), found: survey(after, cfg({})),
     baselineText: listed(oldRows), previous: () => survey(at(first), cfg({})) });
   assert.deepEqual(withHistory(before).fail, []);
@@ -285,12 +297,22 @@ for (const depth of [false, true]) {
   const earlierRows = rows([b, a], depth);
   earlierRows[1][1].lines = 3;
   const listing = listed(earlierRows);
+  unresolved(comment, earlierRows, "work#2");
   assert.deepEqual(push(comment, shifted, listing).fail, []);
   assert.deepEqual(check(comment, comment, listing).fail, []);
   assert.deepEqual(check(comment, comment, listing, record(comment)).fail, []);
   const direct = make([["A", b, 61], ["B", a]]);
   assert.ok(push(comment, direct, listing).fail.length);
   assert.ok(check(comment, direct, listing).fail.length);
+  // One short active method used to occupy the same compact slot in
+  // either class. With evidence the checked swap is a new breach.
+  const one = make([["A", a], ["B", 0]]), other = make([["A", 0], ["B", a]]);
+  const compact = rows([a], depth);
+  compact[0][1].lines = 3;
+  assert.deepEqual(checkPush(other, compact).fail, []);
+  assert.deepEqual(push(other, other, listed(compact)).fail, []);
+  assert.ok(push(other, one, listed(compact)).fail.length);
+  assert.ok(check(other, one, listed(compact)).fail.length);
   // A previously repaired method may have released a larger allowance.
   // Follow the survivor's actual claim, even when its position shifted.
   const survived = make([["A", 0, 60], ["B", a, 61]]);

@@ -91,7 +91,7 @@ import fs from "node:fs";
 import { BOUND, git, noteScan, notLinked, offBy, rowNames, standing, standingAt, tolerant, where } from "./shape-files.mjs";
 import path from "node:path";
 import { align, available, numbersOf, parseBaseline, readerOf, said, unclaimed, unclaimedOf, written } from "./shape-baseline.mjs";
-import { byKind, lengthAdvice, plural, readAt, thenOf, verdict } from "./shape-verdict.mjs";
+import { byKind, lengthAdvice, missingPrior, plural, readAt, thenOf, verdict } from "./shape-verdict.mjs";
 import { bothSignals } from "./core-both.mjs";
 import { coreItself, manifestRead, manifestText } from "./core-path.mjs";
 import { andHidden } from "./hidden.mjs";
@@ -175,6 +175,8 @@ function write(config, at, self, numbers, base, found, named) {
   const there = base && readAt(toldOf(base, named, config), config);
   if (!there) align(old, found, () => previousSource(config, at, text, found));
   let joins = unclaimed(numbers, there ? thenOf(there, old, text, config, found).covers : available(old.listed, found), config.marks).filter(id => reads.has(readerOf(id, found.readers)));
+  const unknown = there ? [] : missingPrior(old, joins, numbers);
+  if (unknown.length) return failures(unknown);
   if (there && joins.length) joins = unclaimedOf(joins, numbers, available(there.stood(), found, there.found()), config.marks);
   joins = new Set(joins);
   const kept = new Map([...numbers].filter(([id]) => !joins.has(id) || said(old.grown, id)));

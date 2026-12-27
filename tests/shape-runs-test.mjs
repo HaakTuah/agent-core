@@ -274,6 +274,20 @@ if (process.platform !== "win32") { // (a link is made without a privilege only 
   const check = (args, base) => { const x = spawnSync(process.execPath, [script, "checks/shape.json", ...args], { cwd: at, encoding: "utf8", env: { ...process.env, SHAPE_BASE: base } }); return { status: x.status, out: `${x.stdout}${x.stderr}` }; };
   const step = what => { there("add", "-A"); there("commit", "-q", "-m", what); };
   there("init", "-q", "-b", "main");
+  // An older compact list cannot identify which work method owned a
+  // branching allowance. A blind rewrite must preserve the evidence.
+  const historical = JSON.stringify({ reads: ["javascript", "javascript-tree"], listed: {
+    "function: legacy/a.js#work": { lines: 61, depth: 0, branches: 0 },
+    "function: legacy/a.js#work#2": { lines: 61, depth: 0, branches: 16 },
+  } });
+  write("checks/shape.json", config({ code: ["legacy"], baseline: "checks/old.json" }));
+  write("checks/old.json", historical);
+  write("legacy/a.js", ["A", "B", "C"].map(k =>
+    `export class ${k} { work(n) {\n${"n++;\n".repeat(58)}return ${"n || ".repeat(k === "C" ? 16 : 0)}0;\n} }\n`).join(""));
+  const uncertain = [check([], ""), check(["--write"], ""), check([], "")];
+  ok(uncertain.every(x => x.status === 1 && mended(x.out) && /prior source.*SHAPE_BASE.*unchanged/.test(x.out) && x.out.includes("work#3"))
+    && fs.readFileSync(path.join(at, "checks/old.json"), "utf8") === historical,
+  "a baseless check and rewrite refuse the same unproved transfer without changing the old list", uncertain.map(x => x.out).join("\n"));
   write("checks/shape.json", config({}));
   write("src/a.js", long("tall", 100));
   write("src/x.js", long("tall", 300));
