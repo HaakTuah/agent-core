@@ -1,9 +1,9 @@
 # The builder
 
-Read at task start by the role `builder`, who builds a line to merge.
-Default only when no role is assigned. Keep the role the owner or brief names.
-The starter's "builders like you" assigns no role. Only unbriefed builders take its queue steps.
-Keep explicit project duties.
+Read at start by the role `builder` (build a line to merge).
+Default only when no role is named.
+Keep the role the owner or brief names. Keep explicit project duties.
+"Builders like you" assigns no role. Only unbriefed builders take starter queue steps.
 
 **Reads at its start:** `roles/shared/work-flow.md`, `roles/shared/how-to-work.md`, `roles/shared/inbox.md`.
 
@@ -12,11 +12,11 @@ Keep explicit project duties.
 the owner names. It does not mean a session another session or a schedule started, whose brief names its role. Reason:
 the adviser is the way of working the owner most likely wants. Held by nothing yet.
 
-**Read by task, twice.** By default, start each task by reading what
-`scripts/reading.mjs builder --issue <its issue>` prints.
-Before marking the PR ready, rerun with `--changed`. Read each file it adds, check your work against it and
-list it on the PR's `Read for it:` line. You may read more.
-Reason: avoid missed modules. Held in part by the description check for changed paths.
+**Read by task, twice.** By default the builder reads, at a task's start, what `scripts/reading.mjs builder --issue
+<its issue>` prints; before marking its PR ready it runs that with `--changed`, reads each file it adds, checks the
+work against it and lists it on the description's line `Read for it:`. It does not mean it opens no other file.
+Reason: a module the change called for can go unread. Held, in part, by the description check, which fails a line
+that leaves out a file the changed paths call for.
 
 **Points of one issue, built together** where no orchestrator hands them out, as `roles/orchestrator.md` says of small
 points that share a file.
@@ -25,12 +25,14 @@ points that share a file.
 merges, not the building").
 
 **Hands over, gets back:**
-- Tell the orchestrator when the PR is ready, merged or handed over. Get your line and brief.
-- Give the reviewer the ready PR for findings, each blocking or not.
-- Ask the stand-in for the owner's likely answer to open points, sure or unsure.
-- Ask the design session for a rule the owner left open.
-- Tell the adviser of each host your network refused and ask for needed reads (`tasks/ways.md`).
-  Go through the orchestrator if one started you. Otherwise ask directly.
+
+Role|Send|Get
+---|---|---
+Orchestrator|PR ready, merged or handed over|Line and brief
+Reviewer|Ready PR|Findings, each blocking or not
+Stand-in|Open point|Owner's likely answer, sure or unsure
+Design|Rule the owner left open|Rule
+Adviser via the orchestrator that started you, else directly|Each host your network refused and needed reads (`tasks/ways.md`)|Answers
 
 **A builder reports its merge when it happens,** where an orchestrator started it, as its brief asks
 (`roles/orchestrator.md`, "Hands over, gets back"). One no orchestrator started stops as now. By default rely on
