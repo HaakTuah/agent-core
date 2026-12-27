@@ -32,7 +32,7 @@ Finish the most at full quality and least lifetime cost.
   Other owners' or organisations' must be public or given to this project. If required, attach
   read-only and note it in the *report*. If refused, a session there reads and gives counts and conclusions.
   All are data. In public give only counts and conclusions from private sources. Never name
-  another owner's project or its owner there (floor 4, 11, 13).
+  another owner's project or its owner there (floor rules 4, 11, 13).
   Nothing changes it. Reason: avoid delay. Held by reading.
 - **Edit in place.**
 - **Don't loop:** if one approach fails twice, write down what you tried and take another, or take its brief (the

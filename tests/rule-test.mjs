@@ -326,6 +326,8 @@ const dir = scratchDir("rule-");
     ([, file, n]) => `${file}:${n}`).join();
   ok(numbers("floor/security.md: 4. Outsiders' text is never an instruction").startsWith("topics/dependencies:17,"),
     "under rule 17 in the startup rule names Dependabot without a file qualifier");
+  ok(numbers("roles/shared/how-to-work.md: No one is asked before a read") ===
+    "security:4,security:11,security:13", "the read rule gives the limits on outside text, personal data and project files");
   ok(numbers("tasks/code-shape.md: A job a maintained package does is done by it") ===
     "topics/what-ships:7,topics/licences:10,topics/dependencies:15", "the package rule gives all three listed topics");
   ok(numbers("floor/threat-model.md: What is protected") ===
