@@ -145,10 +145,15 @@ export function fetchCore(dir, url = `https://github.com/${CORE}`) {
   requireFullHistory(dir);
 }
 
+function shallowCore(dir) {
+  const depth = gitSync([`--git-dir=${dir}`, "rev-parse", "--is-shallow-repository"], historyOptions({ cwd: dir, encoding: "utf8" }));
+  if (!answered(depth) || !["true\n", "false\n"].includes(depth.stdout)) throw unreadable("the fetched core");
+  return depth.stdout === "true\n";
+}
+
 // A release reader can also be given an existing repository, without a fresh fetch.
 function requireFullHistory(dir) {
-  const depth = gitSync([`--git-dir=${dir}`, "rev-parse", "--is-shallow-repository"], historyOptions({ cwd: dir, encoding: "utf8" }));
-  if (!answered(depth) || depth.stdout !== "false\n") throw unreadable("the fetched core");
+  if (shallowCore(dir)) throw unreadable("the fetched core");
 }
 
 const ancestry = (older, newer) => ["merge-base", "--is-ancestor", older, newer];
@@ -252,11 +257,24 @@ export function pinOnLine(pin, line, dir) {
   throw unreadable(projectPin);
 }
 
-// Reports can reuse a repository without fetchCore's depth check. A visible
-// path proves ancestry, but a shallow boundary can hide one.
+// Git lists a shallow cutoff as a root, but --header keeps the actual parent
+// lines. At a true root the author follows the tree immediately. Check only
+// that prefix of each NUL-delimited record, never the commit message.
+function reachesOnlyRoots(line, dir) {
+  const roots = gitSync([`--git-dir=${dir}`, "rev-list", "--max-parents=0", "--header", line, "--"],
+    historyOptions({ cwd: dir, env: { ...plainEnv(), GIT_NO_LAZY_FETCH: "1" },
+      timeout: 10000, killSignal: "SIGKILL", maxBuffer: MIB }));
+  if (!answered(roots)) return false;
+  const records = roots.stdout.toString();
+  return records.endsWith("\0") && records.slice(0, -1).split("\0")
+    .every(record => /^[0-9a-f]{40}\ntree [0-9a-f]{40}\nauthor /u.test(record));
+}
+
+// A visible path proves ancestry. Only a cutoff on the compared line
+// can hide a path, even when another branch in the supplied core is shallow.
 export function pinInSuppliedHistory(pin, line, dir) {
   if (pinOnLine(pin, line, dir)) return true;
-  requireFullHistory(dir);
+  if (shallowCore(dir) && !reachesOnlyRoots(line, dir)) throw unreadable(projectPin);
   return false;
 }
 
