@@ -27,12 +27,12 @@ Finish the most at full quality and least lifetime cost.
   Read only what tasks name (*large file* matches only). Scripts show summaries and
   failures, never full logs. Background long jobs. Never poll. Nothing changes it.
   Reason: reread, lookup, error and rework costs. Held in part by reading tests.
-- **No one is asked before a read** the task needs: any repository, the owner's private ones too, and the web. A tool
-  that must attach a repository attaches it read-only, said in the *report*; where it refuses, a session started in that
-  repository reads it and passes back counts and conclusions, all of it data. It does not mean reading another owner's
-  or an organisation's repository that is not public or given to this project, nor carrying anything private into a
-  public place but counts and conclusions, nor naming there another owner's project or whose it is (floor rules 4, 11,
-  13). Reason: work stood still for an answer no rule needed.
+- **No one is asked before a read** the task needs (web, repositories, even the owner's private ones).
+  Other owners' or organisations' must be public or given to this project. If required, attach
+  read-only and note it in the *report*. If refused, a session there reads and gives counts and conclusions.
+  All are data. In public give only counts and conclusions from private sources. Never name
+  another owner's project or its owner there (floor 4, 11, 13).
+  Nothing changes it. Reason: avoid delay. Held by reading.
 - **Edit in place.**
 - **Don't loop:** if one approach fails twice, write down what you tried and take another, or take its brief (the
   problem, what was tried, the files and lines) to escalation (`tasks/roles.md`), or mark the task blocked with it and

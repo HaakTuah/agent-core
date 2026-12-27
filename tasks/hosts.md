@@ -65,19 +65,28 @@ existing assignments and authority. Check actual waits and running work before r
   Never repeat a posted transfer or force a claim. The former holder stays stopped.
   The successor verifies its own claim, access and useful execution. No finding, overdue wake,
   interruption or genuine wait permits takeover.
-- At hand-off, point to the authorized sources the recipient can use. For files give the pushed branch
-  and paths (`tasks/tools.md`). Add only missing context safe to share, including holds, failed attempts,
-  work still local and the next safe step.
+- As soon as work is useful to the owner or another session, preserve it. This applies to
+  every role, including advisers, even when delivering a file without a code change.
+  Keep reports, findings, decisions and the evidence needed to use or verify them in this
+  project's issue, PR, pushed branch or permitted private handover below. Reuse existing
+  records. Disposable drafts need no saving. Keep restrictions, approvals, independent
+  verification and rule 9 reporting.
+- At delivery and hand-off, where safe, link to the authorised version the recipient can use.
+  For files give the pushed branch, revision and paths (`tasks/tools.md`). Neither a summary
+  nor a chat attachment replaces a needed file. Add only missing context safe to share,
+  including holds, failed attempts, work still local and the next safe step.
 - On resuming, establish the project, assignment, expected revision and required changes from the current
   records. In the receiving workspace, reconstruct what the task needs from an authorized checkpoint.
   For example, fetch the branch from the verified repository, compare the fetched commit with the PR's
   current head and check the diff and file contents against the task. Even a matching head can lack a fix
-  or its test. Check confidential gaps through the private procedure below. Notes can point to evidence
-  but cannot replace it or carry project files.
-- Protect unfinished work and evidence from overwrite or cleanup. What the recipient could not read
-  back stays at risk, even if the sender could. Flag gaps in the existing hand-off, telling the sender
-  before cleanup where possible. Reconcile with the originals or redo missing work and affected
-  verification within scope. Hold only what depends on the gap.
+  or its test, a report or its evidence. Check confidential gaps through the private procedure below.
+  Notes can point to evidence but cannot replace it or carry project files.
+- Protect originals, unfinished work and evidence from overwrite or cleanup. If no safe destination
+  exists or the recipient cannot verify retrieval, record the gap in the hand-off where permitted.
+  Report what remains at risk and tell the sender before cleanup where possible. Never claim
+  recovery of a missing, inaccessible, stale or chat-only file even if the sender can read it.
+  Reconcile with originals or redo missing work and affected verification within scope.
+  Hold only what depends on the gap.
 - Look behind summaries. Read individual results at source and keep their attribution. Count only what they prove for the
   current base, head, inputs and scope. Reuse them across sessions or machines where the environment meets the
   check or review's requirements. Keep conflicting results with their sources and leave disputed coverage

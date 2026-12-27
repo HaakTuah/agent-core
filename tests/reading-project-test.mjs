@@ -48,6 +48,13 @@ for (const [dir, prefix] of [[root, ""], [project, "core/"]]) {
   const choices = "tasks/choices.md", parts = "core-changes/parts.md";
   const manifest = prefix ? fs.readFileSync(path.join(dir, "core-manifest.md"), "utf8") : null;
   const available = taken(lib, leftOut(manifest, knownOf(lib)), prefix);
+  // #3361. A report may be the only output. No path, host task or formal hand-off yet.
+  const floor = "floor/security.md", host = "tasks/hosts.md";
+  const boundary = fs.readFileSync(path.join(dir, prefix, floor), "utf8").split("**13.")[1]?.split("**14.")[0] ?? "";
+  ok(Object.values(available.roles).every(({ name }) => reading(available, { role: name }).start.includes(floor)) &&
+    boundary.includes(`"Recovering work" in \`${host}\``) && boundary.includes("at delivery") &&
+    fs.readFileSync(path.join(dir, prefix, host), "utf8").split("**Recovering work.")[1]?.includes("delivering a file"),
+    `${prefix || "core itself"}: all roles get the delivery trigger and can follow it to the recovery procedure`);
   const decision = reading(available, { role: "builder", tools: ["codex"], kinds: ["choice"] });
   ok(decision.start.includes(shared) && text.includes(`Weigh upkeep and access (\`${choices}\`)`) &&
     decision.task.some(t => t.file === choices) &&
