@@ -112,6 +112,8 @@ try {
     const delivered = read(args, entry, entry);
     const whole = source(entry);
     if (!reviewed(entry)) return assert.equal(delivered, whole);
+    assert.ok(!delivered.includes("Each `QUEUE.md` line is a task."),
+      args[0] + " received unrelated queue instructions in the project settings");
     const lines = whole.split("\n");
     for (const slot of ["progress file", "milestone", "releasable main", "hard work",
       "owner's account", "design-checked PRs", "review reference"]) {
