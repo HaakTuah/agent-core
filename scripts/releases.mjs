@@ -9,6 +9,7 @@
 // Last line: yes
 // Done: greenMain must hold commits without a passing push or with a scheduled or Windows check still held on them.
 // A failed pin comparison or manifest history read must not decide an update, notice or reading.
+import { isUtf8 } from "node:buffer";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -141,22 +142,30 @@ export function absentRef(read, ref) {
   });
 }
 
-// A project can have its first copy before it has its first commit. A failed
-// log alone cannot distinguish that from losing access to existing commits.
-const projectRead = (...args) => gitSync(args, {
-  encoding: "utf8", env: { ...plainEnv(), GIT_NO_LAZY_FETCH: "1" }, maxBuffer: 1 << 26,
+const projectGit = (args, encoding) => gitSync(args, {
+  encoding, env: { ...plainEnv(), GIT_NO_LAZY_FETCH: "1" }, maxBuffer: 1 << 26,
   stdio: ["ignore", "pipe", "pipe"],
 });
-const answered = r => r.status === 0 && !r.error && !r.signal && !r.stderr;
+const projectRead = (...args) => projectGit(args, "utf8");
+const answered = r => r.status === 0 && !r.error && !r.signal && !r.stderr.length;
 const manifestError = () => new ReleaseHistoryError(own`Git could not read the history of core-manifest.md. Mend: restore the project's Git history in a complete clone and try again to check whether the project needs a whole reading.`);
+
+// A project can have its first copy before its first commit. Check the exact
+// branch: trimming whitespace or replacing invalid bytes can name another one.
+function unbornBranch() {
+  const head = projectGit(["symbolic-ref", "--quiet", "HEAD"], "buffer");
+  if (!answered(head) || !isUtf8(head.stdout)) return false;
+  const line = head.stdout.toString();
+  if (!line.startsWith("refs/heads/") || !line.endsWith("\n") || line.includes("\0")) return false;
+  const ref = line.slice(0, -1);
+  const valid = projectRead("check-ref-format", ref);
+  return answered(valid) && !valid.stdout && absentRef(projectRead, ref);
+}
 
 function manifestCommits(manifest, rev) {
   const log = projectRead("log", "--format=%H", "-n", "200", rev, "--", manifest);
   if (!answered(log)) {
-    if (rev === "HEAD" && log.status === 128 && !log.error && !log.signal) {
-      const head = projectRead("symbolic-ref", "--quiet", "HEAD");
-      if (answered(head) && head.stdout.startsWith("refs/heads/") && absentRef(projectRead, head.stdout.trim())) return [];
-    }
+    if (rev === "HEAD" && log.status === 128 && !log.error && !log.signal && unbornBranch()) return [];
     throw manifestError();
   }
   // Accept only complete records, including in a SHA-256 project.

@@ -53,7 +53,7 @@ const script = fileURLToPath(new URL("../scripts/core-moved.mjs", import.meta.ur
 // (`core`: a scratch core, whose address the stand-in git puts in place of the core's and then runs git itself)
 // (`runs`: for each commit of main, the host's list of the runs its push started, as text, or "fail" where the host
 // does not answer; a commit not named has none)
-function program(pin, newest, issues, args = [], follows = undefined, core = "", extra = "", repository = "someone/project", runs = {}, { fault = "", copy = "", previous = "", history = "", deleted = false } = {}) {
+function program(pin, newest, issues, args = [], follows = undefined, core = "", extra = "", repository = "someone/project", runs = {}, { fault = "", copy = "", previous = "", history = "", deleted = false, branch = "main", head } = {}) {
   const dir = scratchDir("core-moved-test-");
   const bin = path.join(dir, "bin"), log = path.join(dir, "calls");
   fs.mkdirSync(bin);
@@ -64,7 +64,7 @@ function program(pin, newest, issues, args = [], follows = undefined, core = "",
   fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\nprintf 'gh %s\\n' "$*" >> "${log}"\ncase "$2" in *actions/runs*) sha=$(printf %s "$2" | sed 's/.*head_sha=\\([0-9a-f]*\\).*/\\1/'); f="${dir}/runs-$sha"; [ -f "$f" ] || { echo '{"total_count":0,"workflow_runs":[]}'; exit 0; }; grep -qx fail "$f" && exit 1; cat "$f"; exit 0;; esac\n[ "$1" = api ] && cat "${path.join(dir, "issues")}"\nexit 0\n`, { mode: 0o755 });
   if (copy) {
     const git = (...args) => execFileSync(realGit, ["-C", dir, ...args]);
-    git("init", "-qb", "main");
+    git("init", "-qb", branch);
     if (previous) {
       const file = path.join(dir, "core-manifest.md");
       fs.writeFileSync(file, manifest(previous));
@@ -84,9 +84,13 @@ function program(pin, newest, issues, args = [], follows = undefined, core = "",
     fs.writeFileSync(path.join(dir, "core/f.md"), copy);
   }
   const stopAt = history === "previous" ? `${prior}:core-manifest.md` : history || (fault && `merge-base --is-ancestor ${fault}`);
-  const stop = stopAt ? `case "$*" in *"${stopAt}")
+  let stop = stopAt ? `case "$*" in *"${stopAt}")
     if [ ! -f "${dir}/failed" ]; then touch "${dir}/failed"; echo private-diagnostic >&2; exit 128; fi;;
   esac\n` : "";
+  if (head) {
+    fs.writeFileSync(path.join(dir, "answer"), head);
+    stop += `case "$*" in *"symbolic-ref --quiet HEAD") cat "${dir}/answer"; exit;; esac\n`;
+  }
   fs.writeFileSync(path.join(bin, "git"), core
     ? `#!/bin/sh\nprintf 'git %s\\n' "$*" >> "${log}"\n${stop}for a; do shift; [ "$a" = "https://github.com/${CORE}" ] && a="${core}"; set -- "$@" "$a"; done\nexec "${realGit}" "$@"\n`
     : `#!/bin/sh\nprintf 'git %s\\n' "$*" >> "${log}"\nprintf '%s\\trefs/heads/main\\n' "${newest}"\n`, { mode: 0o755 });
@@ -188,8 +192,8 @@ else {
   }
   const again = fault => program(c4, "", "", [c4], undefined, main, "", undefined, {}, { fault, copy: "four", previous: c1 });
   refused(again(`${c1} refs/heads/main`), "a same-pin retry cannot silently lose the previous pin", c4);
-  const withHistory = (history, next = c4, deleted = false) =>
-    program(c4, "", "", [next], undefined, main, "", undefined, {}, { copy: "four", previous: c1, history, deleted });
+  const withHistory = (history, next = c4, options = {}) =>
+    program(c4, "", "", [next], undefined, main, "", undefined, {}, { copy: "four", previous: c1, history, ...options });
   const log = "--format=%H -n 200 HEAD -- core-manifest.md";
   for (const [failure, next] of [[log, c4], ["previous", c4], [log, c3]]) {
     r = withHistory(failure, next);
@@ -197,7 +201,24 @@ else {
     ok(/Mend: .*project.*histor.*try again/iu.test(r.out) && !r.out.includes("no commit of it names"),
       "a failed read gives a project history remedy, never a claim that no earlier pin exists", r.out);
   }
-  r = withHistory("", c4, true);
+  // Git allows these characters in a ref. A different name can be absent.
+  const branch = "main\u00a0";
+  for (const next of [c4, c3]) {
+    r = withHistory(log, next, { branch });
+    refused(r, "a failed log on an existing branch cannot prove the project has no commits", c4);
+    ok(!r.out.includes("no commit of it names"), "an unreadable history cannot rule out a prior pin", r.out);
+  }
+  r = withHistory("", c4, { branch });
+  ok(r.status === 0 && at(r, c4) && r.out.includes("This sync jumps"), "a retry on that branch recovers the reading", r.out);
+  for (const name of [branch, "\ufefftopic/\ufffd\u3000"]) {
+    r = withHistory("", c4, { branch: name, previous: "" });
+    ok(r.status === 0 && at(r, c4) && !r.out.includes("This sync jumps"), "a genuinely unborn branch permits the first sync", r.out);
+  }
+  for (const head of ["refs/heads/other", "refs/heads/other\n\n", "refs/heads/bad..ref\n", Buffer.from("refs/heads/\xff\n", "latin1")]) {
+    r = withHistory(log, c3, { head });
+    refused(r, "an incomplete, malformed or lossy ref cannot establish absence", c4);
+  }
+  r = withHistory("", c4, { deleted: true });
   ok(r.status === 0 && at(r, c4) && r.out.includes("This sync jumps"),
     "a commit deleting the manifest does not hide an earlier pin", r.out);
   r = again("");
