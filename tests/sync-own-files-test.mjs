@@ -13,6 +13,7 @@ import { CORE } from "../scripts/core-address.mjs";
 import { MARK } from "../scripts/core-owned.mjs";
 import { kits, plan } from "../scripts/converge.mjs";
 import { differences, fresh } from "../scripts/fresh.mjs";
+import { providerChanges } from "../scripts/provider-changes.mjs";
 import { project as held, notDone, STEPS } from "../scripts/steps.mjs";
 import { hostSays, removeScratch, scratch, scratchEnv, tally } from "../scripts/scratch-core.mjs";
 
@@ -325,13 +326,67 @@ ok(splitOnly.status === 0 && providerNotice(splitOnly.out)?.startsWith(`Provider
   const history = (...args) => git(tmp, `--git-dir=${bare}`, ...args);
   history("tag", "release-1", target);
   fs.writeFileSync(path.join(legacy, ".git/shallow"), git(legacy, "rev-parse", "HEAD") + "\n");
-  const copy = () => run(legacy, "core/scripts/attached.mjs", "--fetched", bare);
-  const advice = () => run(providers, "core/scripts/twice.mjs", "--fetched", bare, "--since", target);
+  const copy = (dir = bare) => run(legacy, "core/scripts/attached.mjs", "--fetched", dir);
+  const advice = (dir = bare) => run(providers, "core/scripts/twice.mjs", "--fetched", dir, "--since", target);
   const matched = r => r.status === 0 && /^attached: /u.test(r.out) && !/^- the copy: /mu.test(r.out);
   const unread = r => r.status === 0 && /Not read,[^]*^- the copy: .*pin.*main.*Mend: .*full history/mu.test(r.out)
     && !/no commit of the core's main/u.test(r.out);
   const mismatch = r => r.status === 0 && /^- the copy: .*no commit of the core's main\. Mend: sync/mu.test(r.out);
   const upgradeShown = r => r.status === 0 && notice && providerNotice(r.out) === notice;
+  // #3369. The copy needs main, but provider advice compares the two pins directly.
+  const supplied = path.join(tmp, "supplied");
+  git(tmp, "init", "-q", "--bare", supplied);
+  const absent = copy(supplied), unavailable = advice(supplied);
+  ok(unread(absent), "without main or the pin the copy comparison needs a retry", () => absent.out.slice(0, 800));
+  ok(unavailable.status === 0 && /Provider changes could not be compared.*Mend: .*full history/u.test(unavailable.out)
+    && !providerNotice(unavailable.out), "two missing pins cannot exclude a provider upgrade", () => unavailable.out.slice(0, 800));
+  const supply = (...args) => git(tmp, `--git-dir=${supplied}`, ...args);
+  const tree = supply("mktree"), message = path.join(tmp, "message");
+  fs.writeFileSync(message, "x".repeat(1 << 20));
+  const root = supply("commit-tree", tree, "-F", message);
+  const similar = "refs/heads/refs/heads/main";
+  supply("update-ref", similar, root);
+  ok(unread(copy(supplied)), "another branch cannot exclude a missing pin in place of main");
+  supply("update-ref", "-d", similar);
+  supply("update-ref", "refs/heads/main", root);
+  ok(supply("rev-list", "main") === root && mismatch(copy(supplied)), "a complete main with a large root can exclude a missing pin");
+  supply("update-ref", "refs/heads/main", supply("commit-tree", tree, "-p", root, "-m", "tip"));
+  fs.unlinkSync(path.join(supplied, "objects", root.slice(0, 2), root.slice(2)));
+  ok(unread(copy(supplied)), "a readable main tip with a missing parent cannot exclude a missing pin");
+  supply("update-ref", "-d", "refs/heads/main");
+  supply("fetch", "-q", "--no-tags", bare, "refs/heads/main:refs/heads/other");
+  ok(unread(copy(supplied)) && upgradeShown(advice(supplied)), "both pins suffice for provider advice even without main");
+  supply("update-ref", "refs/tags/refs/heads/main", providerPin);
+  ok(unread(copy(supplied)), "a tag named refs/heads/main cannot establish a match");
+  supply("update-ref", "refs/heads/main", pin);
+  ok(mismatch(copy(supplied)), "the exact main excludes a later pin even beside a tag that contains it");
+  supply("update-ref", "refs/heads/main", providerPin);
+  ok(matched(copy(supplied)), "the exact main can establish a match beside that tag");
+
+  // Git can still traverse a cached commit graph after losing an object on the path.
+  history("commit-graph", "write", "--reachable");
+  for (const [sha, lost] of [[target, "pinned ancestor"], [primaryPin, "intermediate commit"]]) {
+    const object = path.join(bare, "objects", sha.slice(0, 2), sha.slice(2));
+    fs.renameSync(object, `${object}.saved`);
+    try {
+      ok(unread(copy()), `a commit graph cannot replace a missing ${lost}`);
+      if (sha === target) {
+        // The earlier tree can fail in twice.mjs before it asks for provider advice (#3373).
+        const cwd = process.cwd();
+        process.chdir(providers);
+        try {
+          const warning = providerChanges({ old: target, pin: providerPin, copy: "core/" }, bare);
+          ok(/Provider changes could not be compared.*Mend: .*full history/u.test(warning ?? ""),
+            "the provider reader needs a retry when the graph still names the missing old pin");
+        } finally { process.chdir(cwd); }
+      } else {
+        const cached = advice();
+        ok(cached.status === 0 && /Provider changes could not be compared.*Mend: .*full history/u.test(cached.out)
+          && !providerNotice(cached.out) && cached.out.includes("What the project holds twice"),
+          "a commit graph cannot suppress the provider retry for a missing intermediate commit");
+      }
+    } finally { fs.renameSync(`${object}.saved`, object); }
+  }
   ok(matched(copy()) && upgradeShown(advice()), "a shallow project can compare both pins in a complete core");
   fs.writeFileSync(boundary, providerPin + "\n");
   const unknown = copy(), missing = advice();
@@ -359,6 +414,35 @@ ok(splitOnly.status === 0 && providerNotice(splitOnly.out)?.startsWith(`Provider
   history("update-ref", "refs/heads/main", history("commit-tree", "HEAD^{tree}", "-p", unrelated, "-p", providerPin, "-m", "join"));
   fs.writeFileSync(boundary, providerPin + "\n");
   ok(unread(copy()), "a complete first parent cannot rule out ancestry hidden on another parent");
+
+  // An older Git ignores GIT_NO_LAZY_FETCH. Remove just that variable at
+  // process launch and let real Git try the clone's file-only origin.
+  fs.writeFileSync(path.join(tmp, "older-git.mjs"), `
+    import child from "node:child_process";
+    import { syncBuiltinESMExports } from "node:module";
+    const spawn = child.spawnSync;
+    child.spawnSync = (cmd, args, options) => {
+      if (cmd === "git") delete options.env.GIT_NO_LAZY_FETCH;
+      return spawn(cmd, args, options);
+    };
+    syncBuiltinESMExports();`);
+  fs.unlinkSync(boundary);
+  history("update-ref", "refs/heads/main", providerPin);
+  history("config", "remote.origin.promisor", "true");
+  history("config", "remote.origin.partialclonefilter", "blob:none");
+  fs.unlinkSync(path.join(bare, "objects", providerPin.slice(0, 2), providerPin.slice(2)));
+  const local = () => history("cat-file", "--batch-all-objects", "--batch-check=%(objectname)").includes(providerPin);
+  const partial = run(legacy, "--import", "../older-git.mjs", "core/scripts/attached.mjs", "--fetched", bare);
+  ok(unread(partial) && !local(), "a partial clone's missing main tip stays missing and the copy asks for a retry");
+  // Ask the provider reader directly, before any other use of the missing tip.
+  const warning = run(providers, "--import", "../older-git.mjs", "--input-type=module", "-e", `
+    import { providerChanges } from "./core/scripts/provider-changes.mjs";
+    const [, old, pin, dir] = process.argv;
+    console.log(providerChanges({ old, pin, copy: "core/" }, dir));`, target, providerPin, bare);
+  ok(warning.status === 0 && /Provider changes could not be compared.*Mend: .*full history/u.test(warning.out)
+    && !local(), "the provider reader asks for a retry without fetching the missing pin");
+  ok(history("-c", "core.commitGraph=false", "cat-file", "-t", providerPin) === "commit" && local(),
+    "an ordinary Git read can fetch that commit locally");
 }
 
 const retry = run(providers, sync, providerPin);
