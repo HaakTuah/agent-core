@@ -4,7 +4,7 @@ What protects the owner's accounts, repositories, systems, money, privacy and ri
 Every project takes it whole and loosens nothing. At each task's start, read this file for rules any task can break.
 Before touching a topic, read its file in `floor/topics/` (input, dependencies, alerts, licences, accounts,
 protected files, PRs spared review, workflows). Read `workflows.md` first for checks, hooks and settings entries.
-Project additions use the same numbers in `SECURITY.md`. Who might attack: `floor/threat-model.md`.
+Add under these numbers in `SECURITY.md`. Threats: `floor/threat-model.md`.
 
 ## The rules
 
@@ -90,7 +90,9 @@ data, authority or safeguards (inputs, requests, dependencies, sign-ins, scripts
   alone; a red `main` is fixed first (save as `tasks/hosts.md` says), and while a project publishes per merge, a pull
   request is brought up to date first.
 
-**13. Each project's files stay in its own repository,** except handovers as `tasks/hosts.md` permits.
+**13. Each project's files stay in its own repository.** The one condition that changes it
+is handover as "Recovering work" in `tasks/hosts.md` permits. Follow it as work becomes useful,
+even at delivery. Reason: sessions end. Held in part by tests.
 
 **14. Nothing waits for the owner but the yeses the floor names.**
 - Only the step that needs one of these waits; the rest goes on:

@@ -1,6 +1,7 @@
 {
   "rule": "floor/security.md: 13. Each project's files stay in its own repository",
-  "behind": [4, "#3198"],
+  "behind": [4, "#3198", "#3361"],
+  "holder": "check: tests/reading-project-test.mjs, in part",
   "number": "findings; outcome: robust; rare harm",
   "moment": "start"
 }
