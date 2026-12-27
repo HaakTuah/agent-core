@@ -21,8 +21,8 @@ const some = (ids, entries) => ids.slice(0, 20).map(id => `  ${show(id, entries.
 // What a new breach of each kind is, and its mend, in words a session acts on with no rule file open.
 const matches = (n, what, total = "") => `${plural(n, "test file")}${total} ${n === 1 ? "matches" : "match"} a ${what} name or import`;
 const SAID = {
-  function: (n, c) => [`${plural(n, "function passes", "functions pass")} a mark (${c.marks.lines} lines, ${c.marks.depth} blocks deep, ${c.marks.branches} branch points) that stood under it before, or ${n === 1 ? "grows" : "grow"} past what the baseline lists`,
-    "split each by what it does into functions under the marks, its tests proving that it behaves as before"],
+  function: (n, c) => [`${plural(n, "function passes", "functions pass")} a mark (${c.marks.depth} blocks deep, ${c.marks.branches} branch points) that stood under it before, or ${n === 1 ? "grows" : "grow"} past what the baseline lists`,
+    "split each by what it does into functions within the depth and branching limits, its tests proving that it behaves as before"],
   crossing: n => [`${plural(n, "import crosses", "imports cross")} from one system into another that it does not declare it uses`,
     "take what is needed through a system this one may use, or have it passed in; where the dependency is meant, name the other system under this one's \"uses\" in the config (the rules use nothing outward, and no two systems use each other)"],
   inside: n => [`${plural(n, "import reaches", "imports reach")} inside a system, past its entrance`, "import from the system's entrance, the file its \"entrance\" names in the config, and add there what the system is to offer"],
@@ -133,7 +133,7 @@ const readUnder = (stood, reads, readers, own) => new Map([...stood].filter(([id
 // group-mate's grown breach stands by covers that one (#750, point 5).
 function heldAt(baseline, base, marks) {
   if (!baseline.listed.size) return baseline.listed;
-  const { listed, reads } = baseline, own = (id, n) => listed.has(id) && within(n, listed.get(id), marks);
+  const { listed, reads } = baseline, own = (id, n) => listed.has(id) && within(n, listed.get(id), marks, id);
   return claims(readUnder(base.stood(), reads, base.found().readers, own), listed, marks).taken;
 }
 
@@ -146,7 +146,7 @@ function heldAt(baseline, base, marks) {
 function coverAt({ listed, reads, grown }, base, marks, then, held) {
   if (!listed.size) return listed;
   const before = then?.listed ?? new Map(), readers = base.found().readers;
-  const joins = new Map([...listed].filter(([id, n]) => said(grown, id) && !(before.has(id) && within(n, before.get(id), {}))));
+  const joins = new Map([...listed].filter(([id, n]) => said(grown, id) && !(before.has(id) && within(n, before.get(id), {}, id))));
   const under = new Map([...readUnder(base.stood(), reads, readers, id => listed.has(id))].filter(([id]) => !joins.has(id)).map(([id, n]) => [id, held.get(id) ?? n]));
   const backed = claims(new Map([...listed].filter(([id]) => !joins.has(id))), under, marks).taken;
   return new Map([...listed].filter(([id]) => joins.has(id) || backed.has(id)));
@@ -161,8 +161,8 @@ function coverAt({ listed, reads, grown }, base, marks, then, held) {
 // Being the baseline less some entries, read by the same matching, it covers nothing the check told no base, as the
 // push to the branch runs it, would not: a pull request that passes leaves that run passing (floor rule 12).
 export function thenOf(base, baseline, baselineText, config) {
-  const then = base.baseline === null ? null : tolerant(() => parseBaseline(base.baseline, base.name, ""));
   const old = base.config === null ? null : tolerant(() => parseConfig(base.config, base.name));
+  const then = base.baseline === null ? null : tolerant(() => parseBaseline(base.baseline, base.name, "", (old ?? config).marks));
   const own = old && JSON.stringify(old) !== JSON.stringify(config) ? readAt({ standing: () => (base.own ?? base.standing)(old) }, old) : base;
   const under = then ? heldAt(then, own, (old ?? config).marks) : new Map(), read = new Set(under.values());
   const held = new Map([...under].map(([at, id]) => [at, then.listed.get(id)])), wrote = asWritten(base.baseline) !== asWritten(baselineText);
@@ -203,13 +203,36 @@ function notesOf(read) {
   return notes;
 }
 
+// Match identical functions one for one in their own file. Editing a neighbour or
+// moving a function down the page warrants no advice. An equal line count can hide edits.
+export function lengthAdvice(found, base, config) {
+  const warnings = [];
+  if (!base || !found.long.size) return warnings;
+  const before = base.standing();
+  for (const [file, functions] of found.long) {
+    const text = found.texts[file], old = before.texts[file];
+    if (text === old) continue;
+    const unchanged = new Map();
+    for (const fn of old ? base.found().long.get(file) ?? [] : []) {
+      const body = old.slice(fn.start, fn.end).replaceAll("\r\n", "\n");
+      unchanged.set(body, (unchanged.get(body) ?? 0) + 1);
+    }
+    for (const fn of functions) {
+      const body = text.slice(fn.start, fn.end).replaceAll("\r\n", "\n");
+      if (unchanged.get(body)) unchanged.set(body, unchanged.get(body) - 1);
+      else warnings.push(`${file}#${fn.name} (line ${fn.line}): ${fn.lines} lines, above ${config.marks.lines}. Keep it together if clearer. Length alone needs no edit or explanation.`);
+    }
+  }
+  return warnings;
+}
+
 // The check's verdict on a project: { fail: [[line, ...details]], notes, listed, read }. `base`, where the pull
 // request's base is known: { name, baseline (its text there, or null), config (its text there, or null), standing: ()
 // => the base's files as `config` reads them, own: other => those files as another config reads them (where it is
 // left out, the files `standing` gives) }.
 export function verdict({ config, at, self, found, baselineText, base }) {
   const restore = base ? `take it back as ${base.name} holds it (git checkout ${base.name} -- ${config.baseline}), then run node ${self} ${at} --write` : `write it again from what stands (delete it, then node ${self} ${at} --first), in a pull request the reviews read`;
-  const baseline = parseBaseline(baselineText, config.baseline, restore);
+  const baseline = parseBaseline(baselineText, config.baseline, restore, config.marks);
   const current = new Map([...found.entries].map(([id, e]) => [id, e.n]));
   // (what a reader finds on the parser, where it could not run, its packages not installed for the registry not
   // answering: its functions are read as a reader's the baseline does not name, so that none fails, and a file its
@@ -230,7 +253,7 @@ export function verdict({ config, at, self, found, baselineText, base }) {
   fail.push(...lowered.fail);
   if (told) fail.push(...againstBase({ config, at, self, baseline, base, found, ...told }));
   const reread = [...baseline.listed.keys()].filter(id => !current.has(id) && unread(id) && !kept(id)).length;
-  return { fail, notes: [...notesOf(found.read), ...lowered.notes, ...unfollowedNote({ config, at, self, base, unfollowed }), ...unlisted({ config, at, self, reads, later, reread })], listed: baseline.listed.size, read: found.read, kept: [...baseline.listed.keys()].filter(kept).length };
+  return { fail, warnings: lengthAdvice(found, base, config), notes: [...notesOf(found.read), ...lowered.notes, ...unfollowedNote({ config, at, self, base, unfollowed }), ...unlisted({ config, at, self, reads, later, reread })], listed: baseline.listed.size, read: found.read, kept: [...baseline.listed.keys()].filter(kept).length };
 }
 
 // The entries a baseline lists that are gone or moved now (`gone`): { fail, notes }. One that only shrank passes as it

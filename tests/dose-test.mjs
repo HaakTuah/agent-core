@@ -51,7 +51,7 @@ const git = (...args) => execFileSync("git", ["-c", "user.name=test", "-c", "use
 const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
 const run = (file, args = [], base = "") => { const r = spawnSync(process.execPath, [file, ...args], { cwd: dir, encoding: "utf8", env: { ...process.env, SHAPE_BASE: base } }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
 const commit = what => { git("add", "-A"); git("commit", "-q", "-m", what); };
-const long = (name, lines) => `export function ${name}(a) {\n${"  a++;\n".repeat(lines - 2)}}\n`;
+const long = (name, lines) => `export function ${name}(a) {\n${"  if (a) a++;\n".repeat(lines - 2)}}\n`;
 const manifest = "# Core manifest\n\n## Slots\n| Slot | Here |\n| --- | --- |\n| *shape check* | `core/scripts/shape.mjs` with `checks/shape.json` |\n";
 const now = new Date().toISOString();
 git("init", "-q", "-b", "main");

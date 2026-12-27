@@ -52,7 +52,7 @@ export function walkFunctions(root, { functionBody, nameOf, branches, isControl,
     const body = functionBody(node);
     if (body) {
       const [first, last] = rowsOf(node, body);
-      const own = { name: nameOf(node, parent), line: first + 1, lines: last - first + 1, depth: 0, branches: 0 };
+      const own = { name: nameOf(node, parent), start: node.startIndex, end: node.endIndex, line: first + 1, lines: last - first + 1, depth: 0, branches: 0 };
       found.push([body.startIndex, own]);
       // (what stands outside its body, a parameter's default or a lambda passed to C#'s : base(...), counts where the
       // function itself stands, as the lexer read it)

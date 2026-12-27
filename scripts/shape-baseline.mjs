@@ -37,9 +37,13 @@ const OWN_READER = { global: "scripts", screen: "screens", timed: "clocks", proc
 export const readerOf = (id, readers) => OWN_READER[groupOf(id).kind] ?? readers.get(fileOf(id)) ?? null;
 
 export const NUMBERS = ["lines", "depth", "branches", "count"];
-// Whether an entry's numbers are within a listed one's: each no more than listed, or, for a function, than its mark.
-export const within = (n, listed, marks) => n === true || listed === true || NUMBERS.every(k => (n[k] ?? 0) <= Math.max(listed[k] ?? 0, marks[k] ?? 0));
-const size = n => (n === true ? 0 : NUMBERS.reduce((s, k) => s + (n[k] ?? 0), 0));
+// Keep the recorded length for readers of the three numbers. It gives no credit, costs
+// no slot and cannot break a tie between two entries that might cover a moved function.
+const limits = NUMBERS.filter(k => k !== "lines");
+const heldNumbers = id => id.startsWith("function: ") ? limits : NUMBERS;
+export const pastLimit = (n, marks) => n.depth > marks.depth || n.branches > marks.branches;
+export const within = (n, listed, marks, id) => n === true || listed === true || heldNumbers(id).every(k => (n[k] ?? 0) <= Math.max(listed[k] ?? 0, marks[k] ?? 0));
+const size = ([id, n]) => (n === true ? 0 : heldNumbers(id).reduce((s, k) => s + (n[k] ?? 0), 0));
 
 // What `want` claims of `pool`: { left, taken }, `left` the entries of `want` that nothing in the pool covers, `taken`
 // each entry of `want` that claimed one to the id of the one it claimed. Each claims one entry of the pool, the one of
@@ -52,12 +56,12 @@ const size = n => (n === true ? 0 : NUMBERS.reduce((s, k) => s + (n[k] ?? 0), 0)
 // `unclaimed`).
 export function claims(want, pool, marks = {}, groups = groupOf) {
   const free = new Map(pool), later = new Map(), taken = new Map();
-  for (const [id, n] of want) { if (free.has(id) && within(n, free.get(id), marks)) { free.delete(id); taken.set(id, id); } else later.set(id, n); }
+  for (const [id, n] of want) { if (free.has(id) && within(n, free.get(id), marks, id)) { free.delete(id); taken.set(id, id); } else later.set(id, n); }
   for (const id of want.keys()) free.delete(id); // one that stands, and grew, lends its place to no other
   const fits = new Map([...later].map(([id, n]) => {
     const { kind, group } = groups(id);
-    const covers = ([other, listed]) => { const o = groups(other); return o.kind === kind && o.group === group && within(n, listed, marks); };
-    return [id, [...free].filter(covers).sort((a, b) => size(a[1]) - size(b[1]) || a[0].localeCompare(b[0])).map(([other]) => other)];
+    const covers = ([other, listed]) => { const o = groups(other); return o.kind === kind && o.group === group && within(n, listed, marks, id); };
+    return [id, [...free].filter(covers).sort((a, b) => size(a) - size(b) || a[0].localeCompare(b[0])).map(([other]) => other)];
   }));
   const held = matched(fits);
   return { left: [...later.keys()].filter(id => !held.has(id)), taken: new Map([...taken, ...held]) };
@@ -85,15 +89,41 @@ const sorted = map => Object.fromEntries([...map].sort(([a], [b]) => a.localeCom
 const anEntry = v => v === true || (isObject(v) && Object.keys(v).length > 0 && Object.entries(v).every(([k, n]) => NUMBERS.includes(k) && Number.isInteger(n) && n >= 0));
 export const said = (grown, id) => (grown[id] ?? "").trim().length > 0;
 
+// Older checks numbered same-name functions over any mark. Close just the gaps
+// left by length-only entries so each remaining function keeps its own limits.
+const suffix = /#([2-9]|[1-9]\d{1,8})$/u;
+function heldEntries(b, marks) {
+  const listed = new Map(Object.entries(b.listed));
+  if (!marks) return listed;
+  const functions = [...listed.keys()].filter(id => id.startsWith("function: "));
+  for (const [stem, ids] of Map.groupBy(functions, id => id.replace(suffix, ""))) {
+    const position = id => Number(suffix.exec(id)?.[1] ?? 1);
+    let dropped = 0;
+    for (const id of ids.sort((a, z) => position(a) - position(z))) {
+      const n = listed.get(id);
+      if (n.lines !== undefined && !pastLimit(n, marks)) dropped++;
+      else if (dropped) {
+        const k = position(id) - dropped, key = k > 1 ? `${stem}#${k}` : stem;
+        listed.set(key, n);
+        if (b.grown?.[id]) b.grown[key] = b.grown[id];
+      } else continue;
+      listed.delete(id);
+      if (b.grown) delete b.grown[id];
+    }
+  }
+  return listed;
+}
+
 // A baseline's text as the check reads it: { listed, grown, audited, reads }, listed a Map of id to numbers, reads the
 // readers whose finds it lists (FIRST_READS where it names none); it throws a Refused where the text is none.
-export function parseBaseline(text, at, restore) {
+export function parseBaseline(text, at, restore, marks) {
   let b;
   try { b = JSON.parse(text); } catch { refuse(`${at} could not be read as JSON`, restore); }
   if (!isObject(b) || !isObject(b.listed) || !Object.entries(b.listed).every(([id, v]) => /^[a-z]+(?: [a-z]+)?: \S/u.test(id) && anEntry(v))) refuse(`${at} has no "listed" object of entries the check reads`, restore);
   if (!optional(b.grown, g => isObject(g) && Object.values(g).every(v => typeof v === "string"))) refuse(`"grown" in ${at} is not an object of reasons`, "give each entry that had to join, by its id, its reason in a sentence, or take \"grown\" out");
   if (!optional(b.reads, r => Array.isArray(r) && r.every(x => Object.hasOwn(READERS, x)))) refuse(`"reads" in ${at} is not a list of the check's readers (${Object.keys(READERS).join(", ")})`, `take it out, then run the check with --write, which writes it`);
-  return { listed: new Map(Object.entries(b.listed)), grown: b.grown ?? {}, audited: isObject(b.audited) ? b.audited : null, reads: b.reads ?? FIRST_READS };
+  const listed = heldEntries(b, marks);
+  return { listed, grown: b.grown ?? {}, audited: isObject(b.audited) ? b.audited : null, reads: b.reads ?? FIRST_READS };
 }
 
 // A baseline as the check writes it: what was audited and what grew kept, every reader named, the entries sorted.

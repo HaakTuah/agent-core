@@ -169,8 +169,8 @@ ok(screened.reach.get("src/e2e/d.test.js") === undefined && same([...screened.re
 // ---- what covers an entry ----
 const M = new Map([["function: a.js#f", { lines: 100, depth: 2, branches: 3 }], ["cycle: a.js -> b.js", true], ["crossing: rules -> view: a.js -> b.js", true]]);
 const want = entries => new Map(entries);
-ok(unclaimed(want([["function: a.js#f", { lines: 90, depth: 4, branches: 15 }]]), M, MARKS).length === 0 && unclaimed(want([["function: a.js#f", { lines: 101, depth: 2, branches: 3 }]]), M, MARKS).length === 1 && unclaimed(want([["function: a.js#f", { lines: 100, depth: 5, branches: 3 }]]), M, MARKS).length === 1,
-  "a listed function may shrink, and may grow under a mark it did not pass; past what is listed, or past another mark, it is new");
+ok(unclaimed(want([["function: a.js#f", { lines: 90, depth: 4, branches: 15 }]]), M, MARKS).length === 0 && unclaimed(want([["function: a.js#f", { lines: 101, depth: 2, branches: 3 }]]), M, MARKS).length === 0 && unclaimed(want([["function: a.js#f", { lines: 90, depth: 2, branches: 16 }]]), M, MARKS).length === 1 && unclaimed(want([["function: a.js#f", { lines: 100, depth: 5, branches: 3 }]]), M, MARKS).length === 1,
+  "a listed function may grow longer, but neither nesting nor branching can grow past both its limit and its record");
 ok(unclaimed(want([["function: lib/b.js#f", { lines: 100, depth: 2, branches: 3 }]]), M, MARKS).length === 0 && unclaimed(want([["function: lib/b.js#g", { lines: 100, depth: 2, branches: 3 }]]), M, MARKS).length === 1
   && unclaimed(want([["function: a.js#f", { lines: 100, depth: 2, branches: 3 }], ["function: b.js#f", { lines: 100, depth: 2, branches: 3 }]]), M, MARKS).length === 1,
   "a listed function may move under its name, once: a second of that name, and one of another name, are new");

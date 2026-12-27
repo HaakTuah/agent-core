@@ -59,6 +59,11 @@ commit("off"); git("branch", "off"); git("reset", "-q", "HEAD~1"); // (a base th
 r = run([], { SHAPE_BASE: "off" });
 ok(noReason && turning && r.status === 0 && /^ok {3}the shape check is off: .*kept off/m.test(r.out) && !/nothing new/.test(r.out), "only a `none` with a reason that its base holds too turns the check off: one this pull request writes runs, saying so, and one with no reason turns nothing off, padded or not", r.out);
 fs.rmSync(path.join(dir, "core-manifest.md"));
+const straight = `export function work(a) {\n${"  a++;\n".repeat(59)}}\n`;
+put("src/rules/more.js", straight);
+r = run([], { SHAPE_BASE: "before" });
+ok(r.status === 0 && /::warning::.*more\.js#work.*61 lines/.test(r.out) && !/#tall|Mend:/.test(r.out),
+  "the starter kit advises only on the changed function, with no required action", r.out);
 put("src/rules/more.js", long("another", 61));
 put("src/rules/more.test.js", long("inATest", 200));
 put("core/scripts/copied.js", long("theCores", 200));
@@ -74,10 +79,15 @@ ok(r.status === 1 && mended(r.out), "a config named and not there fails, with it
 put("checks/shape.json", JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src"], systems: { rules: { domain: "rules", paths: ["src/rules/"], entrance: "src/rules/index.js" }, view: { domain: "display", paths: ["src/view/"], uses: ["rules"] } }, suites: { quick: 30, slow: { [process.platform]: 0.001 } } }, null, 2));
 r = run([]);
 ok(r.status === 1 && mended(r.out) && /--first/.test(r.out), "a config with no baseline fails, saying how the first is written", r.out);
+put("src/rules/length.js", straight);
 r = run(["checks/shape.json", "--first"]);
 const baseline = () => JSON.parse(fs.readFileSync(path.join(dir, "checks/shape-baseline.json"), "utf8"));
-ok(r.status === 0 && same(Object.keys(baseline().listed), ["function: src/rules/index.js#tall"]) && same(baseline().listed["function: src/rules/index.js#tall"], { lines: 100, depth: 0, branches: 0 }) && r.out.includes(`note checks/shape-baseline.json names the project's files by path. Mend: ${scanMend("checks/shape-baseline.json")}`), "--first lists what stands, its numbers and no line, and says what a project's own scan of paths named does about the baseline (#1289)", r.out);
+ok(r.status === 0 && same(Object.keys(baseline().listed), ["function: src/rules/index.js#tall"]) && same(baseline().listed["function: src/rules/index.js#tall"], { lines: 100, depth: 0, branches: 55 }) && r.out.includes(`note checks/shape-baseline.json names the project's files by path. Mend: ${scanMend("checks/shape-baseline.json")}`), "--first lists what stands, its numbers and no line, and says what a project's own scan of paths named does about the baseline (#1289)", r.out);
 ok(run(["checks/shape.json", "--first"]).status === 1 && mended(run(["checks/shape.json", "--first"]).out), "--first writes no second baseline");
+const local = run([]);
+ok(local.status === 0 && /::warning::.*length\.js#work/.test(local.out) && !/#tall/.test(local.out),
+  "without a PR base the local command advises on edits since HEAD", local.out);
+fs.rmSync(path.join(dir, "src/rules/length.js"));
 commit("the shape check, with its first baseline");
 git("branch", "base");
 r = run([], { SHAPE_BASE: "base" });
@@ -116,7 +126,7 @@ r = run([], { SHAPE_BASE: "base" });
 ok(r.status === 1 && mended(r.out) && /grows past what the baseline lists/.test(r.out) && !/held already/.test(r.out), "once the lowered baseline is the base's, it may not grow back", r.out);
 put("src/rules/index.js", `${long("tall", 80)}export const one = 1;\n`);
 put("src/rules/index.js", `${long("tall", 80)}${long("wide", 70)}export const one = 1;\n`);
-fs.writeFileSync(path.join(dir, "checks/shape-baseline.json"), JSON.stringify({ listed: { ...baseline().listed, "function: src/rules/index.js#wide": { lines: 70, depth: 0, branches: 0 } } }));
+fs.writeFileSync(path.join(dir, "checks/shape-baseline.json"), JSON.stringify({ listed: { ...baseline().listed, "function: src/rules/index.js#wide": { lines: 70, depth: 0, branches: 25 } } }));
 r = run([], { SHAPE_BASE: "base" });
 ok(r.status === 1 && mended(r.out) && /neither listed nor held/.test(r.out), "an entry written into the baseline by hand, of code the base did not hold, fails against the base", r.out);
 git("checkout", "-q", "base", "--", "checks/shape-baseline.json");
@@ -168,7 +178,7 @@ commit("the readers' finds listed");
 git("branch", "-f", "base");
 put("src/rules/Big.cs", `namespace Game.Rules;\nclass Big {\n${csLong("Roll", 75)}}\n`);
 r = run([], { SHAPE_BASE: "base" });
-ok(r.status === 1 && mended(r.out) && /grows? past what the baseline lists/.test(r.out), "from then on, a listed function of C# may not grow", r.out);
+ok(r.status === 1 && mended(r.out) && /grows? past what the baseline lists/.test(r.out), "from then on, a listed C# function may not gain branches", r.out);
 git("checkout", "-q", "--", ".");
 put("checks/shape.json", fs.readFileSync(path.join(dir, "checks/shape.json"), "utf8").replace('"checks/shape-baseline.json"', '"checks/moved.json"'));
 put("checks/moved.json", JSON.stringify({ reads: ["javascript"], listed: {} }));
@@ -296,7 +306,7 @@ if (process.platform !== "win32") { // (a link is made without a privilege only 
   write("checks/shape.json", loose);
   write("checks/shape-baseline.json", stale);
   step("c3, a function under a higher mark, two mended entries left listed");
-  write("checks/shape.json", config({ marks: { lines: 60 } }));
+  write("checks/shape.json", config({ marks: { branches: 15 } }));
   write("src/s.js", nested("tall", 65, 6));
   const deeper = check([], "HEAD"), lists = check(["--write"], "HEAD"), yet = check([], "HEAD");
   const unlisted = !("function: src/s.js#tall" in JSON.parse(fs.readFileSync(path.join(at, "checks/shape-baseline.json"), "utf8")).listed);

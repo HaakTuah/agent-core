@@ -148,7 +148,7 @@ export function baselineReading(rules, root = ".") {
   const got = configOf(rules, root);
   if (!got) return null;
   const { at, config } = got;
-  const baseline = parseBaseline(readOwn(notLinked(config.baseline, root), { root, bound: BASELINE_MAX }), config.baseline, "run the shape check, which says how");
+  const baseline = parseBaseline(readOwn(notLinked(config.baseline, root), { root, bound: BASELINE_MAX }), config.baseline, "run the shape check, which says how", config.marks);
   return { at, config, baseline };
 }
 

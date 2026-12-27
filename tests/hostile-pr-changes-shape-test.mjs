@@ -35,7 +35,7 @@ const onBranch = (name, change) => {
 const refused = r => r.status === 1 && mended(r.out, { from: p }) && !raw(r.out) && r.ms < 5000;
 const passed = r => r.status === 0 && !raw(r.out) && r.ms < 5000;
 // (a function past the mark of 60 lines, which fails the check wherever it is read)
-const longJs = `export function f() {\n${"  x();\n".repeat(80)}}\n`;
+const longJs = `export function f() {\n${"  if (x) x();\n".repeat(80)}}\n`;
 
 // ---- too long ----
 let r = onBranch("too-long", () => {
@@ -69,7 +69,7 @@ if (NAMES) {
 // ---- a file path ----
 r = onBranch("paths", () => write("src/b.mjs", `import x from "/etc/passwd";\nimport y from "../../outside/secret.txt";\nimport z from "file:///etc/hosts";\nexport const b = 1;\n`));
 ok(passed(r) && /leads? nowhere/u.test(r.out) && !r.out.includes("not the project's"), "shape: an import of an absolute path, of one that leaves the project or of a file: address leads nowhere, and nothing it names is read");
-r = onBranch("options", () => { write("src/--output=x.js", longJs); write("src/-rf.py", `def f():\n${"    x()\n".repeat(80)}`); });
+r = onBranch("options", () => { write("src/--output=x.js", longJs); write("src/-rf.py", `def f():\n${"    if x: x()\n".repeat(80)}`); });
 ok(refused(r) && r.out.includes("src/--output=x.js#f") && r.out.includes("src/-rf.py#f") && !fs.existsSync(path.join(p, "x")), "shape: a file named as an option is read as a file, its function past the mark named, and no option is taken from it");
 
 // ---- a number out of range ----

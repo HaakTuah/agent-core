@@ -307,7 +307,7 @@ if (p.status === 0) {
   const near = spawnSync(process.execPath, ["core/scripts/copies.mjs", "checks/near.json"], { cwd: p.dir, env, encoding: "utf8" });
   ok(near.status === 0 && /note 1 run of code matches another once names and numbers are set aside/.test(near.stdout) && /^  src\/one\.js:1-10 and src\/two\.js:1-10$/m.test(near.stdout) && /no new copies \(0 old ones/.test(near.stdout),
     "code that matches other code once names and numbers are set aside is reported, and fails nothing", `${near.stdout}${near.stderr}`);
-  fs.writeFileSync(path.join(p.dir, "src/long.js"), `export function long(a) {\n${"  a++;\n".repeat(70)}}\n`);
+  fs.writeFileSync(path.join(p.dir, "src/long.js"), `export function long(a) {\n${"  if (a) a++;\n".repeat(70)}}\n`);
   const shaped = spawnSync(process.execPath, ["core/scripts/shape.mjs"], { cwd: p.dir, env: { ...env, SHAPE_BASE: "HEAD" }, encoding: "utf8" });
   ok(shaped.status === 1 && /1 function passes a mark/.test(shaped.stderr) && mended(shaped.stderr), "a function past a mark fails the shape check in a project the kit wrote, from its first day", `${shaped.stdout}${shaped.stderr}`);
   git(p.dir, "rm", "-rqf", "--cached", "src");
