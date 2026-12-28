@@ -24,12 +24,16 @@ function separate(root, dir) {
   } catch { return false; }
 }
 
-// Accept only plain HTTPS index identifiers. Parsing rejects malformed claims.
-// Neither the parsed address nor a normalised value is used for the comparison.
+// The inventory identifies registry and sparse rows. An @ in the path is
+// data. Reject userinfo, even an empty @ that URL would silently strip.
+// Check delimiters directly since URL.search and URL.hash hide bare ? and #.
 function registry(source) {
-  if (!/^(registry|sparse)\+https:\/\//u.test(source) || /[?#@]/u.test(source)) return false;
   const literal = source.slice(source.indexOf("+") + 1);
-  try { return new URL(literal).href === literal; } catch { return false; }
+  if (/[?#]/u.test(literal)) return false;
+  try {
+    const url = new URL(literal);
+    return url.protocol === "https:" && !url.username && !url.password && url.href === literal;
+  } catch { return false; }
 }
 
 function evidence(dir, name, bound, bytes = false) {

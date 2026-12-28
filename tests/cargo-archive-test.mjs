@@ -89,10 +89,28 @@ for (const bad of [Buffer.alloc(0), "<tag>", "../path", "123", bytes.subarray(0,
   write(record, bad);
   refused(compare(), /archive/u);
 }
-for (const unsupported of ["registry+https://user@example.invalid/", "registry+https://[", source + "?query", source + "#part"]) {
+const pathAt = mirror + "@group/index/", encoded = mirror + "%40group/index/";
+for (const valid of [encoded, pathAt, "registry+https://example.invalid/@team/index", mirror + "a+b@c/"]) {
+  write(record.replace(source, valid));
+  assert.equal(compare(snapshot(lock.replace(source, valid))), null);
+}
+write(record.replace(source, encoded));
+refused(compare(snapshot(lock.replace(source, pathAt))), /identity/u);
+const scoped = snapshot(lock.replace(source, encoded), {
+  "b/Cargo.toml": manifest, "b/Cargo.lock": "version=4\n" + row.replace(source, pathAt),
+});
+const second = "c".repeat(40);
+scoped.entries.set("b/Cargo.lock", second);
+write(expected(commit, second).replace("app/", "b/").replace("row=2", "row=1").replace(source, pathAt));
+assert.equal(compare(scoped), null);
+for (const unsupported of ["registry+https://user@example.invalid/", "registry+https://[",
+  "sparse+https://:value@mirror.invalid/", "registry+https://@example.invalid/",
+  "registry+https://EXAMPLE.invalid/", "sparse+https://mirror.invalid:443/",
+  source + "?query", source + "#part", source + "?", source + "#"]) {
   write(record.replace(source, unsupported));
   refused(compare(snapshot(lock.replace(source, unsupported))), /Unsupported/u);
 }
+console.log("ok   literal registry paths keep @ distinct from %40 and reject userinfo, query, fragment and URL rewrites");
 write(record);
 for (const bad of ["", lock + row, lock + row.replace(digest, other), lock.replace("version=4", "version=5"),
   lock.replace(source, "file:///path"), lock.replace(/checksum=.*/u, ""), lock.replace(digest, "bad"),
