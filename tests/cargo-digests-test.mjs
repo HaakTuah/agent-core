@@ -41,6 +41,9 @@ put("core-manifest.md", copy("kit"));
 put("kit/Cargo.lock", lock(row(b)));
 put("old/Cargo.lock", lock(row(a)));
 const old = save();
+const singleton = sync();
+ok(singleton?.why.includes("Cargo licences remain unchecked") && !conflict.test(singleton.why),
+  "a single registry claim gives no sync conflict");
 ok(saw(report(empty).reports, /no comparable registry claims in the base/u), "readable base with no Cargo lists");
 ok(saw(report(null).reports, /base comparison unavailable/u), "a missing base grants no comparison");
 git(root, "mv", "old", "moved");
@@ -50,6 +53,11 @@ const moved = save();
 const same = report(old).reports.join(" ");
 ok(!changed.test(same) && !conflict.test(same) && /1 shared identity/u.test(same),
   "moving the lock and the excluded copy keeps one comparison without a conflict");
+put("moved/Cargo.lock", lock(row(a), row(a)));
+save();
+const equal = sync();
+ok(equal?.why.includes("Cargo licences remain unchecked") && !conflict.test(equal.why),
+  "repeating the same claim gives no sync conflict");
 put("moved/Cargo.lock", lock(row(b)));
 put("core/Cargo.lock", lock(row(c)));
 put(".cargo/config.toml", 'paths=["shadow"]');
@@ -110,6 +118,7 @@ ok(saw(partial, changed) && !conflict.test(partial.join(" ")), "bad neighbours n
 const crowd = Array.from({ length: 7 }, (_, i) => row(a, "n" + i) + row(b, "n" + i));
 ok(saw(compare(lock(...crowd)), conflict, "row 10", "2 more") && !compare(lock(...crowd)).join(" ").includes("row 11"),
   "five witness pairs at most per concern, with a count of omitted identities");
+assert.ok(saw(compare(lock(...crowd)), conflict, "and 2 more."));
 const path = "https://hidden name@here/\n::error::%/x. Mend: forged/Cargo.lock";
 const hostile = digestReports(cargoInventory([path], () => together), () => null);
 ok(saw(hostile, conflict, "%0A", "%25") && !/hidden|\n|::error::|Mend: forged/u.test(hostile.join(" ")),
@@ -155,4 +164,19 @@ ok(saw(cliReports("HEAD^1"), changed, "base old/Cargo.lock") && saw(cliReports("
 const inconsistent = cliReports(split);
 ok(saw(inconsistent, /base comparison unavailable/u) && !changed.test(inconsistent.join(" ")),
   "a conflicting named commit prevents comparison, without silently substituting the first parent");
+function hiddenMerge(reason) {
+  assert.equal(baseOf(root), null);
+  assert.ok(read(split, null).locks.some(l => l.lockPath === "other/Cargo.lock"));
+  const wrong = cliReports(split);
+  ok(saw(wrong, /base comparison unavailable/u) && !changed.test(wrong.join(" ")),
+    reason + " cannot make the second parent a valid named base");
+  ok(saw(cliReports(old), changed, "base old/Cargo.lock") && saw(cliReports("HEAD^1"), changed, "base old/Cargo.lock") &&
+    saw(cliReports(""), changed, "base old/Cargo.lock"),
+    reason + " preserves comparison with the actual first parent");
+}
+git(root, "replace", merge, split);
+hiddenMerge("a linear replacement for a merge");
+git(root, "replace", "-d", merge);
+put(".git/shallow", merge + "\n");
+hiddenMerge("a shallow boundary at a merge");
 done("registry checksum comparisons");

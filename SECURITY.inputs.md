@@ -619,7 +619,8 @@
      in `scripts/cargo-inventory.mjs`. Never run Cargo, fetch packages or count a row as checked.
      limits: base revision up to 1024 characters, resolved to a whole commit ID without Git replacements.
      The CLI takes LOOKUP_BASE only as HEAD^1 on a merge or a 40-digit lowercase hexadecimal commit ID.
-     A conflicting or unavailable base gives no comparison. Index with HEAD 512 MiB. Per revision,
+     Read the original HEAD commit (16 MiB) for merge parents even in a shallow checkout. A conflicting
+     or unavailable base gives no comparison. Index with HEAD 512 MiB. Per revision,
      first 128 Cargo paths outside the copy, Git tree and each batch
      16 MiB, 10 seconds per Cargo Git call, 1 MiB per file and 16 MiB of Cargo lists including repeats,
      200 TOML levels, lock versions 3 and 4.

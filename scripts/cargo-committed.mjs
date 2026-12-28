@@ -109,16 +109,29 @@ function commit(run, ref) {
   return OID.test(id) && (!OID.test(ref) || id === ref) ? id : null;
 }
 
+// A shallow boundary or a replacement can hide a merge from baseOf. Read
+// just enough of the original commit to distinguish zero, one or more parents.
+function firstOfMerge(run) {
+  const [tree, first, second] = run(["cat-file", "commit", "HEAD"]).toString("latin1").split("\n", 3);
+  const id = tree.slice(5);
+  if (!tree.startsWith("tree ") || !OID.test(id)) throw new Error(unavailable);
+  for (const line of [first, second]) {
+    if (line?.startsWith("author ")) return null;
+    if (!line?.startsWith("parent ") || line.length !== id.length + 7 || !OID.test(line.slice(7))) throw new Error(unavailable);
+  }
+  return first.slice(7);
+}
+
 // Only the CLI supplies LOOKUP_BASE. Its HEAD^1 means the first parent of
 // a merge. Never silently substitute a different base for a named one.
 function baseCommit(run, base, named) {
   if (named === null) return commit(run, base);
   if (typeof named !== "string") return null;
-  if (base === "HEAD^1" && !commit(run, "HEAD^2")) return null;
-  if (!named) return commit(run, base);
-  if (named === "HEAD^1") return base === named ? commit(run, base) : null;
+  const first = firstOfMerge(run);
+  if (base !== null && (base !== "HEAD^1" || !first)) return null;
+  if (!named || named === "HEAD^1") return first && commit(run, first);
   if (named.length !== 40 || !OID.test(named)) return null;
-  return commit(run, base ?? named) === named ? named : null;
+  return first && first !== named ? null : commit(run, named);
 }
 
 export function cargoBase(root, base, named = null) {
