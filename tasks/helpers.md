@@ -3,11 +3,11 @@
 Read before starting helpers, writing a brief or repeating mechanical work: the kinds `helper`,
 `brief` and `automation`.
 
-- **Parallel and independent.** Apply "Run independent work concurrently" (`roles/shared/how-to-work.md`)
-  on delegation. Coordinate shared choices before affected edits. Count context, coordination,
-  checks and rework. For duties use `tasks/roles.md`. Avoid passive waits.
-  Select test subjects, find and reuse worker capacity (`tasks/planning.md`).
-  Nothing changes it. Reason: hourly usage hides total cost. Held by nothing yet.
+- **Parallel and independent.** Apply "Run independent work concurrently".
+  Count others' delays, briefing, context, coordination, checks and rework.
+  Coordinate shared choices before affected edits. Stay accountable. No passive waits.
+  Use `tasks/roles.md`. Select test subjects, find and reuse worker capacity (`tasks/planning.md`).
+  Nothing changes it. Reason: hourly use hides total cost. Held by none.
 - **Competing approaches.** When comparison pays, test candidate fixes in separate worktrees on
   the same measure and keep the best. Nothing changes it. Reason: fair comparison. Held by nothing yet.
 - **Bulk to brief.** Reuse commands, APIs, structured data and scripts when more efficient, reliable

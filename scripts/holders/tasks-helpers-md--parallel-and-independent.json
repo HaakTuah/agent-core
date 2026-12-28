@@ -1,6 +1,7 @@
 {
   "rule": "tasks/helpers.md: Parallel and independent",
-  "behind": [60, "#2697.5", "#2697.7", "#1968"],
+  "behind": [60, "#2697.5", "#2697.7", "#1968", "#3378"],
+  "moment": "task",
   "number": "findings; outcome: fast",
   "noCheck": "A session count cannot show total cost, shared choices or whether concurrency would finish sooner."
 }
