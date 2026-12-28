@@ -81,14 +81,17 @@ function scope(run, fallback = null, revision = "HEAD") {
       } else unread.push(`${MANIFEST} unreadable or invalid in HEAD, no copy excluded`);
     }
     return { files, unread, entries, run };
-  } catch { return { files: [], unread: [unavailable] }; }
+  } catch { return { files: [], unread: [unavailable], entries: null, run: null }; }
 }
 
 // Other consumers can use the same inventory directly. The licence check passes
 // its own listing so a clean project with no Cargo lists needs no second call.
 export function committedCargo(root, { cargo } = licencePaths(root)) {
   if (cargo === null) return cargoInventory([]);
-  const { files, unread, entries, run } = cargo ?? scope(runIn(root));
+  return readInventory(cargo ?? scope(runIn(root)));
+}
+
+function readInventory({ files, unread, entries, run }) {
   if (!files.length) return { ...cargoInventory([]), unread };
   try {
     const text = blobs(files.slice(0, FILES).map(f => entries.get(f)), run);
@@ -108,6 +111,6 @@ export function pinnedCargo(root) {
     if (inside !== "true" || prefix !== "" || !OID.test(commit) || end.length !== 1 || end[0] !== "") return null;
     const cargo = scope(run, null, commit);
     if (!cargo?.entries) return null;
-    return { commit, entries: cargo.entries, inventory: committedCargo(root, { cargo }) };
+    return { commit, entries: cargo.entries, inventory: readInventory(cargo) };
   } catch { return null; }
 }
