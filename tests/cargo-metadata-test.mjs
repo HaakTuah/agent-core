@@ -1,6 +1,7 @@
 // #278. A frozen run can disagree with HEAD or cover only part of a lock. Neither input proves a build.
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { cargoInventory } from "../scripts/cargo-inventory.mjs";
@@ -10,7 +11,8 @@ import { mended } from "../scripts/mend.mjs";
 import { MIB } from "../scripts/own-read.mjs";
 import { scratchRepositories } from "../scripts/scratch-core.mjs";
 
-const { fresh, git, run } = scratchRepositories("cargo-metadata-");
+const { fresh, git, run, runFrom, tmp } = scratchRepositories("cargo-metadata-");
+const script = fileURLToPath(new URL("../scripts/cargo-metadata.mjs", import.meta.url));
 const app = fresh("app");
 const args = ["hidden/Cargo.lock", "/private"];
 const data = {
@@ -32,7 +34,7 @@ const inventory = (list = lock) => cargoInventory(["hidden/Cargo.toml", args[0]]
 const safe = output => assert.doesNotMatch(output, /hidden|private|opaque|member id|1\.0\.0|aaaa|\bat file:|Error:/u);
 
 test("the command refuses absent input with an actionable, private diagnostic", () => {
-  const result = run(app, fileURLToPath(new URL("../scripts/cargo-metadata.mjs", import.meta.url)), ...args);
+  const result = run(app, script, ...args);
   assert.equal(result.status, 1);
   assert.equal(mended(result.out), true);
   assert.match(result.out, /redirect.*format 1/u);
@@ -51,11 +53,19 @@ function changed(edit) {
   return copy;
 }
 
+const pathWarning = "1 local path(s) with null source remain unverified.";
+function totals(report, count, ...details) {
+  const lines = report.split("\n");
+  assert.match(lines.pop(), /build.*unchecked.*Mend: /u);
+  assert.deepEqual(lines.map(line => line.split(" unresolved.")[0]), [
+    `Cargo claims only. ${count} metadata packages agree with HEAD by name, version and source field.`,
+    ...details,
+  ]);
+}
+
 test("exact triples including namesakes, opaque IDs, arbitrary order and unchecked paths", () => {
   const text = compare(changed(m => { m.packages.reverse(); m.resolve.nodes.reverse(); }));
-  assert.match(text, /2 of 2 metadata packages agree/u);
-  assert.match(text, /1 local path.*unverified/u);
-  assert.match(text, /build.*unchecked/u);
+  totals(text, "2 of 2", pathWarning);
   const gitSource = "git+https://private.invalid/project#" + "f".repeat(40);
   const gitLock = "version=3\n" + local + 'dependencies=["hidden 1.0.0 (' + gitSource + ')"]\n' +
     local + 'source="' + gitSource + '"\n';
@@ -73,14 +83,24 @@ test("exact triples including namesakes, opaque IDs, arbitrary order and uncheck
 
 test("a lock superset leaves a gap, a different version, name or source also leaves an extra package", () => {
   const extra = inventory(lock + registry.replace("1.0.0", "2.0.0"));
-  const gap = compare(data, extra);
-  assert.match(gap, /1 lock-only.*row 3/u);
-  assert.doesNotMatch(gap, /metadata-only/u);
-  for (const change of [{ version: "1.0.0+hidden" }, { name: "other" }, { source: "registry+https://mirror.invalid" }]) {
+  totals(compare(data, extra), "2 of 2", pathWarning, "1 lock-only (from row 3)");
+  const names = ["other", "sample_2", "a-1", "z".repeat(64)].map(name => ({ name }));
+  for (const change of [{ version: "1.0.0+hidden" }, ...names, { source: "registry+https://mirror.invalid" }]) {
     const result = compare(changed((_, p) => Object.assign(p, change)));
-    assert.match(result, /1 lock-only.*row 2/u);
-    assert.match(result, /1 metadata-only.*package 2/u);
+    totals(result, "1 of 2", pathWarning, "1 lock-only (from row 2)", "1 metadata-only (from package 2)");
     assert.match(result, /unresolved/u);
+  }
+  const reversed = changed((m, p) => { p.name = "other"; m.packages.reverse(); });
+  totals(compare(reversed, extra), "1 of 2", pathWarning, "2 lock-only (from row 2)", "1 metadata-only (from package 1)");
+  totals(compare(data, inventory(lock.replaceAll("1.0.0", "3.0.0"))), "0 of 2",
+    "2 lock-only (from row 1)", "2 metadata-only (from package 1)");
+});
+
+test("unsupported external names are refused without quoting the input", () => {
+  const refused = compare("");
+  assert.match(refused, /^FAIL: Cargo metadata unresolved\./u);
+  for (const name of ["../other", "", " ", "a b", "un/supported", "-".repeat(65), "x\n", "x.1", "name@1", "é", ["abc"]]) {
+    assert.equal(compare(changed((_, p) => p.name = name)), refused);
   }
 });
 
@@ -90,14 +110,52 @@ test("a local triple must also agree with the committed manifest at that path", 
     '[package]\nname="hidden"', '[package]\nname="hidden"\nversion.workspace=true', "[workspace]"]) {
     assert.match(inspect(declaration), /FAIL: Cargo owner unresolved/u);
   }
-  const files = { [args[0]]: lock, "hidden/Cargo.toml": "[workspace]", "hidden/member/Cargo.toml": manifest };
+});
+
+test("only a virtual workspace has a null resolution root", () => {
+  const files = { [args[0]]: lock, "hidden/Cargo.toml": '[workspace]\nmembers=["member"]', "hidden/member/Cargo.toml": manifest };
+  const inspect = record => compare(record, cargoInventory(Object.keys(files), f => files[f]));
   const virtual = changed(m => {
     m.resolve.root = null;
     m.packages[0].manifest_path = "/private/hidden/member/Cargo.toml";
   });
-  assert.match(compare(virtual, cargoInventory(Object.keys(files), f => files[f])), /2 of 2/u);
+  totals(inspect(virtual), "2 of 2", pathWarning);
+  for (const root of [undefined, "member id", "opaque"]) {
+    assert.equal(inspect({ ...virtual, resolve: { ...virtual.resolve, root } }), compare(""));
+  }
   files["hidden/Cargo.toml"] = manifest.replace("hidden", "second");
-  assert.match(compare(virtual, cargoInventory(Object.keys(files), f => files[f])), /FAIL: Cargo metadata unresolved/u);
+  assert.equal(inspect(virtual), compare(""));
+  for (const root of [null, undefined, "opaque"]) {
+    assert.equal(compare(changed(m => m.resolve.root = root)), compare(""));
+  }
+});
+
+test("a package root must be the selected member even among other local members", () => {
+  const files = { [args[0]]: "version=4\n" + local + 'dependencies=["other"]\n' + local.replace("hidden", "other"),
+    "hidden/Cargo.toml": manifest + '[workspace]\nmembers=["member"]',
+    "hidden/member/Cargo.toml": manifest.replace("hidden", "other") };
+  const inspect = record => compare(record, cargoInventory(Object.keys(files), f => files[f]));
+  const pair = changed((m, p) => {
+    Object.assign(p, { source: null, name: "other", manifest_path: "/private/hidden/member/Cargo.toml" });
+    m.workspace_members.unshift("opaque");
+  });
+  totals(inspect(pair), "2 of 2", "2 local path(s) with null source remain unverified.");
+  assert.equal(inspect({ ...pair, resolve: { ...pair.resolve, root: "opaque" } }), compare(""));
+  // Reachability from a different member cannot stand in for root membership.
+  const missing = structuredClone(pair);
+  missing.workspace_members = ["opaque"];
+  missing.resolve.nodes[0] = { id: "member id", dependencies: [], deps: [] };
+  missing.resolve.nodes[1] = { id: "opaque", dependencies: ["member id"], deps: [{ pkg: "member id" }] };
+  assert.equal(inspect(missing), compare(""));
+  files["hidden/Cargo.toml"] = manifest + '[workspace]\nmembers=["../hidden2"]';
+  files["hidden2/Cargo.toml"] = files["hidden/member/Cargo.toml"] + 'workspace="../hidden"\n';
+  delete files["hidden/member/Cargo.toml"];
+  pair.packages[1].manifest_path = "/private/hidden2/Cargo.toml";
+  assert.equal(inspect(pair), compare(""));
+  pair.workspace_members = ["member id"];
+  files["hidden/Cargo.toml"] = manifest + '[dependencies]\nother={ path="../hidden2" }';
+  files["hidden2/Cargo.toml"] = manifest.replace("hidden", "other");
+  totals(inspect(pair), "2 of 2", "2 local path(s) with null source remain unverified.");
 });
 
 test("the format token is exact even with escaped keys and unrelated numeric metadata", () => {
@@ -141,13 +199,15 @@ test("unusable, ambiguous or incomplete evidence never gives a match", () => {
   }));
   for (const edit of [
     m => m.version = 2, m => m.version = "1", m => m.workspace_root += "/other",
-    m => m.workspace_members = [], m => m.workspace_members = ["opaque"],
+    m => m.workspace_members = [], m => m.workspace_members = ["opaque"], m => m.workspace_members = null,
+    m => m.workspace_members.push("member id"), m => delete m.packages,
     m => m.resolve = null, m => m.resolve.root = "other", m => m.packages = [],
     m => m.packages[0].manifest_path = "/private/hidden/../Cargo.toml",
     m => m.packages[0].manifest_path = "/private/hidden2/Cargo.toml",
     (_, p) => p.name = "<hidden>", (_, p) => p.version = 1, (_, p) => delete p.source,
     (_, p) => p.id = "member id", (_, p) => p.id = "x".repeat(4097),
     (_, p) => p.source = "file:///private", (_, p) => p.source = null,
+    (_, p) => p.manifest_path = "/cache/hidden/Cargo.lock",
     (_, p, nodes) => nodes.pop(), (_, p, nodes) => nodes[1].id = "member id",
     (_, p, nodes) => nodes[0].dependencies = [], (_, p, nodes) => nodes[0].deps[0].pkg = "other",
     (_, p, nodes) => { nodes[0].deps = []; nodes[0].dependencies = []; },
@@ -162,6 +222,45 @@ test("unusable, ambiguous or incomplete evidence never gives a match", () => {
   bad(data, inventory(lock.replace("checksum=", "other=")));
   bad(data, cargoInventory([args[0]], () => lock));
   for (const owner of [[], [...args, "extra"], ["../hidden/Cargo.lock", args[1]], [args[0], "/private/../private"]]) bad(data, base, owner);
+});
+
+function command(cwd, record) {
+  const input = join(tmp, "run.json");
+  fs.writeFileSync(input, JSON.stringify(record));
+  const fd = fs.openSync(input, "r");
+  try { return runFrom(cwd, fd, [script, ...args]); }
+  finally { fs.closeSync(fd); }
+}
+
+test("the CLI prints the comparison only from a project root and refuses contradictions privately", () => {
+  const project = fresh("mixed"), dir = join(project, "hidden");
+  fs.mkdirSync(dir);
+  fs.writeFileSync(join(project, "package.json"), "{}");
+  fs.writeFileSync(join(dir, "Cargo.toml"), manifest);
+  fs.writeFileSync(join(dir, "Cargo.lock"), lock);
+  git(project, "add", "-A");
+  git(project, "commit", "-qm", "mixed project");
+  const result = command(project, data);
+  assert.equal(result.status, 0);
+  assert.equal(result.stderr, "");
+  totals(result.stdout.trimEnd(), "2 of 2", pathWarning);
+  safe(result.stdout);
+  const partial = command(project, changed((_, p) => p.name = "other"));
+  assert.equal(partial.status, 0);
+  assert.equal(partial.stderr, "");
+  totals(partial.stdout.trimEnd(), "1 of 2", pathWarning, "1 lock-only (from row 2)", "1 metadata-only (from package 2)");
+  safe(partial.stdout);
+  for (const [cwd, input, refusal] of [
+    [dir, data, compare(data, inventory("broken"))],
+    [project, changed(m => m.resolve.root = null), compare("")],
+    [project, changed((_, p) => p.name = "../hidden"), compare("")],
+  ]) {
+    const failed = command(cwd, input);
+    assert.equal(failed.status, 1);
+    assert.equal(failed.stdout, "");
+    assert.equal(failed.stderr.trimEnd(), refusal);
+  }
+  assert.equal(git(project, "status", "--porcelain"), "");
 });
 
 test("HEAD owns the selected lock, regardless of other locks, staging, working files or unrelated npm", () => {

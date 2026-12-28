@@ -41,10 +41,20 @@ its reported path with the same name and an explicit matching version. Missing o
 inherited versions remain unresolved. Verify those separately in the owning workspace.
 It never opens paths from metadata. Repeat separately for each lock.
 
+For this invocation, `resolve.root` must name the exact workspace member at the
+selected manifest when it declares a package. A virtual workspace requires an
+explicit `null` root. The report supports members only under `workspace_root`.
+If a member belongs to the workspace from a sibling directory, verify membership,
+ownership and the frozen graph independently, even within the same checkout.
+The report refuses that layout. It still compares local dependencies outside the
+workspace directory when they are in the checkout and are not members.
+
 - Exit 1 means no comparison. Check the selection, the committed inventory and
   [format 1](https://doc.rust-lang.org/cargo/commands/cargo-metadata.html#output-format).
   Use one UTF-8 JSON file up to 4 MiB with a resolution graph. Duplicate identities,
   missing nodes, inconsistent destinations and unread lists prevent comparison.
+  Package names must use the lock reader's supported spelling of 1 to 64 ASCII
+  letters, digits, hyphens or underscores.
 - Exit 0 means a report was produced, including when discrepancies remain. Positions
   start at one within the lock's package tables and the JSON packages array. A lock-only
   row can reflect another feature set. For a metadata-only package check the name,

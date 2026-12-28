@@ -11,7 +11,7 @@ import { BLOB_MAX } from "./blobs.mjs";
 export const CARGO_FILE = /(^|\/)Cargo\.(toml|lock)[ .]*$/iu;
 export const FILES = 128;
 const label = f => f.length > 1024 ? "(Cargo path over 1024 characters)" : logged(f);
-const nameOk = n => typeof n === "string" && /^[a-zA-Z0-9_-]{1,64}$/u.test(n);
+export const nameOk = n => typeof n === "string" && /^[a-zA-Z0-9_-]{1,64}$/u.test(n);
 
 // Preserve each raw dependency reference without guessing which identity or role it denotes.
 function referenceOk(ref) {
@@ -31,6 +31,8 @@ function packageRow(row, origin) {
   return { name, version, source, checksum, dependencies, ...(row.replace !== undefined ? { replace: row.replace } : {}) };
 }
 
+export const lockIdentity = p => JSON.stringify([p.name, p.version, p.source]);
+
 function readLock(file, data, result) {
   if (![3n, 4n].includes(data.version)) return "unsupported Cargo.lock version (expected integer 3 or 4)";
   if (!Array.isArray(data.package) || !data.package.length) return "no locked package list";
@@ -46,7 +48,7 @@ function readLock(file, data, result) {
     const p = conflict ? null : packageRow(row, origin);
     if (!p) { malformed ||= i + 1; return null; }
     if (p.replace !== undefined) note(result.origins, "replacement", where, at);
-    const id = JSON.stringify([p.name, p.version, p.source]);
+    const id = lockIdentity(p);
     if (seen.has(id)) {
       duplicate ||= i + 1;
       note(result.origins, "duplicate", where, at);

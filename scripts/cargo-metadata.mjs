@@ -4,6 +4,7 @@ import { fstatSync } from "node:fs";
 import { posix } from "node:path";
 import { parseArgs } from "node:util";
 import { cargoAtHead } from "./cargo-committed.mjs";
+import { lockIdentity, nameOk } from "./cargo-inventory.mjs";
 import { originOf, table, versionOk } from "./cargo-origins.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { DEEPEST, inProject, reportRules } from "./guards.mjs";
@@ -15,12 +16,11 @@ import { guardProcess } from "./revision.mjs";
 guardProcess();
 
 const LIMIT = 4 * MIB;
-const badInput = own`FAIL: Cargo metadata unresolved. Mend: redirect one complete UTF-8 format 1 JSON file up to 4 MiB from a successful isolated frozen run. Check unique keys, packages, workspace members and resolution nodes.`;
+const badInput = own`FAIL: Cargo metadata unresolved. Mend: redirect one complete UTF-8 format 1 JSON file up to 4 MiB from a successful isolated frozen run. Check unique keys, package identities, workspace members, resolution root and nodes.`;
 const duplicate = own`FAIL: ambiguous Cargo metadata. Mend: reconcile duplicate package IDs, name/version/source triples or manifest paths in the isolated workspace.`;
 const badOwner = own`FAIL: Cargo owner unresolved. Mend: give one committed project-relative Cargo.lock and the absolute isolated checkout root. Check workspace_root and each local package name and explicit version in HEAD. Missing or inherited versions need independent verification.`;
 const badInventory = own`FAIL: Cargo inventory unresolved. Mend: check the project root, local HEAD, locked TOML reader, committed lists and duplicate identities before comparing.`;
 const text = s => typeof s === "string" && s.length > 0 && s.length <= 4096 && !/[\p{Cc}\p{Cs}\ufffd<>]/u.test(s);
-const key = p => JSON.stringify([p.name, p.version, p.source]);
 
 // Require the producer's spelling. Never resolve metadata paths against this machine.
 function absolute(path) {
@@ -46,8 +46,7 @@ function selection(args, { manifests, localPackages, locks }) {
 }
 
 function validPackage(p) {
-  if (!table(p) || !text(p.id) || !versionOk(p.version)) return false;
-  if (!text(p.name) || p.name.length > 64) return false;
+  if (!table(p) || !text(p.id) || !nameOk(p.name) || !versionOk(p.version)) return false;
   if (p.source === null) return true;
   // Cargo gives a source string without the registry checksum held in the lock.
   const [kind, conflict] = originOf({ source: p.source });
@@ -78,8 +77,10 @@ function connected(resolve, members, ids, { workspace, local }) {
   if (!edges || !reached.size || reached.size !== members.length) return false;
   for (const id of reached) if (!ids.get(id)?.startsWith(workspace + "/")) return false;
   const root = workspace + "/Cargo.toml";
-  if (local.get(root) && !members.some(id => ids.get(id) === root)) return false;
-  if (resolve.root !== null && (!reached.has(resolve.root) || ids.get(resolve.root) !== root)) return false;
+  // The producer selects the owning manifest. Only a virtual workspace lacks a root package.
+  if (local.get(root)) {
+    if (!reached.has(resolve.root) || ids.get(resolve.root) !== root) return false;
+  } else if (resolve.root !== null) return false;
   for (const id of reached) for (const next of edges.get(id)) reached.add(next);
   return reached.size === ids.size;
 }
@@ -107,14 +108,15 @@ function packagesOf(raw, owner) {
     if (!validPackage(p)) return badInput;
     const path = absolute(p.manifest_path);
     if (!path?.endsWith("/Cargo.toml")) return badInput;
-    if (paths.has(path) || ids.has(p.id) || rows.has(key(p))) return duplicate;
+    const identity = lockIdentity(p);
+    if (paths.has(path) || ids.has(p.id) || rows.has(identity)) return duplicate;
     if (p.source === null) {
       const declaration = owner.local.get(path);
       if (declaration?.name !== p.name || declaration.version !== p.version) return badOwner;
     }
     paths.add(path);
     ids.set(p.id, p.source === null ? path : null);
-    rows.set(key(p), i + 1);
+    rows.set(identity, i + 1);
   }
   return connected(resolve, workspace_members, ids, owner) ? rows : badInput;
 }
@@ -123,7 +125,7 @@ function comparison(rows, metadata) {
   const total = metadata.size;
   let local = 0, missing = 0, first = 0;
   for (const [i, p] of rows.entries()) {
-    if (!metadata.delete(key(p))) { missing++; first ||= i + 1; }
+    if (!metadata.delete(lockIdentity(p))) { missing++; first ||= i + 1; }
     else if (p.source === null) local++;
   }
   const lines = [`Cargo claims only. ${total - metadata.size} of ${total} metadata packages agree with HEAD by name, version and source field.`];
