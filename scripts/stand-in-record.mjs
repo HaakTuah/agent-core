@@ -30,7 +30,17 @@ export const VERDICT = /stand-in['’]s verdict(?:,? updated)?\**\s*(?:[:(]\s*)?
 
 // Reports can follow an attribution or another sentence. Read assertions in visible prose,
 // not a quoted example, a question or a choice of outcomes. Conflicting reports decide nothing.
-const INTRO = /\b(?:answer(?: was (?:yes|no|later))?|result|correction|owner (?:confirmed|answered|said (?:yes|no|later)))$/iu;
+// Recognise the whole heading. A possible answer and a reminder to report the
+// result both end like reports. Neither introduces an observed outcome.
+function reportHeading(heading) {
+  const text = heading.toLowerCase().replaceAll("’", "'").replace(/^[*_]{1,2}|[*_]{1,2}$/gu, "").trim();
+  const clause = text.replace(/^(?:when|after) (?:(?:the )?owner (?:answered|replied|was asked)|asked), /u, "");
+  const label = clause.replace(/^(?:record of|please note|(?:we|i) (?:noted|recorded)) /u, "");
+  return /^(?:correction|update|updated|from a chat session)$/u.test(clause)
+    || /^(?:the )?owner (?:has )?(?:answered|confirmed|replied|said|agreed)(?: (?:yes|no|later|the (?:fix|answer|result)))?$/u.test(clause)
+    || /^(?:the |this )?(?:owner's )?(?:actual |observed |confirmed |recorded |final )?(?:answer|result|response)(?: was (?:yes|no|later))?$/u.test(label);
+}
+
 // Use the same list as labels.mjs (which itself imports verdict). A listed
 // attribution can precede an answer label, or a reminder still to be ignored.
 let openers;
@@ -41,9 +51,8 @@ function assertionOf(text) {
   const lead = text.slice(0, colon).toLowerCase().replace(/, on #\d+$/u, "").replaceAll("’", "'");
   const rest = openers.has(lead) ? text.slice(colon + 1).trimStart() : text;
   const end = rest.indexOf(":");
-  if (end < 0 || ANSWER.test(rest)) return rest;
-  const heading = rest.slice(0, end);
-  return INTRO.test(heading) && !request(heading) ? rest.slice(end + 1).trimStart() : rest;
+  if (end < 0 || !reportHeading(rest.slice(0, end))) return rest;
+  return rest.slice(end + 1).replace(/^[*_]{0,2}/u, "").trimStart();
 }
 const ANSWER = /^[*_]{0,2}(?:the )?stand-in['’]s verdict (matched|missed)\b/iu;
 const CONTINUATION = /^(?:and|or|but)\s+(?:(?:it|(?:the )?stand-in['’]s verdict)\s+)?(matched|missed)\b/iu;
@@ -67,22 +76,16 @@ function reportIn(sentence, following = "") {
   return result;
 }
 
-// A heading and its soft wraps form one sentence. Look for the request or
-// condition itself. An attribution, a polite opening or a past event alone
-// does not establish that the result is still pending.
-function request(text) {
-  if (/\bexamples?\b/iu.test(text)) return true;
-  return text.split(/[:,]\s*/u).some(clause =>
-    /^(?:if\b|(?:when|once) (?:the )?owner (?!was\b)\w+s\b)/iu.test(clause)
-    || /^(?:please )?(?:record|say|write)\b(?! of\b)/iu.test(clause));
-}
-
+// Unrecognised labels retain their scope across a break. The same rule
+// applies on one line: their text still precedes the apparent assertion.
+const endsInLabel = text => /:[*_]*$/u.test(text);
 function startsPrompt(text) {
   const sentence = assertionOf(text.split(/(?<=[.!?;])\s+/u).at(-1));
   if (ANSWER.test(sentence) || /[.!?;]$/u.test(sentence)) return false;
-  // A label with an example already supplied leaves no request pending.
-  if (sentence.includes(":") && !/:[*_]*$/u.test(sentence)) return false;
-  return /\bwhether:?[*_]*$/iu.test(sentence) || request(sentence);
+  if (sentence.includes(":")) return endsInLabel(sentence);
+  if (reportHeading(sentence)) return false;
+  return /\bwhether[*_]*$/iu.test(sentence) || /\bexamples?\b/iu.test(sentence)
+    || /^(?:please|record|say|write|if|when|once)\b/iu.test(sentence);
 }
 
 // Keep soft wraps inside their paragraph. A new item starts a paragraph;
@@ -112,17 +115,21 @@ function sentencesOf(body) {
   for (const { lines, item, gap, indented } of paragraphs(body)) {
     if (gap) prompt = null;
     if (prompt === "list" && (item || indented)) continue;
-    if (prompt === "label") { prompt = item ? "list" : null; continue; }
+    if (prompt === "label") {
+      // Nested labels still need a body, even with blank lines between them.
+      prompt = item ? "list" : endsInLabel(lines.at(-1)) ? "label" : null;
+      continue;
+    }
     prompt = null;
     // Mask quotes before a colon inside one can split it into two claims.
     // Keep the empty quotes until we know whether a heading stands alone.
     const chunks = lines.join("\n").replace(DOUBLE_QUOTE, '""').split(/(?<=:)\n/u);
     for (const [i, chunk] of chunks.entries()) {
-      const visible = chunk.replaceAll('""', " ").trim();
-      for (const s of visible.split(/(?<=:)[ \t]*\n|(?<=[.!?;])\s+/u)) sentences.push(s.replace(/\s+/gu, " "));
+      const visible = chunk.trim();
+      for (const s of visible.split(/(?<="")\n|(?<=[.!?;])\s+/u)) sentences.push(s.replace(/\s+/gu, " "));
       // Only a prompt with no example here consumes the next paragraph or list.
       if (!startsPrompt(chunk.replace(/\s+/gu, " "))) continue;
-      if (i === chunks.length - 1 || chunks.at(-1).endsWith(":")) prompt = "label";
+      if (i === chunks.length - 1 || endsInLabel(chunks.at(-1))) prompt = "label";
       break;
     }
   }

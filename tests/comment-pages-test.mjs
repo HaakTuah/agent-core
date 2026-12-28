@@ -116,6 +116,17 @@ const wrapped = records.recordOf(repo, owner, false, (route, jq, keep) => readPa
 assert.equal(wrapped, "The stand-in's record in o/r, from 103 comments:\n  verdicts on ideas: 1 (unsure yes 1)\n"
   + "  the owner's answers marked: 1, matched 0 (unsure: 0 of 1)");
 
+// An unconfirmed result cannot create a mark or cancel the observed one.
+const proposed = ["Possible answer: ", "Reminder to record the result: ", "Please report later:\n"]
+  .map(lead => ["1", filed, "O", lead + "The stand-in's verdict matched."]);
+const observed = "Observed answer: The stand-in's verdict missed.";
+const qualified = records.recordOf(repo, owner, false, (route, jq, keep) => readPages(route, page =>
+  page.endsWith("page=1") ? [first[1], ...Array(33).fill(proposed).flat()] : [
+    ["1", at, "other", observed], ["1", at, "O", proposed[0][3] + "\n\n" + observed],
+  ], keep));
+assert.equal(qualified, "The stand-in's record in o/r, from 102 comments:\n  verdicts on ideas: 1 (unsure yes 1)\n"
+  + "  the owner's answers marked: 1, matched 0 (unsure: 0 of 1)");
+
 const bot = { login: CODEX, type: "Bot" };
 const find = { user: bot, body: "<!-- codex-security-review-finding:v1 -->\n![P1 Badge]\nRule: core/tasks/x.md: One" };
 const review = { user: { login: "O" }, body: "Code review: read\nRule: tasks/x.md: Two" };

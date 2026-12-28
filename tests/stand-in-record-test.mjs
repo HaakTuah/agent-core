@@ -119,6 +119,30 @@ checkReport(`Example: "${match}."\n\n${miss}.`, "missed");
 checkReport(`Example: \`${match}.\`\n\n${miss}.`, "missed");
 checkReport(`When the owner replies later:\n\n${miss}.`, null);
 checkReport(`The stand-in's\nverdict\nmissed.`, "missed");
+// A heading qualifies its whole example, whatever the verb or layout.
+// Check both false marks and real reports lost to a false conflict.
+for (const [heading, observed] of [
+  ["Possible answer", false], ["Reminder to record the result", false], ["Please report later", false],
+  ["The owner may reply", false], ["Potential result", false], ["If confirmed, answer", false],
+  ["From an auditor: Suggested correction", false], ["Please report tomorrow", false],
+  ["Observed answer", true], ["The owner's answer", true], ["The owner confirmed the result", true],
+  ["The owner answered yes", true], ["From an auditor: Final result", true],
+]) {
+  for (const gap of [" ", "\n", "\n\n", "\n- "]) {
+    const report = `${heading}:${gap}${match}.`;
+    checkReport(report, observed ? "matched" : null);
+    checkReport(`${report}\n\n${miss}.`, observed ? null : "missed");
+  }
+}
+checkReport(`**Please report tomorrow:**\n${match}.`, null);
+checkReport(`**Observed result:** ${miss}.`, "missed");
+checkReport(`Possible answer:\n- ${match}.\n- ${match}.\n\n${miss}.`, "missed");
+checkReport(`Possible answer:\n\nAnswer:\n\n${match}.\n\n${miss}.`, "missed");
+checkReport(`“Possible” answer: ${match}.`, null);
+checkReport(`The owner has confirmed:\n${miss}.`, "missed");
+checkReport(`Recorded result:\n${match}.`, "matched");
+checkReport(`Please note the result\n\n${miss}.`, "missed");
+checkReport(`When asked, the owner said yes\n\n${match}.`, "matched");
 // The whole heading distinguishes an observed result from a request. A soft
 // wrap anywhere in it must not change either a report or a conflict.
 for (const heading of ["Please note the result:", "When asked, the owner said no:", "The owner said no:",
