@@ -81,6 +81,19 @@ test("an exact line leaves unresolved ranges visible, including wrapped and reve
   assert.match(trace(["100"], "- #100\n" + "- #1 to #200\n".repeat(21)).out, /21 and 1 more/);
 });
 
+test("either unresolved range on a row can cover an issue with its own exact line", () => {
+  const mixed = [
+    "- #100",
+    "|#1 to #200, #300 to #500|builder||",
+    "|#300 to #500, #1 to #200|builder||",
+    "|#90 to #1, #700 to #500|builder||",
+  ].join("\n");
+  const { status, out } = trace(["100"], mixed);
+  assert.equal(status, 0);
+  assert.match(out, /^Issue lines: 1\./m);
+  assert.match(out, /^Verify uncertain lines: 2, 3\.$/m);
+});
+
 test("a mixed file can have other records even when a numbered line matches", () => {
   const mixed = "- inbox/task.md\n- #23\n";
   for (const issue of ["23", "24"]) {
