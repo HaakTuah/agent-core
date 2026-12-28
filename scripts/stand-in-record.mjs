@@ -31,31 +31,43 @@ export const VERDICT = /stand-in['’]s verdict(?:,? updated)?\**\s*(?:[:(]\s*)?
 // not a quoted example, a question or a choice of outcomes. Conflicting reports decide nothing.
 const INTRO = /^(?:answer|correction|from (?:[^:\n]+ session(?: with the owner)?|the orchestrator)(?:, on #\d+)?):\s*/iu;
 const ANSWER = /^[*_]{0,2}(?:the )?stand-in['’]s verdict (matched|missed)\b/iu;
-function reportIn(sentence) {
+const CONTINUATION = /^(?:and|or|but)\s+(?:(?:it|(?:the )?stand-in['’]s verdict)\s+)?(matched|missed|not)\b/iu;
+function reportIn(sentence, following = "") {
   const assertion = sentence.replace(INTRO, "");
   const mark = ANSWER.exec(assertion);
   if (!mark || assertion.includes("?")) return null;
-  const after = assertion.slice(mark[0].length);
-  if (/^[*_]{0,2}\s*(?:[/|]|\(?(?:or|if|is)\b)/iu.test(after)) return null;
+  const after = assertion.slice(mark[0].length).replace(/^[*_]{0,2}/u, "").trimStart();
+  if (/^(?:[/|]|\(?(?:or|if|is)\b)/iu.test(after)) return null;
   const result = mark[1].toLowerCase();
-  // A different subject in the explanation can also have matched or missed something.
-  for (const other of after.matchAll(/\b(?:stand-in['’]s verdict|and|or|but)\s+(matched|missed)\b/giu)) {
+  // Only an immediate continuation shares the subject. In the explanation,
+  // another outcome must name the stand-in's verdict again to contradict it.
+  // A bare outcome can have its alternative in the next sentence or list item.
+  const next = CONTINUATION.exec(after.replace(/^[,.;!]?\s*\(?/u, "") || following);
+  if (next && next[1].toLowerCase() !== result) return null;
+  for (const other of after.matchAll(/\bstand-in['’]s verdict\s+(matched|missed)\b/giu)) {
     if (other[1].toLowerCase() !== result) return null;
   }
   return result;
 }
 
-// A label introduces one example paragraph. Skip code like a quoted block, leaving
-// a gap in line numbers so a label above it cannot suppress a real answer below.
+// A prompt covers the following paragraph or list, including blanks between items.
+// A line that already reports an outcome can wrap in the middle of its explanation.
+function promptAfter(prompt, line, item) {
+  if (!line) return prompt === "body" ? null : prompt;
+  if (/\b(?:examples?:|whether:?)[*_]*$/iu.test(line) && !ANSWER.test(line.replace(INTRO, ""))) return "label";
+  if (!prompt || (prompt === "list" && !item)) return null;
+  return item ? "list" : "body";
+}
+
 function reportText(body) {
   const lines = [];
-  let example = null;
+  let prompt = null;
   for (const { prose, text, at, item } of linesOf(body, null, { wrapped: true })) {
-    if (!prose && text.trim()) continue;
-    if (at > lines.length + 1 || (example === "body" && !text.trim())) example = null;
-    if (/\bexamples?:[*_]*$/iu.test(text.trimEnd())) example = "label";
-    else if (example && text.trim()) example = "body";
-    lines[at - 1] = example ? "" : (item ? "\n" : "") + text.trim();
+    const line = text.trim();
+    // Skipping code and block quotes leaves a gap that ends the prompt.
+    if (!prose && line) continue;
+    prompt = promptAfter(at > lines.length + 1 ? null : prompt, line, item);
+    lines[at - 1] = prompt ? "" : (item ? "\n" : "") + line;
   }
   // Only a soft wrap can continue a quotation. Keep paragraph boundaries between reports.
   return lines.join("\n").split(/\n{2,}/u).map(p => p.replace(DOUBLE_QUOTE, " ").trim()).join("\n\n");
@@ -65,8 +77,9 @@ function answerOf(body) {
   if (typeof body !== "string" || !/stand-in['’]s verdict/iu.test(body)) return null;
   let answer = null;
   // A soft wrap alone doesn't start a new assertion or end a choice of outcomes.
-  for (const sentence of reportText(body).split(/\n{2,}|(?<=:)[ \t]*\n|(?<=[.!?;])\s+/u)) {
-    const result = reportIn(sentence);
+  const sentences = reportText(body).split(/\n{2,}|(?<=:)[ \t]*\n|(?<=[.!?;])\s+/u);
+  for (const [i, sentence] of sentences.entries()) {
+    const result = reportIn(sentence, sentences[i + 1]);
     if (!result) continue;
     if (answer && answer !== result) return null;
     answer = result;

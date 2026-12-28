@@ -85,16 +85,28 @@ for (const body of [
   `Answer: ${match}.`, `Answer:\n${match}.`, `${match}. ${match}.`, `12.  ${match}.`, `* ${match}.`,
   `From a builder session, on #7: ${match}.`, `From the orchestrator: ${match}.`,
   `${match}: the draft missed a detail.`, `Examples:\n${miss}.\n\n${match}.`,
+  `${match}: the draft ran long and missed a detail.`, `${match}: both reviewers checked the draft and missed a typo.`,
+  `${match}, or so the owner confirmed.`, `${match} and matched again.`, `- ${match}.`,
+  `Answer: ${match}: both readers checked whether\nthe draft ran long.`,
+  `Examples:\n- ${miss}.\n\n${match}.`,
 ]) checkReport(body, "matched");
 for (const body of [
   `~~~\nExample:\n~~~\n${miss}.`, `~~~\n~~~\n${miss}.`, `From a chat session with the owner: The stand-in’s verdict missed.`,
   `${miss}: the owner's answer matched the original plan.`, `+ ${miss}.`, `Correction: ${miss}.`,
   `Example:\n~~~\n${match}.\n~~~\n${miss}.`, `- First point\n2) ${miss}.`,
+  `${miss}: the reviewers checked and matched both values.`, `Examples:\n\n${match}.\n\n${miss}.`,
 ]) checkReport(body, "missed");
 for (const body of [
   `${match}. Correction: ${miss}.`, `${miss}, but ${match}.`, `${match} if the owner agrees.`,
   `${match} or not.`, `**Examples:**\n- ${miss}.`, `An example: ${match}.`,
   `Example:\n\n${match}.\n${match}.`, `${match} is the text to use.`, `-${miss}.`,
+  `${match}, or it missed. Please record which after the owner answers.`, `${miss}, but it matched.`,
+  `${match} and missed.`, `${miss}: ${match}.`, `- ${match}\n- or missed.`,
+  `Please record later whether\n- ${match}\n- or missed.`, `Please record later whether\n- ${match}\n- ${miss}.`,
+  `1. ${miss}\n2. or it matched.`, `Examples:\n\n- ${match}.\n- ${match}.`,
+  `- ${match}.\n- or missed.`, `1. ${miss}\n\n2. or it matched.`, `${match}; or it missed.`,
+  `Please record later whether\n- ${match}.`, `Please record later whether\n- ${match}\n\n- ${miss}.`,
+  `${match}. Or ${miss}.`,
 ]) checkReport(body, null);
 
 const i = (issue, owner = true) => ({ issue, title: issue, owner });
