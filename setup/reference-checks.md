@@ -36,6 +36,20 @@ For the part each check plays, see [what each check leaves out](../README.md#wha
   an audit entry off its list that the owner wants anyway is named in the config's "accepted" with the owner's
   words (`licence-yes.mjs`; floor rule 10), and passes only as it was accepted: that version, that licence, a
   tool or what ships.
+- **Rust copies.** With the starter's empty `code` list and its rule-file selection,
+  the copies check reads tracked `.rs` files outside the core, including tests.
+  It compares text in windows of eight significant lines and at least 240 characters.
+  A new exact copy fails. A match after replacing names and numbers is for review.
+  This needs no compiler and makes no claim about Rust syntax or macro expansion.
+  A project's own selection still decides which files to read. Include Rust paths
+  when widening `code` for a mixed project. Name test paths under `tests` too to
+  distinguish product code copied into tests. The separate repeated-pin check
+  already covers eligible tracked Rust sources and leaves those tests out.
+  Its regular-expression checks apply only to JavaScript and TypeScript.
+  Run `node core/scripts/copies.mjs checks/copies.json` with the project's config
+  to see the path counts and examples of untracked, unselected or unread paths.
+  After a sync, use `--rust` if requested to record pre-existing copies in
+  the baseline. The pull request checks those counts against its base.
 - **With the copies check,** `manifest-reads.mjs`, the manifest check, which reports and never fails, `pointers.mjs`
   and `reading-size.mjs`, the pointer check and the reading-size check, the first reading Markdown's own links in the
   rule files, and the heading each names, with lychee, a maintained tool the job fetches at its pin in its set-up

@@ -33,6 +33,7 @@ import { readsNone, runnable } from "./bug-fails-first.mjs";
 import { testsElsewhere } from "./tool-hooks.mjs";
 import { testsListed } from "./shape-files.mjs";
 import { rustGap } from "./rust-source.mjs";
+import { rustCopiesReading } from "./step-checks-tool-files.mjs";
 import { CODE, DEFAULT as TYPES, PYTHON, PYTHON_DEFAULT } from "./types.mjs";
 
 // The rules each of the core's scripts holds, by its path under scripts/, as scripts/holders/ names them: those of the
@@ -91,8 +92,8 @@ export function licenceUnread(tracked, root = ".", read = () => null) {
 
 // Whether the check reads some lock file of npm's there (then it reads part of the project, and no more is said of it).
 export const licenceReads = (tracked, root = ".") => { const copy = copyAmong(tracked, root); return tracked.some(f => LOCKFILE.test(f) && !f.split("/").includes("node_modules") && !(copy !== null && f.startsWith(copy))); };
-const licenceWhy = root => {
-  const tracked = trackedIn(root), read = f => ownText(join(root, f), { root });
+const licenceWhy = (root, tracked) => {
+  const read = f => ownText(join(root, f), { root });
   return tracked === null ? null : licenceUnread(tracked, root, read);
 };
 
@@ -137,15 +138,24 @@ export const bugReadsNothing = (root, manifest, read) => bugWhy(root, manifest, 
 // Each check that read nothing in the project at `root` (its manifest's text `manifest`, a file read by `read`, null
 // where there is none): [{ script, check, holds, why }], `script` its path in the core (scripts/shape.mjs), `check` the
 // same as the project calls it (by its copy's path), `holds` the rules it holds.
-export function readNothing(root, manifest, read) {
+export function readNothing(root, manifest, read, project = null) {
   const seen = seenOf(manifest, read);
   const shape = shapeGap(manifest, root, seen);
-  const found = [["scripts/strength.mjs", strengthWhy(manifest, root, read, seen)], ["scripts/licences.mjs", licenceWhy(root)], ["scripts/bug-fails-first.mjs", bugWhy(root, manifest, read, seen)], ["scripts/types.mjs", typesWhy(root, read)]]
+  const tracked = trackedIn(root);
+  const found = [["scripts/strength.mjs", strengthWhy(manifest, root, read, seen)], ["scripts/licences.mjs", licenceWhy(root, tracked)], ["scripts/bug-fails-first.mjs", bugWhy(root, manifest, read, seen)], ["scripts/types.mjs", typesWhy(root, read)]]
     .filter(([, why]) => why !== null).map(([script, why]) => ({ script, why }));
   if (shape) found.unshift({ script: "scripts/shape.mjs", ...shape });
+  // Only a sync supplies the resolved workflows needed to locate and run the
+  // copies check. This gap is always partial, since the check still reads pins.
+  if (project) {
+    let why;
+    try { why = rustCopiesReading(project, tracked ?? []).gap; }
+    catch { why = "Rust copies coverage could not be verified. Run the project's copies check and inspect its file selection"; }
+    if (why) found.push({ script: "scripts/copies.mjs", why, partial: true });
+  }
   if (!found.length) return [];
   const held = rulesHeldBy(manifest), copy = copyOf(root);
-  return found.map(f => ({ ...f, check: `${copy}${f.script}`, holds: held.get(f.script) ?? [], ...(f.script === "scripts/licences.mjs" && licenceReads(trackedIn(root) ?? [], root) ? { partial: true } : {}) })).filter(f => f.holds.length);
+  return found.map(f => ({ ...f, check: `${copy}${f.script}`, holds: held.get(f.script) ?? [], ...(f.script === "scripts/licences.mjs" && licenceReads(tracked ?? [], root) ? { partial: true } : {}) })).filter(f => f.holds.length);
 }
 
 // The lines a report gives of them, or none where every such check read something; `found` is null where which read

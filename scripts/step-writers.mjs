@@ -173,7 +173,7 @@ export function writeShape(p, busy) {
 // the check's own --tools, where the check notes one; the broken pointers there are the step's to name. 10 December
 // 2026 (#2370): each window that went with an entry file of the kit's for one tool alone, dropped from the baseline by
 // the check's own --write, where the check notes one (copies-kit.mjs).
-const copiesWriter = (noted, flag, wrote) => (p, busy) => {
+export const copiesWriter = (noted, flag, wrote) => (p, busy) => {
   const config = copiesConfig(p);
   if (!p.safe(config)) throw new Unwritten(`the copies check's config \`${shown(config)}\` is no regular file of the project's own of at most ${READ_MOST} bytes`);
   let baseline;
