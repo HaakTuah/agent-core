@@ -79,33 +79,40 @@ const text = s => typeof s === "string" && s.length > 0 && s.length <= 2048;
 function declaration(value, report) {
   if (typeof value === "string") value = { version: value };
   if (!table(value)) return report("unread");
+  let invalid = false;
   if (value.workspace === true) report("workspace");
-  else if (value.workspace !== undefined) report("unread");
-  if (value.version !== undefined && !text(value.version)) report("unread");
+  else if (value.workspace !== undefined) invalid = true;
+  if (value.version !== undefined && !text(value.version)) invalid = true;
   if (versionOk(value.version)) report("bare");
   for (const key of ["git", "path", "registry"]) {
     if (!Object.hasOwn(value, key)) continue;
     report(key + "Key");
-    if (!text(value[key])) report("unread");
+    if (!text(value[key])) invalid = true;
   }
+  if (invalid) report("unread");
 }
 
-function entries(section, values, record) {
+// JavaScript lists integer keys first, regardless of their position in TOML.
+// A null group means even an entry number within that group would be ambiguous.
+const numericKeys = values => Object.keys(values).some(key => /^\d+$/u.test(key));
+
+function entries(section, values, record, group = "") {
   if (values === undefined) return;
-  if (!table(values)) return record("unread", section);
-  let i = 0;
-  for (const value of Object.values(values)) {
-    i++;
-    declaration(value, reason => record(reason, section + " entry " + i));
+  const at = section + (group ?? "");
+  if (!table(values)) return record("unread", at);
+  const numbered = group !== null && !numericKeys(values);
+  for (const [i, value] of Object.values(values).entries()) {
+    const position = numbered ? at + " entry " + (i + 1) : at;
+    declaration(value, reason => record(reason, position));
   }
 }
 
 export function manifestOrigins(data, origins, file) {
   const record = (reason, at) => note(origins, reason, file, at);
-  const dependencies = (owner, prefix, at = "") => {
+  const dependencies = (owner, prefix, group = "") => {
     if (!table(owner)) return record("unread", prefix);
     for (const key of ["dependencies", "build-dependencies", "dev-dependencies", "build_dependencies", "dev_dependencies"]) {
-      entries(prefix + key + at, owner[key], record);
+      entries(prefix + key, owner[key], record, group);
     }
   };
   dependencies(data, "");
@@ -115,9 +122,11 @@ export function manifestOrigins(data, origins, file) {
   for (const key of ["target", "patch"]) {
     if (!Object.hasOwn(data, key)) continue;
     if (!table(data[key])) { record("unread", key); continue; }
+    const numbered = !numericKeys(data[key]);
     for (const [i, value] of Object.values(data[key]).entries()) {
-      if (key === "target") dependencies(value, "target.", " group " + (i + 1));
-      else entries("patch group " + (i + 1), value, record);
+      const group = numbered ? " group " + (i + 1) : null;
+      if (key === "target") dependencies(value, "target.", group);
+      else entries("patch", value, record, group);
     }
   }
 }

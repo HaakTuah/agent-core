@@ -1,4 +1,5 @@
 // #278 points 2 and 3. A lock can stand unchanged while Cargo picks different sources.
+import assert from "node:assert/strict";
 import { check } from "../scripts/licences.mjs";
 import { write, LOCK } from "../scripts/licence-scan-stage.mjs";
 import { scratchRepositories, tally } from "../scripts/scratch-core.mjs";
@@ -36,6 +37,7 @@ put("native/.cargo/config.toml", [
 ].join("\n"));
 commit("overrides without any change to npm");
 const mixed = report("HEAD^");
+assert.match(cargo(mixed), /root \.cargo\/config needs review for path overrides/u);
 ok(!mixed.failures.length && mixed.summary === before.summary.replace("0 failing", mixed.reports.length + " reported; 0 failing") &&
   /path overrides/u.test(cargo(mixed)) && /nested.*source replacement.*directory/u.test(cargo(mixed)),
   "lock alone, nested replacement and path override get a review with npm still checked", JSON.stringify(mixed));
@@ -57,6 +59,11 @@ git(root, "update-index", "--force-remove", list, legacy);
 ok(cargo(report()) === cargo(mixed), "index deletions and a worktree edit cannot hide the committed list or override");
 git(root, "replace", git(root, "rev-parse", "HEAD:" + legacy), git(root, "rev-parse", "HEAD:" + modern));
 ok(cargo(report()) === cargo(mixed), "Git replacement objects cannot hide a path override");
+
+const { cargoConfig } = await import("../scripts/cargo-config.mjs");
+const lost = cargoConfig({ files: [], unread: ["listing unavailable"] });
+ok(/coverage is incomplete/u.test(lost.gap) && lost.reports.includes(lost.gap),
+  "a lost listing warns both consumers even when it supplies no paths");
 
 const risks = [
   ['[patch.crates-io]\ncrate = { git = "private-marker" }', "patch overrides, Git source"],
@@ -117,11 +124,29 @@ git(many, "add", "-A");
 git(many, "commit", "-qm", "more than the bounded list");
 ok(/coverage is incomplete.*Mend: .*128/u.test(cargo(check({ ships: [] }, many))), "a truncated settings inventory is never a clean report");
 
+const bounded = fresh("bounded");
+const lock = 'version = 4\n[[package]]\nname = "ember"\nversion = "1.0.0"';
+write("Cargo.lock", lock)(bounded);
+for (let n = 1; n < 128; n++) write(String(n).padStart(3, "0") + "/" + modern, "")(bounded);
+write("128/" + modern, 'paths = ["private-marker"]\n#'.padEnd(BLOB_MAX, "x"))(bounded);
+for (const count of [128, 129]) {
+  if (count === 129) write("129/" + modern, "")(bounded);
+  git(bounded, "add", "-A");
+  git(bounded, "commit", "-qm", count + " canonical settings paths");
+  const result = check({ ships: [] }, bounded), why = gap(bounded)?.why;
+  ok(!result.failures.length && result.reports.some(s => /1 locked rows/u.test(s)) && why?.includes("owner and path unknown"),
+    count + " settings paths retain package evidence in both reports");
+  for (const text of [cargo(result), why]) {
+    if (count === 128) ok(/path overrides/u.test(text) && !/coverage is incomplete|private-marker/u.test(text),
+      "the last permitted setting still prompts review without disclosing its value");
+    else ok(/coverage is incomplete.*Mend: .*128/u.test(text), "the first excess settings path prompts a coverage warning");
+  }
+}
+
 // The two reports use the same project boundary. Even a complete inventory earns no credit.
 const copied = fresh("copy");
 const save = () => { git(copied, "add", "-A"); git(copied, "commit", "-qm", "settings and lists"); };
 const checked = () => check({ ships: [] }, copied);
-const lock = 'version = 4\n[[package]]\nname = "ember"\nversion = "1.0.0"';
 write("core-manifest.md", manifest)(copied);
 write("vendor/core/Cargo.lock", lock)(copied);
 write("vendor/core/" + modern, 'paths = ["private-marker"]')(copied);
@@ -135,9 +160,9 @@ write("core-manifest.md", manifest.replace("vendor/core/", "new/"))(copied);
 const listed = checked(), why = gap(copied);
 ok(!listed.failures.length && /^0 packages checked/u.test(listed.summary) &&
   listed.reports.filter(s => /1 locked rows/u.test(s)).length === 1 && /registry source/u.test(cargo(listed)) &&
-  !/path overrides|private-marker/u.test(cargo(listed)), "a valid alternate registry prompts review alongside one committed project row");
+  !/path overrides|source replacement|private-marker/u.test(cargo(listed)), "a valid alternate registry prompts review alongside one committed project row");
 ok(why && !why.partial && /Cargo licences remain unchecked/u.test(why.why) && /registry source/u.test(why.why) &&
-  !/path overrides|private-marker/u.test(why.why), "dirty relocation affects neither source scope nor licence coverage at sync");
+  !/path overrides|source replacement|private-marker/u.test(why.why), "dirty relocation affects neither source scope nor licence coverage at sync");
 write("core-manifest.md", "")(copied);
 write("Cargo.lock", "version = 999")(copied);
 save();

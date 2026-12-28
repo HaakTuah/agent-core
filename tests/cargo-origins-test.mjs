@@ -50,6 +50,14 @@ ok(seen(/inherited/u, "dependencies") && seen(/bare version/u, "workspace.depend
 ok(!reports.join(" ").includes("hidden") && !reports.join(" ").includes("aaaa"), "no project names, URLs, checksums, versions or source text");
 ok(seen(/lock owner unresolved/u, "b/Cargo.lock", "owning workspace"), "a registry-only lock with no adjacent manifest still lacks an owner");
 assert.deepEqual(evidence.locks[0].origins, ["local", "registry", "git", "registry", "missing", "malformed", "badGit", "unknown", "registry"]);
+const { originGap } = await import("../scripts/cargo-origins.mjs");
+const paired = cargoInventory(["Cargo.toml", "Cargo.lock"], file => file === "Cargo.toml" ? "[workspace]" : "version=4\n" + good);
+for (const text of [cargoReports(paired).join("\n"), originGap(paired)]) {
+  ok(/registry checksum unverified/u.test(text) && !/lock owner unresolved|replacement reference|duplicate identity/u.test(text),
+    "a paired manifest and ordinary registry row need no missing owner, replacement or duplicate warning");
+}
+ok(/incomplete package evidence/u.test(originGap(cargoInventory(["Cargo.lock"], () => undefined))),
+  "an unread lock with no recoverable origins still leaves a sync gap");
 const hostile = "version=4\n" + local + revision + digest + local + source.replace("https", "file");
 const conflicts = cargoInventory(["Cargo.lock"], () => hostile);
 assert.deepEqual(conflicts.locks[0].rows, [null, null]);
@@ -58,6 +66,18 @@ ok(/Git source at Cargo.lock row 1/u.test(conflictReport) && /unexpected checksu
   /unsupported registry source/u.test(conflictReport) && /checksum missing at Cargo.lock row 2/u.test(conflictReport),
   "a second fault cannot hide Git or missing checksum evidence");
 const declarations = text => cargoReports(cargoInventory(["Cargo.toml"], () => "[workspace]\n" + text)).join("\n");
+const invalid = declarations('dependencies.hidden = { version = 123, path = false }\ndependencies.other = { git = false }');
+ok(/unsupported dependency declaration at Cargo.toml workspace.dependencies entry 1, Cargo.toml workspace.dependencies entry 2\./u.test(invalid)
+  && /path declaration/u.test(invalid) && /Git declaration/u.test(invalid),
+  "several bad fields count once per declaration without losing distinct source warnings");
+const aliases = declarations([
+  'dependencies.hidden = { path = "hidden" }', 'dependencies."2" = { git = "hidden" }',
+  '[target.hidden.dependencies]', 'hidden = { path = "hidden" }', '[target."2".dependencies]', 'hidden = { git = "hidden" }',
+  '[patch.hidden]', 'hidden = { path = "hidden" }', '[patch."2"]', 'hidden = { git = "hidden" }',
+].join("\n"));
+ok(!/hidden|entry \d|group \d/u.test(aliases) && ["path", "Git"].every(kind => aliases.split("\n").some(line =>
+  line.includes(kind + " declaration") && ["workspace.dependencies", "target.dependencies", "patch"].every(section => line.includes(section)))),
+  "numeric aliases can change enumeration order, so name only the affected sections");
 for (const bad of ['git=42', 'path=[]', 'registry="hidden' + "x".repeat(2048) + '"', 'workspace=1', 'version=123', 'git=""']) {
   const output = declarations("dependencies.hidden={" + bad + "}");
   ok(output.includes("unsupported dependency declaration") && !output.includes("hidden"), "malformed source declarations disclose no values");
