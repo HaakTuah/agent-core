@@ -15,7 +15,7 @@ import { SHA } from "./review-stands.mjs";
 import { codexState, RUNNING } from "./review-codex.mjs";
 
 const effects = ["authority", "protection", "irreversible", "verification"];
-const alias = /^[a-z][a-z0-9-]{0,39}$/u;
+export const alias = /^[a-z][a-z0-9-]{0,39}$/u;
 const positive = id => Number.isSafeInteger(id) && id > 0;
 const rulePath = path => path === INPUTS || DESIGNED.test(path) || /^(?:core-changes\/|SECURITY\.md$)|(?:^|\/)(?:AGENTS|CLAUDE|GEMINI|REVIEW)\.md$/u.test(path);
 

@@ -260,13 +260,12 @@ point 18). Each has its own purpose. A status can require a reading even on docs
    the task, *review reference*, PR description, exact base and head, diff and source, both review
    guidelines, project and floor protections and threat models, evidence, scope and stance. Start
    fresh without inherited builder reasoning or other verdicts. The one condition that changes it
-   is a follow-up. Return the finding and change to its reader. If unavailable, give that duty to
-   a fresh qualified reader with the same independence. Have it check the original finding and
-   proposed resolution against the actual change and proof. Preserve the record and any dissent,
-   including across adoption. If base or head moves, check the actual difference, including
-   interactions with the new base. Confirm standing coverage briefly
-   on the new pair of commits and fill gaps. Never reread unchanged work or rerun unchanged proof
-   solely to refresh a record. A new effect needs the review in point 1.
+   is a follow-up. Return the finding and change to its reader or, if unavailable, a fresh,
+   equally independent qualified reader. Have it check the original finding and proposed resolution
+   against the actual change and proof. Keep records and dissent through adoption.
+   If base or head moves, check the difference including interactions with the new base.
+   Briefly confirm standing coverage on the new pair and fill gaps. Never reread unchanged work or
+   rerun unchanged proof just to refresh a record. New effects require point 1.
    - Fresh contexts can share a mistake. Distinguish changes of model or provider from changes
      of method or evidence. Where a material assumption could mislead both writer and reader,
      ask the assigned reader to derive the expected result independently or try a counterexample.
@@ -278,21 +277,22 @@ point 18). Each has its own purpose. A status can require a reading even on docs
      against the actual launch and reply. Identify the tool, requested and observed model and effort
      separately (unknown where unseen), reproducible findings and limits. Keep sensitive details
      private (floor rules 1, 9 and 11). A preview or simulation gives no credit.
-   - In combined mode put the evidence in the reading itself. Use these lines once each in plain text,
-     with the declarations in point 3. Use the full lowercase SHAs. Keep aliases unique per session
-     across the PR, a lowercase ASCII letter then up to 39 lowercase letters, digits or hyphens.
-     - `Code review: <head>` first, then `Base: <default branch checkout>`.
-     - `Reader: <alias>` and `Writers: <all writer aliases separated by spaces>`.
-     - `Effects: none` or `Effects:` followed by the applicable words in point 1's order, space
-       separated. The second reader gives `Focus:` instead, naming the same consequences. Post
-       the primary reading first, the focused reading second.
-     - `Reason:` with evidence for that judgment, and `Checks:` naming the actual protections,
-       checks, results and limits (point 3). Include `Design:` with the primary reader's judgment
-       where due (point 4).
+   - Give [the opening](../README.md#direct-review-here) in each direct brief. Run
+     `node scripts/review-brief.mjs` in the core folder. Put any sender after it. Use full lowercase SHAs.
+   - Combined readings carry evidence. Give each plain text line once with point 3's declarations.
+     Session aliases are unique across the PR (one lowercase ASCII letter then up to 39 lowercase
+     letters, digits or hyphens).
+     - `Code review: <head>` first, then `Base: <default branch checkout>`,
+       `Reader: <alias>`, `Writers: <all writer aliases separated by spaces>`.
+     - Post the primary reading before the focused one. Give `Effects: none` or `Effects:` with
+       applicable words in point 1's order, space separated. The second gives `Focus:` instead
+       with the same list.
+     - `Reason:` with evidence for that judgment and `Checks:` with actual protections, checks,
+       results and limits (point 3). Give the primary reader's `Design:` judgment where due (point 4).
    - Hold on missing or uncertain evidence, stale coverage or unresolved dissent.
-     Verify the resolution before counting a replacement. Reason: a shared login can conceal
-     missing work. Held in part by `core/scripts/review-assessment.mjs` for the declarations
-     and the reading test for delivery.
+     Verify resolution before counting replacements. Reason: a shared login can conceal
+     missing work. Held in part by `core/scripts/review-assessment.mjs` for declarations
+     and the reading and opening tests for delivery and order.
    - **One fallback reviewer a pull request** (#1134, #2649). Use one qualified fallback session
      for compatible gaps, continuing while it holds context. The one condition that changes it is
      a duty requiring independence from that reader. Give it to another fresh session. Keep

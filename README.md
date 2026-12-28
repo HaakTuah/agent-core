@@ -850,6 +850,20 @@ separately even when the statuses pass. A mode change never alters host settings
    capabilities and replies. Record the tool, requested model and effort, and the observed model
    and effort where verified. Mark unobserved settings as unknown. Keep any refusal. Require
    proof for each uncovered outcome.
+
+   Supply the answer's opening in the brief. In the core folder (the copy the project's
+   manifest names, usually `core/`), run `node scripts/review-brief.mjs` with these arguments.
+
+   | Reading | Arguments |
+   | --- | --- |
+   | Combined, primary or focused | `combined HEAD STANCE BASE READER WRITER...` |
+   | Separate code | `code HEAD STANCE` |
+   | Separate security | `security HEAD` |
+   | Separate design | `design HEAD` |
+
+   Use the verified commit IDs and aliases below, one argument per writer. Give the assigned
+   stance (`regular` or `adversarial`). The review line is itself an opener. Put any sender
+   line after the generated lines. The script neither judges the change nor posts anything.
 2. Post the reader's answer as a new, unedited PR comment after the last ready mark.
    Use full lowercase commit IDs, the actual default branch tip for the base (the PR's
    reported base can lag) and distinct local aliases for the sessions. Start each alias with

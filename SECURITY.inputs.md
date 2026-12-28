@@ -37,6 +37,10 @@
      line, and 12 issues a run with those the check's other lines read (`MOST`), each one issue call and up to 3 pages
      of its notes, the rest named and asked nothing; in time, the job's 5 minutes, a 1 MB page read within 5 s; hostile tests:
      `tests/pr-outline-test.mjs`.
+   - direct review assignments (`scripts/review-brief.mjs`). Limits: four forms, one or two
+     lowercase 40-digit hexadecimal SHAs, a code stance where applicable, and in combined mode
+     one reader and one argument per writer, 40 characters per distinct alias. The command line
+     bounds the writer count. Hostile tests: `tests/review-brief-test.mjs`.
    - combined readings on a pull request, checked by `scripts/review-assessment.mjs`.
      Limits: the review comment limits below. Each session alias has up to 40 characters.
      The installed review policy, read by `scripts/review-every.mjs` and `scripts/meaning-kept.mjs`,
