@@ -55,8 +55,19 @@ const SAID = new RegExp(`["'\`]${NOT_RUN}`, "u");
 const RUST_ASSERT = /(?<!\p{XID_Continue})(?:debug_)?assert(?:_eq|_ne|_matches)?\p{Pattern_White_Space}*!\p{Pattern_White_Space}*[([{]/u;
 const RUST_IGNORE = /#\p{Pattern_White_Space}*(?:!\p{Pattern_White_Space}*)?\[\p{Pattern_White_Space}*(?:r#)?ignore(?!\p{XID_Continue})/u;
 function rustMark(text, pattern) {
-  // Try the original too: a string containing a comment opener must not hide a later mark.
-  return pattern.test(text) || (text.includes("/*") && pattern.test(text.replace(/\/\*.*?(?:\*\/|$)/gsu, " ")));
+  if (pattern.test(text)) return true;
+  if (!text.includes("/*")) return false;
+  // Pair each close with the nearest opener. An earlier opener may be part of a string.
+  let open = -1, start = 0, spaced = "";
+  for (const mark of text.matchAll(/\/\*|\*\//gu)) {
+    if (mark[0] === "/*") open = mark.index;
+    else if (open >= 0) {
+      spaced += text.slice(start, open) + " ";
+      start = mark.index + 2;
+      open = -1;
+    }
+  }
+  return pattern.test(spaced + text.slice(start));
 }
 
 // What a diff (git diff -U0) does to the tests: [{ file, asserts, skips, weaker, deleted? }], `asserts` the lines that

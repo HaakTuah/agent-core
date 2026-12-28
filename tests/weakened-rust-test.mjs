@@ -28,6 +28,16 @@ for (const [gap, name] of [["\u0085", "NEXT LINE"], ["\u200e", "LEFT-TO-RIGHT MA
   ok(both?.asserts.length === 1 && both.skips.length === 1, `${name} separates Rust tokens in both positions`);
 }
 ok(changes(test, '-let open = "/*"; std::r#assert_eq![1, 1];')[0]?.weaker, "a comment opener in a string cannot hide a later assertion");
+const loss = 'let _ = "/*"; assert_eq/* values */![n, 3];', ignore = '#[doc = "/*"] #/* reason */[ignore]';
+for (const line of [loss, 'let _ = "/*"; std::assert_eq/**/![1,1];', 'let _ = r#"/*"#; std::assert_ne!/* compare */{a, b}']) {
+  const [removed] = changes(test, `-${line}`);
+  ok(removed?.weaker && removed.asserts[0] === line, "a comment between macro tokens still leaves the original assertion for review");
+}
+const [ignored] = changes(test, `+${ignore}`);
+ok(ignored?.weaker && ignored.skips[0] === ignore, "a doc attribute and an intervening comment can precede an ignore");
+ok(!changes(test, `-${loss}`, `+  ${loss}`, '+#[doc = "/*"] #/**/[ignore_me]').length,
+  "a moved assertion and a longer attribute name still need no explanation");
+ok(!changes("tests/examples.py", `-# ${loss}`, `+# ${ignore}`).length, "commented Rust examples in Python remain outside the Rust check");
 ok(!changes(test, "-let _ = 1 as/* type */sert![u8];").length, "a comment separates the cast from the type macro instead of making an assertion");
 ok(!changes(test, "-std::assert/**/!/* [false]", "+#!/**/[/* ignore]").length, "an unfinished comment cannot supply the rest of a mark");
 ok(!changes(test, "-assert_eq![a, b];", "+  assert_eq![a, b];", "+#[ ignore_me ]", "-my_assert!{true}", "-éassert![false];", "+# [ignoreé]").length,
@@ -53,6 +63,9 @@ fs.copyFileSync(path.join(root, "scripts/weakened.mjs"), path.join(dir, "core/sc
 put("checks/shape.json", config({ tests: ["tests/"] }));
 const before = "#[test] fn value() { assert_eq![1, 1]; }\n", after = "#[test] fn value() {}\n";
 for (const file of [quoted, test, "src/lib.rs"]) put(file, before);
+const checked = "tests/count.rs", device = "tests/device.rs";
+put(checked, `#[test] fn count() { let n = 3; ${loss} }\n`);
+put(device, before);
 commit("a mixed source and test tree");
 const base = git(dir, "rev-parse", "HEAD"), date = "2026-12-01T00:00:00Z";
 put("checks/shape.json", config({ tests: ["src/"] }));
@@ -73,4 +86,16 @@ ok(missing.status === 1 && mended(missing.out, { from: dir }) && missing.out.inc
   "the description check asks for both files, including the one Git quotes", missing.out.slice(-800));
 const named = check(`Tests changed: \`${quoted}\` moved to another test, \`${test}\` needs a device.`);
 ok(named.status === 0 && named.out.includes("skips a case (2)"), "naming the two configured tests suffices, even with an inline test elsewhere", named.out.slice(-800));
+git(dir, "checkout", "-q", "-b", "comments", base);
+put(checked, "#[test] fn count() {}\n");
+put(device, `${ignore}\n${before}`);
+commit("move the count check and defer the device case");
+const omitted = check("");
+ok(omitted.status === 1 && mended(omitted.out, { from: dir }) && omitted.out.includes(`\`${checked}\` (1 assertion line taken out or changed)`) &&
+  omitted.out.includes(`\`${device}\` (1 skip added)`), "both files require an explanation even with comments between tokens", omitted.out.slice(-800));
+const reason = `Tests changed: \`${checked}\` moved to a unit test`;
+const partial = check(reason);
+ok(partial.status === 1 && partial.out.includes(`\`${device}\` (1 skip added)`), "explaining only the lost assertion leaves the ignore outstanding", partial.out.slice(-800));
+const explained = check(`${reason}, \`${device}\` needs a device.`);
+ok(explained.status === 0 && explained.out.includes("skips a case (2)"), "explaining both files satisfies the description check", explained.out.slice(-800));
 done("Rust test changes");
