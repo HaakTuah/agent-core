@@ -66,7 +66,9 @@ function markedFunctions(ctx, file, fns) {
       if (held) add(ctx, "function", key(i), name, { lines: fn.lines, depth: fn.depth, branches: fn.branches, line: fn.line });
       else ctx.quiet.add(id);
     }
-    ctx.slots.push({ ids, marked, stem, literal, owners: methods.map(fn => fn.owner) });
+    const owners = methods.map(fn => fn.scope ?? fn.owner);
+    const bindings = methods.some(fn => fn.scope) ? methods.map(fn => fn.owner) : null;
+    ctx.slots.push({ ids, marked, stem, literal, owners, bindings });
   }
 }
 

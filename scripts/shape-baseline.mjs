@@ -146,31 +146,63 @@ function remaining({ moves, reserved }, stem, was, marked, free, found) {
     }
   }
 }
+// Plain declarations keep one opaque name. Pattern scopes carry two
+// bounded hashes in the existing owner field. All other names stay whole.
+function scopeKeys(owner) {
+  return /^\$[a-f0-9]{64}\.\$[a-f0-9]{64}$/u.test(owner) ? owner.split(".") : [owner, owner];
+}
+function sameOwner(owner, saved) {
+  if (owner === saved) return true;
+  const [exact, edit] = scopeKeys(owner), [prior, context] = scopeKeys(saved);
+  return exact === prior || edit === context;
+}
+
 // Match declarations before comparing numbers. Include quiet siblings on
 // both sides so neither a surviving function nor a copy can free a limit.
 function rustMoves(prior, found, moves) {
   const rust = found.read.rust;
   if (!rust) return;
-  const groups = new Map();
-  const identity = (name, owner) => JSON.stringify([name, owner]);
+  const before = [], now = [];
+  const row = (stem, id, name, owner) => {
+    const [exact, edit] = scopeKeys(owner);
+    return { stem, id, name, exact, edit };
+  };
   for (const [stem, { names }] of prior) {
     const slot = rustSlot(stem);
     if (!slot || unmeasuredRust(stem, found)) continue;
     if (Object.hasOwn(found.texts, slot[1]) && !rust.measured.has(slot[1])) continue;
     for (const [id, owner] of names) {
-      const key = identity(slot[2], owner);
-      if (!groups.has(key)) groups.set(key, { before: [], now: [] });
-      groups.get(key).before.push({ stem, id });
-      // Even a different owner may now occupy this ordinal.
-      if (found.entries.has(id) || found.quiet.has(id)) moves.set(id, vacant(stem, ordinal(id)));
+      before.push(row(stem, id, slot[2], owner));
     }
   }
   for (const { stem, ids, owners } of found.slots) {
     const slot = rustSlot(stem);
     if (!slot || !rust.measured.has(slot[1])) continue;
-    for (const [i, id] of ids.entries()) groups.get(identity(slot[2], owners[i]))?.now.push({ stem, id });
+    for (const [i, id] of ids.entries()) now.push(row(stem, id, slot[2], owners[i]));
   }
-  for (const { before, now } of groups.values()) pairRust(before, now, moves);
+  pairScopes(before, now, moves);
+  // Even a different owner may now occupy this ordinal.
+  for (const { id, stem } of before) {
+    if (!moves.has(id) && (found.entries.has(id) || found.quiet.has(id))) moves.set(id, vacant(stem, ordinal(id)));
+  }
+}
+
+// A guard can change in place. Match unchanged selectors first, then
+// compare only unmatched selectors with the same surrounding arms.
+function pairScopes(before, now, moves) {
+  const bySelector = row => JSON.stringify([row.name, row.exact]);
+  const byContext = row => JSON.stringify([row.name, row.edit]);
+  const old = Map.groupBy(before, bySelector), current = Map.groupBy(now, bySelector);
+  for (const [key, rows] of old) {
+    if (current.has(key)) pairRust(rows, current.get(key), moves);
+  }
+  const taken = new Set(moves.values());
+  const left = Map.groupBy(before.filter(row => row.exact !== row.edit && !moves.has(row.id)), byContext);
+  const right = Map.groupBy(now.filter(row => row.exact !== row.edit && !taken.has(row.id)), byContext);
+  for (const [key, rows] of left) {
+    const next = right.get(key);
+    if (rows.length === 1 && next?.length === 1) moves.set(rows[0].id, next[0].id);
+  }
 }
 
 // With multiple siblings in one file only the same ordinal is evidence.
@@ -424,7 +456,7 @@ export function restoreMeasured(allowed, then, before, baseline, found) {
     // change when an earlier function crosses the advisory length.
     const old = then.owners.get(stem)?.names, current = baseline.owners.get(stem)?.names;
     for (const [i, id] of ids.entries()) {
-      if (!found.entries.has(id) || owners[i] !== old?.get(id) || owners[i] !== current?.get(id)) continue;
+      if (!found.entries.has(id) || !sameOwner(owners[i], old?.get(id)) || !sameOwner(owners[i], current?.get(id))) continue;
       const limit = baseline.listed.get(id);
       if (limit && then.listed.has(id) && within(limit, then.listed.get(id), {}, id)) allowed.set(id, limit);
     }
@@ -439,11 +471,24 @@ function needsPrior(baseline, found) {
   return baseline.positions.size && [...found.entries.keys()].some(id => rustSlot(id) && !baseline.positions.has(id));
 }
 
+// Earlier Rust lists named only the binding. The measured base can
+// resolve that record at its original occurrence. Edited code cannot.
+function priorBindings(baseline, source) {
+  for (const { stem, ids, owners, bindings } of source.slots) {
+    const old = baseline.owners.get(stem)?.names;
+    if (!old || !bindings) continue;
+    for (const [i, id] of ids.entries()) {
+      if (old.get(id) === bindings[i]) old.set(id, owners[i]);
+    }
+  }
+}
+
 // Compare repeated declarations against a matching prior source when one
 // exists. A repair and a new comment can leave the old row count unchanged.
 export function align(baseline, found, previous = null, onBase = false) {
   const prior = previous && needsPrior(baseline, found) && previous();
   const source = prior || found;
+  if (onBase || prior) priorBindings(baseline, source);
   const slots = baseline.legacy ? legacySlots(baseline, source, onBase || prior) : places(baseline.owners, source, baseline.listed);
   moveSlots(baseline, slots);
   if (onBase && baseline.positions.size) measuredRust(baseline, source);

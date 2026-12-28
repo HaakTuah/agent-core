@@ -57,7 +57,7 @@ function tokens(node, body = null, binding = false) {
     if (next.id === body?.id || comment(next)) continue;
     // A const block in a pattern can itself contain declarations. Do
     // not hash nested code again at each level of the enclosing pattern.
-    if (binding && next.type === "block") parts.push("{}");
+    if (binding && next !== node && ["block", "match_block", "match_expression"].includes(next.type)) parts.push("{}");
     else if (!next.childCount) parts.push(next.text);
     else for (const child of next.children.toReversed()) stack.push(child);
   }
@@ -68,9 +68,72 @@ function tokens(node, body = null, binding = false) {
 // qualified types, trait implementations and nested contexts. Include the
 // whole header (type parameters and where clauses too), never the body.
 const key = parts => "$" + createHash("sha256").update(JSON.stringify(parts)).digest("hex");
-const nestedIn = (owner, name) => key([owner, "fn", name]);
-function ownerOf(node, outer, conditions) {
-  if (conditions.has(node)) outer = key([outer, conditions.get(node)]);
+// Carry a declaration's ordinary name through nested items as before.
+// Inside an arm keep two bounded keys too. One follows the arm if it
+// moves, the other allows a guard edit with the other arms unchanged.
+function childOf(outer, ...path) {
+  if (typeof outer === "string") return key([outer, ...path]);
+  return { name: key([outer.name, ...path]), exact: key([outer.exact, ...path]), edit: key([outer.edit, ...path]) };
+}
+const nestedIn = (owner, name) => childOf(owner, "fn", name);
+
+const paths = owner => typeof owner === "string" ? { name: owner, exact: owner, edit: owner } : owner;
+function matchOwner(node, outer, counts) {
+  const value = tokens(node.childForFieldName("value"), null, true);
+  const parent = paths(childOf(outer, node.type, value));
+  const i = counts.get(parent.exact) ?? 0;
+  counts.set(parent.exact, i + 1);
+  return { name: paths(outer).name, exact: key([parent.exact, i]), edit: key([parent.edit, i]) };
+}
+
+function patternOwner(outer, { node, binding, selector, context }) {
+  const parent = childOf(outer, node.type, binding);
+  const { name, exact, edit } = paths(parent);
+  return { name, exact: key([exact, selector]), edit: context ? key([edit, context]) : edit };
+}
+
+// Count the grammar's scopes, including empty ones. Occurrences only
+// distinguish literally repeated selectors, whose multiplicity matters.
+// A prefix and suffix give each arm the other selectors in linear work.
+function recordPatterns(children, scopes) {
+  const all = [];
+  for (const node of children) {
+    const pattern = node.childForFieldName("pattern");
+    if (!pattern) continue;
+    const arm = pattern.type === "match_pattern";
+    const binding = tokens(arm ? pattern.firstChild : pattern, null, true);
+    if (arm) for (const child of node.children) {
+      if (child.type !== "attribute_item") continue;
+      const attribute = tokens(child);
+      if (["cfg", "cfg_attr"].includes(attribute[2])) binding.push(...attribute);
+    }
+    const condition = pattern.childForFieldName("condition");
+    const guard = condition ? key(tokens(condition, null, true)) : "";
+    all.push({ node, binding, guard, selector: null, left: "", context: null });
+  }
+  for (const siblings of Map.groupBy(all, a => key([a.node.type, a.binding])).values()) {
+    if (siblings.length === 1 && siblings[0].node.type !== "match_arm") continue;
+    for (const same of Map.groupBy(siblings, a => a.guard).values()) {
+      same.forEach((arm, index) => { arm.selector = [arm.guard, index, same.length]; });
+    }
+    let left = "", right = "";
+    for (const arm of siblings) {
+      arm.left = left;
+      left = key([left, arm.guard]);
+    }
+    for (const arm of siblings.reverse()) {
+      if (siblings.length > 1) arm.context = [arm.left, right];
+      scopes.set(arm.node, arm);
+      right = key([arm.guard, right]);
+    }
+  }
+}
+
+function ownerOf(node, outer, { conditions, scopes, counts }) {
+  if (conditions.has(node)) outer = childOf(outer, conditions.get(node));
+  if (node.type === "match_expression") return matchOwner(node, outer, counts);
+  if (scopes.has(node)) return patternOwner(outer, scopes.get(node));
+  if (node.type === "match_pattern") return childOf(outer, node.type);
   // Follow the grammar's named declarations, including variants, fields
   // and types whose values or array bounds can contain local functions.
   // The walk already carries a function's own name into its block.
@@ -78,23 +141,21 @@ function ownerOf(node, outer, conditions) {
     if (node.type === "function_item") return outer;
     const field = node.type === "field_initializer" ? "field" : "name";
     const name = node.childForFieldName(field);
-    if (name && ["identifier", "type_identifier", "field_identifier"].includes(name.type)) return key([outer, node.type, name.text]);
-    // A match_pattern wraps the pattern and an optional guard. Take
-    // the pattern alone, including anonymous tokens such as _.
+    if (name && ["identifier", "type_identifier", "field_identifier"].includes(name.type)) return childOf(outer, node.type, name.text);
     const pattern = node.childForFieldName("pattern");
-    const binding = pattern?.type === "match_pattern" ? pattern.firstChild : pattern;
-    return binding ? key([outer, node.type, tokens(binding, null, true)]) : outer;
+    return pattern ? childOf(outer, node.type, tokens(pattern, null, true)) : outer;
   }
   const parts = tokens(node, node.childForFieldName("body"));
   if (!outer && parts.length === 2 && parts[0] === "impl" && parts[1].length <= 256 &&
     /^[\p{ID_Continue}#]+$/u.test(parts[1])) return parts[1];
-  return key([outer, node.type, parts]);
+  return childOf(outer, node.type, parts);
 }
 
 // Attributes are siblings of the item, possibly separated by comments or other
 // attributes. Recognise only direct test markers, never infer a feature selection.
-function childrenOf(node, conditions) {
+function childrenOf(node, { conditions, scopes }) {
   const children = node.children;
+  if (["block", "parameters", "closure_parameters", "match_block", "let_chain"].includes(node.type)) recordPatterns(children, scopes);
   if (!["source_file", "declaration_list", "block", "enum_variant_list", "field_declaration_list"].includes(node.type)) return children;
   let test = false, cfg = [];
   return children.filter(c => {
@@ -119,10 +180,16 @@ export function read(parse, src) {
   try {
     const root = tree.rootNode;
     if (root.hasError) return { syntax: true };
-    const conditions = new WeakMap();
-    return walkFunctions(root, { functionBody, nameOf, branches, isControl, nestedIn,
-      childrenOf: node => childrenOf(node, conditions),
-      ownerOf: (node, owner) => ownerOf(node, owner, conditions),
+    const context = { conditions: new WeakMap(), scopes: new WeakMap(), counts: new Map() };
+    const functions = walkFunctions(root, { functionBody, nameOf, branches, isControl, nestedIn,
+      childrenOf: node => childrenOf(node, context),
+      ownerOf: (node, owner) => ownerOf(node, owner, context),
       rowsOf: node => [node.startPosition.row, node.endPosition.row] });
+    for (const fn of functions) {
+      if (typeof fn.owner === "string") continue;
+      fn.scope = fn.owner.exact + "." + fn.owner.edit;
+      fn.owner = fn.owner.name;
+    }
+    return functions;
   } finally { tree.delete(); }
 }

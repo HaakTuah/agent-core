@@ -207,6 +207,90 @@ for (const pattern of ["first", "_", "0 | 1", "item @ 1..=3"]) {
   assert.ok(compare(other, plain, record(other)).length);
 }
 
+// A repeated binding identifies a set of arms. Each arm has its own
+// scope even when its body is empty or the function is below the marks.
+{
+  const sibling = (guard, n, pattern = "Some(x)") =>
+    `${pattern}${guard ? " if " + guard : ""} => { ${n ? branchy(n) : ""} }`;
+  const match = (...arms) => at(`fn caller(v: Option<u8>) { match v { ${arms.join(", ")}, None => {} } }`);
+  const checkLists = (before, after, ok) => {
+    const old = record(before), next = record(after);
+    for (const failures of [check(after, before).fail, compare(after, before, old), compare(after, before, next)]) {
+      assert.equal(!failures.length, ok, JSON.stringify({ before, after, failures }));
+    }
+  };
+  const a = n => sibling("x == 0", n), b = n => sibling("", n), c = n => sibling("x == 1", n);
+  for (const [left, right] of [[a, b], [b, a], [a, c]]) {
+    const single = match(right(16)), both = match(left(15), right(16));
+    for (const rest of [single, match(left(), right(16))]) {
+      checkLists(both, rest, true);
+      checkLists(rest, both, true);
+      checkLists(match(left(16), right(15)), rest, false);
+      checkLists(rest, match(left(16), right(15)), false);
+    }
+    checkLists(both, match(right(16), left(15)), true);
+    checkLists(both, match(right(15), left(16)), false);
+    checkLists(both, match(right(17)), false);
+    checkLists(match(left(16), right()), match(left(), right(16)), false);
+    checkLists(match(left(16), right()), match(right(16), left()), false);
+  }
+  checkLists(match(a(16), b(15)), match(c(16), b(15)), true);
+  const pair = arm => ({ ...match(arm(16)), "src/b.rs": match(a(17))[file] });
+  checkLists(pair(a), pair(b), true);
+  checkLists(match(a(15), b(16)), match(sibling("x /* guard */ == 0", 15), b(16)), true);
+  checkLists(match(a(15), a(16)), match(a(), a(16)), true);
+  checkLists(match(a(16), a(15)), match(a(), a(16)), false);
+  checkLists(match(a(16), a(15)), match(a(16)), false);
+  // A list from the earlier reader needs the base to recover the arm.
+  const old = match(a(15), b(16)), raised = match(a(15), b(17));
+  const saved = JSON.parse(record(raised)), id = `function: ${file}#work`;
+  assert.ok(saved.functionPositions[id][1].length <= 256);
+  saved.functionPositions[id][1] = rust(old[file]).functions[2].owner;
+  const prior = JSON.stringify(saved);
+  assert.match(compare(old, old, prior, prior).flat().join("\n"), /--write/);
+  assert.deepEqual(compare(raised, old, record(raised), prior), []);
+  const other = match(a(17), b(15));
+  assert.ok(compare(other, old, record(other), prior).length);
+  const nested = (first, second) => at(`fn f(v: u8) { match v {
+    x if x > 1 => { match x { y => { ${first ? branchy(first) : ""} } } },
+    x => { match x { y => { ${branchy(second)} } } }
+  } }`);
+  checkLists(nested(16, 15), nested(0, 16), false);
+  checkLists(nested(15, 16), nested(0, 16), true);
+  // A retained allowance covers its earlier ceiling, never a neighbour's.
+  checkLists(match(a(17), b(16)), match(b(17)), false);
+  checkLists(match(a(17), b(16)), match(a(17)), true);
+  checkLists(match(a(15), b(16)), match(b(16), a(16)), false);
+  checkLists(match(a(16), b()), match(b(), a(16)), true);
+  checkLists(match(a(16), b(15)), match(a(16), b(15), c(16)), false);
+  const repeated = (a, b) => at(`fn caller() {
+    let (x,) = ({ ${a ? branchy(a) : ""} 0 },);
+    let (x,) = ({ ${b ? branchy(b) : ""} 1 },);
+  }`);
+  checkLists(repeated(15, 16), repeated(0, 16), true);
+  checkLists(repeated(16, 15), repeated(0, 16), false);
+  const many = Array.from({ length: 200 }, (_, i) => sibling("x == " + i, i === 199 ? 16 : 0));
+  const crowded = match(...many);
+  assert.equal(survey(crowded, cfg()).read.functions, 2);
+  checkLists(crowded, match(...many.toReversed()), true);
+  const otherMatch = (a, b) => at(`fn caller(u: u8, v: u8) {
+    match u { x => { ${a ? branchy(a) : ""} } }
+    match v { x => { ${b ? branchy(b) : ""} } }
+  }`);
+  const remaining = at(`fn caller(u: u8, v: u8) { match v { x => { ${branchy(16)} } } }`);
+  for (const rest of [remaining, otherMatch(0, 16)]) {
+    checkLists(otherMatch(16, 15), rest, false);
+    checkLists(otherMatch(15, 16), rest, true);
+  }
+  const attr = (a, b) => at(`fn caller(v: u8) { match v {
+    #[cfg(windows)] x => { ${a ? branchy(a) : ""} },
+    #[cfg(unix)] x => { ${b ? branchy(b) : ""} },
+  } }`);
+  checkLists(attr(16, 15), attr(0, 16), false);
+  checkLists(attr(15, 16), attr(0, 16), true);
+  checkLists(match(sibling("{ x == 0 }", 15), sibling("{ x == 1 }", 16)), match(sibling("{ x == 1 }", 16)), true);
+}
+
 // The saved list alone must distinguish a moved breach from a copy.
 const sparse = { ...at(branchy()), "src/b.rs": branchy(15) };
 const renamed = { "src/c.rs": branchy(), "src/b.rs": branchy(15) };

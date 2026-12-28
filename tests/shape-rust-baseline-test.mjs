@@ -464,6 +464,50 @@ for (const [from, into] of [[src, "src/other.js"], ["src/other.js", dest]]) {
   expect(0);
 }
 
+// Two match arms can bind the same name. Retire the deleted declaration
+// alone, even when its surviving sibling now occupies the first position.
+{
+  const { save, read, record, expect, repeat, git: change } = fixture("match-arms");
+  const arms = (a, b) => `fn caller(v: u8) { match v {
+    ${a ? `x if x == 0 => { ${branchy(a)} },` : ""}
+    x => { ${b ? branchy(b) : ""} }
+  } }`;
+  const id = `function: ${src}#work`, other = `function: ${dest}#work`;
+  save(src, arms(15, 16));
+  save(dest, arms(16, 15));
+  record();
+  for (const adopted of [false, true]) {
+    save(src, arms(0, 16));
+    save(dest, arms(0, 16));
+    assert.match(expect(1), /renamed\.rs#work .*16 branch points/);
+    expect(0, "--write");
+    assert.deepEqual(Object.keys(read().listed), [id]);
+    if (!adopted) {
+      save(src, arms(15, 16));
+      save(dest, arms(16, 15));
+      save(baseline, lostBaseline);
+      const original = repeat();
+      assert.equal(original.functionPositions[id][0], 2);
+      assert.equal(original.functionPositions[other][0], 1);
+      record();
+    }
+  }
+  change("checkout", "--", baseline);
+  save(dest, arms(16, 0));
+  expect(0);
+  const kept = repeat();
+  assert.equal(kept.functionPositions[id][0], 1);
+  assert.equal(kept.listed[id].branches, 16);
+  assert.equal(kept.listed[other].branches, 16);
+  record();
+  env.SHAPE_BASE = "";
+  expect(0);
+  env.SHAPE_BASE = "HEAD";
+  save(src, arms(15, 16));
+  expect(0);
+  assert.equal(repeat().functionPositions[id][0], 2);
+}
+
 // A first project with just Rust. No registry access, no build and no test command.
 const first = fresh("rust");
 for (const folder of ["checks", "src"]) fs.mkdirSync(path.join(first, folder));
