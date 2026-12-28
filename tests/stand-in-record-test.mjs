@@ -81,6 +81,16 @@ for (const [open, close] of [["“", "”"], ['"', '"']]) {
   checkReport(quote, null);
   checkReport(`${quote}\n\n${miss}.`, "missed");
 }
+// A soft wrap changes neither the scope of the prompt nor where a real report can resume.
+for (const wrap of [" ", "\n  ", "\n\n  "]) {
+  const example = `Examples:\n- If the owner agrees, say${wrap}${match}.`;
+  const choice = `Please record later whether\n- ${match}${wrap}the owner's answer, or\n- ${miss}.`;
+  checkReport(example, null);
+  checkReport(`${example}\n\n${miss}.`, "missed");
+  checkReport(choice, null);
+  checkReport(`${choice}\n\n${match}.`, "matched");
+  checkReport(`Examples:\n- ${match}${wrap}the owner's answer.\n\n- ${miss}.`, null);
+}
 for (const body of [
   `Answer: ${match}.`, `Answer:\n${match}.`, `${match}. ${match}.`, `12.  ${match}.`, `* ${match}.`,
   `From a builder session, on #7: ${match}.`, `From the orchestrator: ${match}.`,
@@ -89,12 +99,14 @@ for (const body of [
   `${match}, or so the owner confirmed.`, `${match} and matched again.`, `- ${match}.`,
   `Answer: ${match}: both readers checked whether\nthe draft ran long.`,
   `Examples:\n- ${miss}.\n\n${match}.`,
+  `${match}, but not for the reasons it gave.`, `Stand-in's verdict matched, and not by chance.`,
 ]) checkReport(body, "matched");
 for (const body of [
   `~~~\nExample:\n~~~\n${miss}.`, `~~~\n~~~\n${miss}.`, `From a chat session with the owner: The stand-in’s verdict missed.`,
   `${miss}: the owner's answer matched the original plan.`, `+ ${miss}.`, `Correction: ${miss}.`,
   `Example:\n~~~\n${match}.\n~~~\n${miss}.`, `- First point\n2) ${miss}.`,
   `${miss}: the reviewers checked and matched both values.`, `Examples:\n\n${match}.\n\n${miss}.`,
+  `${miss}, but not by much.`, `The answer was no:\n${miss}.`,
 ]) checkReport(body, "missed");
 for (const body of [
   `${match}. Correction: ${miss}.`, `${miss}, but ${match}.`, `${match} if the owner agrees.`,
@@ -107,6 +119,7 @@ for (const body of [
   `- ${match}.\n- or missed.`, `1. ${miss}\n\n2. or it matched.`, `${match}; or it missed.`,
   `Please record later whether\n- ${match}.`, `Please record later whether\n- ${match}\n\n- ${miss}.`,
   `${match}. Or ${miss}.`,
+  `${match}, or not.`, `${miss}, or\nnot.`, `${miss}, but\nit  matched.`,
 ]) checkReport(body, null);
 
 const i = (issue, owner = true) => ({ issue, title: issue, owner });

@@ -31,7 +31,7 @@ export const VERDICT = /stand-in['’]s verdict(?:,? updated)?\**\s*(?:[:(]\s*)?
 // not a quoted example, a question or a choice of outcomes. Conflicting reports decide nothing.
 const INTRO = /^(?:answer|correction|from (?:[^:\n]+ session(?: with the owner)?|the orchestrator)(?:, on #\d+)?):\s*/iu;
 const ANSWER = /^[*_]{0,2}(?:the )?stand-in['’]s verdict (matched|missed)\b/iu;
-const CONTINUATION = /^(?:and|or|but)\s+(?:(?:it|(?:the )?stand-in['’]s verdict)\s+)?(matched|missed|not)\b/iu;
+const CONTINUATION = /^(?:and|or|but)\s+(?:(?:it|(?:the )?stand-in['’]s verdict)\s+)?(matched|missed)\b/iu;
 function reportIn(sentence, following = "") {
   const assertion = sentence.replace(INTRO, "");
   const mark = ANSWER.exec(assertion);
@@ -42,7 +42,9 @@ function reportIn(sentence, following = "") {
   // Only an immediate continuation shares the subject. In the explanation,
   // another outcome must name the stand-in's verdict again to contradict it.
   // A bare outcome can have its alternative in the next sentence or list item.
-  const next = CONTINUATION.exec(after.replace(/^[,.;!]?\s*\(?/u, "") || following);
+  const continuation = after.replace(/^[,.;!]?\s*\(?/u, "") || following;
+  if (/^or\s+not\b/iu.test(continuation)) return null;
+  const next = CONTINUATION.exec(continuation);
   if (next && next[1].toLowerCase() !== result) return null;
   for (const other of after.matchAll(/\bstand-in['’]s verdict\s+(matched|missed)\b/giu)) {
     if (other[1].toLowerCase() !== result) return null;
@@ -52,11 +54,16 @@ function reportIn(sentence, following = "") {
 
 // A prompt covers the following paragraph or list, including blanks between items.
 // A line that already reports an outcome can wrap in the middle of its explanation.
-function promptAfter(prompt, line, item) {
+function promptAfter(prompt, line, item, prose) {
+  // Only the first line of a list item has a marker. After a blank the list
+  // continues with another item or an indented paragraph.
+  if (!line && prompt === "list") return "between";
   if (!line) return prompt === "body" ? null : prompt;
   if (/\b(?:examples?:|whether:?)[*_]*$/iu.test(line) && !ANSWER.test(line.replace(INTRO, ""))) return "label";
-  if (!prompt || (prompt === "list" && !item)) return null;
-  return item ? "list" : "body";
+  if (!prompt) return null;
+  if (item || prompt === "list") return "list";
+  if (prompt === "between") return /^[ \t]/u.test(prose) ? "list" : null;
+  return "body";
 }
 
 function reportText(body) {
@@ -66,7 +73,7 @@ function reportText(body) {
     const line = text.trim();
     // Skipping code and block quotes leaves a gap that ends the prompt.
     if (!prose && line) continue;
-    prompt = promptAfter(at > lines.length + 1 ? null : prompt, line, item);
+    prompt = promptAfter(at > lines.length + 1 ? null : prompt, line, item, prose);
     lines[at - 1] = prompt ? "" : (item ? "\n" : "") + line;
   }
   // Only a soft wrap can continue a quotation. Keep paragraph boundaries between reports.
