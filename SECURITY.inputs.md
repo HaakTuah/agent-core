@@ -619,11 +619,14 @@
      limits: index with HEAD 512 MiB, first 128 Cargo paths outside the copy, Git tree and each batch
      16 MiB, 10 seconds per Cargo Git call, 1 MiB per file and 16 MiB of Cargo lists including repeats,
      200 TOML levels, lock versions 3 and 4.
-     Names up to 64 characters, versions and sources 2048, references 4096, display paths up to 1024.
+     Names up to 64 characters, versions, requirements and sources 2048, references 4096, display paths up to 1024.
      Summarise unread evidence beyond five messages. `scripts/cargo-origins.mjs` reports up to five
      locations per concern and counts the rest. Only list paths, positions and fixed categories
-     are displayed. Never follow or print declared sources. A 64-digit lowercase hexadecimal
-     checksum remains unverified. hostile tests: `tests/cargo-inventory-test.mjs`, `tests/cargo-origins-test.mjs`.
+     are displayed. Never follow declared sources. Keep sources and requirements out of reports.
+     Even a complete equality with three unsigned 64-bit components proves no lock match.
+     Cargo ignores build metadata when matching versions.
+     A 64-digit lowercase hexadecimal checksum remains unverified.
+     hostile tests: `tests/cargo-inventory-test.mjs`, `tests/cargo-origins-test.mjs`, `tests/cargo-declarations-test.mjs`.
    - Cargo source settings (`scripts/cargo-config.mjs`). The same committed inventory supplies
      candidate `.cargo/config` and `.cargo/config.toml` paths for licence and sync reports.
      Follow no links or directives and report no setting values. Effective settings, actual

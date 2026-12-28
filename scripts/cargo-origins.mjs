@@ -11,6 +11,7 @@ const registry = own`Mend: verify the exact registry, trusted index entry and SH
 const git = own`Mend: review the approved remote, pinned revision and source bytes independently`;
 const path = own`Mend: confirm the owning workspace and lock, review paths outside the project and verify source bytes against the approved revision`;
 const override = own`Mend: compare the replacement and original package with the effective frozen graph and verified source trees`;
+const pin = own`Mend: check the requirement in the owning manifest. For a registry pin use a complete equality such as =1.2.3 and verify the full locked version in the frozen build`;
 const advice = {
   registry: ["registry checksum unverified", registry],
   missing: ["registry checksum missing", own`Mend: check the trusted registry index and archive, then regenerate the owning lock in an authorised update`],
@@ -30,6 +31,11 @@ const advice = {
   registryKey: ["registry declaration", registry],
   workspace: ["inherited dependency", own`Mend: trace the alias to workspace.dependencies in the owning workspace and verify its resolved source`],
   bare: ["bare version requirement", own`Mend: a bare version allows a range. For an exact requirement use a complete equality such as =1.2.3 and verify the full locked version`],
+  partial: ["incomplete equality (a missing minor or patch can allow a range)", pin],
+  other: ["range or unsupported version requirement", pin],
+  absent: ["missing version requirement", pin],
+  metadata: ["equality with ignored build metadata", own`Mend: Cargo ignores build metadata when matching requirements. Compare the full locked version including metadata and verify the source bytes`],
+  equality: ["complete equality, lock match unverified", own`Mend: verify the full locked version and source against the owning workspace and frozen build`],
   unread: ["unsupported dependency declaration", own`Mend: check the dependency tables and source fields in the committed manifest before resolving them`],
 };
 
@@ -74,16 +80,34 @@ export function originOf(row) {
 
 const text = s => typeof s === "string" && s.length > 0 && s.length <= 2048;
 
+// Recognise the spelling of a single equality only. Cargo can ignore build
+// metadata, and a conjunction may constrain a version without using this form.
+function requirement(version) {
+  if (!text(version) || /[^ -~]/u.test(version) || !version.trim()) return "unread";
+  const request = version.trim(), equal = request.startsWith("=");
+  const number = equal ? request.slice(1).trimStart() : request;
+  const parts = SEMVER.exec(number);
+  if (!parts) return equal && /^\d+(?:\.\d+)?$/u.test(number) ? "partial" : "other";
+  if (parts.slice(1, 4).some(n => BigInt(n) > 0xffff_ffff_ffff_ffffn)) return "unread";
+  if (!equal) return "bare";
+  return number.includes("+") ? "metadata" : "equality";
+}
+
 // Key presence warrants review. Do not interpret a Cargo requirement as npm
 // semver or try to resolve a path, target, inherited key or patch here.
 function declaration(value, report) {
   if (typeof value === "string") value = { version: value };
   if (!table(value)) return report("unread");
   let invalid = false;
-  if (value.workspace === true) report("workspace");
-  else if (value.workspace !== undefined) invalid = true;
-  if (value.version !== undefined && !text(value.version)) invalid = true;
-  if (versionOk(value.version)) report("bare");
+  if (value.workspace === true) {
+    report("workspace");
+    invalid = value.version !== undefined;
+  } else if (value.workspace !== undefined) invalid = true;
+  else if (value.version !== undefined) {
+    const reason = requirement(value.version);
+    if (reason === "unread") invalid = true;
+    else report(reason);
+  } else if (value.path === undefined && value.git === undefined) report("absent");
   for (const key of ["git", "path", "registry"]) {
     if (!Object.hasOwn(value, key)) continue;
     report(key + "Key");
