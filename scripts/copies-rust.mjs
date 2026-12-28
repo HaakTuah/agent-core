@@ -1,5 +1,6 @@
 // #3392. Keep a project's own Git selection authoritative. Only the starter's empty
 // code selection picks up Rust by default. The check still reads tracked files alone.
+import { isDeepStrictEqual } from "node:util";
 import { atCopy, underCopy } from "./core-path.mjs";
 import { coreText, MIB } from "./own-read.mjs";
 import { rustListing, rustSource } from "./rust-files.mjs";
@@ -26,6 +27,17 @@ export function starterRust(config, copy) {
   if (withOrWithoutKinds([copy + "floor/*.md", modules])) return true;
   names.delete(modules);
   return withOrWithoutKinds(prose.filter(spec => !kind(spec)));
+}
+
+// Step 870 inserts a missing kinds pattern immediately after tasks. Undo just
+// that insertion in a recognized starter to compare with the earlier config.
+export function completedKinds(previous, current, copy) {
+  const prose = [...current.prose], at = prose.indexOf(copy + "tasks/*.md") + 1;
+  if (!at || ![copy + "kinds/*.md", copy + "kinds/game/*.md"].includes(prose[at])) return false;
+  prose.splice(at, 1);
+  // The later key merge can supply an omitted code list, never remove it.
+  const before = current.code === undefined ? previous : { code: [], ...previous };
+  return isDeepStrictEqual(before, { ...current, prose });
 }
 
 export function rustTracked(list, copy) {

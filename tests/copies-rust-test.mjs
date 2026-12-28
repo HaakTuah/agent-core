@@ -178,7 +178,12 @@ fs.renameSync(path.join(dir, moved), path.join(dir, config));
 privateCall(config);
 settings({ code: ["src/", "tests/", "examples/"] });
 r = staged();
-ok(r.status === 0 && /old copy in Rust/u.test(r.out), "widening the starter keeps only old, proved Rust copies", r.out);
+ok(rejected(r) && /--rust.*separate pull request before widening/u.test(r.out) && !state().rust,
+  "an explicit selection cannot leave the next push with unlisted starter copies", r.out);
+put(another, shared);
+r = staged();
+ok(r.status === 0 && !/--rust/u.test(r.out) && !state().rust, "widening without old copies needs no listing", r.out);
+put(another, shipping);
 put("src/unrelated.mjs", shipping);
 r = staged("--rust");
 ok(rejected(r) && !state().rust, "a new non-Rust occurrence defeats adoption", r.out);
@@ -192,6 +197,13 @@ r = staged("--rust");
 env.COPIES_BASE = "HEAD";
 ok(r.status === 0 && state().rust && Object.values(state().windows).includes(2) && copies().status === 0,
   "the widened project can adopt its old pair against the starter", r.out);
+commit("adopt the proved pair and widen the selection");
+env.COPIES_BASE = "";
+const pushed = copies();
+put("notes.txt", "unrelated change\n");
+env.COPIES_BASE = "HEAD";
+r = staged();
+ok(pushed.status === 0 && r.status === 0, "the widened baseline holds on the default push and an unrelated pull request", pushed.out + r.out);
 save({ windows: {}, values: {} });
 commit("custom selection with no marker");
 r = copies("--rust");

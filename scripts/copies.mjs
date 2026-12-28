@@ -60,7 +60,7 @@ import { anchorsOf, markdownNow, pointersIn, sectionIn } from "./markdown.mjs";
 import { uncommented } from "./yaml-keys.mjs";
 import { listForm, listNow, valuesTwice } from "./copies-values.mjs";
 import { readPaths } from "./git-paths.mjs";
-import { rustAllowance, rustCoverage, rustFiles, rustTracked, starterRust, UNKNOWN_RUST } from "./copies-rust.mjs";
+import { completedKinds, rustAllowance, rustCoverage, rustFiles, rustTracked, starterRust, UNKNOWN_RUST } from "./copies-rust.mjs";
 import { rustSource } from "./rust-files.mjs";
 import { KIND as TEST_KIND, MEND as TEST_MEND, ofTest, standing, testFiles } from "./copies-tests.mjs";
 import { guard } from "./mend.mjs";
@@ -654,8 +654,9 @@ if (from) {
   const held = heldTo(baseCommit), place = placeAt(baseCommit);
   // A move of the copy can also change every starter prose pattern. Recognise
   // the previous selection at the previous path and exclude each tree's own copy.
-  const wasCore = CORE && held.some(h => h.config.proseFromSecurity === true)
-    ? readCore(readAt(baseCommit, place, { bound: MIB })(MANIFEST)).path ?? CORE : CORE;
+  const previousCore = CORE && held.some(h => h.config.proseFromSecurity === true)
+    ? readCore(readAt(baseCommit, place, { bound: MIB })(MANIFEST)).path : null;
+  const wasCore = previousCore ?? CORE;
   const starters = new Set(held.filter(h => starterRust(h.config, wasCore)));
   if (held.length) {
     const at = held.map(h => h.at).join(" and "), moved = held[0].at !== CONFIG_AT;
@@ -685,7 +686,11 @@ if (from) {
   const old = there ? counted(atBaseline.windows, `${from}:${BASELINE}`) || null : null;
   listedBase = there ? valuesOf(atBaseline, `${from}:${BASELINE}`) : undefined;
   if (atBaseline?.rust === true && !base.rust) fail(own`${BASELINE} drops its "rust" marker against ${from}. Mend: restore the marker from ${from} and use --write to lower the baseline`);
-  if (old && coverage !== UNKNOWN_RUST && !("rust" in atBaseline) && held.length && starters.size === held.length) {
+  // Step 870 can finish a starter's prose selection just before step 941.
+  // Prove the listing itself, never grant that custom base an unlisted allowance.
+  const completed = starter && (RUST || base.rust) && previousCore === CORE && held.length === 1 &&
+    held[0].at === CONFIG_AT && completedKinds(held[0].config, config, CORE);
+  if (old && coverage !== UNKNOWN_RUST && !("rust" in atBaseline) && held.length && (starters.size === held.length || completed)) {
     needsRust = pendingRust;
     // Widening a starter can introduce other languages. Only all-Rust windows
     // on actual selected targets outside the copy can inherit starter counts.
@@ -704,7 +709,7 @@ if (from) {
   if (raised.length) { console.error(own`FAIL: ${logged(BASELINE)} adds or raises ${raised.length} windows against ${logged(from)}, and the baseline only shrinks. Mend: take it back as ${logged(from)} holds it (git checkout ${logged(from)} -- ${logged(BASELINE)}), point the new copy to one place, and run --write`); process.exit(1); }
 }
 closeBase();
-if (needsRust) console.log(`note Rust copies need a first listing in ${logged(BASELINE)}. Run ${SELF} ${logged(configPath)} --rust and commit that baseline`);
+if (starter && needsRust) console.log(`note Rust copies need a first listing in ${logged(BASELINE)}. Run ${SELF} ${logged(configPath)} --rust and commit that baseline`);
 // Near-copies (tasks/code-shape.md, "Near-copies are reported"; #246): the runs of code that match once names and
 // numbers are set aside, and are no exact copy. Reported, never failed: code that only looks alike is no second copy
 // of a fact, and whether one function should serve both is a reader's call, the audit's.
@@ -754,7 +759,10 @@ for (const c of above.filter(kits)) console.log(`note ${logged(`a copy in the co
 const kitOut = WRITE ? [] : Object.keys(base.windows).filter(h => went.has(h) && !places.has(h));
 if (kitOut.length) console.log(`note ${kitOut.length} ${kitOut.length === 1 ? "window" : "windows"} ${TAKEN_OUT}, which a sync takes out of a project that uses no such tool: the core's text, failing nothing; ${SELF} ${logged(configPath)} --write drops ${kitOut.length === 1 ? "it" : "them"}`);
 const shrunk = Object.keys(base.windows).filter(h => heldWith(h) < base.windows[h]);
-for (const c of unlisted.filter(r => rustCopies.has(r))) console.log(`note old copy in Rust held at ${logged(from)} and awaiting --rust in ${logged(c.places.join(" and "))}`);
+// A custom selection cannot prove the old starter allowance on the next push.
+const awaitingRust = unlisted.filter(c => rustCopies.has(c));
+if (awaitingRust.length && !starter && !RUST) fail(own`${configPath} leaves the starter with unlisted Rust copies. Mend: keep the starter selection, run ${SELF} ${configPath} --rust and merge the baseline in a separate pull request before widening the selection, or remove those copies`);
+for (const c of awaitingRust) console.log(`note old copy in Rust held at ${logged(from)} and awaiting --rust in ${logged(c.places.join(" and "))}`);
 for (const c of unlisted.filter(inTools)) console.log(`note ${logged(`an old copy in an agent tool's file, not yet in the baseline: ${c.places.join(" and ")} (it starts "${c.starts}")`)}: ${process.env.COPIES_BASE ? "the pull request's base held it" : "with no base to read against"}, so it fails nothing; list it with ${SELF} ${logged(configPath)} --tools, and commit ${logged(BASELINE)}`);
 for (const c of fresh) console.error(own`FAIL: ${logged(`a new ${inTest(c) ? TEST_KIND : "copy"}: ${c.places.join(' and ')} (it starts "${c.starts}")`)}. Mend: ${inTest(c) ? TEST_MEND : "keep it in the one place it belongs and point there from the others"}`);
 if (WRITE) {
@@ -766,7 +774,7 @@ if (WRITE) {
   if (fresh.length) process.exit(1);
 } else {
   if (shrunk.length) console.error(own`FAIL: ${logged(BASELINE)} lists ${shrunk.length} windows that are gone or in fewer places now. Mend: run ${SELF} ${logged(configPath)} --write and commit the baseline it lowers`);
-  const pending = unlisted.some(c => rustCopies.has(c)) ? "awaiting listing" : "in an agent tool's files";
+  const pending = awaitingRust.length ? "awaiting listing" : "in an agent tool's files";
   if (!fresh.length && !shrunk.length) console.log(`ok   no new copies (${found.length - unlisted.length} old ones, listed in ${logged(BASELINE)}, to be removed${unlisted.length ? `; ${unlisted.length} ${pending}, noted above` : ""})`);
   // (the old copies of product code in a test, noted at every run as a debt: copies-tests.mjs)
   const oldTests = found.filter(c => inTest(c) && !fresh.includes(c));
