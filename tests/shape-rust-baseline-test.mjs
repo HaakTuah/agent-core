@@ -88,6 +88,24 @@ put("src/before.rs", "fn incomplete(");
 put(baseline, JSON.stringify({ ...now, listed: {} }));
 assert.match(check().out, /unread Rust/);
 
+// Neither a hash in a path nor a raw identifier or ordinal may hide the file's old entries.
+const tagged = "src/odd#name.RS";
+put(cfg, config({ code: [tagged] }));
+put(baseline, lostBaseline);
+const method = branchy().replace("work", "r#type");
+put(tagged, `impl A { ${method} } impl B { ${method} }`);
+const added = check("--write");
+assert.equal(added.status, 0, added.out);
+assert.deepEqual(JSON.parse(get(baseline)).listed, {});
+commit();
+assert.equal(check("--write").status, 0);
+const held = get(baseline);
+assert.equal(Object.keys(JSON.parse(held).listed).length, 2);
+put(tagged, "fn unfinished(");
+const unread = check("--write");
+assert.notEqual(unread.status, 0, unread.out);
+assert.equal(get(baseline), held);
+
 // A first project with just Rust. No registry access, no build and no test command.
 const first = fresh("rust");
 for (const folder of ["checks", "src"]) fs.mkdirSync(path.join(first, folder));

@@ -33,10 +33,21 @@ export function fileOf(id) {
   return from.slice(0, from.indexOf(" -> "));
 }
 
+// A Rust path can itself contain #. Strip the raw identifier and ordinal from
+// the right only where the resulting path is a known Rust source. Leave
+// other readers' literal suffixes and compact ids alone.
+function sourceFile(id, readers, discovered = null) {
+  if (id.startsWith("function: ")) {
+    const path = id.slice("function: ".length).replace(/#(?:r#)?[^#/]+(?:#\d+)?$/u, "");
+    if (readers?.get(path) === "rust-tree" || discovered?.has(path)) return path;
+  }
+  return fileOf(id);
+}
+
 // The reader that found an entry: the reader of its file as the check reads it now, the shared space's own; null where
 // the file is not read now.
 const OWN_READER = { global: "scripts", screen: "screens", timed: "clocks", process: "processes", "not run": "skips", change: "changes", input: "inputs" };
-export const readerOf = (id, readers) => OWN_READER[groupOf(id).kind] ?? readers.get(fileOf(id)) ?? null;
+export const readerOf = (id, readers) => OWN_READER[groupOf(id).kind] ?? readers.get(sourceFile(id, readers)) ?? null;
 
 export const NUMBERS = ["lines", "depth", "branches", "count"];
 // Keep the recorded length for readers of the three numbers. It gives no credit, costs
@@ -148,7 +159,7 @@ function places(prior, found, listed, quiet = null) {
 
 // An unread Rust function can neither lend its entry nor be recorded as mended.
 export function unmeasuredRust(id, found) {
-  const file = fileOf(id);
+  const file = sourceFile(id, found.readers, found.gap?.sources);
   if (found.gap?.sources.has(file) && !Object.hasOwn(found.texts, file)) return true;
   const rust = found.read?.rust;
   if (!rust) return false;
