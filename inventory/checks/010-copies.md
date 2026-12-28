@@ -2,6 +2,7 @@
   `scripts/schemas.mjs`, `scripts/schemas/`, `.github/copies.json`, `.github/copies-baseline.json`,
   `tests/copies-tools-test.mjs`, `scripts/copies-values.mjs`, `tests/copies-values-test.mjs`,
   `tests/copies-values-list-test.mjs`, `scripts/copies-tests.mjs`, `tests/copies-tests-test.mjs`, `scripts/copies-kit.mjs`,
+  `scripts/git-paths.mjs` (Git file lists shared with shape),
   `scripts/copies-rust.mjs`, `scripts/rust-files.mjs`, `tests/copies-rust-test.mjs` (starter selection of Rust files and adoption of existing windows),
   `tests/copies-parts-test.mjs`: fails a run of code (8
   lines) or of the rule files' prose (12 words) that stands in two places, unless its baseline lists it, and a pin or a
