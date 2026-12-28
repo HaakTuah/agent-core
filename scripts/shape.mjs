@@ -90,7 +90,7 @@ import { logged, loggedAlone, opener, reportRules, withoutMark } from "./guards.
 import fs from "node:fs";
 import { BOUND, git, noteScan, notLinked, offBy, rowNames, standing, standingAt, tolerant, where } from "./shape-files.mjs";
 import path from "node:path";
-import { align, available, numbersOf, parseBaseline, readerOf, said, unclaimed, unclaimedOf, unmeasuredRust, written } from "./shape-baseline.mjs";
+import { align, available, numbersOf, parseBaseline, readerOf, said, unclaimed, unclaimedOf, preserveRust, written } from "./shape-baseline.mjs";
 import { byKind, lengthAdvice, missingPrior, plural, readAt, sameConfig, thenOf, verdict } from "./shape-verdict.mjs";
 import { bothSignals } from "./core-both.mjs";
 import { coreItself, manifestRead, manifestText } from "./core-path.mjs";
@@ -178,6 +178,14 @@ function newEntries(numbers, covers, reads, found, config, there) {
   return held.concat(unclaimedOf(firstRust, numbers, available(last.stood(), found, last.found()), config.marks));
 }
 
+function checkLosses(found, old, config, there, then) {
+  if (!found.read.rust?.lost.size) return;
+  const standingBefore = there?.standing ?? (() => tolerant(() => standingAt("HEAD", config)));
+  const previous = there ? then.then : tolerant(() => parseBaseline(git(["show", "HEAD:" + config.baseline], { maxBuffer: BOUND }), config.baseline, "", config.marks));
+  if (changedLosses(found, standingBefore, old.grown, previous?.grown).size) notRun("cannot verify unchanged Rust omissions",
+    "set SHAPE_BASE to the pull request's base and restore or mend each new or changed unread Rust file before writing. For code that builds beyond the grammar, give a fresh reason under grown by id (lost: <path>) and in the pull request for independent review");
+}
+
 // The baseline lowered to what still stands: an entry that is gone goes, one that moved is listed where it stands, a
 // number that fell is lowered, and nothing joins but what "grown" gives a reason for and, where the base is told,
 // what the base held already as this config reads its code (the check reads more than it did); there, what stands is
@@ -187,22 +195,22 @@ function newEntries(numbers, covers, reads, found, config, there) {
 function write(config, at, self, numbers, base, found, named) {
   const text = readOwn(notLinked(config.baseline), { bound: BOUND });
   const old = parseBaseline(text, config.baseline, `write it again from what stands (delete it, then node ${self} ${at} --first), in a pull request the reviews read`, config.marks);
-  if ([...old.listed.keys()].some(id => unmeasuredRust(id, found))) notRun("a Rust file with a listed breach could not be measured", "restore the file and its configured path or mend the syntax before lowering its baseline");
+  const preserved = preserveRust(old, found);
   const reads = new Set(old.reads);
   const there = base && readAt(toldOf(base, named, config), config);
-  const standingBefore = there?.standing ?? (() => tolerant(() => standingAt("HEAD", config)));
-  if (changedLosses(found, standingBefore).size) notRun("cannot verify unchanged Rust omissions",
-    "set SHAPE_BASE to the pull request's base and restore or mend each new or changed unread Rust file before writing");
+  const then = there && thenOf(there, old, text, config, found);
+  checkLosses(found, old, config, there, then);
   if (!there) align(old, found, () => previousSource(config, at, text, found));
-  const covers = there ? thenOf(there, old, text, config, found).covers : available(old.listed, found);
+  const covers = then ? then.covers : available(old.listed, found);
   let joins = newEntries(numbers, covers, reads, found, config, there);
   const unknown = there ? [] : missingPrior(old, joins, numbers);
   if (unknown.length) return failures(unknown);
   if (there && joins.length) joins = unclaimedOf(joins, numbers, available(there.stood(), found, there.found()), config.marks);
   joins = new Set(joins);
   const kept = new Map([...numbers].filter(([id]) => !joins.has(id) || said(old.grown, id)));
+  for (const id of preserved.keys()) kept.set(id, old.listed.get(id));
   const grown = Object.fromEntries(Object.entries(old.grown).filter(([id]) => kept.has(id) || id.startsWith("mark: ")));
-  stepOutput.writeFileSync(config.baseline, written(kept, grown, old.audited, found.slots, found.read.rust || reads.has("rust-tree")));
+  stepOutput.writeFileSync(config.baseline, written(kept, grown, old.audited, found.slots, found.read.rust || reads.has("rust-tree"), preserved));
   console.log(`${config.baseline}: ${plural(kept.size, "entry", "entries")} listed, ${old.listed.size} before`);
   if ([...kept.keys()].some(id => !old.listed.has(id))) noteScan(config.baseline);
   return 0;

@@ -139,6 +139,150 @@ for (const previous of [lostBaseline, losses]) {
 assert.equal(check("--write").status, 0);
 assert.equal(get(baseline), losses);
 
+// Preserve each declaration's own allowance, including through adoption and
+// a rewrite. A different reader or enclosing item has no claim on it.
+const fixture = name => {
+  const place = fresh(name);
+  const file = f => path.join(place, f);
+  const save = (f, body) => fs.writeFileSync(file(f), body);
+  const read = () => JSON.parse(fs.readFileSync(file(baseline), "utf8"));
+  const record = () => { git(place, "add", "-A"); git(place, "commit", "-qm", "source"); };
+  const expect = (status, ...args) => {
+    const result = run(place, path.join(root, "scripts/shape.mjs"), cfg, ...args);
+    assert.equal(result.status, status, name + " " + args.join(" ") + "\n" + result.out);
+    if (status) assert.ok(mended(result.out, { from: place }), result.out);
+    return result.out;
+  };
+  const repeat = () => {
+    expect(0, "--write");
+    const once = read();
+    expect(0);
+    expect(0, "--write");
+    assert.deepEqual(read(), once);
+    return once;
+  };
+  for (const folder of ["checks", "src"]) fs.mkdirSync(file(folder));
+  save(cfg, config());
+  save(baseline, lostBaseline);
+  return { save, read, record, expect, repeat, file, git: (...args) => git(place, ...args) };
+};
+const src = "src/source.rs", dest = "src/renamed.rs";
+const enclosed = (scope, n) => `const ${scope}: () = { ${branchy(n)} };`;
+{
+  const { save, record, expect, read, repeat } = fixture("owners");
+  save(src, enclosed("A", 16) + enclosed("B", 15));
+  record();
+  for (const adopted of [false, true]) {
+    save(src, enclosed("B", 16));
+    assert.match(expect(1), /16 branch points/);
+    expect(0, "--write");
+    assert.deepEqual(read().listed, {});
+    if (!adopted) {
+      save(baseline, lostBaseline);
+      save(src, enclosed("A", 16) + enclosed("B", 15));
+      assert.equal(Object.keys(repeat().listed).length, 1);
+      record();
+    }
+  }
+}
+{
+  const { save, record, expect, repeat, git: change } = fixture("move");
+  const body = enclosed("A", 16);
+  save(src, body);
+  record();
+  repeat();
+  record();
+  change("mv", src, dest);
+  expect(0);
+  save(src, body);
+  expect(1);
+  change("add", src);
+  change("rm", "-q", src);
+  save(dest, enclosed("B", 16));
+  expect(1);
+  save(dest, body);
+  assert.deepEqual(Object.keys(repeat().listed), [`function: ${dest}#work`]);
+  save("src/copy.rs", body);
+  expect(1);
+}
+for (const [from, into] of [[src, "src/other.js"], ["src/other.js", dest]]) {
+  const { save, record, expect, repeat, read, git: change } = fixture("reader-" + path.extname(from));
+  const source = f => f.endsWith(".rs") ? branchy() : long("work", 61);
+  save(from, source(from));
+  record();
+  repeat();
+  record();
+  save(into, source(into));
+  change("rm", "-q", from);
+  expect(1);
+  expect(0, "--write");
+  assert.deepEqual(read().listed, {});
+  expect(1);
+}
+{
+  const { save, file, record, expect, repeat, git: change } = fixture("checkout");
+  save(".gitattributes", "*.rs text eol=crlf\n");
+  save(src, "fn unfinished(\n");
+  record();
+  fs.unlinkSync(file(src));
+  change("checkout", "--", src);
+  assert.equal(fs.readFileSync(file(src), "utf8"), "fn unfinished(\r\n");
+  assert.equal(change("status", "--porcelain"), "");
+  expect(0);
+  assert.deepEqual(repeat().listed, { [`lost: ${src}`]: true });
+  record();
+  save(src, "fn edited(\r\n");
+  expect(1);
+  expect(1, "--write");
+}
+{
+  const { save, record, expect, read, repeat } = fixture("exception");
+  const original = enclosed("A", 15) + enclosed("B", 16);
+  save(src, original);
+  record();
+  repeat();
+  record();
+  const borrow = "fn f(raw:u32){let _ = &raw;}";
+  save(dest, borrow);
+  assert.match(expect(1), /grown/);
+  expect(1, "--write");
+  const loss = "lost: " + dest;
+  const grown = { [loss]: "The installed grammar cannot parse a borrow of raw." };
+  save(baseline, JSON.stringify({ ...read(), grown }));
+  const accepted = repeat();
+  assert.equal(accepted.listed[loss], true);
+  assert.deepEqual(accepted.grown, grown);
+  assert.equal(accepted.listed[`function: ${src}#work`].branches, 16);
+  record();
+  save(dest, borrow + "\nfn unknown(");
+  expect(1);
+  expect(1, "--write");
+  assert.deepEqual(read(), accepted);
+  save(dest, borrow);
+  save(src, borrow);
+  const review = { ...grown, ["lost: " + src]: "The same grammar limitation affects the original function." };
+  save(baseline, JSON.stringify({ ...accepted, grown: review }));
+  const preserved = repeat();
+  assert.equal(preserved.listed[`function: ${src}#work`].branches, 16);
+  assert.equal(preserved.listed["lost: " + src], true);
+  assert.deepEqual(preserved.functionPositions, accepted.functionPositions);
+  const moved = structuredClone(preserved);
+  moved.functionPositions[`function: ${src}#work`][1] = "other";
+  save(baseline, JSON.stringify(moved));
+  expect(1);
+  save(baseline, JSON.stringify(preserved));
+  record();
+  save(src, enclosed("A", 15) + enclosed("C", 16));
+  expect(1);
+  save(src, original);
+  expect(0);
+  assert.deepEqual(repeat(), accepted);
+  save(dest, Buffer.from([255]));
+  save(baseline, JSON.stringify({ ...accepted, grown: { [loss]: "A different reason." } }));
+  expect(1);
+  expect(1, "--write");
+}
+
 // A first project with just Rust. No registry access, no build and no test command.
 const first = fresh("rust");
 for (const folder of ["checks", "src"]) fs.mkdirSync(path.join(first, folder));

@@ -3,13 +3,13 @@
 // shape-survey.mjs, shape-files.mjs and shape-verdict.mjs.
 
 import { isDeepStrictEqual } from "node:util";
-import { align, available, claims, fileOf, groupOf, NUMBERS, parseBaseline, readerOf, said, unclaimed, unclaimedOf, unmeasuredRust, within } from "./shape-baseline.mjs";
+import { align, available, claims, fileOf, groupOf, NUMBERS, parseBaseline, readerOf, said, sourceFile, unclaimed, unclaimedOf, unmeasuredRust, within } from "./shape-baseline.mjs";
 import { LARGEST, MOST_NODES } from "./tree-walk.mjs";
 import { survey, unfollowed } from "./shape-survey.mjs";
 import { append } from "./code-shape.mjs";
 import { isObject, MARKS, parseConfig } from "./shape-config.mjs";
 import { tolerant } from "./shape-files.mjs";
-import { changedLosses } from "./rust-source.mjs";
+import { changedLosses, sameLoss } from "./rust-source.mjs";
 import { applicableReaders, ALL_READERS as READERS, unreachedReaders, WHOLE_ON_PARSER } from "./shape-readers.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
@@ -32,7 +32,7 @@ const SAID = {
   platform: n => [`${plural(n, "import binds", "imports bind")} code to one platform outside the system declared for that`, "move the code that needs it into the system of the domain \"platform\", and have the rest call what that system offers, so that the rest builds and tests wherever the project's checks run"],
   package: n => [`${plural(n, "import takes", "imports take")} a package the project ships with outside the one system that wraps it`, "import it in one system alone, named under that system's \"wraps\" in the config, and have the others use what that system offers"],
   lost: n => [`${plural(n, "file", "files")} of code ${n === 1 ? "holds" : "hold"} what the reader cannot follow to its end (JavaScript, TypeScript, Rust, C# or Python the grammar the core installs cannot read whole, or within its time, a file of them past the largest its reader takes, ${LARGEST.javascript.toLocaleString("en")} characters of JavaScript or TypeScript, ${LARGEST.python.toLocaleString("en")} of Python, ${LARGEST.rust.toLocaleString("en")} of Rust and ${LARGEST.csharp.toLocaleString("en")} of C#, a tree of more than ${MOST_NODES.toLocaleString("en")} nodes, or C# or Python nested more than 200 levels deep), so ${n === 1 ? "its" : "their"} functions are not held`,
-    "write it so that the reader can follow it: close each element of JSX, write a } or > in JSX's text as {'}'} or {'>'}, and nest less deep; where a script wrote it as data past that size, leave it out of the config's \"code\" (\"!\" before its pathspec); where it is code that builds, newer than the grammar reads, list the entry under \"grown\" with that reason, by its id, and tell the core which construct it is, never the project's code (the core's README.md, \"Reporting to the core\"); the check's failure on the file then names what it holds"],
+    "write it so that the reader can follow it: close each element of JSX, write a } or > in JSX's text as {'}'} or {'>'}, and nest less deep; where a script wrote it as data past that size, leave it out of the config's \"code\" (\"!\" before its pathspec); where it is code that builds, newer than the grammar reads, give a fresh reason under \"grown\" in the baseline by id (lost: <path>) and in the pull request, use --write against SHAPE_BASE, get an independent review and tell the core which construct it is, never the project's code (the core's README.md, \"Reporting to the core\"); the check's failure on the file then names what it holds"],
   global: n => [`${plural(n, "name joins", "names join")} the global space that scripts with no import or export share: a second name of one file there, or a name another such file declares too`,
     "make the file a module that imports what it uses and exports what it offers; where the page cannot load it so, put what it adds under the one name the file declares there already (an object of its functions), and give a name that two files declare one home"],
   screen: n => [`${plural(n, "test imports", "tests import")} what opens a screen, a window or a device, where no test of ${n === 1 ? "its" : "their"} file did before`,
@@ -58,16 +58,16 @@ const SAID = {
 // breach that still stands where the base held it claims that one first, so a new one of its name takes no
 // breach's place that covers itself. Of a reader the baseline does not list (`unread`), one the base held, or any where
 // no base is told, is `later`: reported, never failed, until --write lists it. The rest are new, each kind with its mend.
-function fresh({ config, at, self, found, current, base, news, unread, baseline }) {
+function fresh({ config, at, self, found, current, base, news, unread, baseline, previous }) {
   // (a file the readers cannot follow that the base held, its text as the base holds it, or any where no base is told,
   // is said, never failed: a reader that comes to take less, a file past a smaller size or one a newer grammar reads
   // otherwise, turns nothing that stood red, and only one a pull request adds or changes fails: tasks/code-shape.md,
   // "What the check reads"; core-changes/projects.md, "Nothing locks a project". Its text is compared, since whether a file is lost can
   // hang on the parser's time: a base read past its budget on one run excuses nothing a change brings to the file)
   const lost = id => groupOf(id).kind === "lost" && !unread(id);
-  const unchanged = id => base.standing().texts[fileOf(id)] === found.texts[fileOf(id)];
+  const unchanged = id => sameLoss(found, base.standing(), fileOf(id));
   const later = base ? [] : news.filter(unread), unfollowed = base ? [] : news.filter(lost);
-  const changed = changedLosses(found, base?.standing);
+  const changed = changedLosses(found, base?.standing, baseline.grown, previous);
   const fail = [];
   fail.push(...byKind([...changed], found, current, config));
   news = news.filter(id => !changed.has(id));
@@ -199,7 +199,28 @@ export function thenOf(base, baseline, baselineText, config, found) {
   const held = new Map([...under].map(([at, id]) => [at, then.listed.get(id)]));
   const active = new Set(available(under, found, own.found()).values());
   const covers = wrote ? coverAt(baseline, base, config.marks, then, held, found) : new Map([...baseline.listed].filter(([id]) => active.has(id)));
-  return { then, old, held, read, wrote, covers: available(covers, found, wrote ? null : own.found()) };
+  const allowed = available(covers, found, wrote ? null : own.found());
+  if (then?.listed.size) restoreMeasured(allowed, then, own.found(), baseline, found);
+  return { then, old, held, read, wrote, covers: allowed };
+}
+
+// The base cannot remeasure a function hidden by a reviewed syntax gap.
+// Its retained limit covers only that declaration in that file and slot.
+function restoreMeasured(allowed, then, before, baseline, found) {
+  if (!before.read.rust?.syntax.size) return;
+  for (const { stem, ids, owners } of found.slots) {
+    const file = sourceFile(stem, before.readers);
+    if (!before.read.rust.syntax.has(file)) continue;
+    const loss = "lost: " + file, old = then.owners.get(stem)?.names;
+    if (!old || !then.listed.has(loss) || !said(then.grown, loss)) continue;
+    for (const [i, id] of ids.entries()) {
+      if (!found.entries.has(id) || owners[i] !== old.get(id)) continue;
+      const slot = then.positions.get(id);
+      if (!slot || !isDeepStrictEqual(slot, baseline.positions.get(id))) continue;
+      const limit = baseline.listed.get(id);
+      if (limit && then.listed.has(id) && within(limit, then.listed.get(id), {}, id)) allowed.set(id, limit);
+    }
+  }
 }
 
 // Against the pull request's base: what joined the baseline that the base neither listed nor held, and each mark
@@ -208,7 +229,9 @@ function againstBase({ config, at, self, baseline, base, found, then, old, read 
   const fail = [];
   // (of what the base lists: each entry its check read a breach under, and each this baseline keeps at its id, which no other claims)
   const was = then && new Map([...then.listed].filter(([id]) => read.has(id) || baseline.listed.has(id)));
-  if (then && [...then.listed.keys()].some(id => !baseline.listed.has(id) && unmeasuredRust(id, found))) fail.push([ownMend`FAIL: ${config.baseline} dropped an entry from an unread Rust file. Mend: restore the entry from ${base.name} and measure the file before lowering its baseline`]);
+  const record = (b, id) => [b.listed.get(id), b.positions.get(id)];
+  const altered = id => !isDeepStrictEqual(record(then, id), record(baseline, id));
+  if (then && [...then.listed.keys()].some(id => unmeasuredRust(id, found) && altered(id))) fail.push([ownMend`FAIL: ${config.baseline} dropped or changed an entry from an unread Rust file. Mend: restore the entry from ${base.name} and measure the file before lowering its baseline`]);
   // (the readers a baseline names only grow: one dropped would let what it lists go unlisted while it stands)
   const dropped = (then?.reads ?? []).filter(r => !baseline.reads.includes(r));
   if (dropped.length) fail.push([ownMend`FAIL: ${config.baseline} no longer names ${plural(dropped.length, "reader")} that ${base.name}'s names: ${dropped.join(", ")}. Mend: take "reads" back as ${base.name} holds it (git checkout ${base.name} -- ${config.baseline}), then run node ${self} ${at} --write if the baseline must be lowered`]);
@@ -284,7 +307,7 @@ export function verdict({ config, at, self, found, baselineText, base, previous 
   if (!base) align(baseline, found, previous);
   const told = base ? thenOf(readAt(base, config), baseline, baselineText, config, found) : null;
   const news = unclaimed(new Map([...current].sort(([a], [b]) => unread(a) - unread(b))), told?.covers ?? available(baseline.listed, found), config.marks);
-  const { fail, later, unfollowed, unresolved } = fresh({ config, at, self, found, current, base, news, unread, baseline });
+  const { fail, later, unfollowed, unresolved } = fresh({ config, at, self, found, current, base, news, unread, baseline, previous: told?.then?.grown });
   if (found.read.rust?.failure) fail.push([ownMend`FAIL: ${found.read.rust.failure}. Mend: restore readable UTF-8 Rust files, install the parser's packages and run node ${self} ${at} again`]);
   const lowered = staleOf({ config, at, self, baseline, wrote: told?.wrote, gone, unresolved });
   fail.push(...lowered.fail);

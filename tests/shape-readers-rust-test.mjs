@@ -100,6 +100,50 @@ for (const [a, b] of [["First for Item", "Second for Item"], ["Store<u8>", "Stor
   assert.deepEqual(check(at(small + old), at(old + small), text).fail, []);
   assert.ok(check(at(big), at(old + small), text).fail.length);
 }
+for (const item of ["const", "static"]) {
+  const scope = (name, n) => `${item} ${name}: () = { ${branchy(n)} };`;
+  const a = scope("A", 16), b = scope("B", 15);
+  const owners = rust(a + b).functions.map(fn => fn.owner);
+  assert.notEqual(owners[0], owners[1]);
+  assert.deepEqual(check(at(b + a), at(a + b)).fail, []);
+  assert.ok(check(at(scope("B", 16)), at(a + b)).fail.length);
+  assert.ok(check(at(scope("B", 16) + scope("A", 15)), at(a + b)).fail.length);
+}
+// Compare both sides of the rewrite. A surviving method, even one below
+// the marks, cannot take the allowance carried off by a deleted file.
+const record = texts => {
+  const prior = survey(texts, cfg());
+  return written(new Map([...prior.entries].map(([id, e]) => [id, numbersOf(e.n)])), {}, null, prior.slots, true);
+};
+const compare = (now, before, baselineText, baseline = record(before)) => verdict({
+  config: cfg(), at: "checks/shape.json", self: "core/scripts/shape.mjs",
+  found: survey(now, cfg()), baselineText,
+  base: { name: "main", config: config(), baseline, standing: () => ({ texts: before }) },
+}).fail;
+for (const body of [branchy(), implementation("Owner", 16), implementation("Owner", 16).replace("work", "r#type")]) {
+  const then = { "src/a#old.RS": body }, next = { "src/b#new.rs": body };
+  assert.deepEqual(check(next, then).fail, []);
+  for (const baseline of [record(then), record(next)]) {
+    assert.deepEqual(compare(next, then, baseline), []);
+    assert.ok(compare({ ...then, ...next }, then, baseline).length);
+    assert.ok(compare({ ...next, "src/extra.rs": body }, then, baseline).length);
+  }
+  assert.deepEqual(check(next, next, record(then)).fail, []);
+  const prior = { ...then, "src/b#new.rs": body.replace("if true {}", "") };
+  assert.ok(compare(next, prior, record(prior)).length);
+  assert.ok(compare(next, prior, record(next)).length);
+}
+const borrow = at("fn f(raw:u32){let _ = &raw;}");
+const gap = "lost: " + file;
+const explained = reason => JSON.stringify({ ...JSON.parse(record(borrow)), grown: { [gap]: reason } });
+const reviewed = explained("Borrows of raw are outside the grammar.");
+assert.deepEqual(compare(borrow, {}, reviewed), []);
+assert.ok(compare(borrow, {}, explained(" ")).length);
+assert.ok(compare(at("fn g("), borrow, reviewed, reviewed).length);
+assert.ok(compare(at("fn g("), borrow, explained(" Borrows of raw are outside the grammar. "), reviewed).length);
+for (const text of [null, "fn g(){}\0", " ".repeat(LARGEST.rust + 1)]) assert.ok(compare(at(text), {}, reviewed).length);
+assert.deepEqual(check(at("fn bad(\n"), at("fn bad(\r\n")).fail, []);
+assert.ok(check(at("fn bad(\r"), at("fn bad(\n")).fail.length);
 const type = "A".repeat(280);
 assert.notEqual(rust(implementation(type, 16)).functions[0].owner, rust(implementation(type + "B", 16)).functions[0].owner);
 const optional = (condition, n) => `#[cfg(${condition})] ${implementation("Read for Store<u8>", n)}`;

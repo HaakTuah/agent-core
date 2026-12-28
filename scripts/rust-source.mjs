@@ -8,17 +8,41 @@ const CARGO = ["cargo.toml", "cargo.lock"];
 const paths = ["*.rs", ...CARGO].map(name => `:(glob,icase)**/${name}`);
 export const rustPath = file => isRust(file) || CARGO.includes(path.posix.basename(file).toLowerCase());
 
-// A lost file stands for the same source only. Two absent readings alone
-// establish nothing. A linked path and a regular file are distinct.
-export function changedLosses(found, standing) {
+// Git may check out LF as CRLF. Compare text in place, without copying
+// two potentially large files. Lone returns, links and binary data stay exact.
+function sameSource(text, old) {
+  if (text === old) return true;
+  if (typeof old !== "string" || text.includes("\0") || old.includes("\0")) return false;
+  let j = 0;
+  for (let i = 0; i < text.length; i++, j++) {
+    if (text[i] === "\r" && text[i + 1] === "\n") i++;
+    if (old[j] === "\r" && old[j + 1] === "\n") j++;
+    if (text[i] !== old[j]) return false;
+  }
+  return j === old.length;
+}
+
+// Two absent readings alone establish nothing. A linked path and a regular
+// file are distinct. Other readers compare their text as before.
+export function sameLoss(found, before, file) {
+  const text = found.texts[file];
+  if (!found.read.rust?.lost.has(file)) return text === before.texts[file];
+  if (typeof text === "string") return sameSource(text, before?.texts[file]);
+  const evidence = found.omitted?.get(file);
+  return evidence && evidence === before?.omitted?.get(file);
+}
+
+export function changedLosses(found, standing, grown = {}, previous = {}) {
   const changed = new Set();
   if (!standing || !found.read.rust?.lost.size) return changed;
   const before = standing();
   for (const file of found.read.rust.lost) {
-    const text = found.texts[file], evidence = found.omitted?.get(file);
-    const same = typeof text === "string" ? text === before?.texts[file]
-      : evidence && evidence === before?.omitted?.get(file);
-    if (!same) changed.add("lost: " + file);
+    if (sameLoss(found, before, file)) continue;
+    const id = "lost: " + file;
+    // Reviews judge the reason. A previous explanation cannot approve
+    // another change, nor can a grammar exception excuse missing bytes.
+    const reason = grown[id]?.trim();
+    if (!(before && found.read.rust.syntax.has(file) && reason && reason !== previous[id]?.trim())) changed.add(id);
   }
   return changed;
 }

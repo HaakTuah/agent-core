@@ -9,7 +9,8 @@ export function rustFunctions(src) {
   if (typeof src !== "string") return { functions: null, failure: "Rust source unavailable as a regular UTF-8 project file under the size limit" };
   if (src.length > LARGEST.rust || src.includes("\0")) return { functions: null };
   try {
-    return { functions: inParser(import.meta.url, { grammar: "rust", reader: "read" }, src) };
+    const result = inParser(import.meta.url, { grammar: "rust", reader: "read" }, src);
+    return result?.syntax ? { functions: null, syntax: true } : { functions: result };
   } catch (e) {
     if (e?.kind === "read") return { functions: null };
     if (e?.kind === "load") return { functions: [], skipped: true, failure: "The installed parser could not load the Rust grammar" };
@@ -63,6 +64,11 @@ const key = parts => "$" + createHash("sha256").update(JSON.stringify(parts)).di
 const nestedIn = (owner, name) => key([owner, "fn", name]);
 function ownerOf(node, outer, conditions) {
   if (conditions.has(node)) outer = key([outer, conditions.get(node)]);
+  // A const or static initializer can declare local functions. Use its
+  // name, never its potentially large or independently edited value.
+  if (node.type === "const_item" || node.type === "static_item") {
+    return key([outer, node.type, node.childForFieldName("name")?.text]);
+  }
   if (!["mod_item", "trait_item", "impl_item"].includes(node.type)) return outer;
   const parts = tokens(node, node.childForFieldName("body"));
   if (!outer && parts.length === 2 && parts[0] === "impl" && parts[1].length <= 256 &&
@@ -97,7 +103,7 @@ export function read(parse, src) {
   if (!tree) return null;
   try {
     const root = tree.rootNode;
-    if (root.hasError) return null;
+    if (root.hasError) return { syntax: true };
     const conditions = new WeakMap();
     return walkFunctions(root, { functionBody, nameOf, branches, isControl, nestedIn,
       childrenOf: node => childrenOf(node, conditions),
