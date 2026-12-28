@@ -1,8 +1,9 @@
-- `scripts/queue.mjs`, `scripts/queue-form.mjs`: reads the *progress file* (`QUEUE.md` here) as its readers take it, a
+- `scripts/queue.mjs`, `scripts/queue-form.mjs`, `scripts/queue-trace.mjs`:
+  reads the *progress file* (`QUEUE.md` here) as its readers take it, a
   line of a closed issue skipped and waited on no more, takes those lines out with `--clear`, and, run here by
   `own-description.yml`, fails a ready pull request that changes the queue and leaves one, saying so of a draft (#750,
   point 1), or, here, leaves a row that names no issue first or more cells than its table's header (#552); where GitHub
-  cannot be read, it says so and fails nothing. On demand `--trace` (`scripts/queue-trace.mjs`)
+  cannot be read, it says so and fails nothing. On demand `--trace`
   locates possible lines and waits for one issue offline. A reader judges the decision and its scope.
   *Runs:* any session and the runners. *Else:* GitHub Projects, whose
   board hides a closed item by its own workflow, dropped on fact: the queue is a file a pull request changes, the trust

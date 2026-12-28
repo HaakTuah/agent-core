@@ -80,8 +80,8 @@ Issue and PR citations refer to agent-core. Queue examples and `#n` use the proj
   A higher hourly rate alone says nothing about total cost. Where concurrency
   costs more, weigh time saved against that cost under the owner's preferences. No benchmark is required.
   - For a decision in hand or changed condition, compare the source, later decisions,
-    holds and proof for each part. Use the queue reader's `--trace ISSUE[:COMMENT]`
-    as needed. A verdict may settle assessment alone. If approved work due lacks a
+    holds and proof for each part. To locate possible lines and waits use
+    `--trace ISSUE[:COMMENT]`. A verdict may settle assessment alone. If approved work due lacks a
     disposition, give the queue writer the source link, trigger, remainder and missing
     step or evidence on the issue under local rules. Never infer consent or delivery.
     Reconsider old waits without setting priority. Revisit settled points only on change.
