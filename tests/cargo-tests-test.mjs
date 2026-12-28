@@ -149,7 +149,8 @@ const limit = exact.padEnd(LOG_MAX, "x");
 assert.deepEqual(observations([native], limit), seen);
 assert.deepEqual(observations([native], limit + "x"), absent);
 
-const { fresh, run } = scratchRepositories("cargo-suite-");
+const { fresh, run, env } = scratchRepositories("cargo-suite-");
+env.SHAPE_BASE = ""; // This new project has no commits. The caller's base belongs to another repository.
 const dir = fresh("project");
 write(dir, "checks/shape.json", JSON.stringify({ baseline: "baseline.json", code: ["."], suites: { native: 30 } }));
 const suite = (...args) => run(dir, path.join(root, "scripts/shape.mjs"), "checks/shape.json", "--suite", "native", "--", ...args);
