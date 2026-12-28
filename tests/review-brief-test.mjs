@@ -6,6 +6,9 @@ import { reviewOpening } from "../scripts/review-brief.mjs";
 import { postedKind, stanceOf } from "../scripts/review-comments.mjs";
 import { named } from "../scripts/review-stands.mjs";
 import { POSTED } from "../scripts/review-writers.mjs";
+import { once } from "node:events";
+import { buffer } from "node:stream/consumers";
+import { Worker } from "node:worker_threads";
 
 const head = "a1".repeat(20), base = "b2".repeat(20);
 const sender = "From a builder session, on #42:";
@@ -15,6 +18,19 @@ assert.ok(opens(misplaced));
 assert.equal(postedKind(misplaced), null);
 assert.equal(POSTED.test(misplaced), false);
 assert.deepEqual(named(misplaced), []);
+
+// A worker runs the command as its entry point with its own argv, streams and exit code.
+async function command(...argv) {
+  const worker = new Worker(new URL("../scripts/review-brief.mjs", import.meta.url), { argv, stdout: true, stderr: true });
+  const [[status], stdout, stderr] = await Promise.all([once(worker, "exit"), buffer(worker.stdout), buffer(worker.stderr)]);
+  return { status, stdout: stdout.toString(), stderr: stderr.toString() };
+}
+
+assert.deepEqual(await command("security", head), { status: 0, stdout: `Security review: ${head}\n`, stderr: "" });
+const refused = await command("security", head.slice(1));
+assert.notEqual(refused.status, 0);
+assert.equal(refused.stdout, "");
+assert.match(refused.stderr, /^FAIL: invalid review assignment\. Mend: /u);
 
 for (const [kind, title] of [["security", "Security review"], ["design", "Design check"], ["code", "Code review"]]) {
   const code = kind === "code";
