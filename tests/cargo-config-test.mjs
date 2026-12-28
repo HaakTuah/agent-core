@@ -116,4 +116,37 @@ for (let n = 0; n < 129; n++) write(n + "/" + modern, "")(many);
 git(many, "add", "-A");
 git(many, "commit", "-qm", "more than the bounded list");
 ok(/coverage is incomplete.*Mend: .*128/u.test(cargo(check({ ships: [] }, many))), "a truncated settings inventory is never a clean report");
+
+// The two reports use the same project boundary. Even a complete inventory earns no credit.
+const copied = fresh("copy");
+const save = () => { git(copied, "add", "-A"); git(copied, "commit", "-qm", "settings and lists"); };
+const checked = () => check({ ships: [] }, copied);
+const lock = 'version = 4\n[[package]]\nname = "ember"\nversion = "1.0.0"';
+write("core-manifest.md", manifest)(copied);
+write("vendor/core/Cargo.lock", lock)(copied);
+write("vendor/core/" + modern, 'paths = ["private-marker"]')(copied);
+write(modern, '[source.mirror]\nregistry = "https://private-marker.invalid"')(copied);
+save();
+ok(!checked().reports.length && !gap(copied), "a copy alone triggers neither Cargo report");
+write("Cargo.toml", '[package]\nname = "ember"\nversion = "1.0.0"')(copied);
+write("Cargo.lock", lock)(copied);
+save();
+write("core-manifest.md", manifest.replace("vendor/core/", "new/"))(copied);
+const listed = checked(), why = gap(copied);
+ok(!listed.failures.length && /^0 packages checked/u.test(listed.summary) &&
+  listed.reports.filter(s => /1 locked rows/u.test(s)).length === 1 && /registry source/u.test(cargo(listed)) &&
+  !/path overrides|private-marker/u.test(cargo(listed)), "a valid alternate registry prompts review alongside one committed project row");
+ok(why && !why.partial && /Cargo licences remain unchecked/u.test(why.why) && /registry source/u.test(why.why) &&
+  !/path overrides|private-marker/u.test(why.why), "dirty relocation affects neither source scope nor licence coverage at sync");
+write("core-manifest.md", "")(copied);
+write("Cargo.lock", "version = 999")(copied);
+save();
+const uncertain = cargo(checked());
+ok(/core-manifest/u.test(uncertain) && /unsupported Cargo.lock/u.test(uncertain) && /registry source/u.test(uncertain) &&
+  /path overrides/u.test(uncertain), "an invalid copy excludes nothing and an unsupported lock hides no source review");
+for (let i = 0; i < 4; i++) write(i + "/" + modern, "#" + i + "x".repeat(BLOB_MAX - 2))(copied);
+save();
+const over = checked().reports.join("\n");
+ok(/unread settings/u.test(over) && /1 locked rows/u.test(over) && /unsupported Cargo.lock/u.test(over),
+  "settings beyond the 4 MiB batch do not displace either valid or unsupported lock evidence");
 done("Cargo configuration coverage");

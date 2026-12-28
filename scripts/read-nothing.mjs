@@ -6,8 +6,8 @@
 // manifest names no mutation tool, or `none`, or Stryker from a folder that holds no lock file to install it from
 // (mutation-tools.mjs, folderOf), or the shape check's config, whose files it measures, is missing or names none it
 // measures (measuredCode, its own lister); and the licence check (licences.mjs), where packages stand in a package.json
-// with no lock file, a yarn.lock or a pnpm-lock.yaml, which it does not read (#1351), or Cargo sources remain
-// unverified even after reading project settings; and the run of a bug's test on its
+// with no lock file, a yarn.lock or a pnpm-lock.yaml, which it does not read (#1351), or in Cargo lists, whose rows
+// have no licence decision (#764) or verified build sources (#278); and the run of a bug's test on its
 // base (bug-fails-first.mjs), where package.json's test script names a runner other than node, whose tests it does not
 // run, or the shape check's config names under "tests" no file of those it runs (NODE_RUNS; #1807), or the manifest's
 // row *test system* names a system other than Linux, where its job runs (#2265, point 5); and the type check
@@ -24,8 +24,10 @@ import { LANGUAGES } from "./shape-readers.mjs";
 import { folderOf } from "./mutation-tools.mjs";
 import { codeListed, offBy, parseConfig, where } from "./shape.mjs";
 import { measuredCode, toolOf } from "./strength.mjs";
-import { trackedIn } from "./licence-locks.mjs";
 import { cargoConfig } from "./cargo-config.mjs";
+import { CARGO_FILE } from "./cargo-inventory.mjs";
+import { licencePaths } from "./cargo-committed.mjs";
+import { trackedIn } from "./licence-locks.mjs";
 import { copyAmong } from "./core-path.mjs";
 import { shown } from "./reading.mjs";
 import { join, posix } from "node:path";
@@ -78,7 +80,7 @@ const OTHER_LOCK = /(^|\/)(yarn\.lock|pnpm-lock\.yaml)$/iu;
 const DEPENDS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
 const names = (text) => { try { const pkg = JSON.parse(text); return text === null ? true : DEPENDS.some(k => pkg?.[k] && Object.keys(pkg[k]).length); } catch { return true; } };
 const member = (text, dir, at) => { try { return (JSON.parse(text)?.workspaces?.packages ?? JSON.parse(text)?.workspaces ?? []).some(w => typeof w === "string" && (dir === posix.join(at, w) || (/[*?[{]/u.test(w) && dir.startsWith(`${posix.join(at, w.split(/[*?[{]/u)[0])}`)))); } catch { return false; } };
-export function licenceUnread(tracked, root = ".", read = () => null) {
+function npmUnread(tracked, root, read) {
   const copy = copyAmong(tracked, root), mine = tracked.filter(f => !f.split("/").includes("node_modules") && !(copy !== null && f.startsWith(copy)));
   const dirs = new Set(mine.filter(f => LOCKFILE.test(f) || OTHER_LOCK.test(f)).map(f => posix.dirname(f)));
   const held = d => { for (let x = d; ; x = posix.dirname(x)) { if (x === d ? dirs.has(x) : dirs.has(x) && member(read(posix.join(x, "package.json")), d, x)) return true; if (x === ".") return false; } };
@@ -91,13 +93,22 @@ export function licenceUnread(tracked, root = ".", read = () => null) {
   return `the project's packages stand in ${list}, which the check does not read (it reads npm's lock files alone), so only the host's dependency review reads them, by its allow-list`;
 }
 
-// Whether the check reads some lock file of npm's there (then it reads part of the project, and no more is said of it).
+// Inventory has no bearing on licence coverage. Even malformed lists need the warning.
+// The actual sync supplies the committed scope, including any failure to establish it.
+export function licenceUnread(tracked, root = ".", read = () => null, cargo = tracked.some(f => CARGO_FILE.test(f))) {
+  const npmGap = npmUnread(tracked, root, read);
+  const cargoGap = cargo ? "Cargo licences remain unchecked, even where the licence report lists locked rows" : null;
+  return [npmGap, cargoGap].filter(Boolean).join(". ") || null;
+}
+
+// Where an npm lock stands alongside a gap, report partial coverage.
 export const licenceReads = (tracked, root = ".") => { const copy = copyAmong(tracked, root); return tracked.some(f => LOCKFILE.test(f) && !f.split("/").includes("node_modules") && !(copy !== null && f.startsWith(copy))); };
 const licenceWhy = root => {
-  const tracked = trackedIn(root), read = f => ownText(join(root, f), { root });
-  const packages = tracked === null ? null : licenceUnread(tracked, root, read);
-  // Settings can expose a source gap. Only the package reader earns coverage.
-  return [packages, cargoConfig(root, tracked).gap].filter(Boolean).join(". ") || null;
+  const { tracked, cargo } = licencePaths(root), read = f => ownText(join(root, f), { root });
+  const present = Boolean(cargo && (cargo.files.length || cargo.unread.length));
+  const lists = tracked === null ? "package lists could not be read, so Cargo licences remain unchecked"
+    : licenceUnread(tracked, root, read, present);
+  return [lists, cargoConfig(cargo).gap].filter(Boolean).join(". ") || null;
 };
 
 // The shape check's config as the checks here read it, of the manifest's text `manifest`: { at, text, config }, `text`

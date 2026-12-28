@@ -601,13 +601,22 @@
      characters for `owner/name`, 16 digits and a positive safe integer for the PR number, 255 UTF-8 bytes for the
      branch, 5 pages of up to 100 runs, 100 selected runs and 5 pages of up to 100 jobs per run, 4 MiB per response,
      200 JSON nesting levels, 30 seconds shared across all requests. hostile tests: `tests/ci-observations-test.mjs`.
-   - Cargo source settings (`scripts/cargo-config.mjs`). The licence check reports candidate
-     `.cargo/config` and `.cargo/config.toml` settings in the Git commit with Cargo lists.
-     It follows no links or directives and reports no setting values. It cannot determine
-     effective settings, actual build inputs or registry authenticity.
-     limits: 10 s per Git call, 64 MiB per listing, 128 configuration paths,
-     1 MiB per UTF-8 blob, 4 MiB per batch including headers. Unread inputs stay visible.
-     hostile tests: `tests/cargo-config-test.mjs`.
+   - Cargo.toml and Cargo.lock files in HEAD, through `scripts/cargo-committed.mjs` for the licence and
+     sync reports. Read regular blobs only, including `core-manifest.md` to place the copy. Exclude
+     nothing on an invalid declaration. Treat source, dependency and replacement values as data only
+     in `scripts/cargo-inventory.mjs`. Never run Cargo, fetch packages or count a row as checked.
+     limits: index with HEAD 512 MiB, first 128 Cargo paths outside the copy, Git tree and each batch
+     16 MiB, 10 seconds per Cargo Git call, 1 MiB per file and 16 MiB of Cargo lists including repeats,
+     200 TOML levels, lock versions 3 and 4.
+     Names up to 64 characters, versions and sources 2048, references 4096, display paths up to 1024.
+     Summarise unread evidence beyond five messages. hostile tests: `tests/cargo-inventory-test.mjs`.
+   - Cargo source settings (`scripts/cargo-config.mjs`). The same committed inventory supplies
+     candidate `.cargo/config` and `.cargo/config.toml` paths for licence and sync reports.
+     Follow no links or directives and report no setting values. Effective settings, actual
+     build inputs and registry authenticity remain unverified.
+     limits: index with HEAD 512 MiB, Git tree 16 MiB, 10 seconds per Git call, 128 settings
+     paths, 1 MiB per UTF-8 blob, 4 MiB per settings batch including headers, 200 TOML levels.
+     Unread inputs stay visible. hostile tests: `tests/cargo-config-test.mjs`.
    - a project's build, package and workflow files: read by the licence, exact-versions, NuGet, workflow and agent-tools
      checks and the reader of where the tests run (`scripts/licences.mjs`, `scripts/exact-versions.mjs`,
      `scripts/nuget.mjs`, `scripts/workflows.mjs`, `scripts/agent-tools.mjs`, `scripts/runners.mjs`), the reader of a
