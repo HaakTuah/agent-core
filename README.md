@@ -224,8 +224,8 @@ For point 5, choose the part you need.
 - [Review statuses, a private repository, the default branch and the copy's own files](setup/reference-reviews.md)
 
 - **Its calls to the core's workflows:** its own `core.yml`, `personal-terms.yml`, `copies.yml`, `licences.yml`,
-  `codeql.yml`, `delete-merged-branches.yml`, `pr-description.yml` and, if it has versions Dependabot cannot see,
-  `versions.yml` keep their triggers and call the core's of the same name
+  `codeql.yml`, `delete-merged-branches.yml`, `pr-description.yml` and the optional `versions.yml`
+  (for pins Dependabot misses and Rust update reports) keep their triggers and call the core's of the same name
   (`uses: HaakTuah/agent-core/.github/workflows/<name>.yml@<full commit SHA>`), each with the triggers, the
   permissions and the inputs its template has (`setup/template/workflows/`, which `tests/init-test.mjs` holds to
   the core's workflows; the starter kit writes `versions.yml` with `--versions`, and its config, #1095).

@@ -5,6 +5,7 @@
 // template's text comes from whoever calls it, as the kit reads it from the commit the manifest pins, and the fresh
 // comparison (fresh.mjs), through which the one process (converge.mjs) takes the kit's files, renders them here too.
 
+import { RUST_TEMPLATE, rustBlocks } from "./rust-updates.mjs";
 import { CORE } from "./core-address.mjs";
 import { MARK, marked } from "./core-owned.mjs";
 import { NO_TESTS, lineOf } from "./mutation-tools.mjs";
@@ -134,9 +135,7 @@ export function files(o, pin, moduleNames, read, core = null) {
     let text = fill(read(template), words);
     // (Dependabot's own part for each installer the project named, after the part every project has)
     if (to === ".github/dependabot.yml") {
-      const folder = at => at === "." ? "" : at;
-      if (o.packages !== undefined) text += fill(read("dependabot-npm.yml.tmpl"), { ...words, npm: folder(o.packages) });
-      if (o.nuget !== undefined) text += fill(read("dependabot-nuget.yml.tmpl"), { ...words, nuget: folder(o.nuget) });
+      text += packageUpdates(words, o.rust, read);
     }
     if (to === ".github/workflows/core.yml" && o.private) text = oneJob(text, o);
     if (READY_ONLY.includes(to) && o.private) text = readyOnly(text);
@@ -145,6 +144,15 @@ export function files(o, pin, moduleNames, read, core = null) {
   if (!core) return written;
   const out = core.out ?? leftOut(written.find(([to]) => to === "core-manifest.md")?.[1]);
   return [...written, ...skillFiles(onNeed(core.list, core.read, out, fail), o.tools ?? new Set())];
+}
+
+function packageUpdates(words, rust, read) {
+  let text = "";
+  const folder = at => at === "." ? "" : at;
+  if (words.npm !== undefined) text += fill(read("dependabot-npm.yml.tmpl"), { ...words, npm: folder(words.npm) });
+  if (words.nuget !== undefined) text += fill(read("dependabot-nuget.yml.tmpl"), { ...words, nuget: folder(words.nuget) });
+  if (rust?.cargo.size || rust?.pins.size) text += rustBlocks(rust, read(RUST_TEMPLATE), fill).join("");
+  return text;
 }
 
 // A private repository's checks without a secret as steps of core.yml's one job (#376), where each job is a billed

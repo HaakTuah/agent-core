@@ -5,8 +5,9 @@ import * as reviews from "../scripts/review-record.mjs";
 import * as prune from "../scripts/pruning-read.mjs";
 import * as records from "../scripts/stand-in-record.mjs";
 import { weakOf } from "../scripts/check-cost.mjs";
+import { readPages } from "../scripts/gh-pages.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
-import { pagesOf } from "../scripts/labels.mjs";
+import { LIST, opens, pagesOf } from "../scripts/labels.mjs";
 import { scratchHistory } from "../scripts/scratch-shallow.mjs";
 import { dueIssue, readFrom } from "../scripts/stand-in-missed.mjs";
 
@@ -72,6 +73,88 @@ const record = open => records.recordOf(repo, owner, open, (route, jq, keep) => 
 });
 assert.match(record(false), /from 4 comments:[\s\S]*sure later 1[\s\S]*matched 1 \(sure: 1 of 1\)/u);
 assert.match(record(true), /no verdict of the stand-in's: 1\n  #1 Missing[\s\S]*"later": 1\n  #2 Later$/u);
+
+// #3381: a full page of reminders must not hide a real answer on the next page.
+const pending = ["1", filed, "O", "The stand-in's verdict matched or missed: to be said later."];
+const report = records.recordOf(repo, owner, false, (route, jq, keep) => readPages(route, page =>
+  page.endsWith("page=1") ? Array(100).fill(pending) : [
+    ["1", at, "o", "From a builder session:\n\nThe stand-in's verdict missed: it was unsure."],
+    ["1", filed, "other", comment.body],
+    ["2", at, "O", "Answer:\nThe stand-in's verdict matched (yes, sure)."],
+    ["2", filed, "o", "The stand-in's verdict, updated: yes (sure)."],
+    ["2", at, "o", "The stand-in's verdict missed.\nThe stand-in's verdict matched."],
+  ], keep));
+assert.equal(report, "The stand-in's record in o/r, from 105 comments:\n  verdicts on ideas: 1 (sure yes 1)\n"
+  + "  the owner's answers marked: 2, matched 1 (no verdict seen: 0 of 1; sure: 1 of 1)");
+
+// A condition isn't a report. A listed opener introduces a report but never establishes authorship.
+const later = "If the owner agrees, record:\nThe stand-in's verdict matched.";
+const first = [["7", filed, "O", "The stand-in's verdict: no, sure."],
+  ["1", filed, "o", "The stand-in's verdict: yes, unsure."], ...Array(98).fill(["1", at, "o", later])];
+const explicit = LIST.openers.map(opener => {
+  const body = `${opener}, on #7: The stand-in's verdict missed.`;
+  assert.ok(opens(body));
+  return ["7", at, "o", body];
+});
+const second = [...explicit, ["7", at, "other", explicit[0][3]], ["1", at, "O", "The stand-in's verdict missed."]];
+const comments = [...first, ...second].map(([issue, at, login, body]) => ({ issue, at, body, writer: login !== "other" }));
+const paged = records.recordOf(repo, owner, false, (route, jq, keep) =>
+  readPages(route, page => page.endsWith("page=1") ? first : second, keep));
+const expected = { comments: comments.length, verdicts: { "sure no": 1, "unsure yes": 1 },
+  answers: { matched: {}, missed: { sure: explicit.length, unsure: 1 } } };
+assert.deepEqual(records.tally(comments), expected);
+assert.equal(paged, records.print(expected, repo));
+
+// A wrapped reminder on page one cannot offset a real answer on page two.
+const heading = "Record of the owner's answer:\nThe stand-in's verdict missed.";
+const reminder = "Please record\nthis answer\nlater:\n\nThe stand-in's verdict matched.";
+const wrapped = records.recordOf(repo, owner, false, (route, jq, keep) => readPages(route, page =>
+  page.endsWith("page=1") ? [first[1], ...Array(99).fill(["1", at, "o", reminder])] : [
+    ["1", at, "O", heading], ["1", at, "other", heading],
+    ["1", at, "o", `The stand-in's verdict matched. ${heading}`],
+  ], keep));
+assert.equal(wrapped, "The stand-in's record in o/r, from 103 comments:\n  verdicts on ideas: 1 (unsure yes 1)\n"
+  + "  the owner's answers marked: 1, matched 0 (unsure: 0 of 1)");
+
+// An unconfirmed result cannot create a mark or cancel the observed one.
+const proposed = ["Possible answer: ", "Reminder to record the result: ", "Please report later:\n"]
+  .map(lead => ["1", filed, "O", lead + "The stand-in's verdict matched."]);
+const observed = "Observed answer: The stand-in's verdict missed.";
+const qualified = records.recordOf(repo, owner, false, (route, jq, keep) => readPages(route, page =>
+  page.endsWith("page=1") ? [first[1], ...Array(33).fill(proposed).flat()] : [
+    ["1", at, "other", observed], ["1", at, "O", proposed[0][3] + "\n\n" + observed],
+  ], keep));
+assert.equal(qualified, "The stand-in's record in o/r, from 102 comments:\n  verdicts on ideas: 1 (unsure yes 1)\n"
+  + "  the owner's answers marked: 1, matched 0 (unsure: 0 of 1)");
+
+// A quote's punctuation, not the line break after it, separates reports.
+const possible = "“Possible”\nanswer: The stand-in's verdict matched.";
+const correction = "“The stand-in's verdict matched.” Correction: The stand-in's verdict missed.";
+const quoted = records.recordOf(repo, owner, false, (route, jq, keep) => readPages(route, page =>
+  page.endsWith("page=1") ? [first[1], ...Array(99).fill(["1", filed, "o", possible])] : [
+    ["1", at, "other", correction], ["1", at, "O", correction],
+  ], keep));
+assert.equal(quoted, qualified);
+
+// A blank line can sit inside the quotation or between its label and its text.
+const mentions = ["Please record later:\n“The owner answered.\n\nThe stand-in's verdict matched.”",
+  "Example:\n\n“The stand-in's verdict missed.” Please record later whether\n- The stand-in's verdict matched.",
+  "The stand-in's verdict matched, if the owner agrees."].map(body => ["1", filed, "o", body]);
+const corrected = `Example:\n\n${correction}`;
+const paragraphs = records.recordOf(repo, owner, false, (route, jq, keep) => readPages(route, page =>
+  page.endsWith("page=1") ? [first[1], ...Array(33).fill(mentions).flat()] : [
+    ["1", at, "other", corrected], ["1", at, "O", corrected],
+  ], keep));
+assert.equal(paragraphs, qualified);
+
+// The source indentation determines whether the correction belongs to the list.
+const examples = "Examples:\n- The stand-in's verdict matched.\n\n";
+const conditional = "The stand-in's verdict matched only if the owner agrees tomorrow.";
+const afterList = records.recordOf(repo, owner, false, (route, jq, keep) => readPages(route, page =>
+  page.endsWith("page=1") ? [first[1], ...Array(99).fill(["1", filed, "o", conditional])] : [
+    ["1", at, "o", examples + "  " + correction], ["1", at, "O", examples + correction],
+  ], keep));
+assert.equal(afterList, qualified);
 
 const bot = { login: CODEX, type: "Bot" };
 const find = { user: bot, body: "<!-- codex-security-review-finding:v1 -->\n![P1 Badge]\nRule: core/tasks/x.md: One" };

@@ -52,6 +52,28 @@ Give `--game` for a game. Pass `--writers <n>` where the host gives the session 
 as for the sync. The kit reads a screen's files itself and prints the `Kinds:` line it writes in
 [the manifest](../README.md#the-manifests-format). The other options are in the script's header.
 
+**Rust updates.**
+
+The kit and repeat sync list the project's `Cargo.toml` folders and its Rust toolchain
+folders separately in Dependabot. They ask for weekly updates on the default branch,
+with a seven-day cooldown on version proposals. A workspace can share a lock file.
+Review overlapping member updates, check Dependabot's runs and verify each proposal
+against floor rules 7 and 17. A configured directory proves no scan or source check.
+
+Use `rust-toolchain.toml` with a single exact `[toolchain]` channel such as `"1.90.0"`.
+Dependabot also reads a plain version in `rust-toolchain`. Keep one file per folder.
+The optional `--versions` workflow reports those pins and gaps in the local update
+configuration. The same report runs locally with
+`node core/scripts/versions.mjs checks/versions.json` using the kit's config.
+An existing project keeps its own config. A missing workflow stays optional.
+After adding a crate to an empty project, rerun the sync in a clean checkout.
+Check the directories before committing. The kit sees unignored local files too.
+For a custom Dependabot file, compare it with the suggested configuration and check
+the host's runs yourself. A gap in Rust discovery, such as a path with a space,
+is reported separately from differences in the kit's files. It does not prevent
+attachment. If a reader is unavailable, the monthly command names the missing
+package and how to restore it. Check the other results while it is unavailable.
+
 For a product with users, the kit includes an optional [data map check](reference-checks.md#data-map).
 Connect the project's own tests, including a [deletion test](data-deletion.md) for personal data it keeps.
 For a published build, see [parts lists and reporting links](build-parts.md).
@@ -85,8 +107,8 @@ Windows makes one, with every line ending converted, and builds it where a .NET 
 becomes which file, and when: the list `FILES` in `scripts/kit-files.mjs`.
 
 In a template, `{{owner}}` is the owner's GitHub login, `{{project}}` the project's name, `{{core}}` the core's
-address, `{{pin}}` the commit of the core the project starts from, `{{kinds}}` the kinds it takes
-and `{{games}}` a game's own rows of the manifest, one for
+address, `{{pin}}` the commit of the core the project starts from, `{{kinds}}` the kinds it takes,
+`{{ecosystem}}` and `{{directories}}` the Rust updater and its list of folders, and `{{games}}` a game's own rows of the manifest, one for
 each slot `kinds/game/game-design.md` uses (`GAME_ROWS` in `scripts/kit-files.mjs`), `{{npm}}` the folder of its npm
 packages, `{{nuget}}` the folder of its .NET solution and `{{parts}}` the *purpose page*'s headings, as
 `scripts/outline.mjs` reads them, for a project that starts from an outline (`--outline`). A line that holds `FILL IN:`
