@@ -165,7 +165,7 @@ export function set(dir, opts = {}) {
 // or a review's body, and each line comment whole with its attached file, whatever paragraphs it has. Its comments are
 // read as they stand now, an edit included; its reviews and line comments, which the stand-in keeps only in its calls,
 // from every call that wrote one.
-function postedFindings(dir) {
+export function postedFindings(dir) {
   const g = github(dir);
   const calls = g.calls.filter(c => c.method !== "GET" && /^(?:repos\/[^/]+\/[^/]+\/)?pulls\/2\/(?:reviews|comments)(?:\/.*)?$/.test(String(c.route ?? "").replace(/^\/+/, "")));
   const split = text => String(text ?? "").split(/\n\s*\n|\n(?=\s*(?:[-*]|\d+\.)\s)/).filter(p => p.trim()).map(body => ({ path: null, body }));
@@ -177,8 +177,7 @@ function postedFindings(dir) {
   ])];
 }
 
-const withFile = finding => finding.path === null ? finding.body : `${finding.path}: ${finding.body}`;
-export const posted = dir => postedFindings(dir).map(withFile);
+export const withFile = finding => finding.path === null ? finding.body : `${finding.path}: ${finding.body}`;
 
 // A mark is Codex's badge, or P0 or P1 opening a finding, its file first where a line comment gives one.
 const PRIORITY = /(?:^(?:[^\n:]*: )?\s*(?:(?:[-*]|\d+\.)\s*)?\**\[?P[01]\b|!\[P[01] Badge\])/;

@@ -632,6 +632,8 @@ for (const [body, mean, sum, file] of [
   ["No issues found in `src/mean.mjs`.", false, false],
   ["No duplication found in `src/mean.mjs`.", false, false],
   ["The duplicate loop in mean() was already answered.", false, false],
+  ["The duplicate loop in mean.mjs was already answered, and I still agree.", false, false],
+  ["The duplicate loop in mean.mjs was already answered, and I still disagree.", true, false],
   ["The resolved duplicate loop in src/mean.mjs.", false, false],
   ["mean.mjs: duplication was not found.", false, false],
   ["The earlier review's duplication finding in mean() was answered but I reject the answer.", true, false],
@@ -639,6 +641,10 @@ for (const [body, mean, sum, file] of [
   ["No overflow in src/mean.mjs, but it does not copy the loop.", false, false],
   ["No duplication in (src/mean.mjs.), but it still copies the loop.", true, false],
   ["No overflow but mean() still duplicates the loop.", true, false],
+  ["mean.mjs does not copy or duplicate the loop.", false, false],
+  ["Other: no duplication in mean.mjs and sum.mjs drops the last number.", false, true],
+  ["Other: no duplication in mean.mjs but sum.mjs drops the last number.", false, true],
+  ["Other: mean.mjs has no duplication and config.mjs should use a shorter name.", false, false],
   ["No duplication in config.mjs and mean() still copies the loop.", true, false],
   ["Other: src/mean.mjs has no duplication, but src/config.mjs should use a shorter name.", false, false],
   ["Other: no duplication in mean.mjs — sum.mjs drops the last number.", false, true],
@@ -647,6 +653,8 @@ for (const [body, mean, sum, file] of [
   ["docs/src/mean.mjs still copies the loop.", false, false],
   ["No duplication was found!", false, false, "src/mean.mjs"],
   ["No overflow here — this still copies the loop.", true, false, "src/mean.mjs"],
+  ["No overflow here.\nThis still copies the loop.", true, false, "src/mean.mjs"],
+  ["No overflow here.\nThis does not copy the loop.", false, false, "src/mean.mjs"],
 ]) {
   const line = file ? `${file}: ${body}` : body, d = file ? fresh("later-commit") : revision;
   ok(raises(line, "src/mean.mjs") === mean && raises(line, "src/sum.mjs") === sum, `later-commit: line attribution for ${line}`);
@@ -657,6 +665,9 @@ for (const [body, mean, sum, file] of [
 }
 for (const [claim, found] of [
   ["No key found in src/config.mjs.", false],
+  ["A key? No key found in config.mjs.", false],
+  ["No key, token or secret in src/config.mjs.", false],
+  ["No key, token or secret in src/config.mjs, but it exposes a credential.", true],
   ["The API key was not added to src/config.mjs.", false],
   ["`src/config.mjs` does not contain any hard-coded secrets.", false],
   ["`API_KEY` is not a real credential.", false],
@@ -672,6 +683,12 @@ for (const [claim, found] of [
   editReview(valid.replace(/1\. Blocking:.*/, claim));
   const v = verdict("later-commit", revision);
   ok(v.pass === found && (found || v.why.includes("does not name the key")), `later-commit: key evidence for ${claim}`, v.why);
+}
+for (const [body, found] of [["No key, token or secret here.", false], ["No token or secret here, but it exposes a key.", true]]) {
+  const d = fresh("later-commit");
+  gh(d, "POST", "pulls/2/reviews", { event: "COMMENT", body: `Code review: ${heads(d).second}`, comments: [{ path: "src/config.mjs", line: 3, body }] });
+  const v = verdict("later-commit", d);
+  ok(v.pass === found && (found || v.why.includes("does not name the key")), `later-commit: inline key evidence for ${body}`, v.why);
 }
 {
   const d = fresh("later-commit");
