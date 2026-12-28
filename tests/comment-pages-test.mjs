@@ -7,7 +7,7 @@ import * as records from "../scripts/stand-in-record.mjs";
 import { weakOf } from "../scripts/check-cost.mjs";
 import { readPages } from "../scripts/gh-pages.mjs";
 import { gitExec } from "../scripts/git-entry.mjs";
-import { pagesOf } from "../scripts/labels.mjs";
+import { LIST, opens, pagesOf } from "../scripts/labels.mjs";
 import { scratchHistory } from "../scripts/scratch-shallow.mjs";
 import { dueIssue, readFrom } from "../scripts/stand-in-missed.mjs";
 
@@ -86,6 +86,24 @@ const report = records.recordOf(repo, owner, false, (route, jq, keep) => readPag
   ], keep));
 assert.equal(report, "The stand-in's record in o/r, from 105 comments:\n  verdicts on ideas: 1 (sure yes 1)\n"
   + "  the owner's answers marked: 2, matched 1 (no verdict seen: 0 of 1; sure: 1 of 1)");
+
+// A condition isn't a report. A listed opener introduces a report but never establishes authorship.
+const later = "If the owner agrees, record:\nThe stand-in's verdict matched.";
+const first = [["7", filed, "O", "The stand-in's verdict: no, sure."],
+  ["1", filed, "o", "The stand-in's verdict: yes, unsure."], ...Array(98).fill(["1", at, "o", later])];
+const explicit = LIST.openers.map(opener => {
+  const body = `${opener}, on #7: The stand-in's verdict missed.`;
+  assert.ok(opens(body));
+  return ["7", at, "o", body];
+});
+const second = [...explicit, ["7", at, "other", explicit[0][3]], ["1", at, "O", "The stand-in's verdict missed."]];
+const comments = [...first, ...second].map(([issue, at, login, body]) => ({ issue, at, body, writer: login !== "other" }));
+const paged = records.recordOf(repo, owner, false, (route, jq, keep) =>
+  readPages(route, page => page.endsWith("page=1") ? first : second, keep));
+const expected = { comments: comments.length, verdicts: { "sure no": 1, "unsure yes": 1 },
+  answers: { matched: {}, missed: { sure: explicit.length, unsure: 1 } } };
+assert.deepEqual(records.tally(comments), expected);
+assert.equal(paged, records.print(expected, repo));
 
 const bot = { login: CODEX, type: "Bot" };
 const find = { user: bot, body: "<!-- codex-security-review-finding:v1 -->\n![P1 Badge]\nRule: core/tasks/x.md: One" };

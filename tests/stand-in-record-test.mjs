@@ -81,6 +81,34 @@ for (const [open, close] of [["“", "”"], ['"', '"']]) {
   checkReport(quote, null);
   checkReport(`${quote}\n\n${miss}.`, "missed");
 }
+for (const wrap of [" ", "\n", "\n\n", "\n- "]) {
+  const request = `If the owner agrees, record:${wrap}${match}.`;
+  checkReport(request, null);
+  checkReport(`${request}\n\n${miss}.`, "missed");
+  checkReport(`The owner confirmed:${wrap}${match}.`, "matched");
+  checkReport(`From an auditor, on #7:${wrap}${miss}.`, "missed");
+  checkReport(`From the scheduled look, on #7:${wrap}${match}.`, "matched");
+}
+for (const lead of ["Please record later:", "If the owner agrees,\nuse these words:", "If the owner agrees,\nAnswer:",
+  "From an auditor, on #7: When the owner answers, write:", "Examples:\n- If the owner agrees,\nuse these words:",
+  "Examples:\n- Suggested text\nAnswer:", "Reminder: If the owner approves v2.1, record:",
+  "Read this. If the owner agrees, record:", "Record later:", "After the owner replies, record:",
+  "When the owner decides:", "Once the owner agrees:"]) {
+  const example = `${lead}\n${match}.`;
+  checkReport(example, null);
+  checkReport(`${example}\n\n${miss}.`, "missed");
+}
+checkReport(`Examples:\n- If the owner agrees,\n\n  use these words:\n\n  ${match}.`, null);
+checkReport(`Please record\nlater:\n\n${match}.`, null);
+checkReport(`${miss}. If the owner changes the answer, record:\n${match}.`, "missed");
+checkReport(`From the scheduled look, on #7: Answer: ${match}.`, "matched");
+checkReport(`From the owner’s adviser session: ${miss}.`, "missed");
+checkReport(`From an auditor, on #7: ${match}. Correction: ${miss}.`, null);
+checkReport(`From an auditor, on #7: ${match} or missed.`, null);
+checkReport(`Update:\n${miss}.`, "missed");
+checkReport(`The owner confirmed the fix:\n${match}.`, "matched");
+checkReport(`The owner replied. ${miss}:\nThe owner agreed with the reviewers.`, "missed");
+checkReport(`The owner answered. Answer:\n${match}.`, "matched");
 // A soft wrap changes neither the scope of the prompt nor where a real report can resume.
 for (const wrap of [" ", "\n  ", "\n\n  "]) {
   const example = `Examples:\n- If the owner agrees, say${wrap}${match}.`;

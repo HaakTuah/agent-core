@@ -18,6 +18,7 @@ import { sinceIncluding, timeOf } from "./moment.mjs";
 import { REPO } from "./core-cost.mjs";
 import { parseBounded, seen } from "./guards.mjs";
 import { DOUBLE_QUOTE, linesOf } from "./pr-head.mjs";
+import { coreText } from "./own-read.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -29,11 +30,22 @@ export const VERDICT = /stand-in['’]s verdict(?:,? updated)?\**\s*(?:[:(]\s*)?
 
 // Reports can follow an attribution or another sentence. Read assertions in visible prose,
 // not a quoted example, a question or a choice of outcomes. Conflicting reports decide nothing.
-const INTRO = /^(?:answer|correction|from (?:[^:\n]+ session(?: with the owner)?|the orchestrator)(?:, on #\d+)?):\s*/iu;
+const INTRO = /^(?:(?:the )?(?:owner['’]s )?answer(?: was (?:yes|no|later))?|correction|the owner (?:confirmed|answered)):\s*/iu;
+// Use the same list as labels.mjs (which itself imports verdict). A listed
+// attribution can precede an answer label, or a reminder still to be ignored.
+let openers;
+function assertionOf(text) {
+  const colon = text.indexOf(":");
+  if (colon < 0) return text;
+  openers ??= new Set(parseBounded(coreText("scripts/labels.json")).openers.map(s => s.toLowerCase()));
+  const lead = text.slice(0, colon).toLowerCase().replace(/, on #\d+$/u, "").replaceAll("’", "'");
+  const rest = openers.has(lead) ? text.slice(colon + 1).trimStart() : text;
+  return rest.replace(INTRO, "");
+}
 const ANSWER = /^[*_]{0,2}(?:the )?stand-in['’]s verdict (matched|missed)\b/iu;
 const CONTINUATION = /^(?:and|or|but)\s+(?:(?:it|(?:the )?stand-in['’]s verdict)\s+)?(matched|missed)\b/iu;
 function reportIn(sentence, following = "") {
-  const assertion = sentence.replace(INTRO, "");
+  const assertion = assertionOf(sentence);
   const mark = ANSWER.exec(assertion);
   if (!mark || assertion.includes("?")) return null;
   const after = assertion.slice(mark[0].length).replace(/^[*_]{0,2}/u, "").trimStart();
@@ -54,14 +66,23 @@ function reportIn(sentence, following = "") {
 
 // A prompt covers the following paragraph or list, including blanks between items.
 // A line that already reports an outcome can wrap in the middle of its explanation.
+function startsPrompt(line) {
+  const sentence = line.split(/(?<=[.!?;])\s+/u).at(-1);
+  if (ANSWER.test(assertionOf(sentence))) return false;
+  if (/\b(?:examples?:|whether:?)[*_]*$/iu.test(sentence)) return true;
+  // Only an unfinished condition or request governs the next line. A colon
+  // after an ordinary heading or statement can still precede a real report.
+  return /(?:^|[:,]\s*)(?:if|when|once|please|record|say|write)\b/iu.test(sentence) && !/[.!?;]$/u.test(sentence);
+}
+
 function promptAfter(prompt, line, item, prose) {
   // Only the first line of a list item has a marker. After a blank the list
   // continues with another item or an indented paragraph.
   if (!line && prompt === "list") return "between";
   if (!line) return prompt === "body" ? null : prompt;
-  if (/\b(?:examples?:|whether:?)[*_]*$/iu.test(line) && !ANSWER.test(line.replace(INTRO, ""))) return "label";
+  if (prompt && (item || prompt === "list")) return "list";
+  if (startsPrompt(line) || (prompt === "label" && line.endsWith(":"))) return "label";
   if (!prompt) return null;
-  if (item || prompt === "list") return "list";
   if (prompt === "between") return /^[ \t]/u.test(prose) ? "list" : null;
   return "body";
 }
@@ -73,8 +94,10 @@ function reportText(body) {
     const line = text.trim();
     // Skipping code and block quotes leaves a gap that ends the prompt.
     if (!prose && line) continue;
-    prompt = promptAfter(at > lines.length + 1 ? null : prompt, line, item, prose);
-    lines[at - 1] = prompt ? "" : (item ? "\n" : "") + line;
+    const before = at > lines.length + 1 ? null : prompt;
+    prompt = promptAfter(before, line, item, prose);
+    // Keep a real report in an earlier sentence on the line that opens the prompt.
+    lines[at - 1] = before && prompt ? "" : (item ? "\n" : "") + line;
   }
   // Only a soft wrap can continue a quotation. Keep paragraph boundaries between reports.
   return lines.join("\n").split(/\n{2,}/u).map(p => p.replace(DOUBLE_QUOTE, " ").trim()).join("\n\n");
