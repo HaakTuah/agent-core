@@ -268,10 +268,13 @@ export function lengthAdvice(found, base, config) {
   if (!base || !found.long.size) return warnings;
   const before = base.standing();
   for (const [file, functions] of found.long) {
-    const text = found.texts[file], old = before.texts[file];
-    if (text === old) continue;
+    // Compare offsets within the exact text passed to the parser.
+    const text = found.read.rust?.measured.get(file) ?? found.texts[file];
+    if (text === before.texts[file]) continue;
+    const earlier = before.texts[file] ? base.found() : null;
+    const old = earlier?.read.rust?.measured.get(file) ?? before.texts[file];
     const unchanged = new Map();
-    for (const fn of old ? base.found().long.get(file) ?? [] : []) {
+    for (const fn of earlier?.long.get(file) ?? []) {
       const body = signature(fn, old);
       unchanged.set(body, (unchanged.get(body) ?? 0) + 1);
     }

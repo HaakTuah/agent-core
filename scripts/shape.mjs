@@ -179,11 +179,15 @@ function newEntries(numbers, covers, reads, found, config, there) {
 }
 
 function checkLosses(found, old, config, there, then) {
-  if (!found.read.rust?.lost.size) return;
-  const standingBefore = there?.standing ?? (() => tolerant(() => standingAt("HEAD", config)));
+  if (!found.read.rust?.lost.size) return then?.then;
+  const standingBefore = there ? there.standing() : tolerant(() => standingAt("HEAD", config));
   const previous = there ? then.then : tolerant(() => parseBaseline(git(["show", "HEAD:" + config.baseline], { maxBuffer: BOUND }), config.baseline, "", config.marks));
-  if (changedLosses(found, standingBefore, old.grown, previous?.grown).size) notRun("cannot verify unchanged Rust omissions",
+  if (changedLosses(found, () => standingBefore, old.grown, previous?.grown).size) notRun("cannot verify unchanged Rust omissions",
     "set SHAPE_BASE to the pull request's base and restore or mend each new or changed unread Rust file before writing. For code that builds beyond the grammar, give a fresh reason under grown by id (lost: <path>) and in the pull request for independent review");
+  if (!there && standingBefore && previous?.positions.size) {
+    align(previous, survey(standingBefore.texts, config, standingBefore.tests), null, true);
+  }
+  return previous;
 }
 
 // The baseline lowered to what still stands: an entry that is gone goes, one that moved is listed where it stands, a
@@ -195,12 +199,12 @@ function checkLosses(found, old, config, there, then) {
 function write(config, at, self, numbers, base, found, named) {
   const text = readOwn(notLinked(config.baseline), { bound: BOUND });
   const old = parseBaseline(text, config.baseline, `write it again from what stands (delete it, then node ${self} ${at} --first), in a pull request the reviews read`, config.marks);
-  const preserved = preserveRust(old, found);
   const reads = new Set(old.reads);
   const there = base && readAt(toldOf(base, named, config), config);
   const then = there && thenOf(there, old, text, config, found);
-  checkLosses(found, old, config, there, then);
+  const previous = checkLosses(found, old, config, there, then);
   if (!there) align(old, found, () => previousSource(config, at, text, found));
+  const preserved = preserveRust(old, found, previous ?? old);
   const covers = then ? then.covers : available(old.listed, found);
   let joins = newEntries(numbers, covers, reads, found, config, there);
   const unknown = there ? [] : missingPrior(old, joins, numbers);
@@ -208,7 +212,7 @@ function write(config, at, self, numbers, base, found, named) {
   if (there && joins.length) joins = unclaimedOf(joins, numbers, available(there.stood(), found, there.found()), config.marks);
   joins = new Set(joins);
   const kept = new Map([...numbers].filter(([id]) => !joins.has(id) || said(old.grown, id)));
-  for (const id of preserved.keys()) kept.set(id, old.listed.get(id));
+  for (const [id, row] of preserved) kept.set(id, row.limit);
   const grown = Object.fromEntries(Object.entries(old.grown).filter(([id]) => kept.has(id) || id.startsWith("mark: ")));
   stepOutput.writeFileSync(config.baseline, written(kept, grown, old.audited, found.slots, found.read.rust || reads.has("rust-tree"), preserved));
   console.log(`${config.baseline}: ${plural(kept.size, "entry", "entries")} listed, ${old.listed.size} before`);

@@ -80,8 +80,10 @@ export function walkFunctions(root, { functionBody, nameOf, branches, isControl,
       found.push([body.startIndex, own]);
       // (what stands outside its body, a parameter's default or a lambda passed to C#'s : base(...), counts where the
       // function itself stands, as the lexer read it)
-      for (const c of [...node.children].reverse()) push(stack, c.id === body.id ? null : c, node, fn, level, owner);
-      push(stack, body, node, own, 0, nestedIn(owner, own.name));
+      // Rust can declare local functions in a signature's array bounds.
+      const scope = nestedIn(owner, own.name);
+      for (const c of [...node.children].reverse()) push(stack, c.id === body.id ? null : c, node, fn, level, ownerOf ? scope : owner);
+      push(stack, body, node, own, 0, scope);
       continue;
     }
     // (outside every function, a node no function can lie under, where the reader names them, is passed over whole)

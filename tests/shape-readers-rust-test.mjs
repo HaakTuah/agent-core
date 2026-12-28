@@ -75,6 +75,9 @@ assert.deepEqual(advice.fail, []);
 assert.match(advice.warnings[0], /work.*61 lines/);
 assert.deepEqual(check(at("\n" + long), at(long)).warnings, []);
 assert.deepEqual(ids(survey(at(long), cfg())), []);
+const crlf = ("\n".repeat(50) + long).replaceAll("\n", "\r\n");
+assert.deepEqual(check(at(crlf), at(long)).warnings, []);
+assert.match(check(at(crlf.replace("reason", "detail")), at(long)).warnings[0], /61 lines/);
 assert.doesNotMatch(check({ "src/main.js": "export function run() {}" }).notes.join("\n"), /Rust/);
 
 // The grammar predates a valid use of raw as an identifier. Recovery cannot certify the file.
@@ -133,6 +136,39 @@ for (const body of [branchy(), implementation("Owner", 16), implementation("Owne
   assert.ok(compare(next, prior, record(prior)).length);
   assert.ok(compare(next, prior, record(next)).length);
 }
+// A block declaring a local function can occur anywhere the grammar
+// accepts a constant expression, including a discriminant or array bound.
+for (const scope of [
+  (name, n) => `enum Status { ${name} = { ${branchy(n)} 1 } }`,
+  (name, n) => `enum ${name} { Ready = { ${branchy(n)} 1 } }`,
+  (name, n) => `struct Data { ${name}: [u8; { ${branchy(n)} 1 }] }`,
+  (name, n) => `fn ${name}() -> [u8; { ${branchy(n)} 1 }] { [1] }`,
+  (name, n) => `fn f() { let (${name},) = ({ ${branchy(n)} 1 },); }`,
+  (name, n) => `type ${name} = [u8; { ${branchy(n)} 1 }];`,
+]) {
+  const before = at(scope("First", 16)), other = at(scope("Second", 16));
+  assert.ok(check(other, before).fail.length);
+  assert.ok(compare(other, before, record(before)).length);
+  assert.ok(compare(other, before, record(other)).length);
+  assert.deepEqual(compare(before, before, record(before)), []);
+}
+// Leaving unrelated code or another owner behind does not prevent a
+// split. A surviving method, ambiguous move or second copy never qualifies.
+const moved = implementation("A", 16), rest = implementation("B", 15);
+const combined = at(moved + rest), split = { ...at(rest), "src/split.rs": moved };
+assert.deepEqual(check(split, combined).fail, []);
+for (const baseline of [record(combined), record(split)]) {
+  assert.deepEqual(compare(split, combined, baseline), []);
+  for (const text of [implementation("A", 15), moved, implementation("B", 16)]) {
+    assert.ok(compare({ ...split, ...at(text) }, combined, baseline).length);
+  }
+  assert.ok(compare({ ...split, "src/second.rs": moved }, combined, baseline).length);
+  assert.ok(compare({ ...split, "src/split.rs": implementation("A", 17) }, combined, baseline).length);
+}
+assert.deepEqual(check(split, split, record(combined)).fail, []);
+assert.ok(check({ ...split, "src/second.rs": implementation("A", 15) }, combined).fail.length);
+assert.ok(check(split, { ...combined, "src/other.rs": moved }).fail.length);
+
 const borrow = at("fn f(raw:u32){let _ = &raw;}");
 const gap = "lost: " + file;
 const explained = reason => JSON.stringify({ ...JSON.parse(record(borrow)), grown: { [gap]: reason } });
@@ -146,6 +182,7 @@ assert.deepEqual(check(at("fn bad(\n"), at("fn bad(\r\n")).fail, []);
 assert.ok(check(at("fn bad(\r"), at("fn bad(\n")).fail.length);
 const type = "A".repeat(280);
 assert.notEqual(rust(implementation(type, 16)).functions[0].owner, rust(implementation(type + "B", 16)).functions[0].owner);
+assert.deepEqual(compare(at(implementation(type, 16)), at(implementation(type, 16)), record(at(implementation(type, 16)))), []);
 const optional = (condition, n) => `#[cfg(${condition})] ${implementation("Read for Store<u8>", n)}`;
 assert.ok(check(at(optional("windows", 16)), at(optional("unix", 16))).fail.length);
 assert.deepEqual(check(at(implementation("Read /* bytes */ for Store< u8 >", 16)),

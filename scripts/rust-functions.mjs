@@ -7,10 +7,14 @@ import { LARGEST, budgetOf, parseWithin, walkFunctions } from "./tree-walk.mjs";
 export function rustFunctions(src) {
   if (unreachedFor("rust")) return { functions: [], skipped: true };
   if (typeof src !== "string") return { functions: null, failure: "Rust source unavailable as a regular UTF-8 project file under the size limit" };
-  if (src.length > LARGEST.rust || src.includes("\0")) return { functions: null };
+  // Rust treats CRLF as LF. Even an all-CRLF file cannot shrink by
+  // more than half. Never send the grammar more than its usual limit.
+  if (src.length > 2 * LARGEST.rust || src.includes("\0")) return { functions: null };
+  src = src.replaceAll("\r\n", "\n");
+  if (src.length > LARGEST.rust) return { functions: null };
   try {
     const result = inParser(import.meta.url, { grammar: "rust", reader: "read" }, src);
-    return result?.syntax ? { functions: null, syntax: true } : { functions: result };
+    return result?.syntax ? { functions: null, syntax: true } : { functions: result, source: src };
   } catch (e) {
     if (e?.kind === "read") return { functions: null };
     if (e?.kind === "load") return { functions: [], skipped: true, failure: "The installed parser could not load the Rust grammar" };
@@ -64,12 +68,17 @@ const key = parts => "$" + createHash("sha256").update(JSON.stringify(parts)).di
 const nestedIn = (owner, name) => key([owner, "fn", name]);
 function ownerOf(node, outer, conditions) {
   if (conditions.has(node)) outer = key([outer, conditions.get(node)]);
-  // A const or static initializer can declare local functions. Use its
-  // name, never its potentially large or independently edited value.
-  if (node.type === "const_item" || node.type === "static_item") {
-    return key([outer, node.type, node.childForFieldName("name")?.text]);
+  // Follow the grammar's named declarations, including variants, fields
+  // and types whose values or array bounds can contain local functions.
+  // The walk already carries a function's own name into its block.
+  if (!["mod_item", "trait_item", "impl_item"].includes(node.type)) {
+    if (node.type === "function_item") return outer;
+    if (node.type === "let_declaration") return key([outer, node.type, tokens(node.childForFieldName("pattern"))]);
+    const field = node.type === "field_initializer" ? "field" : "name";
+    const name = node.childForFieldName(field);
+    if (!name || !["identifier", "type_identifier", "field_identifier"].includes(name.type)) return outer;
+    return key([outer, node.type, name.text]);
   }
-  if (!["mod_item", "trait_item", "impl_item"].includes(node.type)) return outer;
   const parts = tokens(node, node.childForFieldName("body"));
   if (!outer && parts.length === 2 && parts[0] === "impl" && parts[1].length <= 256 &&
     /^[\p{ID_Continue}#]+$/u.test(parts[1])) return parts[1];
@@ -80,7 +89,7 @@ function ownerOf(node, outer, conditions) {
 // attributes. Recognise only direct test markers, never infer a feature selection.
 function childrenOf(node, conditions) {
   const children = node.children;
-  if (!["source_file", "declaration_list", "block"].includes(node.type)) return children;
+  if (!["source_file", "declaration_list", "block", "enum_variant_list", "field_declaration_list"].includes(node.type)) return children;
   let test = false, cfg = [];
   return children.filter(c => {
     if (c.type === "attribute_item") {

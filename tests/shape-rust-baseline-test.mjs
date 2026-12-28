@@ -283,6 +283,72 @@ for (const [from, into] of [[src, "src/other.js"], ["src/other.js", dest]]) {
   expect(1, "--write");
 }
 
+{
+  const { save, record, expect, repeat } = fixture("split");
+  const moved = enclosed("A", 16), rest = "fn stay() {}";
+  save(src, moved + rest);
+  record();
+  const original = repeat();
+  record();
+  save(src, rest);
+  save(dest, moved);
+  expect(0);
+  const next = repeat();
+  assert.deepEqual(next.listed, { [`function: ${dest}#work`]: original.listed[`function: ${src}#work`] });
+  save(src, moved + rest);
+  expect(1);
+}
+// Git converts the 200,000-character blob to 210,000 on checkout. The
+// parser's limit still applies after restoring Rust's LF representation.
+{
+  const { save, file, record, expect, repeat, read, git: change } = fixture("limit");
+  save(".gitattributes", "*.rs text eol=crlf\n");
+  const lf = (branchy() + "\n".repeat(9999)).padEnd(199999) + "\n";
+  save(src, lf);
+  record();
+  fs.unlinkSync(file(src));
+  change("checkout", "--", src);
+  assert.equal(change("status", "--porcelain"), "");
+  assert.equal(Number(change("cat-file", "-s", "HEAD:" + src)), lf.length);
+  const checkout = fs.readFileSync(file(src), "utf8");
+  assert.equal(checkout.length, 210000);
+  assert.match(expect(0), /1 of 1 files measured, 1 function/);
+  const adopted = repeat();
+  assert.equal(adopted.listed[`function: ${src}#work`].branches, 16);
+  record();
+  save(src, checkout + " ");
+  assert.match(expect(1), /1 unread/);
+  expect(1, "--write");
+  assert.deepEqual(read(), adopted);
+}
+// The file was renamed in an earlier change without updating its list.
+// Carry the compact slot, the owner and its limit through a reviewed gap.
+{
+  const { save, record, expect, repeat, read, git: change } = fixture("renamed-gap");
+  const body = enclosed("A", 15) + enclosed("B", 16);
+  save(src, body);
+  record();
+  const original = repeat();
+  record();
+  change("mv", src, dest);
+  expect(0);
+  record();
+  save(dest, "fn f(raw:u32){let _ = &raw;}");
+  expect(1, "--write");
+  const loss = "lost: " + dest;
+  save(baseline, JSON.stringify({ ...read(), grown: { [loss]: "The grammar cannot parse a borrow of raw." } }));
+  const gap = repeat();
+  const before = `function: ${src}#work`, after = `function: ${dest}#work`;
+  assert.deepEqual(gap.listed, { [after]: original.listed[before], [loss]: true });
+  assert.deepEqual(gap.functionPositions, { [after]: original.functionPositions[before] });
+  record();
+  save(dest, enclosed("A", 15) + enclosed("C", 16));
+  expect(1);
+  save(dest, body);
+  expect(0);
+  assert.deepEqual(repeat().listed, { [after]: original.listed[before] });
+}
+
 // A first project with just Rust. No registry access, no build and no test command.
 const first = fresh("rust");
 for (const folder of ["checks", "src"]) fs.mkdirSync(path.join(first, folder));

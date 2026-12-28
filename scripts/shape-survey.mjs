@@ -379,13 +379,13 @@ export function survey(texts, config, tests = new Set(), watch = null) {
     const entrance = !watch && !tests.has(file) && home?.domain !== "tests" && home?.entrance !== file && home?.entrance;
     const r = reading(file, texts[file], { functions: !watch, inputs: Boolean(entrance) });
     if (r.lang === "rust") {
-      const rust = read.rust ??= { files: 0, tests: 0, functions: 0, lost: new Set(), syntax: new Set(), skipped: new Set() };
+      const rust = read.rust ??= { measured: new Map(), files: 0, tests: 0, functions: 0, lost: new Set(), syntax: new Set(), skipped: new Set() };
       rust.files++;
       if (r.syntax) rust.syntax.add(file);
       if (r.skipped) rust.skipped.add(file);
       else if (!r.functions) rust.lost.add(file);
       else if (tests.has(file)) rust.tests++;
-      else rust.functions += r.functions.length;
+      else { rust.measured.set(file, r.source); rust.functions += r.functions.length; }
       if (r.failure && texts[file] !== null) rust.failure ??= r.failure;
     }
     if (!watch) r.marks = marksOf(config, r.comments);
