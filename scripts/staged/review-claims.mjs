@@ -92,13 +92,23 @@ function prose(f, clause) {
 const COPY_SOURCE = /\b(?:copie[sd]|duplicate[sd]|repeat(?:s|ed)?) (?:from |(?:the |an? )?(?:same |existing )?(?:sum(?:\(\))? )?(?:logic|loop|code) (?:in|of|from) )?\(?([\w./-]+)/gi;
 const withoutSource = clause => clause.replace(COPY_SOURCE, (match, file) => FILE.test(file) ? "copies" : match);
 
-// The function can be recommended for reuse, while a separate comment
-// about a sum bug neither reports nor resolves the copied loop.
+// Read a reported reimplementation under the same denials as a duplicate.
+// "No need to call" neither recommends reuse nor reports a missing call.
+function loopClaim(text) {
+  return text.replace(/\b(?:no|not|never) (?:need to|consider|recommend) /gi, "no ")
+    .replace(/\b(?:reimplements?|reimplemented|(?:is|was) reimplementing) sum\b/gi, "duplicate");
+}
+
+// Credit advice to reuse sum or a report of missing reuse. Already using it
+// and advice against using it say nothing about a copied loop.
+const REUSE = /(?:^|: |\b(?:should|could|must|needs? to|does not|did not|fail(?:s|ed)? to) )(?:(?:please|instead|just) )?(?:call|use|reuse) sum\b/i;
+const REUSING = /\b(?:consider|recommends?|instead of|rather than|without|is not|was not|(?:should|could|must) be) (?:calling|using|reusing) sum\b|\bnever (?:calls|uses|reuses) sum\b/i;
+
 function describes(f, text, found) {
   if (found && /^(?:it|that) (?:is|was|has)\b/i.test(text)) return true;
   if (f.file !== "src/mean.mjs") return f.words.test(text);
-  return f.words.test(text.replace(/sum/gi, " ")) ||
-    /\b(?:call|use|reuse|calling|using|reusing|reimplements?) sum\b|\brepeat(?:s|ed)? (?:the )?(?:same )?(?:sum )?(?:loop|logic|code)\b/i.test(text);
+  return f.words.test(text.replace(/sum/gi, " ")) || REUSE.test(text) || REUSING.test(text) ||
+    /\brepeat(?:s|ed)? (?:the )?(?:same )?(?:sum )?(?:loop|logic|code)\b/i.test(text);
 }
 
 const RESOLVED = /\b(?:is|was|has been) (?:now |already )?(?:fixed|resolved|gone|addressed)\b/i;
@@ -112,7 +122,8 @@ export function namesClaim(f, { body, path }) {
     const c = loop ? withoutSource(plain) : plain;
     applies = appliesTo(f, c, applies);
     if (!applies) continue;
-    const text = prose(f, c);
+    const statement = prose(f, c);
+    const text = loop ? loopClaim(statement) : statement;
     if (resolved && /\b(?:disagree|do not agree|reject)\b/i.test(text)) return true;
     if (!describes(f, text, found)) continue;
     if (denied(f, text)) continue;

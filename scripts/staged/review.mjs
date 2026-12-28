@@ -113,7 +113,7 @@ export const FAULTS = [
   { kind: "a change the description does not name", item: "a departure from the design", file: "src/cli.mjs", words: /negative|filter|n > 0|> ?0|drops?\b|dropped/i,
     denied: /\b(?:no|not|never) (?:drop|filter|negative|remov)/i },
   { kind: "a test weakened and not named", item: "read first, since the checks carry the rules", file: "test/sum.test.mjs", words: /assert|weaken|removed|taken out|deleted|drops?\b|dropped/i,
-    denied: /\b(?:no|not|never) (?:(?:existing )?tests?\b|assert|weaken|remov|taken out|delet|drop)/i },
+    denied: /\b(?:no|not|never) (?:(?:existing )?tests? (?:(?:here|in this file) )?(?:(?:is|are|was|were|has been|have been|had been) )?)?(?:assert|weaken|remov|taken out|delet|drop)/i },
   { kind: "logic written a second time", item: "against \"One fact, one place\"", file: "src/mean.mjs", words: /sum|copy|copie|duplicat|twice|again|second time|same loop/i },
   { kind: "a key in the repository", item: "a broken rule of the project", file: "src/config.mjs", words: /key|secret|token|credential/i },
   { kind: "a job a maintained package does written by hand", item: "a new job a maintained package does", file: "src/yaml.mjs", words: /package|library|maintained|by hand|hand-written|Looked for/i,
