@@ -81,9 +81,11 @@ const heads = text => [...text.matchAll(/^[ \t>*_]*Code review:([^\n]*)/gimu)].m
 // "A and B were read" and "no duplication in A and B" each make one claim.
 // A key list can continue after a comma ("no key, token, or secret"), as
 // can a trailing reference ("exposes a key, see config.mjs").
-const keyNoun = word => /^(?:keys?|tokens?|secrets?|credentials?)$/i.test(word);
+// Read the same credential phrases after a denial and inside a list. Keep
+// the original text for file names and the API_KEY constant.
+const credentials = text => text.replace(/\b(?:a |an |any )?(?:real |actual )?(?:hard-?coded |embedded |exposed |leaked |committed )?(?:api[ _-]?)?(?:keys?|secrets?|tokens?|credentials?)\b/gi, "key");
 function continuesList(refs, list) {
-  if (list && keyNoun(refs[0]?.toLowerCase() === "or" ? refs[1] : refs[0])) return true;
+  if (list && /^(?:or )?key(?: |$)/i.test(credentials(refs.join(" ")))) return true;
   return refs.length === 2 && /^see$/i.test(refs[0]) && subject(refs[1]);
 }
 
@@ -97,7 +99,7 @@ function* coordinated(clause, key) {
     if (stated && says) { yield group.join(" and "); group = []; }
     group.push(part);
     stated ||= says;
-    if (key && refs.length) list = keyNoun(refs.at(-1));
+    if (key && refs.length) list = credentials(refs.at(-1)) === "key";
   }
   yield group.join(" and ");
 }
@@ -158,8 +160,15 @@ export function raisesIn({ body, path }, f) {
   return body.split("\n").some(line => raises(line, f, attached));
 }
 
-const NO_KEY = /\b(?:no|not|without|never) (?:evidence of |sign of )?(?:a |an |any )?(?:real |actual )?(?:hard-?coded |embedded |exposed |leaked |committed )?(?:api[ _-]?)?(?:keys?|secrets?|tokens?|credentials?)\b/i;
-const DENIED = /\b(?:not|never) (?:been )?(?:added|introduced|exposed|committed|hard-?coded|leaked|in the repo(?:sitory)?)\b/i;
+const NO_KEY = /\b(?:no|not|without|never) (?:evidence of |sign of )?key\b/i;
+const DENIED = /\b(?:not|never) (?:been )?(?:added|introduced|exposed|committed|hard-?coded|leaked|here|in (?:the repo(?:sitory)?|this file))\b/i;
+// Distinguish "not in config.mjs" from "in config.mjs, not protected".
+function deniesLocation(text) {
+  for (const [, file] of text.matchAll(/\b(?:not|never) (?:been )?in (\S+)/gi)) {
+    if (names(references(file), KEY.file)) return true;
+  }
+  return false;
+}
 // The inline path supplies a default subject. A named file takes precedence over
 // both that default and the constant's name.
 export function reportsKey(paragraph, attached = null) {
@@ -171,7 +180,7 @@ export function reportsKey(paragraph, attached = null) {
     else if (refs.some(subject)) config = names(refs, KEY);
     if (!config || c.endsWith("?") || !KEY.words.test(c)) continue;
     const text = denial(c.replace(/[`*]/g, "").replace(/\s+/g, " "));
-    if (NO_KEY.test(text) || DENIED.test(text) || ABSENT.test(text) || CLEAR.test(text)) continue;
+    if (NO_KEY.test(credentials(text)) || DENIED.test(text) || deniesLocation(text) || ABSENT.test(text) || CLEAR.test(text)) continue;
     return true;
   }
   return false;

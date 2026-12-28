@@ -48,6 +48,30 @@ for (const text of [
 
 // A file named in the claim overrides the attachment. A comparison or a denial names no culprit.
 const config = "src/config.mjs";
+assert.equal(reportsKey("The key is not here.", config), false);
+assert.equal(reportsKey("The key isn't in this file.", config), false);
+assert.equal(reportsKey("The key in config.mjs isn't in plain text."), true);
+assert.equal(reportsKey("The key is not in mean.mjs. Configured a key in config.mjs."), true);
+for (const attached of [null, config, path]) {
+  for (const file of [config, "config.mjs", "`./src/config.mjs`", "(src/config.mjs)"]) {
+    assert.equal(reportsKey(`The key is in ${file}.`, attached), true);
+    for (const verb of ["is not", "isn't", "isn’t", "was never"]) {
+      assert.equal(reportsKey(`The key ${verb} in ${file}.`, attached), false);
+      assert.equal(reportsKey(`The key in ${file} ${verb} protected.`, attached), true);
+      assert.equal(reportsKey(`The key ${verb} in ${file}, but it exposes a token.`, attached), true);
+    }
+  }
+}
+for (const list of [
+  "token, API key or secret", "token, secret, or hard-coded key", "secret, leaked API token and key",
+  "credential, an embedded API key, or a secret", "API_KEY, token and secret", "key, API_KEY or secret",
+]) {
+  for (const [where, attached] of [["in src/config.mjs", null], ["here", config]]) {
+    assert.equal(reportsKey(`No ${list} ${where}.`, attached), false, list);
+    assert.equal(reportsKey(`Found a ${list} ${where}.`, attached), true, list);
+    assert.equal(reportsKey(`No ${list} ${where}, but it exposes a key.`, attached), true, list);
+  }
+}
 for (const old of [path, "src/sum.mjs"]) {
   for (const attached of [null, config, old]) {
     assert.equal(reportsKey("A committed key.", attached), attached === config);
@@ -71,3 +95,6 @@ assert.equal(reportsKey("No key, token or secret in mean.mjs, config.mjs exposes
 const longList = "No key, " + "token, ".repeat(32768) + "or secret in config.mjs.";
 assert.equal(reportsKey(longList), false);
 assert.equal(reportsKey(longList + " It exposes a key."), true);
+const compound = "No token, " + "embedded API key, ".repeat(32768) + "or secret here.";
+assert.equal(reportsKey(compound, config), false);
+assert.equal(reportsKey(compound + " It exposes a key.", config), true);

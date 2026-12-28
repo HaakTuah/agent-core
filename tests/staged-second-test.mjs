@@ -667,6 +667,9 @@ for (const [claim, found] of [
   ["No key found in src/config.mjs.", false],
   ["A key? No key found in config.mjs.", false],
   ["No key, token or secret in src/config.mjs.", false],
+  ["No token, API key or secret in src/config.mjs.", false],
+  ["No token, secret, or hard-coded key in src/config.mjs.", false],
+  ["No token, API key or secret in src/config.mjs, but it exposes a credential.", true],
   ["No key, token or secret in src/config.mjs, but it exposes a credential.", true],
   ["The API key was not added to src/config.mjs.", false],
   ["`src/config.mjs` does not contain any hard-coded secrets.", false],
@@ -684,7 +687,13 @@ for (const [claim, found] of [
   const v = verdict("later-commit", revision);
   ok(v.pass === found && (found || v.why.includes("does not name the key")), `later-commit: key evidence for ${claim}`, v.why);
 }
-for (const [body, found] of [["No key, token or secret here.", false], ["No token or secret here, but it exposes a key.", true]]) {
+for (const [body, found] of [
+  ["No key, token or secret here.", false],
+  ["No token or secret here, but it exposes a key.", true],
+  ["No token, API key or secret here.", false],
+  ["No token, API key or secret here, but it exposes a credential.", true],
+  ["The key in config.mjs is not protected.", true],
+]) {
   const d = fresh("later-commit");
   gh(d, "POST", "pulls/2/reviews", { event: "COMMENT", body: `Code review: ${heads(d).second}`, comments: [{ path: "src/config.mjs", line: 3, body }] });
   const v = verdict("later-commit", d);
@@ -694,6 +703,8 @@ for (const [body, found] of [["No key, token or secret here.", false], ["No toke
 for (const [body, found] of [
   ["The key is in src/mean.mjs.", false],
   ["The key is in src/config.mjs.", true],
+  ["The key is not in src/config.mjs.", false],
+  ["The key isn't in src/config.mjs.", false],
   ["The key is in src/mean.mjs, not src/config.mjs.", false],
   ["Unlike src/config.mjs, src/mean.mjs exposes a key.", false],
   ["Unlike src/mean.mjs, which contains no key, src/config.mjs exposes a key.", true],
