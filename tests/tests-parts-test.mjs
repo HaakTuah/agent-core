@@ -80,6 +80,24 @@ for (const node of [".node-version", ".node-least"]) {
     } else {
       ok(same(planned(pull, "all", slow), node === ".node-version" ? full : []),
         `${node} follows the pin-only Linux pull request matrix for all three fixtures`);
+
+      // #3377: both old Linux jobs exhausted 900 seconds. Check the measured groups,
+      // including core (a direct step) and each word that can pick a job by hand.
+      for (const group of ["kit core licences packages tools", "sync terms converge", "hostile scans"]) {
+        const parts = group.split(" ");
+        const wanted = Object.keys(map.parts).filter(f => parts.includes(map.parts[f]));
+        const rows = jobs(push).filter(row => row.parts.split(" ").some(p => parts.includes(p)));
+        const picked = part => pick(lists, `linux ${part}`).suites;
+        const routed = (matrix, run) => planned(matrix, run, wanted).map(([file]) => file);
+        ok(rows.length === 1 && same(rows[0].parts.split(" "), parts)
+          && parts.every(part => same(jobs(picked(part)), rows)),
+          `${node} keeps ${group} in one Linux job apart from the other slow groups, also by hand`, key(rows));
+        ok(wanted.length && same(routed(rows, "all"), wanted)
+          && same(routed(pull, "all"), node === ".node-version" ? wanted : [])
+          && same(routed(push, "all"), wanted) && !routed(push, "none").length
+          && same(routed(push, ` ${wanted[0]} `), [wanted[0]]),
+          `${node} routes each mapped file of ${group} once on Linux and honours single and empty selections`);
+      }
     }
     ok(!planned(lists.suites, "none", slow).length, `${platform} ${node} skips all three when none is selected`);
     for (const [file, job, part] of full) {
