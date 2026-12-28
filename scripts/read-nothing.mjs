@@ -7,7 +7,7 @@
 // (mutation-tools.mjs, folderOf), or the shape check's config, whose files it measures, is missing or names none it
 // measures (measuredCode, its own lister); and the licence check (licences.mjs), where packages stand in a package.json
 // with no lock file, a yarn.lock or a pnpm-lock.yaml, which it does not read (#1351), or in Cargo lists, whose rows
-// have no licence decision (#764); and the run of a bug's test on its
+// have no licence decision (#764) or verified build sources (#278); and the run of a bug's test on its
 // base (bug-fails-first.mjs), where package.json's test script names a runner other than node, whose tests it does not
 // run, or the shape check's config names under "tests" no file of those it runs (NODE_RUNS; #1807), or the manifest's
 // row *test system* names a system other than Linux, where its job runs (#2265, point 5); and the type check
@@ -24,8 +24,10 @@ import { LANGUAGES } from "./shape-readers.mjs";
 import { folderOf } from "./mutation-tools.mjs";
 import { codeListed, offBy, parseConfig, where } from "./shape.mjs";
 import { measuredCode, toolOf } from "./strength.mjs";
+import { cargoConfig } from "./cargo-config.mjs";
 import { CARGO_FILE } from "./cargo-inventory.mjs";
-import { licencePaths } from "./cargo-committed.mjs";
+import { originGap } from "./cargo-origins.mjs";
+import { committedCargo, licencePaths } from "./cargo-committed.mjs";
 import { trackedIn } from "./licence-locks.mjs";
 import { copyAmong } from "./core-path.mjs";
 import { shown } from "./reading.mjs";
@@ -103,10 +105,13 @@ export function licenceUnread(tracked, root = ".", read = () => null, cargo = tr
 // Where an npm lock stands alongside a gap, report partial coverage.
 export const licenceReads = (tracked, root = ".") => { const copy = copyAmong(tracked, root); return tracked.some(f => LOCKFILE.test(f) && !f.split("/").includes("node_modules") && !(copy !== null && f.startsWith(copy))); };
 const licenceWhy = root => {
-  const { tracked, cargo } = licencePaths(root), read = f => ownText(join(root, f), { root });
-  if (tracked === null) return "package lists could not be read, so Cargo licences remain unchecked";
+  const paths = licencePaths(root), { tracked, cargo } = paths;
+  const read = f => ownText(join(root, f), { root });
   const present = Boolean(cargo && (cargo.files.length || cargo.unread.length));
-  return licenceUnread(tracked, root, read, present);
+  const lists = tracked === null ? "package lists could not be read, so Cargo licences remain unchecked"
+    : licenceUnread(tracked, root, read, present);
+  const origins = present ? originGap(committedCargo(root, paths)) : null;
+  return [lists, origins, cargoConfig(cargo).gap].filter(Boolean).join(". ") || null;
 };
 
 // The shape check's config as the checks here read it, of the manifest's text `manifest`: { at, text, config }, `text`
