@@ -69,7 +69,7 @@ function reportIn(sentence, following = "") {
   const tail = after.replace(/^[,.;!:—–-]?\s*/u, "");
   const continuation = (tail || following).replace(/^\(\s*/u, "");
   // A condition qualifies the outcome only before the sentence ends.
-  if (!/^[.!]$/u.test(after) && /^if\b/iu.test(continuation)) return null;
+  if (!/^[.!]$/u.test(after) && /^(?:only )?if\b/iu.test(continuation)) return null;
   if (/^or\s+not\b/iu.test(continuation)) return null;
   const next = CONTINUATION.exec(continuation);
   if (next && next[1].toLowerCase() !== result) return null;
@@ -94,19 +94,21 @@ function startsPrompt(text) {
 // Mask quotations across visible lines before deciding which breaks separate
 // paragraphs. A label introduces its text the same way across either kind of break.
 function paragraphs(body) {
+  // Only the source tells us the indent. Masked prose can start with a space for a quotation.
+  const source = body.split(/\r\n|\r|\n/u);
   const rows = linesOf(body, null, { wrapped: true }).filter(({ prose, text }) => prose || !text.trim());
   const masked = rows.map(row => row.text.trim()).join("\n")
     .replace(DOUBLE_QUOTE, maskQuote).replace(SINGLE_QUOTE, maskQuote).split("\n");
   const parts = [];
   let part, last = 0, gap = false;
-  for (const [i, { prose, at, item }] of rows.entries()) {
+  for (const [i, { at, item }] of rows.entries()) {
     const line = masked[i];
     gap ||= at > last + 1;
     last = at;
     if (!line) { part = null; continue; }
     const wrapped = part && !gap && !item;
     if (!wrapped || part.lines.at(-1).endsWith(":")) {
-      part = { lines: [], item, gap, continuation: wrapped || /^[ \t]/u.test(prose) };
+      part = { lines: [], item, gap, continuation: wrapped || /^[ \t]/u.test(source[at - 1]) };
       parts.push(part);
       gap = false;
     }

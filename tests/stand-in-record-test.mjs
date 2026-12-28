@@ -84,6 +84,12 @@ for (const [open, close] of [["“", "”"], ['"', '"']]) {
 // A completed quotation can precede a new report. A quoted modifier
 // still qualifies the heading. Soft wraps change neither reading.
 for (const [open, close] of [["“", "”"], ['"', '"'], ["‘", "’"], ["'", "'"]]) {
+  const list = `Examples:\n- ${match}.\n\n`;
+  const update = `${open}${match}.${close} Correction: ${miss}.`;
+  checkReport(list + update, "missed");
+  checkReport(`${match}.\n\n${list}${update}`, null);
+  checkReport(list + "  " + update, null);
+  checkReport((`> Draft.\n${list}  ${update}`).replaceAll("\n", "\r\n"), null);
   const example = `Example:\n\n${open}${match}.${close}`;
   const request = `${example} Please record later whether\n- ${match}.`;
   const quotedRequest = `Please record later:\n${open}The owner answered.\n\n${match}.${close}`;
@@ -113,7 +119,14 @@ for (const separator of [", ", ",\n", "; ", " — ", " (", "; (", ":\n", "\n- ",
   const condition = `${match}${separator}if the owner agrees${separator.endsWith("(") ? ")" : ""}.`;
   checkReport(condition, null);
   checkReport(`${condition} ${miss}.`, "missed");
+  checkReport(condition.replace("if", "only if"), null);
 }
+checkReport(`${match} only if the owner agrees tomorrow.`, null);
+checkReport(`${miss}. Only if the owner agrees should we proceed.`, "missed");
+checkReport(`${match} only in part.`, "matched");
+checkReport(`${match}, iffy reasoning aside.`, "matched");
+checkReport(`${miss}, but only narrowly.`, "missed");
+for (const gap of [`~~~\n${match}.\n~~~`, `> ${match}.`]) checkReport(`Background\n${gap}\n${miss}.`, "missed");
 checkReport(`${miss}. If the owner later changes the answer, please record it.`, "missed");
 for (const gap of [" ", "\n"]) {
   checkReport(`Example:${gap}“${match}.” Correction: ${miss}.`, "missed");

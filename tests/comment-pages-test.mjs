@@ -147,6 +147,15 @@ const paragraphs = records.recordOf(repo, owner, false, (route, jq, keep) => rea
   ], keep));
 assert.equal(paragraphs, qualified);
 
+// The source indentation determines whether the correction belongs to the list.
+const examples = "Examples:\n- The stand-in's verdict matched.\n\n";
+const conditional = "The stand-in's verdict matched only if the owner agrees tomorrow.";
+const afterList = records.recordOf(repo, owner, false, (route, jq, keep) => readPages(route, page =>
+  page.endsWith("page=1") ? [first[1], ...Array(99).fill(["1", filed, "o", conditional])] : [
+    ["1", at, "o", examples + "  " + correction], ["1", at, "O", examples + correction],
+  ], keep));
+assert.equal(afterList, qualified);
+
 const bot = { login: CODEX, type: "Bot" };
 const find = { user: bot, body: "<!-- codex-security-review-finding:v1 -->\n![P1 Badge]\nRule: core/tasks/x.md: One" };
 const review = { user: { login: "O" }, body: "Code review: read\nRule: tasks/x.md: Two" };
