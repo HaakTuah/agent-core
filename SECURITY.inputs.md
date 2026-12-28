@@ -402,7 +402,7 @@
      180 s of its run, past which a copy is said not to be
      checked and the core fails; hostile tests: `tests/types-test.mjs`, `tests/kit-types-test.mjs`.
    - Rust sources read for copies by `scripts/copies.mjs` and `scripts/copies-rust.mjs`.
-     The starter template and the base's manifest are limited to 1 MiB each.
+     limits: 1 MiB each for the starter template and the base's manifest.
      Git's candidate list is limited to 64 MiB
      and tracked listings to 256 MiB. Both current and previous checks read at most
      8 MiB per source and 256 MiB of code, counting aliases once. The sync reads the
