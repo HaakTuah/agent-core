@@ -163,6 +163,9 @@ export function reading(rules, root = ".", source = baselineReading(rules, root)
   if (!source) return null;
   const { at, config, baseline } = source;
   const now = standing(config, root), found = survey(now.texts, config, now.tests);
+  // Neither the state report nor an audit may treat missing Rust functions as zero.
+  const rust = found.read.rust;
+  if (rust?.skipped.size || rust?.lost.size) throw new Error(own`the shape check could not measure every Rust file. Mend: run the shape check and restore the files or parser it identifies before recording the audit`);
   const counts = { listed: baseline.listed.size, read: found.read.functions + found.read.imports };
   return { at, config, baseline, found, ...counts, state: stateOf(counts, named(rules)), named: named(rules) };
 }

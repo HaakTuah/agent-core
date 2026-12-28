@@ -4,7 +4,8 @@
 // Moved word for word out of shape.mjs, with nothing changed (#884); its other parts are shape-config.mjs, shape-baseline.mjs,
 // shape-survey.mjs, shape-files.mjs and shape-verdict.mjs.
 
-import { isCode, isPackageFile, PACKAGE_FILES } from "./shape-readers.mjs";
+import { measured, isRust, isPackageFile, PACKAGE_FILES } from "./shape-readers.mjs";
+import { isUtf8 } from "node:buffer";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -72,7 +73,7 @@ export function gitPaths(args, root, maxBuffer = BOUND) {
 // share a folder ("tests/"). Nothing is left out in the core's own repository, which holds no copy.
 export const outsideCopy = (files, root = ".", copy = copyAside(root)) => files.filter(f => !underCopy(f, copy));
 const ownListed = (specs, root, copy, maxBuffer) => outsideCopy(lsFiles(specs, root, maxBuffer), root, copy);
-const readable = f => isCode(f) || isPackageFile(f);
+const readable = f => measured(f) || isPackageFile(f);
 // A file the check reads in the working folder: a regular file on disk, never a link or a folder (a submodule, a nested
 // repository), nor one under a folder that is a link, as standing() reads it: git elsewhere lists a linked folder as
 // the link alone, but git for Windows takes a junction for a folder and lists what lies under it (#2041). `folders`
@@ -90,7 +91,7 @@ const onDisk = (f, root, folders) => {
 const onDiskIn = root => { const folders = new Map(); return f => onDisk(f, root, folders); };
 // The files of code its readers know that the check reads under the config's "code" and "tests", in the working folder
 // (read-nothing.mjs counts them, so that the two lists cannot drift; #459).
-export const codeListed = (config, root = ".") => ownListed([...config.code, ...config.tests], root).filter(isCode).filter(onDiskIn(root));
+export const codeListed = (config, root = ".") => ownListed([...config.code, ...config.tests], root).filter(measured).filter(onDiskIn(root));
 // The files under the config's "tests" alone, of any kind, in the working folder (read-nothing.mjs, of the run of a
 // bug's test on its base: bug-fails-first.mjs, readsNone).
 export const testsListed = (config, root = ".", maxBuffer = BOUND) => ownListed(config.tests, root, undefined, maxBuffer).filter(onDiskIn(root));
@@ -98,6 +99,9 @@ export const testsListed = (config, root = ".", maxBuffer = BOUND) => ownListed(
 // The most bytes of a file the check reads, its config, its baseline and each file of code or packages (a lock file may
 // run to megabytes): the 64 MB of a file the steps read (SECURITY.md, rule 5); one past it in the working folder is refused.
 export const BOUND = 64 * MIB;
+
+// An invalid encoding could otherwise turn into replacement characters in a valid tree.
+const source = (file, bytes) => isRust(file) && !isUtf8(bytes) ? null : bytes.toString("utf8");
 
 // The project's files as they stand in the working folder, never through a link. Keep the first path git
 // lists that cannot be inspected: a replay must not take a sparse checkout for a deletion in the change.
@@ -109,10 +113,11 @@ export function standing(config, root = ".", copy = copyAside(root), maxBuffer =
   for (const f of new Set([...listed([...config.code, ...config.tests]), ...listed(PACKAGE_FILES)].filter(readable))) {
     const present = onDiskHere(f);
     if (present === null) missing ??= f;
+    if (!present && isRust(f)) texts[f] = null;
     if (!present) continue; // (listed, not on disk, a link, or under one)
-    const text = ownText(path.join(root, f), { root, bound: BOUND, linked: false });
-    if (text === null) refuse(`${f} stands and is not read: it is past ${BOUND / MIB} MB, or no file of the project's own, so what it holds would not be counted`, `split it into files under ${BOUND / MIB} MB, each a file of the project's own, or take it out of the config's code and tests`);
-    texts[f] = text;
+    const text = ownText(path.join(root, f), { root, bound: BOUND, linked: false, bytes: true });
+    if (text === null && !isRust(f)) refuse(`${f} stands and is not read: it is past ${BOUND / MIB} MB, or no file of the project's own, so what it holds would not be counted`, `split it into files under ${BOUND / MIB} MB, each a file of the project's own, or take it out of the config's code and tests`);
+    texts[f] = text === null ? null : source(f, text);
   }
   // A runner can discover tests in languages the readers do not parse.
   const tests = new Set(listed(config.tests));
@@ -135,7 +140,7 @@ export function standingAt(commit, config) {
     let at = 0;
     for (const file of wanted.keys()) {
       const end = out.indexOf(10, at), bytes = Number(out.subarray(at, end).toString().split(" ")[2]);
-      texts[file] = out.subarray(end + 1, end + 1 + bytes).toString("utf8");
+      texts[file] = source(file, out.subarray(end + 1, end + 1 + bytes));
       at = end + 1 + bytes + 1;
     }
     return { texts, tests: new Set(ownStaged(config.tests).map(m => m[3])) };

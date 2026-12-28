@@ -228,8 +228,16 @@ the audit's reader judges the others. The time a user waits on gets its own meas
 reads; in C# what a file takes from another is read from its using directives alone. Of scripts that share one global space (no import, no
 export), it holds that each file adds at most one name there and no two declare the same. Of every file's comments, it counts the lines that mark a change. It never runs the code it
 reads, and never guesses: an import that leads nowhere it can tell and a file in another language are counted and said
-on every run, never failed; a file of JavaScript, TypeScript, C# or Python its grammar cannot read whole, and one of
+on every run, never failed; a file of JavaScript, TypeScript, Rust, C# or Python its grammar cannot read whole, and one of
 them past the size its reader takes or whose tree holds more nodes than it walks (`LARGEST` and `MOST_NODES` in `core/scripts/tree-walk.mjs`), is counted and said too, and one a pull request adds fails, saying its mend; the audit's reader holds
 all that code to these rules. A baseline names the readers whose finds it lists, so a reader that comes later turns nothing red: what
 stood is said until `--write` lists it. A project that has not written its config yet is held to the starter kit's own,
 with each pull request's base as its baseline, from the sync that brings the check.
+
+For Rust the check reads source functions in `.rs` files and closures with a block body, from the declaration
+through the closing brace. It counts `if`, loops, match arms and their guards, `&&` and `||`. A match adds one
+level of nesting. The same branch and nesting limits apply, with length advisory. It leaves out the configured
+tests and items directly marked `#[test]` or `#[cfg(test)]`. It reports unread files, including syntax newer than
+the installed grammar. It does not expand macros, choose build features, resolve imports, check boundaries or
+run a compiler or tests. Record existing breaches on unchanged source with `--write`, against the pull
+request's base (`SHAPE_BASE`).

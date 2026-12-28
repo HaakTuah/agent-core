@@ -17,9 +17,10 @@ loading.catch(() => {});
 port.on("message", async ({ url, name, args }) => {
   let reply;
   try {
-    const { parse } = await loading;
+    const { parse, prepare } = await loading;
+    if (name.grammar) await prepare(name.grammar);
     try {
-      const read = (await import(url))[name];
+      const read = (await import(url))[name.reader ?? name];
       reply = { result: read(parse, ...args) };
     // (a fault of the parser's own WebAssembly, as an abort a crafted file sets off, leaves it unable to read any file:
     // the thread is told to go, and the next call starts another)

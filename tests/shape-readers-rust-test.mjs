@@ -1,0 +1,94 @@
+// #3392, choice 030. Hold Rust source to the existing function marks and preserve gaps in coverage.
+import assert from "node:assert/strict";
+import { reading } from "../scripts/shape-readers.mjs";
+import { survey, verdict } from "../scripts/shape.mjs";
+import { cfg, config, ids, listed, mended } from "../scripts/shape-scratch.mjs";
+import { LARGEST, MOST_NODES } from "../scripts/tree-walk.mjs";
+
+const file = "src/lib.rs";
+const rust = text => reading(file, text);
+const sample = `trait Reader {
+    fn needed(&self);
+    fn ready(&self) -> bool { true }
+}
+impl Reader for Unit {
+    fn needed(&self) {
+        let s = r#"if false { fn fake() {} }"#;
+        // fn skip() { loop {} }
+        let c = '}';
+        let keep = |a, b| { if a && b { 1 } else { 0 } };
+        let plain = || true;
+        if let Some(x) = self.get() {
+            match x {
+                0 | 1 if self.ready() || plain() => {}
+                _ => for _ in 0..1 { loop { break; } }
+            }
+        } else if false { } else { while false {} }
+        fn local<'a>(s: &'a str) -> &'a str { s }
+    }
+}
+generate! { fn generated() {} }`;
+const read = rust(sample);
+assert.equal(read.reader, "rust-tree");
+assert.equal(read.imports, null);
+assert.deepEqual(read.functions.map(f => [f.name, f.line, f.lines, f.branches, f.depth]), [
+  ["ready", 3, 1, 0, 0], ["needed", 6, 14, 9, 4], ["keep", 10, 1, 2, 1], ["local", 18, 1, 0, 0],
+]);
+assert.deepEqual(rust(sample.replaceAll("\n", "\r\n")).functions.map(f => f.lines), [1, 14, 1, 1]);
+const branchy = (n = 16) => `fn work() { ${"if true {} ".repeat(n)}}`;
+const nested = "fn root() { if true { if true { if true { if true { if true {} } } } } }";
+const at = text => ({ [file]: text });
+const check = (now, before = {}, baseline = listed([])) => verdict({
+  config: cfg(), at: "checks/shape.json", self: "core/scripts/shape.mjs",
+  found: survey(now, cfg()), baselineText: baseline,
+  base: { name: "main", config: config(), baseline, standing: () => ({ texts: before }) },
+});
+const mixed = { ...at(branchy()), "src/b.rs": nested, "src/m.js": "export function js(){}", "src/broken.rs": "fn bad() {" };
+const partial = survey(mixed, cfg());
+assert.deepEqual(ids(partial), ["function: src/b.rs#root", "function: src/lib.rs#work", "lost: src/broken.rs"]);
+assert.equal(partial.read.functions, 3);
+assert.ok(partial.unsure.has(file));
+const failures = check(mixed).fail.flat().join("\n");
+assert.ok(mended(failures));
+assert.match(failures, /16 branch points/);
+assert.match(failures, /5 deep/);
+assert.match(failures, /Rust/);
+assert.match(failures, /broken\.rs/);
+assert.deepEqual(ids(survey(at(branchy(15)), cfg())), []);
+assert.deepEqual(ids(survey(at(branchy()), cfg(), new Set([file]))), []);
+assert.deepEqual(ids(survey(at(`#[test]\n${branchy()}\n#[cfg(test)] mod tests { ${nested} }`), cfg())), []);
+const inherited = check(at(branchy()), at(branchy()));
+assert.deepEqual(inherited.fail, []);
+assert.match(inherited.notes.join("\n"), /Rust/);
+assert.equal(check(at(branchy(17)), at(branchy())).fail.length, 1);
+const long = `fn work() {\n${"    // a reason\n".repeat(59)}}`;
+const advice = check(at(long));
+assert.deepEqual(advice.fail, []);
+assert.match(advice.warnings[0], /work.*61 lines/);
+assert.deepEqual(check(at("\n" + long), at(long)).warnings, []);
+assert.deepEqual(ids(survey(at(long), cfg())), []);
+assert.doesNotMatch(check({ "src/main.js": "export function run() {}" }).notes.join("\n"), /Rust/);
+
+// The grammar predates a valid use of raw as an identifier. Recovery cannot certify the file.
+for (const bad of ["fn f(raw:u32){let _ = &raw;}", "fn f() {", "fn broken(", "<b>markup</b>", "../lib.rs", " ".repeat(LARGEST.rust + 1)]) {
+  assert.equal(rust(bad).functions, null);
+}
+assert.deepEqual(rust("").functions, []);
+assert.equal(rust("fn f(){if let Some(x)=a && let Some(y)=b && x && y {}}").functions[0].branches, 4);
+assert.deepEqual(rust("impl A { fn run() {} } impl B { fn run() {} }").functions.map(f => f.owner), ["A", "B"]);
+assert.deepEqual(ids(survey(at(branchy().replace("work", "r#mod")), cfg())), ["function: src/lib.rs#r#mod"]);
+for (const value of [null, 1e50, {}]) assert.ok(rust(value).failure);
+assert.equal(rust("fn a() {}\0fn b() {}").functions, null);
+const { read: parseRust } = await import("../scripts/rust-functions.mjs");
+let deleted = false;
+assert.equal(parseRust((language, text, budget) => {
+  assert.equal(language, "rust");
+  assert.equal(text.length, LARGEST.rust);
+  assert.equal(budget, 1800);
+  return null;
+}, " ".repeat(LARGEST.rust)), null);
+assert.equal(parseRust(() => ({ rootNode: { descendantCount: MOST_NODES + 1 },
+  delete() { deleted = true; } }), "fn x() {}"), null);
+assert.ok(deleted);
+assert.equal(rust("fn next() {}").functions.length, 1);
+console.log("ok   Rust functions, control blocks, partial coverage, old allowances and advisory length");

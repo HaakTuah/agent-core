@@ -3,7 +3,7 @@
 // shape-survey.mjs, shape-files.mjs and shape-verdict.mjs.
 
 import { isObject, optional, refuse } from "./shape-config.mjs";
-import { FIRST_READS, READERS } from "./shape-readers.mjs";
+import { FIRST_READS, ALL_READERS as READERS, readersFor } from "./shape-readers.mjs";
 import { MOST_NODES } from "./tree-walk.mjs";
 
 // ---- the baseline ----
@@ -146,13 +146,21 @@ function places(prior, found, listed, quiet = null) {
   return { moves, standing, reserved };
 }
 
+// An unread Rust function can neither lend its entry nor be recorded as mended.
+export function unmeasuredRust(id, found) {
+  const rust = found.read?.rust;
+  if (!rust) return false;
+  const file = fileOf(id);
+  return rust.skipped.has(file) || (id.startsWith("function: ") && rust.lost.has(file));
+}
+
 // A function still in place and now under both limits cannot lend its entry
 // to a different function. A move leaves its old position vacant.
 export function available(listed, found, prior = null) {
   const b = { listed, grown: {} };
   if (prior && listed.size) moveSlots(b, places(declared(prior), found, listed, prior.quiet));
   const slots = b.listed;
-  return Object.assign(new Map([...slots].filter(([id]) => !found.quiet.has(id) && !slots.reserved?.has(id))), { standing: slots.standing });
+  return Object.assign(new Map([...slots].filter(([id]) => !found.quiet.has(id) && !slots.reserved?.has(id) && !unmeasuredRust(id, found))), { standing: slots.standing });
 }
 
 // A prior accepted source can outlive the edit that shifted the ordinals.
@@ -382,7 +390,7 @@ export function parseBaseline(text, at, restore, marks) {
 // Preserve the compact ids an older check expects. Record named containers,
 // literal suffixes and shifts from counting unlisted short neighbours.
 // An empty table says these positions are already known.
-export function written(listed, grown, audited, groups = []) {
+export function written(listed, grown, audited, groups = [], rust = false) {
   const slots = new Map(), functionPositions = [...listed.keys()].some(id => id.startsWith("function: ")) ? {} : undefined;
   const keys = new Set(groups.flatMap(g => g.ids.slice(0, g.marked.length)));
   for (const { ids, marked, stem, literal, owners } of groups) {
@@ -402,6 +410,6 @@ export function written(listed, grown, audited, groups = []) {
   }
   const table = { listed, grown };
   moveSlots(table, { moves: slots });
-  return JSON.stringify({ ...(audited ? { audited } : {}), functionPositions, reads: Object.keys(READERS),
+  return JSON.stringify({ ...(audited ? { audited } : {}), functionPositions, reads: readersFor(rust),
     ...(Object.keys(grown).length ? { grown: table.grown } : {}), listed: sorted(table.listed) }, null, 2) + "\n";
 }
