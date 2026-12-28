@@ -45,13 +45,13 @@ const rows = lock + mirror + local + `source = "${gitSource}"\ndependencies = ["
 const many = inspect({ "Cargo.toml": "[workspace]\nmembers=[]", "Cargo.lock": rows, "b/Cargo.toml": manifest, "b/Cargo.lock": lock.replace("= 4", "= 3") });
 assert.deepEqual(many.manifests, ["Cargo.toml", "b/Cargo.toml"]);
 assert.deepEqual(many.locks.map(l => l.lockPath), ["Cargo.lock", "b/Cargo.lock"]);
-assert.deepEqual(many.locks[0].packages.map(p => p.source), [null, registry, "sparse+https://mirror.example.invalid/index/", gitSource]);
-assert.deepEqual(many.locks[0].packages[1], { name: "cinder", version: "1.0.0", source: registry, checksum: digest, dependencies: [] });
-assert.deepEqual(many.locks[0].packages[3].dependencies, [`cinder 1.0.0 (${registry})`]);
-assert.equal(many.locks[1].packages.length, 2);
+assert.deepEqual(many.locks[0].rows.map(p => p.source), [null, registry, "sparse+https://mirror.example.invalid/index/", gitSource]);
+assert.deepEqual(many.locks[0].rows[1], { name: "cinder", version: "1.0.0", source: registry, checksum: digest, dependencies: [] });
+assert.deepEqual(many.locks[0].rows[3].dependencies, [`cinder 1.0.0 (${registry})`]);
+assert.equal(many.locks[1].rows.length, 2);
 assert.equal(many.unread.length, 0);
 const dup = fromLock(lock + publicRow);
-assert.equal(dup.locks[0].packages.length, 3);
+assert.equal(dup.locks[0].rows.length, 3);
 assert.match(dup.unread.join(" "), /duplicate/u);
 assert.doesNotMatch(cargoReports(many).join(" "), /example.invalid|cinder/u);
 assert.match(cargoReports(inspect({ "app/Cargo.toml": manifest })).join(" "), /no Cargo.lock/u);

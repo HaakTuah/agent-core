@@ -57,9 +57,9 @@ function readLock(file, data, result) {
   if (!Array.isArray(data.package) || !data.package.length) return "no locked package list";
   const seen = new Set();
   let malformed = 0, duplicate = 0;
-  const packages = data.package.map(packageRow);
-  result.locks.push({ lockPath: file, packages });
-  for (const [i, p] of packages.entries()) {
+  const rows = data.package.map(packageRow);
+  result.locks.push({ lockPath: file, rows });
+  for (const [i, p] of rows.entries()) {
     if (!p) { malformed ||= i + 1; continue; }
     const id = JSON.stringify([p.name, p.version, p.source]);
     if (seen.has(id)) duplicate ||= i + 1;
@@ -102,7 +102,7 @@ export function cargoInventory(tracked, read) {
 
 export function cargoReports({ manifests, locks, unread }) {
   if (!manifests.length && !locks.length && !unread.length) return [];
-  const reports = locks.map(l => `${label(l.lockPath)}: ${l.packages.length} locked rows (including any unread rows)`);
+  const reports = locks.map(l => `${label(l.lockPath)}: ${l.rows.length} locked rows (including any unread rows)`);
   const directories = new Set(locks.map(l => posix.dirname(l.lockPath)));
   for (const f of manifests) {
     if (!directories.has(posix.dirname(f))) reports.push(`${label(f)}: no adjacent lock read, workspace ownership unknown`);
