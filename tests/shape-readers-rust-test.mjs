@@ -285,6 +285,44 @@ for (const pattern of ["first", "_", "0 | 1", "item @ 1..=3"]) {
   }
   checkLists(local(binding(0, 16), binding(1, 15)), local(binding(1, 16)), false);
   checkLists(local(binding(0, 15), binding(1, 16)), local(binding(1, 16)), true);
+  // A predicate can itself contain closures, blocks or a second match.
+  // The operator, literal or parameter still belongs to its declaration.
+  const swap = (left, right, wrap) => {
+    const before = wrap(left(16), right(15));
+    checkLists(before, wrap(right(15), left(16)), true);
+    checkLists(before, wrap(right(16), left(15)), false);
+  };
+  for (const guard of [
+    i => "[0u8].into_iter().any(|a| a " + (i ? "!=" : "==") + " x)",
+    i => "[x].iter().any(|n| { *n == " + i + " })",
+    i => "match x { " + i + " => true, _ => false }",
+  ]) swap(n => sibling(guard(0), n), n => sibling(guard(1), n), match);
+  for (const value of [
+    i => "match 1 { " + i + " => 0, _ => 1 }",
+    i => "[1].into_iter().any(|x| { x == " + i + " })",
+  ]) swap(n => binding(value(0), n), n => binding(value(1), n), local);
+  const closure = args => n => "let f = |" + args + "| { " + "if true {} ".repeat(n) + "};";
+  swap(closure(""), closure("x: u8"), local);
+  const argument = arg => n => "Some(1).map(|" + arg + "| { " + "if true {} ".repeat(n) + "});";
+  swap(argument("x"), argument("y"), local);
+  const assigned = (...arms) => at("fn caller(v: Option<u8>) { let _ = match v { " + arms.join(", ") + ", _ => {} }; }");
+  swap(a, b, assigned);
+  checkLists(assigned(a(15), b(16)), assigned(b(16)), true);
+  checkLists(assigned(a(16), b(15)), assigned(b(16)), false);
+  checkLists(local(closure("")(17), closure("x: u8")(15)), local(closure("")(16), closure("x: u8")(14)), true);
+  const inner = n => "let _ = match 1 { x => { " + branchy(n) + " } };";
+  for (const [item, spare] of [
+    [n => binding(0, n), binding(0)],
+    [n => binding(0, n), binding(0).replace("{ ", "{ fn other() {} ")],
+    [inner, "let _ = match 2 { _ => {} };"],
+  ]) {
+    for (const withSpare of [n => local(item(n), spare), n => local(spare, item(n))]) {
+      checkLists(local(item(16)), withSpare(16), true);
+      checkLists(withSpare(16), local(item(16)), true);
+      checkLists(local(item(16)), withSpare(17), false);
+    }
+  }
+  checkLists(local(binding(0, 16), binding(0, 15)), local(binding(0, 16)), false);
   // Neither initializer changes when both local functions shrink.
   checkLists(local(binding(0, 17), binding(1, 15)), local(binding(0, 16), binding(1, 14)), true);
   // A last unmatched duplicate is not a unique move. A new declaration
