@@ -336,6 +336,12 @@ function reportedCounts(source, counts, legacy) {
 // Description checks also accept explicitly qualified selections and their historical
 // spelling. Neither can establish coverage of the intended session.
 export function observedLine(line, { includeSelections = false } = {}) {
+  return Boolean(parseObservation(line, includeSelections));
+}
+
+export const observedReading = line => parseObservation(line, false);
+
+function parseObservation(line, includeSelections) {
   if (line.length > 256) return false;
   const [title, list] = line.slice(0, -1).split("): ");
   const key = title + "):", source = headings.get(key);
@@ -346,5 +352,5 @@ export function observedLine(line, { includeSelections = false } = {}) {
     return [k, value === "unknown" ? null : Number(value)];
   }));
   if (!valid(counts) || render(source, counts, key) !== line) return false;
-  return reportedCounts(source, counts, key === historical(source));
+  return reportedCounts(source, counts, key === historical(source)) && { source, counts };
 }

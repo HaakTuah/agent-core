@@ -791,6 +791,12 @@
      each at most 10,000,000). Missing, repeated or invalid counts leave the answer intact and charge the request's
      bytes and output limit instead, so the cap is passed by one request's at most; hostile tests:
      `tests/model-check-test.mjs`.
+   - the optional daily export on stdin (`scripts/daily-cost.mjs`). Only supplied host records
+     and independent launcher evidence are compared. No fetch or storage. Only UTC day, fixed
+     terms and counts or ratios leave the reader. Limits: version 1, 4 MiB, 10 JSON levels,
+     10,000 repositories and rows combined, 140 characters per repository, 65,536 per body,
+     positive safe item and comment IDs and the launcher bounds below. No timed calls.
+     Hostile tests: `tests/daily-cost-test.mjs`.
    - one launcher report for `scripts/session-cost.mjs` (`scripts/current-usage.mjs`, `scripts/usage.mjs`).
      A native thread report or projected Claude SDK result matches the launcher's intended UUID.
      For SDK results, the projection reads only the result type, ID, model keys and token counters.
