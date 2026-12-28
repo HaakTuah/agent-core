@@ -3,6 +3,10 @@
    shape and refuse where it fails, as floor topic 5 asks, its hostile tests trying each case. Each answers in 5 s at
    most, as its hostile tests time it (`scripts/hostile.mjs`), and each JSON it parses is nested 200 deep at most
    (`scripts/guards.mjs`); its limits name what it reads beyond that.
+   - Rust update targets, pins and Dependabot settings (`scripts/rust-updates.mjs`,
+     `scripts/rust-versions.mjs`). Limits: 256 Rust paths of up to 256 characters each, one
+     byte to check a regular file, 16 KiB per toolchain, three version numbers of up to
+     five digits each, 256 KiB for Dependabot YAML version 2. Hostile tests: `tests/rust-updates-test.mjs`.
    - Node's release schedule and the least major in `.node-least` (`scripts/node-support.mjs`).
      Limits: one fixed public request without credentials or redirects, 4.5 s, 1 MiB decoded.
      One regular file up to 1 MiB, one positive major of up to 9 digits. Check that line's start, LTS

@@ -28,6 +28,7 @@ import { copyTree } from "./copy-tree.mjs";
 import { CORE } from "./core-address.mjs";
 import { MANIFEST, readCore } from "./core-path.mjs";
 import { readOwn } from "./own-read.mjs";
+import { rustAdvice } from "./rust-updates.mjs";
 import { differences, fresh, kind, mendOf } from "./fresh.mjs";
 import { projectNotes } from "./manifest-reads.mjs";
 import { headFrom } from "./own-head.mjs";
@@ -141,6 +142,7 @@ function steps(root, said) {
 function freshStart(root, said) {
   const p = project(root), k = kind(p);
   if (k.unread) return said.unread("a fresh start", `not compared, since ${k.unread}`);
+  for (const line of rustAdvice(k.o.rust)) said.work(line);
   for (const d of differences(p, fresh(p, undefined, { k }))) {
     const mend = mendOf(d);
     // (one it could not compare, its packages not installed say, it names so: not read, counted neither way)

@@ -62,7 +62,7 @@ const templates = [];
 const walk = dir => { for (const e of fs.readdirSync(path.join(root, TEMPLATES, dir), { withFileTypes: true })) e.isDirectory() ? walk(path.posix.join(dir, e.name)) : templates.push(path.posix.join(dir, e.name)); };
 walk("");
 ok(templates.every(t => t.endsWith(".tmpl")), "every file of the kit ends in .tmpl, so no tool or check takes one for the real thing", templates.filter(t => !t.endsWith(".tmpl")).join());
-const listed = new Set([...FILES.map(([t]) => t), "dependabot-npm.yml.tmpl", "dependabot-nuget.yml.tmpl", "workflows/nuget-paths.yml.tmpl"]);
+const listed = new Set([...FILES.map(([t]) => t), "dependabot-npm.yml.tmpl", "dependabot-nuget.yml.tmpl", "dependabot-rust.yml.tmpl", "workflows/nuget-paths.yml.tmpl"]);
 ok(templates.every(t => listed.has(t)) && [...listed].every(t => templates.includes(t)), "every template is listed in FILES, and every listed one is there", [...templates.filter(t => !listed.has(t)), ...[...listed].filter(t => !templates.includes(t))].join());
 ok(new Set(FILES.map(([, to]) => to)).size === FILES.length, "no two templates become the same file");
 
