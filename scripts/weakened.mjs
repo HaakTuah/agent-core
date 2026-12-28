@@ -10,7 +10,7 @@
 // and a line that only looks like one is listed too: the reviewer rules on it. An assertion spread over several lines
 // is read by the line that holds its call alone. Git and Node's own modules.
 // Last line: yes
-// Done: Identify changed tests under the base's policy for the description and test checks, or report an unread list.
+// Done: Require a description to name each configured test file deleted, losing assertion lines or gaining a skip.
 //
 //   node core/scripts/weakened.mjs                 each line, by its file, against where HEAD left origin/main
 //                                                  (with none, a merge commit against its first parent)
