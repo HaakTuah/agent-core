@@ -3,6 +3,10 @@
    shape and refuse where it fails, as floor topic 5 asks, its hostile tests trying each case. Each answers in 5 s at
    most, as its hostile tests time it (`scripts/hostile.mjs`), and each JSON it parses is nested 200 deep at most
    (`scripts/guards.mjs`); its limits name what it reads beyond that.
+   - Rust update targets, pins and Dependabot settings (`scripts/rust-updates.mjs`,
+     `scripts/rust-versions.mjs`). Limits: 256 Rust paths of up to 256 characters each, one
+     byte to check a regular file, 16 KiB per toolchain, three version numbers of up to
+     five digits each, 256 KiB for Dependabot YAML version 2. Hostile tests: `tests/rust-updates-test.mjs`.
    - Node's release schedule and the least major in `.node-least` (`scripts/node-support.mjs`).
      Limits: one fixed public request without credentials or redirects, 4.5 s, 1 MiB decoded.
      One regular file up to 1 MiB, one positive major of up to 9 digits. Check that line's start, LTS
@@ -401,6 +405,13 @@
      4,096 bytes per indexed link target, 1 MiB of the config, 256 MB of the compiler's report,
      180 s of its run, past which a copy is said not to be
      checked and the core fails; hostile tests: `tests/types-test.mjs`, `tests/kit-types-test.mjs`.
+   - Rust sources read for copies by `scripts/copies.mjs` and `scripts/copies-rust.mjs`.
+     limits: 1 MiB each for the starter template and the base's manifest.
+     `scripts/git-paths.mjs` checks the complete NUL-terminated UTF-8 listing before
+     counting paths. An uncertain list earns no Rust baseline. Git's candidate list is limited to 64 MiB
+     and tracked listings to 256 MiB. Both current and previous checks read at most
+     8 MiB per source and 256 MiB of code, counting aliases once. The sync reads the
+     verified check's counts. Hostile tests: `tests/copies-rust-test.mjs`.
    - the files an agent tool takes its instructions from (`GEMINI.md`, an entry file, each file of a tool's folders), as
      the work tree and a pull request's base hold them: read by the copies, pointer and entry-file checks
      (`scripts/copies.mjs`, `scripts/pointers.mjs`, through `scripts/rule-files.mjs`, and `scripts/entry-files.mjs`, an
@@ -609,7 +620,17 @@
      16 MiB, 10 seconds per Cargo Git call, 1 MiB per file and 16 MiB of Cargo lists including repeats,
      200 TOML levels, lock versions 3 and 4.
      Names up to 64 characters, versions and sources 2048, references 4096, display paths up to 1024.
-     Summarise unread evidence beyond five messages. hostile tests: `tests/cargo-inventory-test.mjs`.
+     Summarise unread evidence beyond five messages. `scripts/cargo-origins.mjs` reports up to five
+     locations per concern and counts the rest. Only list paths, positions and fixed categories
+     are displayed. Never follow or print declared sources. A 64-digit lowercase hexadecimal
+     checksum remains unverified. hostile tests: `tests/cargo-inventory-test.mjs`, `tests/cargo-origins-test.mjs`.
+   - Cargo source settings (`scripts/cargo-config.mjs`). The same committed inventory supplies
+     candidate `.cargo/config` and `.cargo/config.toml` paths for licence and sync reports.
+     Follow no links or directives and report no setting values. Effective settings, actual
+     build inputs and registry authenticity remain unverified.
+     limits: index with HEAD 512 MiB, Git tree 16 MiB, 10 seconds per Git call, 128 settings
+     paths, 1 MiB per UTF-8 blob, 4 MiB per settings batch including headers, 200 TOML levels.
+     Unread inputs stay visible. hostile tests: `tests/cargo-config-test.mjs`.
    - a project's build, package and workflow files: read by the licence, exact-versions, NuGet, workflow and agent-tools
      checks and the reader of where the tests run (`scripts/licences.mjs`, `scripts/exact-versions.mjs`,
      `scripts/nuget.mjs`, `scripts/workflows.mjs`, `scripts/agent-tools.mjs`, `scripts/runners.mjs`), the reader of a

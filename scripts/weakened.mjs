@@ -1,6 +1,6 @@
 // The tests a pull request edits (tasks/test-strength.md, "A test taken out or weakened is said"; #307): in each test file
-// it changes, each line that asserts (ASSERT) that it takes out or changes, and each line that skips a case or runs
-// one alone (SKIP) that it adds, read from git against the pull request's base (a merge commit's first parent, or
+// it changes, the assertion lines removed or changed and the lines added that skip a case or run one alone.
+// Read them from Git against the pull request's base (a merge commit's first parent, or
 // where the checkout is a branch head, where it left the base branch), each file on its own and as text, whatever its attributes say. A test file is one the *shape check*'s config names under "tests",
 // the manifest and the config read as the base holds them, so that a pull request does not set either for itself. It
 // lists each such line for the reviewer, who rules on each. Where a file is left with fewer lines that assert than it
@@ -9,6 +9,8 @@
 // assertion only changed, which may be made stricter, is listed and asks nothing. A line is matched by its pattern,
 // and a line that only looks like one is listed too: the reviewer rules on it. An assertion spread over several lines
 // is read by the line that holds its call alone. Git and Node's own modules.
+// Last line: yes
+// Done: Require a description to name each configured test file deleted, losing assertion lines or gaining a skip.
 //
 //   node core/scripts/weakened.mjs                 each line, by its file, against where HEAD left origin/main
 //                                                  (with none, a merge commit against its first parent)
@@ -46,18 +48,43 @@ export const skipOf = l => SKIP.exec(l.slice(0, LONG))?.[0] ?? null;
 // A line that prints the mark of a case that did not run, the opening of a string (tasks/test-writing.md, "A test that did not
 // run is counted as not run"; #2019, point 1), read as a skip is.
 const SAID = new RegExp(`["'\`]${NOT_RUN}`, "u");
-const asserts = l => ASSERT.test(l.slice(0, LONG)), skips = l => skipOf(l) !== null || SAID.test(l.slice(0, LONG));
+
+// Git gives this check fragments, including where no parser is installed. In .rs files also recognise
+// the three macro delimiters and direct outer and inner ignore attributes. Allow Rust whitespace and
+// ordinary inline block comments between tokens. Nested comments, split marks and cfg_attr need review.
+const RUST_ASSERT = /(?<!\p{XID_Continue})(?:debug_)?assert(?:_eq|_ne|_matches)?\p{Pattern_White_Space}*!\p{Pattern_White_Space}*[([{]/u;
+const RUST_IGNORE = /#\p{Pattern_White_Space}*(?:!\p{Pattern_White_Space}*)?\[\p{Pattern_White_Space}*(?:r#)?ignore(?!\p{XID_Continue})/u;
+function rustMark(text, pattern) {
+  if (pattern.test(text)) return true;
+  if (!text.includes("/*")) return false;
+  // Pair each close with the nearest opener. An earlier opener may be part of a string.
+  let open = -1, start = 0, spaced = "";
+  for (const mark of text.matchAll(/\/\*|\*\//gu)) {
+    if (mark[0] === "/*") open = mark.index;
+    else if (open >= 0) {
+      spaced += text.slice(start, open) + " ";
+      start = mark.index + 2;
+      open = -1;
+    }
+  }
+  return pattern.test(spaced + text.slice(start));
+}
 
 // What a diff (git diff -U0) does to the tests: [{ file, asserts, skips, weaker, deleted? }], `asserts` the lines that
 // assert it takes out or changes, `skips` the lines that skip it adds, `weaker` where the file is deleted, left with
 // fewer lines that assert, or gains a skip; a file named only where it is deleted or holds one of them.
-export function weakened(diff) {
+export function weakened(diff, literalFile = null) {
   const files = [];
   let at = null;
   for (const line of String(diff ?? "").split("\n")) {
     // (a file's name from its header, "diff --git a/<it> b/<it>" with no rename, so a file deleted is named too)
     // (a name git quotes is no header this reads by its name: testsChanged() gives each file its name from git's list)
-    if (line.startsWith("diff --git ")) { const header = /^diff --git a\/(.+?) b\/(.+)$/u.exec(line); at = { file: header?.[2] ?? null, gone: [], added: [], deleted: false, body: false }; files.push(at); continue; }
+    if (line.startsWith("diff --git ")) {
+      const file = literalFile ?? /^diff --git a\/(.+?) b\/(.+)$/u.exec(line)?.[2] ?? null;
+      at = { file, gone: [], added: [], deleted: false, body: false };
+      files.push(at);
+      continue;
+    }
     if (!at || /^(?:---|\+\+\+) /u.test(line)) continue;
     // (a file the pull request deletes is weaker whatever it held: a test with no line a pattern reads tests all the same)
     if (!at.body && /^deleted file mode /u.test(line)) { at.deleted = true; continue; }
@@ -66,6 +93,15 @@ export function weakened(diff) {
     else if (line.startsWith("+")) at.added.push(line.slice(1));
   }
   return files.map(f => {
+    const rust = f.file?.slice(-3).toLowerCase() === ".rs";
+    const asserts = line => {
+      const text = line.slice(0, LONG);
+      return ASSERT.test(text) || (rust && rustMark(text, RUST_ASSERT));
+    };
+    const skips = line => {
+      const text = line.slice(0, LONG);
+      return skipOf(text) !== null || SAID.test(text) || (rust && rustMark(text, RUST_IGNORE));
+    };
     // (a line taken out and added again as it was, moved, is neither: each added once cancels one taken out, and no more)
     const unmatched = (lines, against) => { const left = new Map(); for (const l of against) left.set(l.trim(), (left.get(l.trim()) ?? 0) + 1); return lines.filter(l => { const n = left.get(l.trim()) ?? 0; if (n) left.set(l.trim(), n - 1); return !n; }); };
     const out = unmatched(f.gone, f.added).filter(asserts), skipped = unmatched(f.added, f.gone).filter(skips);
@@ -147,7 +183,7 @@ export function testsChanged(dir = ".", base = "HEAD^1", config = configAt(dir, 
   for (const file of names) {
     const diff = git("diff", "-U0", "--text", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", base, "HEAD", "--", `:(literal)${file}`);
     if (diff === null) return null;
-    found.push(...weakened(diff).map(f => ({ ...f, file })));
+    found.push(...weakened(diff, file));
   }
   return found;
 }
