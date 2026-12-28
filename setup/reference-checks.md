@@ -170,15 +170,16 @@ without `noise`, `target`, `mode` or `grown`.
 
 ## Tests and their cost
 
-- **The tests' strength:** `strength.mjs`, a step of the project's own job that runs its tests, with
-  `STRENGTH_BASE` the pull request's base: it runs the project's mutation tool (the *mutation tool*, its own or
-  one of the core's list, writing the report `strength-report.mjs` sets out for any tool) on the lines the pull
-  request changes and shows how many faults put in on purpose a test caught; once a whole run at an audit has
-  written its baseline, beside the shape check's, a fault that survives there unlisted fails; where the row names
-  no tool, it says that it reads no report and measures nothing (`tasks/code-shape.md`). For code run by Node with tests that are files run by `node`, or by the project's own
-  vitest (`--runner vitest`), `stryker.mjs` runs Stryker as such a tool, installed from a lock file of the project's
-  (the core's own, in `tests/mutation/`). For the audit's test record, add `--every` to the command for tests
-  run by Node. A completed run names every test that caught each fault. Vitest cannot use this option.
+- **Test strength** (`tasks/test-strength.md`). In the test job, set `STRENGTH_BASE` to the pull request's
+  base. `strength.mjs` runs the manifest's *mutation tool* on changed lines and reports how many
+  faults the tests caught. After a whole run at audit writes the baseline beside the shape check's,
+  an unlisted survivor fails. With no tool, the check says it read no report and measured nothing.
+  A project tool can supply the format in `strength-report.mjs`.
+  - `stryker.mjs` runs Stryker from the project's lock (here, in `tests/mutation/`) for JavaScript
+    and TypeScript. Use `--runner vitest` for Vitest. Only tests run by Node support the audit's
+    `--every` option, which names each test that caught a fault on a completed run.
+  - The core lists no Rust mutation tool. The kit cannot tell from file paths whether inline
+    or documentation tests exist. Sync reports the gap even when Stryker covers other code.
 - **What the tests cost** (`tasks/tests.md`, `tasks/test-runs.md`, `tasks/test-writing.md`): `select.mjs`, a step of the same job before the tests, with
   `SELECT_BASE` set to the pull request's base, selects the tests the change can reach and always includes the
   project's proof. Pull requests, including reruns without a base, need a complete checkout. A tracked path

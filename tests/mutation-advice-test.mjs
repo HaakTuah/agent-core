@@ -212,4 +212,65 @@ ok(suggested(wrote) && wrote.out.includes("node lib/core/scripts/strength.mjs wi
   && fs.readFileSync(path.join(dir, "checks/sizes.json"), "utf8") === sizes
   && JSON.parse(fs.readFileSync(path.join(dir, "chosen.json"), "utf8")).skip.join() === "checks/mutation/package-lock.json",
   "the writer uses the verified manifest for size marks even if a second inventory would give a partial reply");
+
+// A test path cannot tell us about inline tests. The tool row and sync report
+// have different jobs when a project already has a command (#3392).
+const sample = fresh("strength"), retryRust = () => run(sample, tool, "--write");
+const place = (file, value) => fs.writeFileSync(path.join(sample, file), value);
+const row = () => fs.readFileSync(path.join(sample, manifest), "utf8");
+const gap = () => notDone(sample, steps).nothing.find(n => n.script === "scripts/strength.mjs");
+const start = header("vendor/core/");
+place(manifest, start + starterRow("vendor/core/"));
+fs.mkdirSync(path.join(sample, "checks"));
+const template = JSON.parse(fs.readFileSync(path.join(core, "setup/template/shape.json.tmpl"), "utf8"));
+const narrow = (code, tests = template.tests) => place("checks/shape.json", JSON.stringify({ ...template, code, tests }));
+narrow(template.code);
+place("lib.rs", "/// ```\n/// assert!(sample::on());\n/// ```\npub fn on() -> bool { true }\n#[test] fn check() { assert!(on()); }");
+ok(/Rust.*vendor\/core\/scripts\/strength-report/iu.test(gap()?.why), "the old generated default already discloses the Rust gap at sync");
+const inline = retryRust(), generated = row();
+ok(inline.status === 0 && !/no tests\./u.test(inline.out) && /`none`.*inline Rust.*documentation/iu.test(generated)
+  && generated.includes("node vendor/core/scripts/mutation-tools.mjs --write") && fillable(generated)
+  && retryRust().status === 0 && row() === generated, "the template reason upgrades without denying inline or documentation tests", inline.out);
+const ownerReason = generated.replace(/ \|$/u, " by owner choice |");
+place(manifest, ownerReason);
+place("client.js", "export const a = 1;");
+place("check.test.js", "import './client.js';");
+ok(!fillable(ownerReason) && !/Rust/u.test(gap()?.why) && retryRust().status === 0 && row() === ownerReason, "a similar owner reason stays");
+place(manifest, generated);
+ok(retryRust().status === 0 && /1 file each/u.test(row()), "a tie still names no tool");
+place("api.ts", "export const b = 2;");
+ok(suggested(retryRust()) && row().includes(".rs code not measured"), "JavaScript and TypeScript still lead together");
+const mixed = row(), lockless = gap();
+ok(!lockless?.partial && /holds no lock file.*Rust/u.test(lockless?.why), "a missing lock stays visible alongside the Rust gap", lockless?.why);
+place("checks/mutation/package-lock.json", "{}");
+const report = gap();
+ok(report?.partial && /Stryker.*Rust.*strength-report\.mjs/u.test(report.why), "sync states which strength is missing and how to supply it", report?.why);
+place(manifest, mixed.replace("; its .rs code not measured", ""));
+const earlier = row();
+place("only.test.rs", "#[test] fn check() { assert!(sample::on()); }");
+narrow(["client.js"], ["only.test.rs"]);
+const rustOnlyTests = gap();
+ok(rustOnlyTests && !rustOnlyTests.partial && /no .*test files/iu.test(rustOnlyTests.why),
+  "a Rust test path cannot give the Stryker command credit for testing JavaScript", rustOnlyTests?.why);
+narrow(["absent/"]);
+ok(/no file.*Rust/u.test(gap()?.why), "a config that omits all code still names the Rust gap");
+narrow(["client.js"]);
+ok(gap()?.partial && retryRust().status === 0 && row() === earlier, "a narrower config and a previous command cannot hide Rust or replace that command");
+place("checks/shape.json", "{broken");
+ok(/config.*Rust/iu.test(gap()?.why), "a broken config cannot give Stryker credit for Rust");
+narrow(["client.js"]);
+git(sample, "add", "client.js", "check.test.js");
+fs.unlinkSync(path.join(sample, "client.js"));
+ok(/no .*source files/iu.test(gap()?.why), "a missing JavaScript file in the index is no match on disk");
+place("client.js", "export const a = 1;");
+narrow(["lib.rs"]);
+const only = gap();
+ok(only && !only.partial && /Rust/u.test(only.why), "a stale Stryker row cannot get credit for Rust alone", only?.why);
+place(manifest, start + localCommand);
+ok(!gap() && retryRust().status === 0 && row() === start + localCommand, "the project tool decides which languages it measures");
+fs.mkdirSync(path.join(sample, "vendor/core"), { recursive: true });
+for (const f of ["lib.rs", "only.test.rs"]) fs.renameSync(path.join(sample, f), path.join(sample, "vendor/core", f));
+narrow(["client.js"]);
+place(manifest, earlier);
+ok(!gap(), "Rust inside a relocated copy leaves the JavaScript control unchanged");
 done("mutation tool advice");
