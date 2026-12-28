@@ -68,6 +68,7 @@ Each issue in a row gets its own PR.
 |#1046|rule builder|#2463|
 |#1052|rule builder|after #1046|
 |#1185|rule builder|#1052|
+|#2131|rule builder||
 
 ### Hooks, guards and the floor
 
@@ -80,12 +81,14 @@ Each issue in a row gets its own PR.
 | #1758 | strongest builder at high; a step a PR, in order; pair | |
 | #204 | builder; it changes what a builder and the orchestrator read at their start | |
 | #1822, #2224 | rule builder; pair | |
+|#1208|rule builder, comparison only||
 
 ### Reviews, lanes and the adviser
 
 |Issue|Who|Waits on|
 |---|---|---|
-| #2043, its note's row "Stop paying for finished reviews" | rule builder | |
+|#3393|rule builder||
+|#2130, point 2|rule builder, point 1 with #1185||
 | #2336, #2338, #2337 | rule builder | |
 |#2278, #2371, #2387, #2411, #2043's four rows|rule builder||
 |#1011, #1548's 4, 7, 9 and 16, #2428's last point|rule builder|#1548: #2391, #2411|
@@ -101,7 +104,6 @@ Each issue in a row gets its own PR.
 | Issue | Who | Waits on |
 | --- | --- | --- |
 | #812 | middle builder for a test rework | |
-| #593, points 6, 7 widened, 10 and 11 | rule builder | #593's points 1 to 3 |
 | #308, #457 | rule builder | |
 | #355 | builder | |
 | #542, point 5 | rule builder | #457 |
