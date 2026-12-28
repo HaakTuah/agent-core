@@ -16,7 +16,7 @@ one declared entrance.
 
 - **Never worse.** By default a pull request that adds a breach of a rule below fails, in every project, and its
   session mends it there. What stood before the check read it is listed in the check's baseline and never fails: a
-  listed function may shrink and may not grow, and a listed import may go. The baseline shrinks freely
+  listed function keeps its branching and nesting allowances, and a listed import may go. The baseline shrinks freely
   (`--write`): a pull request that only improves on it passes, never one that makes anything worse, the check
   printing what the lowered baseline leaves out, which the next pull request that changes the baseline, or a
   cleaning task, writes whole, since improving pull requests that each rewrote the one baseline
@@ -24,7 +24,7 @@ one declared entrance.
   entry joins it in two cases only: the check reads more than it did (a system named, a mark lowered, the first
   baseline), where the base branch held the breach already; or there was no other way, where the baseline gives the
   entry's reason under "grown", the pull request gives it too, and a fresh session says there that it found no other
-  way. A mark rises the same way. It does not mean that code which stands is rewritten on demand: the baseline is a
+  way. A mark rises the same way. Nothing changes it. It does not mean that code which stands is rewritten on demand: the baseline is a
   debt, worked down by tasks (`tasks/cleaning.md`), and no project is asked to rewrite. Reason: the rules are there
   for a reason, and one earns from them only where they cannot slip. Held by the shape check, which reads the baseline
   against the pull request's base, and by the reviews for the reason given (`roles/shared/review-guidelines.md`).
@@ -124,14 +124,16 @@ one declared entrance.
   nor the line where the project names one system only. Reason: a task that opens only the systems it names stays apart
   from the lanes beside it. Held in part by `core/scripts/reading.mjs` with `--issue` and `--changed` together.
   It reports changed systems against the line's comma-separated names. The review reads the reason.
-- **A function is held to three marks:** its lines, how deep its blocks nest, and how often it branches, where each
-  `if`, loop, `case` and `catch` counts, and each and, or and choice within a line. The first guesses are 60 lines, 4
-  deep and 15 branch points, which use tunes in the config's "marks". The trigger is a new function past a mark, or a
-  listed one that grows: the check fails it, and its builder splits it by what it does. It does not mean that tests are
-  held to the marks, nor that the numbers are the aim: file size was held, and files became small while staying one
-  piece, so the checks read what depends on what and the audit's reader judges what no number shows. Reason: on 15
-  November 2026 three codebases held 19, 54 and 79 functions with more than 30 branch points, the worst in the files
-  changed most. Held by the shape check.
+- **A function is held to three marks.** Only branching and nesting can block a change. By default
+  the limits are 15 branch points and 4 blocks deep. Count each `if`, loop, `case`, `catch`
+  and each logical AND, logical OR and conditional choice within a line. For a new breach or
+  growth past both the limit and the listed value, the check fails and the builder splits
+  the function by what it does.
+  The check warns when a changed function exceeds 60 lines. Keep it together if clearer.
+  Length alone never requires an edit, explanation or baseline entry. Projects tune the marks
+  in the config. Tests are exempt. Nothing changes it.
+  Reason: branching complicates decisions, but a useful comment alone can add a line.
+  Held by the shape check for the functions it reads.
 - **No layer without a second use** (#310, point 4). By default code takes no interface, abstract base or layer of
   indirection with a single implementation, save at a declared boundary: a system's entrance or a boundary with a
   contract, such as one between repositories or processes (#310, point 2). Nothing changes it. The trigger is a second

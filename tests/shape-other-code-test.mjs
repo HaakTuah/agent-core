@@ -45,7 +45,7 @@ const large = [
   [{ "src/a.py": `from ${Array(32500).fill("a").join(".")} import ${Array(32500).fill("b").join(", ")}\n` }, f => f.read.nowhere === 1],
 ];
 ok(large.every(([texts, holds]) => holds(survey(texts, cfg({})))), "a large file of each kind of import is read in time, in step with its size, and what it holds still counted");
-const pyLong = (name, lines) => `def ${name}(n):\n${"    n += 1\n".repeat(lines - 2)}    return random.randint(1, n)\n`;
+const pyLong = (name, lines) => `def ${name}(n):\n${"    if n: n += 1\n".repeat(lines - 2)}    return random.randint(1, n)\n`;
 found = survey({
   "pyproject.toml": '[project]\nname = "game"\ndependencies = ["requests>=2"]\n[project.optional-dependencies]\ndev = ["pytest"]\n',
   "game/__init__.py": "",

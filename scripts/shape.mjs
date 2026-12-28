@@ -1,7 +1,7 @@
 // The shape check (tasks/code-shape.md; core archive 226; #246), for every project that takes the core: how its code
 // is put together may not get worse. It reads the project's JavaScript and TypeScript (JSX among them), C# and Python,
 // each with its reader (shape-readers.mjs, beside this file), and fails what is new of:
-//   - a function past a mark ("marks": its lines, how deep its blocks nest, how often it branches), tests left out;
+//   - a function past a nesting or branching limit (length is advisory), tests left out;
 //   - an import from one system into another that it does not declare it uses ("systems", each with its "paths", the
 //     systems it "uses", its "entrance", its "domain" and the packages it "wraps");
 //   - a direct raw input call (shape-input.mjs) outside its system's named entrance, tests left out;
@@ -19,7 +19,7 @@
 // Done: Reject new shape breaches, unsupported baseline changes and, against SHAPE_BASE, failures
 // of the report, score and file checks for a new audit in audit-record.mjs.
 // What stood before is in the baseline ("baseline", a file the project keeps), and never fails: a listed function may
-// shrink and may not grow, and a listed import may go. The baseline only shrinks: against the branch a pull request
+// keep its branching and nesting allowances, and a listed import may go. The baseline only shrinks: against the branch a pull request
 // merges into (SHAPE_BASE, set by the workflow) an entry may join only where it stood on that branch already, as this
 // config reads that branch's code (the check reads more: a system named, a mark lowered, the first baseline), or
 // where the baseline gives its reason under "grown", as a raised mark's is given, which the reviews read
@@ -27,7 +27,7 @@
 // link. What a change to the config itself makes the check read (a use declared, a folder left out) no rule here
 // judges, since none could without guessing what was meant: the config is a protected file, and the reviews read
 // its change (floor rule 3). An entry that is gone is taken out with --write, which lowers the
-// numbers that fell too. A pull request that only improves on the baseline passes and says what --write would take
+// limits that fell too. A pull request that only improves on the baseline passes and says what --write would take
 // out, which the next pull request that changes the baseline, or a cleaning task, writes; one that changes the
 // baseline and leaves such an entry standing fails, so the baseline it writes lists the debt as it is (#750, point
 // 5: improving pull requests had to rewrite this shared file, and collided); until it is written, an entry the base's
@@ -83,14 +83,15 @@
 // Run from the project's root, by the copies workflow (.github/workflows/copies.yml) on every pull request; in the
 // core by its size workflow. Reads only, but for the baseline it writes when told; git and Node's own modules.
 import { isObject, KIT, parseConfig, refuse, Refused, TEMPLATE, unchecked } from "./shape-config.mjs";
+import { isDeepStrictEqual } from "node:util";
 import { auditRecord } from "./audit-record.mjs";
 import { spawnSync } from "node:child_process";
 import { logged, loggedAlone, opener, reportRules, withoutMark } from "./guards.mjs";
 import fs from "node:fs";
 import { BOUND, git, noteScan, notLinked, offBy, rowNames, standing, standingAt, tolerant, where } from "./shape-files.mjs";
 import path from "node:path";
-import { numbersOf, parseBaseline, readerOf, said, unclaimed, unclaimedOf, written } from "./shape-baseline.mjs";
-import { byKind, plural, readAt, thenOf, verdict } from "./shape-verdict.mjs";
+import { align, available, numbersOf, parseBaseline, readerOf, said, unclaimed, unclaimedOf, written } from "./shape-baseline.mjs";
+import { byKind, lengthAdvice, missingPrior, plural, readAt, sameConfig, thenOf, verdict } from "./shape-verdict.mjs";
 import { bothSignals } from "./core-both.mjs";
 import { coreItself, manifestRead, manifestText } from "./core-path.mjs";
 import { andHidden } from "./hidden.mjs";
@@ -152,10 +153,10 @@ function suite(config, at, self, [name, ...rest]) {
   return 0;
 }
 
-function first(config, at, self, numbers) {
+function first(config, at, self, numbers, _base, found) {
   if (fs.existsSync(notLinked(config.baseline))) refuse(`${config.baseline} exists, and --first writes only a project's first baseline`, `run node ${self} ${at} to check, or with --write to lower the baseline`);
   stepOutput.mkdirSync(path.dirname(config.baseline), { recursive: true });
-  stepOutput.writeFileSync(config.baseline, written(numbers, {}, null));
+  stepOutput.writeFileSync(config.baseline, written(numbers, {}, null, found.slots));
   console.log(`${config.baseline}: the first baseline, ${plural(numbers.size, "entry", "entries")} that stand today, to be cleaned over time`);
   noteScan(config.baseline);
   return 0;
@@ -169,15 +170,18 @@ function first(config, at, self, numbers) {
 // What a reader the old baseline did not list finds joins it too: what stood when the check came to read it.
 function write(config, at, self, numbers, base, found, named) {
   const text = readOwn(notLinked(config.baseline), { bound: BOUND });
-  const old = parseBaseline(text, config.baseline, `write it again from what stands (delete it, then node ${self} ${at} --first), in a pull request the reviews read`);
+  const old = parseBaseline(text, config.baseline, `write it again from what stands (delete it, then node ${self} ${at} --first), in a pull request the reviews read`, config.marks);
   const reads = new Set(old.reads);
   const there = base && readAt(toldOf(base, named, config), config);
-  let joins = unclaimed(numbers, there ? thenOf(there, old, text, config).covers : old.listed, config.marks).filter(id => reads.has(readerOf(id, found.readers)));
-  if (there && joins.length) joins = unclaimedOf(joins, numbers, there.stood(), config.marks);
+  if (!there) align(old, found, () => previousSource(config, at, text, found));
+  let joins = unclaimed(numbers, there ? thenOf(there, old, text, config, found).covers : available(old.listed, found), config.marks).filter(id => reads.has(readerOf(id, found.readers)));
+  const unknown = there ? [] : missingPrior(old, joins, numbers);
+  if (unknown.length) return failures(unknown);
+  if (there && joins.length) joins = unclaimedOf(joins, numbers, available(there.stood(), found, there.found()), config.marks);
   joins = new Set(joins);
   const kept = new Map([...numbers].filter(([id]) => !joins.has(id) || said(old.grown, id)));
   const grown = Object.fromEntries(Object.entries(old.grown).filter(([id]) => kept.has(id) || id.startsWith("mark: ")));
-  stepOutput.writeFileSync(config.baseline, written(kept, grown, old.audited));
+  stepOutput.writeFileSync(config.baseline, written(kept, grown, old.audited, found.slots));
   console.log(`${config.baseline}: ${plural(kept.size, "entry", "entries")} listed, ${old.listed.size} before`);
   if ([...kept.keys()].some(id => !old.listed.has(id))) noteScan(config.baseline);
   return 0;
@@ -253,7 +257,9 @@ function unwritten(self, base) {
   if (!base) { console.log(`ok   ${yet}, and there is no base to compare with: nothing was held`); return 0; }
   const found = readCurrent(config);
   const current = new Map([...found.entries].map(([id, e]) => [id, e.n]));
-  const news = unclaimed(current, readAt({ standing: () => standingAt(base.name, config) }, config).stood(), config.marks);
+  const before = readAt({ standing: () => standingAt(base.name, config) }, config);
+  warn(lengthAdvice(found, before, config));
+  const news = unclaimed(current, available(before.stood(), found, before.found()), config.marks);
   const fail = byKind(news, found, current, config, `; a file of tests is not held to the marks once the project's own config names it under "tests"`);
   if (fail.length) return failures(fail);
   console.log(`ok   nothing new in how the code is put together against ${base.name}, by the starter kit's config: ${yet}`);
@@ -274,15 +280,44 @@ function baseFiles(base, named) {
 // this config reads them, or (`own`) as another does.
 const toldOf = (base, named, config) => base && { name: base.name, ...baseFiles(base, named), standing: () => standingAt(base.name, config), own: other => standingAt(base.name, other) };
 
+// Local advice can use the last commit without treating it as the PR base.
+function localBase(config, found) {
+  if (!found.long.size) return null;
+  const last = tolerant(() => standingAt("HEAD", config));
+  return last && readAt({ standing: () => last }, config);
+}
+
+// A baseless push normally has the first parent. A local edit has HEAD.
+// Use only an unchanged configuration and listing to settle ambiguous old
+// ordinals. In a shallow checkout there may be no additional evidence.
+function previousSource(config, at, text, found, head = null) {
+  const last = head?.standing() ?? tolerant(() => standingAt("HEAD", config));
+  if (!last) return null;
+  const rev = isDeepStrictEqual(last.texts, found.texts) ? "HEAD^1" : "HEAD";
+  const show = file => tolerant(() => git(["show", rev + ":" + file], { maxBuffer: BOUND }));
+  if (show(config.baseline) !== text || !tolerant(() => sameConfig(parseConfig(show(at), at), config))) return null;
+  if (rev === "HEAD" && head) return head.found();
+  const prior = rev === "HEAD" ? last : tolerant(() => standingAt(rev, config));
+  return prior && survey(prior.texts, config, prior.tests);
+}
+
+function warn(warnings) {
+  for (const warning of warnings.slice(0, 20)) console.log(opener("warning") + logged(warning));
+  if (warnings.length > 20) console.log(`note ${warnings.length - 20} more changed functions above the advisory length mark`);
+}
+
 function check(config, at, self, found, base, named) {
   if (!fs.existsSync(notLinked(config.baseline))) refuse(`there is no baseline at ${config.baseline}`, `write the project's first with node ${self} ${at} --first, and commit it`);
   const baselineText = readOwn(config.baseline, { bound: BOUND });
   const then = toldOf(base, named, config);
-  const v = verdict({ config, at, self, found, baselineText, base: then });
+  const local = then ? null : localBase(config, found);
+  const previous = () => previousSource(config, at, baselineText, found, local);
+  const v = verdict({ config, at, self, found, baselineText, base: then, previous });
   const audit = auditRecord(config, then, baselineText, () => {
     const manifest = rulesManifest();
     return { manifest, rules: manifest ?? andHidden(".", "AGENTS.md", manifestText("AGENTS.md"), manifestText) };
   });
+  warn(then ? v.warnings : lengthAdvice(found, local, config));
   if (audit.note) console.log(`note ${logged(audit.note)}`);
   if (audit.fail) v.fail.push(Object.assign([audit.fail], { kind: "audit" }));
   for (const note of v.notes) console.log(`note ${logged(note)}`);

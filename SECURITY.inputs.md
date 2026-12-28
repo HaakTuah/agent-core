@@ -97,7 +97,9 @@
      `scripts/shape-files.mjs`, a link or what lies under one as no file, and each file of code by its reader through
      `scripts/shape-readers.mjs`: `scripts/code-shape.mjs`, `scripts/shape-csharp.mjs` and `scripts/shape-python.mjs`,
      and on the parser `scripts/javascript-functions.mjs`, `scripts/csharp-tree.mjs` and `scripts/python-tree.mjs`,
-     none of it run, and on a new audit its dated report through `scripts/audit-record.mjs`,
+     none of it run. For ambiguous old function records without a PR base it can also
+     compare HEAD or its first parent through the same file reader, with unchanged config
+     and baseline (64 MiB each). On a new audit it reads its dated report through `scripts/audit-record.mjs`,
      as text only), the strength check's extra trials in the core (`scripts/strength.mjs` with
      `scripts/strength-cases.mjs` and `scripts/strength-branches.mjs`, which read changed JavaScript and workflow
      lines, changing a workflow only for the two named tests that read it as text and still match the base),
@@ -350,6 +352,12 @@
      999,999,999 or a mergeable no true, false or null, is refused and the push read there, never left to a pull
      request; limits: 1 MB of each answer, nested 200 deep, 15 s a call, 6 tries 4 s apart, the job's 5 minutes; hostile tests:
      `tests/personal-terms-test.mjs`.
+   - the shape baseline and configuration at and since the last audit, for the scheduled look
+     (`scripts/dose-history.mjs`, `scripts/dose.mjs`). Limits: 500 first parents plus one boundary,
+     32 changes to the two paths, 1 MiB per configuration, 16 MiB per baseline and 32 MiB of
+     baseline contents in total. Only regular Git blobs. Up to 1 MiB per listing and a 5 s
+     budget for Git calls. Missing or incomparable evidence leaves an open audit alone and
+     keeps the owner reminder when due. Hostile tests: `tests/dose-test.mjs`.
    - a project's configs of the core's checks, its manifest, its `SECURITY.md` and the optional
      SECURITY.inputs.md named under rule 5: read by the copies, shape, size,
      licence and manifest checks (`scripts/copies.mjs`, `scripts/shape.mjs`, `scripts/size.mjs`,
@@ -361,6 +369,9 @@
      The audit reads up to 1 MiB per rule file (`scripts/own-read.mjs`) and reports unavailable references.
      For both readers the separate list is one regular file at the root listed by Git, never a link
      (`scripts/own-files.mjs`, `scripts/step-checks-hostile.mjs`).
+     The shape baseline accepts at most one source position per listed function, in order and
+     up to the 250,000-node parser limit (`scripts/shape-baseline.mjs`, 64 MiB for the shape
+     check and 16 MiB for the dose). Hostile tests: `tests/shape-length-test.mjs`.
      No further count limit on a project's own configs. The readers' hostile tests: `tests/test-record-test.mjs`,
      `tests/hostile-configs-copies-test.mjs`, `tests/hostile-configs-reading-size-test.mjs`,
      `tests/hostile-configs-shape-test.mjs`, `tests/hostile-configs-size-test.mjs`,

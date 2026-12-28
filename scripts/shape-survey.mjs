@@ -6,7 +6,7 @@ import { append, CODE, cycles, lyingUnder, nameTree, resolve } from "./code-shap
 import path from "node:path";
 import { BUILTIN, isObject } from "./shape-config.mjs";
 import { index, isCode, linked, REACH, reachRuns, reading, shared } from "./shape-readers.mjs";
-import { fileOf } from "./shape-baseline.mjs";
+import { fileOf, pastLimit } from "./shape-baseline.mjs";
 import { skipOf } from "./weakened.mjs";
 import { NOT_RUN } from "./not-run.mjs";
 
@@ -45,14 +45,28 @@ export function systemOf(config, file) {
   return best;
 }
 
+// Count each name before filtering so an improvement cannot renumber a neighbour.
+// Map the old order (only functions over any mark) to that same order in the source.
 function markedFunctions(ctx, file, fns) {
-  const seen = new Map(), marks = ctx.config.marks;
-  for (const fn of fns) {
-    ctx.read.functions++;
-    if (fn.lines <= marks.lines && fn.depth <= marks.depth && fn.branches <= marks.branches) continue;
-    const k = (seen.get(fn.name) ?? 0) + 1;
-    seen.set(fn.name, k);
-    add(ctx, "function", `${file}#${fn.name}${k > 1 ? `#${k}` : ""}`, fn.name, { lines: fn.lines, depth: fn.depth, branches: fn.branches, line: fn.line });
+  const marks = ctx.config.marks;
+  ctx.read.functions += fns.length;
+  for (const fn of fns) if (fn.lines > marks.lines) append(ctx.long, file, fn);
+  for (const [name, methods] of Map.groupBy(fns, fn => fn.name)) {
+    const stem = "function: " + file + "#" + name;
+    // Use an explicit first ordinal for a literal numeric ending. Otherwise
+    // the first "work#2" overwrites the second "work".
+    const literal = /#\d+$/u.test(name);
+    const key = i => file + "#" + name + (i || literal ? "#" + (i + 1) : "");
+    const ids = [], marked = [];
+    for (const [i, fn] of methods.entries()) {
+      const id = "function: " + key(i);
+      const held = pastLimit(fn, marks);
+      ids.push(id);
+      if (held || fn.lines > marks.lines) marked.push(id);
+      if (held) add(ctx, "function", key(i), name, { lines: fn.lines, depth: fn.depth, branches: fn.branches, line: fn.line });
+      else ctx.quiet.add(id);
+    }
+    ctx.slots.push({ ids, marked, stem, literal, owners: methods.map(fn => fn.owner) });
   }
 }
 
@@ -369,7 +383,7 @@ export function survey(texts, config, tests = new Set(), watch = null) {
   const readings = code.map(file => [file, byFile.get(file)]);
   const idx = index(readings, texts), js = manifests(texts);
   const ctx = { config, tests, texts, unsure: new Set(), files: new Set(Object.keys(texts)), idx, packages: js.packages, ships: new Set([...js.ships, ...idx.ships]), declared: new Set([...js.declared, ...idx.declared]),
-    entries: new Map(), graph: new Map(), reach: new Map(), usedBy: new Map(), unnamed: [], read, readers: new Map(), scripts: new Map(), reached: new Map() };
+    quiet: new Set(), slots: [], long: new Map(), entries: new Map(), graph: new Map(), reach: new Map(), usedBy: new Map(), unnamed: [], read, readers: new Map(), scripts: new Map(), reached: new Map() };
   for (const [file, r] of readings) timed(file, () => oneFile(ctx, file, r, watch));
   reachEntries(ctx);
   sharedSpace(ctx);
@@ -378,5 +392,5 @@ export function survey(texts, config, tests = new Set(), watch = null) {
   read.unnamed = ctx.unnamed.length;
   read.tests = tests.size;
   for (const [k, kind] of [["screens", "screen"], ["timed", "timed"], ["processes", "process"], ["skips", "not run"]]) read[k] = new Set([...ctx.entries.keys()].filter(id => id.startsWith(`${kind}: `)).map(fileOf)).size;
-  return { entries: ctx.entries, read, unnamed: ctx.unnamed, readers: ctx.readers, reach: ctx.reach, scripts: new Set(ctx.scripts.keys()), unsure: ctx.unsure, texts };
+  return { entries: ctx.entries, long: ctx.long, slots: ctx.slots, quiet: ctx.quiet, marks: config.marks, read, unnamed: ctx.unnamed, readers: ctx.readers, reach: ctx.reach, scripts: new Set(ctx.scripts.keys()), unsure: ctx.unsure, texts };
 }

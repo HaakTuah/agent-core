@@ -204,3 +204,4 @@ The index, and how an item is written: `archive/instructions.md`.
      `scripts/dose.mjs` with its readers in `scripts/look.mjs`, the count of branch points in `scripts/code-shape.mjs`,
      the near-copies in `scripts/copies.mjs`, the starter kit's `checks/shape.json`, and the slots "shape check", "dose"
      and "audits".
+     Changed by: #3352.

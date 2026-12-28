@@ -6,7 +6,8 @@
 //
 //   node tests/shape-verdict-test.mjs
 import path from "node:path";
-import { parseBaseline, survey, unclaimed, verdict, where } from "../scripts/shape.mjs";
+import { parseBaseline, survey, unclaimed, where } from "../scripts/shape.mjs";
+import { verdict } from "../scripts/shape-verdict.mjs";
 import { READERS } from "../scripts/shape-readers.mjs";
 import { LARGEST } from "../scripts/tree-walk.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
@@ -16,7 +17,7 @@ const { ok, done } = tally();
 
 // ---- the verdict, against a base ----
 // (a baseline written when the check read JavaScript and TypeScript alone, their functions on the parser)
-const f100 = ["function: src/a.js#tall", { lines: 100, depth: 0, branches: 0 }];
+const f100 = fn("src/a.js#tall", 100);
 const judge = ({ now, baseline, base, conf = cfg({}) }) => verdict({ config: conf, at: "checks/shape.json", self: "core/scripts/shape.mjs", found: survey(now, conf), baselineText: baseline, base });
 const said = v => v.fail.flat().join("\n");
 let v = judge({ now: { "src/a.js": long("tall", 100) }, baseline: listed([f100]) });
@@ -48,9 +49,12 @@ ok(mended(said(v)) && /src\/y\.js#tall/.test(said(v)), "a moved one claims the s
 const even = listed([fn("src/a.js#tall", 100), fn("src/x.js#tall", 100)]);
 v = judge({ now: { "src/y.js": long("tall", 100), "src/x.js": long("tall", 100) }, baseline: even, base: baseOf(even, { "src/y.js": long("tall", 100) }) });
 ok(mended(said(v)) && !/writes the baseline/.test(said(v)), "a breach new at a moved entry's old id takes no mended entry's place: the base held one of the name, and two fail", said(v));
-const py = n => `def tall(a):\n${"    a += 1\n".repeat(n - 1)}`, jsOnly = JSON.stringify({ reads: ["javascript", "javascript-tree"], listed: Object.fromEntries([fn("src/a.js#tall", 100)]) });
+const py = n => `def tall(a):\n${"    if a: a += 1\n".repeat(n - 45)}${"    a += 1\n".repeat(44)}`, jsOnly = JSON.stringify({ reads: ["javascript", "javascript-tree"], listed: Object.fromEntries([fn("src/a.js#tall", 100)]) });
 v = judge({ now: { "src/b.js": long("tall", 100), "src/z.py": py(100) }, baseline: jsOnly, base: baseOf(jsOnly, { "src/z.py": py(100) }) });
 ok(mended(said(v)) && /src\/b\.js#tall/.test(said(v)), "a breach the base holds of a reader the baseline does not name moves no entry of another's", said(v));
+const smallPythonLimit = listed([f100, fn("src/z.py#tall", 61)]);
+v = judge({ now: { "src/b.js": long("tall", 100) }, baseline: smallPythonLimit, base: baseOf(smallPythonLimit, { "src/z.py": py(62) }) });
+ok(mended(said(v)) && /src\/b\.js#tall/.test(said(v)), "before Python is a named reader, a function over its own limit cannot revive a larger JavaScript allowance", said(v));
 // (what the base's code covers is matched as a breach claims an entry, all the base's breaches at once: #751's fifth round)
 const grew = listed([fn("src/b.js#tall", 100), fn("src/c.js#tall", 300)]);
 v = judge({ now: { "src/b.js": long("tall", 250) }, baseline: grew, base: baseOf(grew, { "src/b.js": long("tall", 250) }) });
@@ -70,8 +74,8 @@ const lowered = listed([fn("src/b.js#tall", 80)]);
 v = judge({ now: { "src/b.js": long("tall", 80) }, baseline: lowered, base: baseOf(listed([f100]), { "src/a.js": long("tall", 100) }) });
 ok(v.fail.length === 0, "a baseline this change lowered, of a breach it moved and shrank, still covers it", said(v));
 // (an entry covers no more than the base held: #751's sixth round. `nested`: a function of so many lines, so deep, with
-// as many branch points)
-const low = cfg({ marks: { lines: 60 } });
+// enough branch points to cross the default limit above 60 lines)
+const low = cfg({ marks: { branches: 15 } });
 const flat = { "src/s.js": nested("tall", 100, 1) };
 const lowering = (now, baseline = stale, was = flat) => judge({ now, conf: low, baseline, base: baseOf(stale, was, loose) });
 v = lowering({ "src/s.js": nested("tall", 65, 6) });
@@ -107,8 +111,8 @@ ok(mended(said(v)) && /1 function passes/.test(said(v)) && /src\/z\.js#tall/.tes
 // one-to-one match exists, whatever the order, and a baseline left as it is reads the same told a base, less the
 // entries the base's check read no breach under: #751's eighth round)
 {
-  const n = (lines, depth) => ({ lines, depth }), crossing = new Map([["function: a1.mjs#main", n(5, 1)], ["function: a2.mjs#main", n(1, 6)], ["function: a3.mjs#main", n(5, 5)]]);
-  const shrunk = [5, 1].map(lines => unclaimed(new Map([["function: b1.mjs#main", n(lines, 5)], ["function: b2.mjs#main", n(1, 6)]]), crossing));
+  const n = (branches, depth) => ({ branches, depth }), crossing = new Map([["function: a1.mjs#main", n(5, 1)], ["function: a2.mjs#main", n(1, 6)], ["function: a3.mjs#main", n(5, 5)]]);
+  const shrunk = [5, 1].map(branches => unclaimed(new Map([["function: b1.mjs#main", n(branches, 5)], ["function: b2.mjs#main", n(1, 6)]]), crossing));
   ok(shrunk.every(left => left.length === 0), "a breach that shrinks takes no entry another needs: both are covered as before (the design check's finding on #751)", JSON.stringify(shrunk));
   const two = listed([dn("src/a.js#tall", 100, 1), dn("src/x.js#tall", 65, 6)]), moved = { "src/a.js": nested("tall", 100, 1), "src/z.js": nested("tall", 62, 6) };
   const both = now => [judge({ now, baseline: two, base: baseOf(two, moved) }), judge({ now, baseline: two })];
@@ -137,16 +141,16 @@ ok(mended(said(v)) && /1 function passes/.test(said(v)) && /src\/z\.js#tall/.tes
 v = judge({ now: { "src/b.js": long("tall", 100) }, baseline: listed([f100]) });
 ok(v.fail.length === 0 && /gone or moved/.test(noted(v)) && !/functions? pass/.test(said(v)), "a listed function that moved is no new breach: its old entry is said, for --write to list where it stands", noted(v));
 ok(mended(`FAIL: ${(() => { try { judge({ now: {}, baseline: "{}" }); return ""; } catch (e) { return e.message; } })()}`), "a baseline that is none is refused, with its mend");
-v = judge({ now: { "src/a.js": long("tall", 100) + long("mid", 50) + long("fresh", 45) }, conf: cfg({ marks: { lines: 40 } }), baseline: listed([f100]), base: baseOf(listed([f100]), { "src/a.js": long("tall", 100) + long("mid", 50) }) });
+v = judge({ now: { "src/a.js": long("tall", 100) + long("mid", 50) + long("fresh", 51) }, conf: cfg({ marks: { branches: 4 } }), baseline: listed([f100]), base: baseOf(listed([f100]), { "src/a.js": long("tall", 100) + long("mid", 50) }) });
 ok(mended(said(v)) && v.fail.length === 2 && /1 breach that origin\/main held already is not in/.test(v.fail[0][0]) && /SHAPE_BASE=origin\/main node scripts\/shape\.mjs checks\/shape\.json --write/.test(v.fail[0][0]) && /#mid/.test(v.fail[0][1]) && /1 function passes/.test(v.fail[1][0]) && /#fresh/.test(v.fail[1][1]),
   "where the config reads more than it did, what the base held already is told from what is new, and its mend is to list it", said(v));
-v = judge({ now: { "src/a.js": long("tall", 100) + long("other", 70) }, baseline: listed([f100, ["function: src/a.js#other", { lines: 70, depth: 0, branches: 0 }]]), base: baseOf(listed([f100]), { "src/a.js": long("tall", 100) + long("other", 60) }) });
+v = judge({ now: { "src/a.js": long("tall", 100) + long("other", 70) }, baseline: listed([f100, fn("src/a.js#other", 70)]), base: baseOf(listed([f100]), { "src/a.js": long("tall", 100) + long("other", 60) }) });
 ok(mended(said(v)) && /lists 1 entry that origin\/main neither listed nor held/.test(said(v)) && /"grown"/.test(said(v)), "an entry that joins the baseline, of code that got worse, fails against the base", said(v));
-v = judge({ now: { "src/a.js": long("tall", 100) + long("other", 70) }, baseline: JSON.stringify({ reads: ["javascript", "javascript-tree"], grown: { "function: src/a.js#other": "it mirrors the table of the standard, which a split would hide" }, listed: { [f100[0]]: f100[1], "function: src/a.js#other": { lines: 70, depth: 0, branches: 0 } } }), base: baseOf(listed([f100]), { "src/a.js": long("tall", 100) + long("other", 60) }) });
+v = judge({ now: { "src/a.js": long("tall", 100) + long("other", 70) }, baseline: JSON.stringify({ reads: ["javascript", "javascript-tree"], grown: { "function: src/a.js#other": "it mirrors the table of the standard, which a split would hide" }, listed: { [f100[0]]: f100[1], "function: src/a.js#other": { lines: 70, depth: 0, branches: 25 } } }), base: baseOf(listed([f100]), { "src/a.js": long("tall", 100) + long("other", 60) }) });
 ok(v.fail.length === 0, "and passes where the baseline gives its reason under \"grown\"", said(v));
 v = judge({ now: { "src/a.js": long("tall", 100) }, baseline: listed([f100]), base: baseOf(null, { "src/a.js": long("tall", 100) }, null) });
 ok(v.fail.length === 0, "a first baseline lists what the base already held: the check has come, and nothing got worse", said(v));
-v = judge({ now: { "src/a.js": long("tall", 100) + long("mid", 50) }, conf: cfg({ marks: { lines: 40 } }), baseline: listed([f100, ["function: src/a.js#mid", { lines: 50, depth: 0, branches: 0 }]]), base: baseOf(listed([f100]), { "src/a.js": long("tall", 100) + long("mid", 50) }) });
+v = judge({ now: { "src/a.js": long("tall", 100) + long("mid", 50) }, conf: cfg({ marks: { branches: 4 } }), baseline: listed([f100, fn("src/a.js#mid", 50)]), base: baseOf(listed([f100]), { "src/a.js": long("tall", 100) + long("mid", 50) }) });
 ok(v.fail.length === 0, "an entry joins where the check reads more (a mark lowered) and the base held it already", said(v));
 v = judge({ now: {}, conf: cfg({ marks: { lines: 80 }, suites: { unit: 90, win: { linux: 10, win32: 50 }, loose: { linux: 5 } } }), baseline: listed([]), base: baseOf(listed([]), {}, config({ suites: { unit: 60, win: { linux: 10, win32: 40 }, gone: 5, loose: 9 } })) });
 ok(mended(said(v)) && same(v.fail[0].slice(1), ["  mark: lines", "  mark: suite unit", "  mark: suite win", "  mark: suite gone", "  mark: suite loose"]), "a mark raised, a suite's raised on one platform, and one dropped or left unmarked on a platform, fail against the base", said(v));
@@ -222,7 +226,7 @@ const grownLost = judge({ now: { ...lostLarge, "src/Big.cs": lostLarge["src/Big.
 ok(grownLost.fail.length === 1 && /held already/.test(said(grownLost)) && /src\/Big\.cs/.test(said(grownLost)) && mended(said(grownLost)), "a file lost that the base held, its text changed, fails as a breach the base held, with its mend", said(grownLost));
 ok(lostThen.every(t => t.fail.length === 0 && t.notes.some(n => /1 file of code holds what the reader cannot follow/.test(n) && /src\/Big\.cs/.test(n) && /--write/.test(n))) && v.fail.length === 1 && /src\/New\.cs/.test(said(v)) && !/Big\.cs/.test(said(v)),
   "a file lost that the base held, or with no base told, is said, never failed, and one a pull request adds fails", JSON.stringify([...lostThen.map(t => t.notes), said(v)]));
-v = judge({ now: { "src/v.js": `export const V = () => <p>{x}</p>;\n${long("tall", 70)}` }, baseline: JSON.stringify({ listed: { "function: src/v.js#V": { lines: 90, depth: 0, branches: 0 } } }), base: baseOf(listed([]), {}) });
+v = judge({ now: { "src/v.js": `export const V = () => <p>{x}</p>;\n${long("tall", 70)}` }, baseline: JSON.stringify({ listed: { "function: src/v.js#V": { lines: 90, depth: 0, branches: 45 } } }), base: baseOf(listed([]), {}) });
 ok(!v.fail.some(f => /gone or moved/.test(f[0])) && v.notes.some(n => /1 entry listed there reads otherwise now/.test(n)), "an entry listed of a file a new reader reads otherwise is said, not failed", said(v));
 v = judge({ now: csBig, baseline: JSON.stringify({ ...allReads, listed: {} }), base: baseOf(listed([]), csBig) });
 ok(mended(said(v)) && /held already is not in/.test(said(v)) && !v.notes.some(n => /written before/.test(n)), "once the baseline names the reader, what it does not list fails as any other", said(v));
@@ -230,7 +234,7 @@ v = judge({ now: { "src/a.tsx": "export const a = 1;\n", "src/b.tsx": lostJsx },
 ok(mended(said(v)) && /src\/b\.tsx/.test(said(v)) && /cannot follow/.test(said(v)), "a file lost covers itself alone: another one lost in its place fails", said(v));
 const refusedReads = reads => { try { parseBaseline(JSON.stringify({ reads, listed: {} }), "b.json", ""); return ""; } catch (e) { return `FAIL: ${e.message}`; } };
 ok(mended(refusedReads("all")) && mended(refusedReads(["javascript", "cobol"])), "readers that are no list, or a name no reader has, are refused, with their mend");
-v = judge({ now: csBig, baseline: JSON.stringify({ reads: ["javascript"], listed: {} }), base: baseOf(JSON.stringify({ ...allReads, listed: { "function: src/A.cs#Big": { lines: 70, depth: 0, branches: 0 } } }), csBig) });
+v = judge({ now: csBig, baseline: JSON.stringify({ reads: ["javascript"], listed: {} }), base: baseOf(JSON.stringify({ ...allReads, listed: { "function: src/A.cs#Big": { lines: 70, depth: 1, branches: 68 } } }), csBig) });
 ok(mended(said(v)) && /no longer names 13 readers that origin\/main's names: jsx, javascript-tree, csharp, csharp-tree, python, python-tree, scripts, screens, clocks, processes, skips, changes, inputs/.test(said(v)), "a baseline that drops a reader its base named fails, so that what it lists cannot go unlisted while it stands", said(v));
 
 

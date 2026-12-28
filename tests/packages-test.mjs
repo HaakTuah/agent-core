@@ -397,7 +397,7 @@ try {
     ok(none.status === 1 && /did not run: the package \S+ is not installed/u.test(noneOut) && !fs.existsSync(path.join(cs, "shape-baseline.json")) && told(noneOut), "the shape check, reading C# where the copy's parser list names none of its packages, writes no first baseline, saying the mend", noneOut);
     const refusedWrite = shape(["--first"], { CORE_PACKAGES_UNREACHED: "1" }), refusedOut = `${refusedWrite.stdout}${refusedWrite.stderr}`;
     ok(refusedWrite.status === 1 && /cannot be read and a baseline written now would leave out/u.test(refusedOut) && !fs.existsSync(path.join(cs, "shape-baseline.json")) && told(refusedOut), "where the registry did not answer, it writes no baseline, saying the mend", refusedOut);
-    fs.writeFileSync(path.join(cs, "shape-baseline.json"), JSON.stringify({ reads: ["javascript", "jsx", "csharp", "csharp-tree", "python", "scripts", "screens"], listed: { "function: Program.cs#A.M": { lines: 99 }, "lost: Bad.cs": true } }));
+    fs.writeFileSync(path.join(cs, "shape-baseline.json"), JSON.stringify({ reads: ["javascript", "jsx", "csharp", "csharp-tree", "python", "scripts", "screens"], listed: { "function: Program.cs#A.M": { lines: 99, depth: 6 }, "lost: Bad.cs": true } }));
     const skipped = shape([], { CORE_PACKAGES_UNREACHED: "1" }), skippedOut = `${skipped.stdout}${skipped.stderr}`;
     ok(skipped.status === 0 && /^::warning::The shape check did not read C#, by the parser \(the reader csharp-tree\): the package web-tree-sitter could not be installed, the registry not answering, .*the 2 entries its baseline lists there \(functions, files the grammar cannot read, and all of a file of C# or Python\) are kept as listed, never failed as gone.*Mend: run this job again/mu.test(skippedOut), "and where it did not answer, the check reads nothing of C#, says which reader it skipped and why as a warning, and fails nothing by that alone, its baseline's function and its file the grammar cannot read kept as listed", skippedOut);
     // (and a cycle of using directives, which only the parser reads now that C# is read on it whole (#530, item 6), is
@@ -416,7 +416,7 @@ try {
     fs.cpSync(copy, path.join(js, "core"), { recursive: true });
     fs.writeFileSync(path.join(js, "shape.json"), JSON.stringify({ baseline: "shape-baseline.json", code: [".", ":!core/"], tests: [], systems: {} }));
     fs.writeFileSync(path.join(js, "a.mjs"), `export function f(x) {\n${"  x++;\n".repeat(70)}}\n`);
-    fs.writeFileSync(path.join(js, "shape-baseline.json"), JSON.stringify({ reads: ["javascript", "jsx", "javascript-tree", "csharp", "csharp-tree", "python", "scripts", "screens"], listed: { "function: a.mjs#f": { lines: 72 } } }));
+    fs.writeFileSync(path.join(js, "shape-baseline.json"), JSON.stringify({ reads: ["javascript", "jsx", "javascript-tree", "csharp", "csharp-tree", "python", "scripts", "screens"], listed: { "function: a.mjs#f": { lines: 72, branches: 16 } } }));
     execFileSync("git", ["init", "-q"], { cwd: js });
     execFileSync("git", ["add", "-A"], { cwd: js });
     const shape = () => spawnSync(process.execPath, ["core/scripts/shape.mjs", "shape.json"], { cwd: js, encoding: "utf8", timeout: 120000, env: { ...env, SHAPE_BASE: "", CORE_PACKAGES_UNREACHED: "1" } });
@@ -552,7 +552,7 @@ try {
     fs.copyFileSync(path.join(root, ".packages/parser/package.json"), path.join(cs, "core/.packages/parser/package.json"));
     fs.writeFileSync(path.join(cs, "shape.json"), JSON.stringify({ baseline: "shape-baseline.json", code: [".", ":!core/"], tests: [], systems: {} }));
     fs.writeFileSync(path.join(cs, "Program.cs"), "class A { void M(bool x) { if (x) { } } }\n");
-    fs.writeFileSync(path.join(cs, "shape-baseline.json"), JSON.stringify({ reads: ["javascript", "jsx", "csharp", "csharp-tree", "python", "scripts", "screens"], listed: { "function: Program.cs#A.M": { lines: 99 } } }));
+    fs.writeFileSync(path.join(cs, "shape-baseline.json"), JSON.stringify({ reads: ["javascript", "jsx", "csharp", "csharp-tree", "python", "scripts", "screens"], listed: { "function: Program.cs#A.M": { lines: 99, depth: 6 } } }));
     execFileSync("git", ["init", "-q"], { cwd: cs });
     execFileSync("git", ["add", "-A"], { cwd: cs });
     const r = spawnSync(process.execPath, ["core/scripts/shape.mjs", "shape.json"], { cwd: cs, encoding: "utf8", timeout: 120000, env: { ...env, SHAPE_BASE: "" } }), out = `${r.stdout}${r.stderr}`;

@@ -1,4 +1,7 @@
 {
   "rule": "tasks/code-shape.md: A function is held to three marks",
-  "holder": "check: scripts/shape.mjs"
+  "holder": "check: scripts/shape.mjs, in part",
+  "behind": [226, "#3352"],
+  "number": "check fires; outcome: readable",
+  "moment": "task"
 }

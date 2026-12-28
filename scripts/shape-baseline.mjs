@@ -4,13 +4,15 @@
 
 import { isObject, optional, refuse } from "./shape-config.mjs";
 import { FIRST_READS, READERS } from "./shape-readers.mjs";
+import { MOST_NODES } from "./tree-walk.mjs";
 
 // ---- the baseline ----
 
-// A listed entry's kind and group, from its id alone (the baseline holds ids and numbers, nothing more).
+// A listed entry's kind and group, from its id alone.
+const functionName = id => id.slice(id.indexOf("#") + 1);
 export function groupOf(id) {
   const kind = id.slice(0, id.indexOf(": ")), key = id.slice(kind.length + 2);
-  if (kind === "function") return { kind, group: key.slice(key.indexOf("#") + 1).replace(/#\d+$/u, "") };
+  if (kind === "function") return { kind, group: functionName(key).replace(/#\d+$/u, "") };
   if (kind === "crossing" || kind === "inside") return { kind, group: key.slice(0, key.indexOf(": ")) };
   if (kind === "cycle") return { kind, group: "cycle" };
   if (kind === "lost") return { kind, group: key }; // (a file lost covers itself alone)
@@ -37,9 +39,13 @@ const OWN_READER = { global: "scripts", screen: "screens", timed: "clocks", proc
 export const readerOf = (id, readers) => OWN_READER[groupOf(id).kind] ?? readers.get(fileOf(id)) ?? null;
 
 export const NUMBERS = ["lines", "depth", "branches", "count"];
-// Whether an entry's numbers are within a listed one's: each no more than listed, or, for a function, than its mark.
-export const within = (n, listed, marks) => n === true || listed === true || NUMBERS.every(k => (n[k] ?? 0) <= Math.max(listed[k] ?? 0, marks[k] ?? 0));
-const size = n => (n === true ? 0 : NUMBERS.reduce((s, k) => s + (n[k] ?? 0), 0));
+// Keep the recorded length for readers of the three numbers. It gives no credit, costs
+// no slot and cannot break a tie between two entries that might cover a moved function.
+const limits = NUMBERS.filter(k => k !== "lines");
+const heldNumbers = id => id.startsWith("function: ") ? limits : NUMBERS;
+export const pastLimit = (n, marks) => n.depth > marks.depth || n.branches > marks.branches;
+export const within = (n, listed, marks, id) => n === true || listed === true || heldNumbers(id).every(k => (n[k] ?? 0) <= Math.max(listed[k] ?? 0, marks[k] ?? 0));
+const size = ([id, n]) => (n === true ? 0 : heldNumbers(id).reduce((s, k) => s + (n[k] ?? 0), 0));
 
 // What `want` claims of `pool`: { left, taken }, `left` the entries of `want` that nothing in the pool covers, `taken`
 // each entry of `want` that claimed one to the id of the one it claimed. Each claims one entry of the pool, the one of
@@ -52,12 +58,15 @@ const size = n => (n === true ? 0 : NUMBERS.reduce((s, k) => s + (n[k] ?? 0), 0)
 // `unclaimed`).
 export function claims(want, pool, marks = {}, groups = groupOf) {
   const free = new Map(pool), later = new Map(), taken = new Map();
-  for (const [id, n] of want) { if (free.has(id) && within(n, free.get(id), marks)) { free.delete(id); taken.set(id, id); } else later.set(id, n); }
+  for (const [id, n] of want) { if (free.has(id) && within(n, free.get(id), marks, id)) { free.delete(id); taken.set(id, id); } else later.set(id, n); }
   for (const id of want.keys()) free.delete(id); // one that stands, and grew, lends its place to no other
   const fits = new Map([...later].map(([id, n]) => {
+    // A continuing declaration already tried its own limit. Only a move
+    // can use a different declaration's vacated limit.
+    if (pool.standing?.has(id)) return [id, []];
     const { kind, group } = groups(id);
-    const covers = ([other, listed]) => { const o = groups(other); return o.kind === kind && o.group === group && within(n, listed, marks); };
-    return [id, [...free].filter(covers).sort((a, b) => size(a[1]) - size(b[1]) || a[0].localeCompare(b[0])).map(([other]) => other)];
+    const covers = ([other, listed]) => { const o = groups(other); return o.kind === kind && o.group === group && within(n, listed, marks, id); };
+    return [id, [...free].filter(covers).sort((a, b) => size(a) - size(b) || a[0].localeCompare(b[0])).map(([other]) => other)];
   }));
   const held = matched(fits);
   return { left: [...later.keys()].filter(id => !held.has(id)), taken: new Map([...taken, ...held]) };
@@ -85,16 +94,314 @@ const sorted = map => Object.fromEntries([...map].sort(([a], [b]) => a.localeCom
 const anEntry = v => v === true || (isObject(v) && Object.keys(v).length > 0 && Object.entries(v).every(([k, n]) => NUMBERS.includes(k) && Number.isInteger(n) && n >= 0));
 export const said = (grown, id) => (grown[id] ?? "").trim().length > 0;
 
+// The reader can never assign these ordinals to real source. They keep a
+// vacant claim available for moves without colliding with a quiet sibling.
+const vacant = (stem, i) => stem + "#" + (MOST_NODES + i + 1);
+
+// Match named declarations in the same file before using source order. A new
+// short neighbour need not occupy its predecessor's slot. Preserve order for
+// repeated names within the same container and for anonymous functions.
+const declared = prior => new Map(prior.slots.map(({ stem, ids, owners, marked }) =>
+  [stem, { names: new Map(ids.map((id, i) => [id, owners[i]])), marked, entries: prior.entries }]));
+
+// A named method can shift into somebody else's slot. Pair the remaining
+// slots after that shift only if the old occupied order also covers the
+// current breaches. A sparse position table cannot prove that comparison.
+function remaining({ moves, reserved }, stem, was, marked, free, found) {
+  const fits = was.marked && marked.every((id, i) => {
+    const now = found.entries.get(id), before = was.entries.get(was.marked[i]);
+    return !now || (before && within(now.n, before.n, found.marks, id));
+  });
+  const occupied = new Set(fits ? marked.filter(id => free.has(id)) : marked);
+  const order = occupied.values();
+  const earlier = fits ? was.marked.filter(id => !moves.has(id)) : was.marked;
+  for (const id of earlier ?? was.names.keys()) {
+    const target = was.marked ? order.next().value : occupied.has(id) ? id : null;
+    if (moves.has(id)) continue;
+    if (target && free.has(target)) moves.set(id, target);
+    else {
+      const key = vacant(stem, ordinal(id));
+      moves.set(id, key);
+      if (target) reserved.add(key);
+    }
+  }
+}
+function places(prior, found, listed, quiet = null) {
+  const moves = new Map(), standing = new Set(), reserved = new Set();
+  for (const { stem, ids, owners, marked } of found.slots) {
+    const was = prior.get(stem);
+    if (!was) continue;
+    const byOwner = Map.groupBy(ids.keys(), i => owners[i]);
+    const free = new Set(ids);
+    for (const [id, owner] of was.names) {
+      const same = byOwner.get(owner);
+      if (!owner || same?.length !== 1) continue;
+      const target = ids[same[0]];
+      if (!free.delete(target)) continue;
+      moves.set(id, target);
+      if (listed.has(id) || quiet?.has(id)) standing.add(target);
+    }
+    remaining({ moves, reserved }, stem, was, marked, free, found);
+  }
+  return { moves, standing, reserved };
+}
+
+// A function still in place and now under both limits cannot lend its entry
+// to a different function. A move leaves its old position vacant.
+export function available(listed, found, prior = null) {
+  const b = { listed, grown: {} };
+  if (prior && listed.size) moveSlots(b, places(declared(prior), found, listed, prior.quiet));
+  const slots = b.listed;
+  return Object.assign(new Map([...slots].filter(([id]) => !found.quiet.has(id) && !slots.reserved?.has(id))), { standing: slots.standing });
+}
+
+// A prior accepted source can outlive the edit that shifted the ordinals.
+// Require one distinct record for every limit, and grant no more than the
+// prior source actually held. A raw list without that source proves less.
+function recover(baseline, slots, stem, active, want) {
+  const keys = new Map(active.map((id, i) => [vacant(stem, i), id]));
+  const open = new Map([...keys].map(([key, id]) => [key, baseline.listed.get(id)]));
+  const match = claims(want, open, baseline.marks);
+  if (match.left.length) return;
+  for (const [key, id] of keys) slots.set(id, key);
+  for (const [target, key] of match.taken) {
+    const id = keys.get(key);
+    slots.set(id, target);
+    baseline.listed.set(id, numbersOf(want.get(target)));
+  }
+}
+
+// Keep the compact positions for names without competing spellings and
+// for isolated checks that cannot prove a reassignment.
+function legacyGroup({ ids, marked, stem, literal }, names, slots, legacy) {
+  const recorded = [];
+  for (const [i, key] of ids.entries()) {
+    const first = literal && i === 0, id = first ? stem : key;
+    if (!Object.hasOwn(legacy, id) || names.has(id) !== first) continue;
+    recorded.push(id);
+    slots.set(id, marked[i] ?? vacant(stem, i));
+  }
+  return recorded;
+}
+
+// Which names can compete for a single compact spelling?
+function disputed(baseline, names) {
+  const literal = new Set([...names].map(functionName)), groups = new Set();
+  for (const id of baseline.listed.keys()) {
+    const { kind, group } = groupOf(id);
+    if (kind === "function" && literal.has(functionName(id))) groups.add(group).add(functionName(id));
+  }
+  return groups;
+}
+
+// An old writer could overwrite one record with another. Even a matching
+// earlier source needs distinct coverage before a disputed rewrite is safe.
+function protect(baseline, groups, found, prior) {
+  const affected = ([id, e]) => e.kind === "function" && groups.has(groupOf(id).group);
+  if (prior) {
+    const held = new Map([...prior.entries].filter(affected).map(([id, e]) => [id, e.n]));
+    if (!unclaimed(held, baseline.listed, baseline.marks).length) return;
+  }
+  baseline.unverified ??= new Set();
+  for (const [id] of [...found.entries].filter(affected)) baseline.unverified.add(id);
+}
+
+// A reassignment may put a method on another row's old key. Reserve a
+// distinct vacancy so a row that covered nothing on the earlier source
+// cannot disappear in the map or cover a new breach after the move.
+function vacantNames({ listed, legacy }, slots, groups, reserved) {
+  const open = [...listed].filter(([id]) => id.startsWith("function: ") && !slots.has(id));
+  for (const [i, [id]] of open.entries()) {
+    const stem = id.replace(/#\d+$/u, "");
+    const root = Object.hasOwn(legacy, stem) ? stem : id;
+    if (reserved && groups.has(functionName(root))) {
+      const key = vacant(root, i);
+      slots.set(id, key);
+      reserved.add(key);
+    } else if (root !== stem) slots.set(id, id + "#1");
+  }
+  return open;
+}
+
+// An old numbered row can cover a literal or, only where a first row
+// exists, an ordinal. Give out all competing rows together, once each.
+function movedNames(baseline, { entries }, slots, groups, reserved) {
+  const { listed, legacy, marks } = baseline;
+  const open = vacantNames(baseline, slots, groups, reserved);
+  if (!open.length || !groups.size) return;
+  const local = new Set([...slots].filter(([id]) => listed.has(id)).map(([, target]) => target));
+  const fits = new Map();
+  for (const [id, { n, kind }] of entries) {
+    const { group } = groupOf(id);
+    if (kind !== "function" || !groups.has(group) || local.has(id)) continue;
+    const covers = ([other, limit]) => {
+      const stem = other.replace(/#\d+$/u, "");
+      const ordinal = Object.hasOwn(legacy, stem) && functionName(stem) === group;
+      return (functionName(other) === group || ordinal) && within(n, limit, marks, id);
+    };
+    fits.set(id, open.filter(covers).sort((a, b) => size(a) - size(b)).map(([key]) => key));
+  }
+  for (const [target, id] of matched(fits)) {
+    slots.set(id, target);
+    if (reserved) listed.set(id, numbersOf(entries.get(target).n));
+  }
+}
+
+// Legacy ids counted every function over any of the three marks, skipping
+// short, quiet neighbours. Translate *all* these slots before filtering. An
+// unused row stays free for the same one-to-one claims as before, even when
+// an unlisted neighbour occupies its old ordinal or the function moved.
+function legacySlots(baseline, found, prior) {
+  const slots = new Map();
+  const names = new Set(found.slots.filter(g => g.literal && g.marked.some(id => found.entries.has(id))).map(g => g.stem));
+  const groups = disputed(baseline, names);
+  for (const group of found.slots) {
+    const { ids, marked, stem } = group;
+    // Only an earlier source can establish the limits after a partial
+    // move. Include the whole competing group before reserving positions.
+    if (prior && groups.has(functionName(stem))) continue;
+    const recorded = legacyGroup(group, names, slots, baseline.legacy);
+
+    // Prefer the actual old claims. A comment may have shifted the old
+    // threshold even where the counts match.
+    const active = recorded.filter(id => baseline.listed.has(id));
+    const held = marked.filter(id => !found.quiet.has(id));
+    if (!held.length || active.length < held.length) continue;
+    const shifted = active.length !== held.length || active.some((id, i) => slots.get(id) !== held[i]);
+    if (!shifted && marked.length === recorded.length) continue;
+    if (prior) {
+      // A missing row may have released a larger limit to the next
+      // ordinal. The previous source proves only what still stood there.
+      recover(baseline, slots, stem, active, new Map(held.map(id => [id, found.entries.get(id).n])));
+    } else if (ids.length > 1) {
+      // Keep the old claims. The edited source alone cannot establish
+      // which declaration owned a displaced limit.
+      baseline.unverified ??= new Set();
+      for (const id of held) baseline.unverified.add(id);
+    }
+  }
+  const reserved = prior ? new Set() : null;
+  movedNames(baseline, found, slots, groups, reserved);
+  return { moves: slots, groups, reserved };
+}
+
+// Compare repeated declarations against a matching prior source when one
+// exists. A repair and a new comment can leave the old row count unchanged.
+export function align(baseline, found, previous = null, onBase = false) {
+  const repeated = baseline.listed.size && found.slots.some(({ ids, literal }) => literal || ids.length > 1);
+  const prior = repeated && previous?.();
+  const source = prior || found;
+  const slots = baseline.legacy ? legacySlots(baseline, source, onBase || prior) : places(baseline.owners, source, baseline.listed);
+  moveSlots(baseline, slots);
+  if (prior) baseline.listed = available(baseline.listed, prior);
+  if (!onBase && "groups" in slots && slots.groups.size) protect(baseline, slots.groups, found, prior);
+  if (prior) {
+    moveSlots(baseline, places(declared(prior), found, baseline.listed, prior.quiet));
+  }
+}
+
+// Keep reasons on their own entry. Never combine two entries.
+function moveSlots(baseline, { moves: slots, standing = null, reserved = null }) {
+  if (!slots.size) return;
+  /** @returns {[string, unknown]} */
+  const move = ([id, n]) => [slots.get(id) ?? id, n];
+  baseline.listed = new Map([...baseline.listed].map(move));
+  if (standing) baseline.listed.standing = standing;
+  if (reserved) baseline.listed.reserved = reserved;
+  baseline.grown = Object.fromEntries(Object.entries(baseline.grown).map(move));
+  baseline.legacy = null;
+}
+
+// Only a listed function may have a position. Offsets can skip neighbours,
+// never move a function to another name or reverse the order of two entries.
+const suffix = /#([1-9]\d{0,8})$/u;
+const ordinal = id => Number(suffix.exec(id)?.[1] ?? 1);
+// The optional declaration name follows the position. A third item marks
+// the first occurrence of a literal name ending in #digits.
+function declaration(value, wrong) {
+  if (!Array.isArray(value)) return { n: value, owner: "", literal: false };
+  const [n, owner] = value;
+  if (value.length < 2 || value.length > 3 || typeof owner !== "string" || owner.length > 256 || !/^[\p{ID_Continue}$.#]*$/u.test(owner)) wrong();
+  return { n, owner, literal: value.length === 3 };
+}
+function position(id, value, wrong) {
+  const { n, owner, literal } = declaration(value, wrong);
+  if (literal && (value[2] !== 1 || !/#\d+$/u.test(id))) wrong();
+  const rank = literal ? 1 : ordinal(id);
+  if (!Number.isInteger(n) || n > MOST_NODES || n < rank || (n === rank && !literal && !owner)) wrong();
+  const stem = literal ? id : id.replace(suffix, "");
+  return { stem, rank, owner, n, target: n === rank && !literal ? id : stem + "#" + n };
+}
+
+function readPositions(b, table, at, restore) {
+  const wrong = () => refuse(`${at} has invalid or duplicate function positions`, restore);
+  if (!isObject(table)) wrong();
+  const slots = new Map(), positions = new Map(), last = new Map();
+  if (!Object.keys(table).length) return;
+  for (const [id, value] of Object.entries(table)) {
+    if (!id.startsWith("function: ") || !b.listed.has(id)) wrong();
+    positions.set(id, position(id, value, wrong));
+  }
+  const rank = id => positions.get(id)?.rank ?? ordinal(id);
+  for (const id of [...b.listed.keys()].filter(id => id.startsWith("function: ")).sort((a, b) => rank(a) - rank(b))) {
+    const { stem, n, target, owner } = positions.get(id) ?? { stem: id.replace(suffix, ""), n: ordinal(id), target: id, owner: "" };
+    if (n <= (last.get(stem) ?? 0)) wrong();
+    last.set(stem, n);
+    if (!b.owners.has(stem)) b.owners.set(stem, { names: new Map() });
+    b.owners.get(stem).names.set(target, owner);
+    slots.set(id, target);
+  }
+  moveSlots(b, { moves: slots });
+}
+
+// Retire length-only entries without renumbering any of their neighbours.
+function active(b, marks, at, restore) {
+  const parsed = { marks, owners: new Map(), listed: new Map(Object.entries(b.listed)), grown: b.grown ?? {},
+    legacy: b.functionPositions === undefined ? b.listed : null, audited: isObject(b.audited) ? b.audited : null, reads: b.reads ?? FIRST_READS };
+  if (b.functionPositions !== undefined) readPositions(parsed, b.functionPositions, at, restore);
+  if (marks) for (const [id, n] of parsed.listed) {
+    if (id.startsWith("function: ") && n.lines !== undefined && !pastLimit(n, marks)) {
+      parsed.listed.delete(id);
+      delete parsed.grown[id];
+    }
+  }
+  return parsed;
+}
+
 // A baseline's text as the check reads it: { listed, grown, audited, reads }, listed a Map of id to numbers, reads the
 // readers whose finds it lists (FIRST_READS where it names none); it throws a Refused where the text is none.
-export function parseBaseline(text, at, restore) {
+export function parseBaseline(text, at, restore, marks) {
   let b;
   try { b = JSON.parse(text); } catch { refuse(`${at} could not be read as JSON`, restore); }
   if (!isObject(b) || !isObject(b.listed) || !Object.entries(b.listed).every(([id, v]) => /^[a-z]+(?: [a-z]+)?: \S/u.test(id) && anEntry(v))) refuse(`${at} has no "listed" object of entries the check reads`, restore);
   if (!optional(b.grown, g => isObject(g) && Object.values(g).every(v => typeof v === "string"))) refuse(`"grown" in ${at} is not an object of reasons`, "give each entry that had to join, by its id, its reason in a sentence, or take \"grown\" out");
   if (!optional(b.reads, r => Array.isArray(r) && r.every(x => Object.hasOwn(READERS, x)))) refuse(`"reads" in ${at} is not a list of the check's readers (${Object.keys(READERS).join(", ")})`, `take it out, then run the check with --write, which writes it`);
-  return { listed: new Map(Object.entries(b.listed)), grown: b.grown ?? {}, audited: isObject(b.audited) ? b.audited : null, reads: b.reads ?? FIRST_READS };
+  return active(b, marks, at, restore);
 }
 
-// A baseline as the check writes it: what was audited and what grew kept, every reader named, the entries sorted.
-export const written = (listed, grown, audited) => `${JSON.stringify({ ...(audited ? { audited } : {}), reads: Object.keys(READERS), ...(Object.keys(grown).length ? { grown } : {}), listed: sorted(listed) }, null, 2)}\n`;
+// Preserve the compact ids an older check expects. Record named containers,
+// literal suffixes and shifts from counting unlisted short neighbours.
+// An empty table says these positions are already known.
+export function written(listed, grown, audited, groups = []) {
+  const slots = new Map(), functionPositions = [...listed.keys()].some(id => id.startsWith("function: ")) ? {} : undefined;
+  const keys = new Set(groups.flatMap(g => g.ids.slice(0, g.marked.length)));
+  for (const { ids, marked, stem, literal, owners } of groups) {
+    const index = new Map(ids.map((id, i) => [id, i + 1]));
+    marked.forEach((id, i) => {
+      if (!listed.has(id)) return;
+      const n = index.get(id), owner = owners[n - 1];
+      if (literal && !i && !keys.has(stem)) {
+        slots.set(id, stem);
+        functionPositions[stem] = [n, owner, 1];
+        return;
+      }
+      if (!owner && id === ids[i]) return;
+      slots.set(id, ids[i]);
+      functionPositions[ids[i]] = owner ? [n, owner] : n;
+    });
+  }
+  const table = { listed, grown };
+  moveSlots(table, { moves: slots });
+  return JSON.stringify({ ...(audited ? { audited } : {}), functionPositions, reads: Object.keys(READERS),
+    ...(Object.keys(grown).length ? { grown: table.grown } : {}), listed: sorted(table.listed) }, null, 2) + "\n";
+}

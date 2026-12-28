@@ -1,0 +1,1 @@
+- **27 December 2026, function length.** No action on sync. The shape check warns about changed long functions. Length alone never blocks work or counts toward cleanup. Existing baselines still protect branching and nesting. The next ordinary `--write` drops entries for length alone.

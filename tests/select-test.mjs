@@ -112,14 +112,19 @@ ok(links({ "a.js": "class A {\n  *run() { spawn('b.js'); }\n}\n", "b.js": "" }, 
   const order = [], spy = { ...hurry({ files: new Set(["src/view.js", "test/view.test.js"]) }) };
   const timedBy = spy.timed;
   spy.timed = (file, read) => { order.push(file); return timedBy(file, read); };
-  const watched = survey({ ...texts, "src/tall.js": `export function tall() {\n${"  a();\n".repeat(80)}}\n` }, config, tests, spy);
-  const plain = survey({ ...texts, "src/tall.js": `export function tall() {\n${"  a();\n".repeat(80)}}\n` }, config, tests);
+  const tall = `export function tall() {\n${"  a();\n".repeat(80)}}\n`;
+  const branched = `export function many(x) {\n${"  if (x) x++;\n".repeat(16)}}\n`;
+  const files = { ...texts, "src/tall.js": tall + branched };
+  const watched = survey(files, config, tests, spy), plain = survey(files, config, tests);
   const asLists = m => JSON.stringify([...m].map(([f, to]) => [f, [...to].sort()]).sort());
   const count = Object.keys(texts).filter(f => f.endsWith(".js")).length + 1, read = order.slice(0, count);
   ok(same(read.slice(0, 2), ["src/view.js", "test/view.test.js"]) && new Set(read).size === count, "the survey under the watch reads the changed files first, then the project's own, each once", order.join(" "));
+  ok(same(plain.long.get("src/tall.js")?.map(fn => fn.name), ["tall"]) && !plain.entries.has("function: src/tall.js#tall")
+    && plain.entries.get("function: src/tall.js#many")?.n.branches === 16,
+    "the survey without the watch keeps the long function for advice and lists the short one with too many branches", [...plain.entries.keys()].join(" "));
   ok(asLists(watched.reach) === asLists(plain.reach) && same([...watched.unsure].sort(), [...plain.unsure].sort()) && same([...watched.scripts].sort(), [...plain.scripts].sort())
-    && [...plain.entries.keys()].some(id => id.startsWith("function: src/tall.js")) && ![...watched.entries.keys()].some(id => id.startsWith("function: ")) && watched.read.functions === 0,
-    "the survey under the watch reads no functions of JavaScript, and finds the same reach, unsure files and scripts as without it", [...plain.entries.keys()].join(" "));
+    && ![...watched.entries.keys()].some(id => id.startsWith("function: ")) && watched.read.functions === 0 && watched.long.size === 0,
+    "the survey under the watch reads no functions of JavaScript, and finds the same reach, unsure files and scripts as without it", [...watched.entries.keys()].join(" "));
 }
 
 {
