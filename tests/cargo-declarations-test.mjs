@@ -42,7 +42,11 @@ for (const value of ["1", "1.0", "^1.0.7", "~1.0", "*", "1.*", ">=1.0.7, <2", "=
   ok(/range or unsupported version requirement.*=1\.2\.3/u.test(result) && !result.includes("Cargo complete equality"),
     value + " is outside the one complete equality form");
 }
+for (const value of ["=0", "=0.0", "=18446744073709551615.18446744073709551615"]) {
+  ok(single(JSON.stringify(value)).includes("Cargo incomplete equality"), "zero and the largest partial components remain valid");
+}
 for (const field of ["42", "[]", '""', '"<hidden>"', '"../hidden"', '"=18446744073709551616.2.3"',
+  '"=01"', '"=1.02"', '"=18446744073709551616"', '"=1.18446744073709551616"',
   '"=1.0.7-' + "x".repeat(2042) + '"', '{ workspace = true, version = "=1.0.7" }']) {
   const result = single(field);
   ok(/unsupported/u.test(result) && !/hidden|Cargo complete equality/u.test(result), "unusable evidence cannot look pinned");

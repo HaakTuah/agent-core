@@ -87,8 +87,10 @@ function requirement(version) {
   const request = version.trim(), equal = request.startsWith("=");
   const number = equal ? request.slice(1).trimStart() : request;
   const parts = SEMVER.exec(number);
-  if (!parts) return equal && /^\d+(?:\.\d+)?$/u.test(number) ? "partial" : "other";
-  if (parts.slice(1, 4).some(n => BigInt(n) > 0xffff_ffff_ffff_ffffn)) return "unread";
+  if (!parts && (!equal || !/^\d+(?:\.\d+)?$/u.test(number))) return "other";
+  const components = parts ? parts.slice(1, 4) : number.split(".");
+  if (components.some(n => /^0\d/u.test(n) || BigInt(n) > 0xffff_ffff_ffff_ffffn)) return "unread";
+  if (!parts) return "partial";
   if (!equal) return "bare";
   return number.includes("+") ? "metadata" : "equality";
 }
