@@ -70,14 +70,16 @@ function denied(f, text) {
 const FILE = /\.[\w-]+$/;
 function appliesTo(f, clause, previous) {
   if (f.file === "description" && [f.file, ...(f.also ?? [])].some(at => clause.includes(at))) return true;
-  const files = references(clause.replaceAll("\\", "/")).filter(r => FILE.test(r));
+  const files = references(clause).filter(r => FILE.test(r));
   if (files.length) return files.includes(f.file);
   return previous && !/\b(?:elsewhere|(?:another|other|different) file)\b/i.test(clause);
 }
 
-// Keep the location for "not in (path:line)", without crediting a word in a file name.
+// Keep the path for exact comparison, but replace the whole citation so
+// line numbers or brackets cannot separate a denial from its verb.
+const CITATION = /[([]?([\w./-]+)(?::\d+(?::\d+)?(?:-\d+(?::\d+)?)?|(?:\]\()?#L\d+(?:-L\d+)?)?[)\]]?/gu;
 function prose(f, clause) {
-  const text = clause.replace(/[([]?([\w./-]+)/g, (token, word) => {
+  const text = clause.replace(CITATION, (token, word) => {
     if (!FILE.test(word)) return token;
     return references(word).includes(f.file) ? "this file" : "other file";
   });
@@ -118,7 +120,7 @@ export function namesClaim(f, { body, path }) {
   if (!loop && !f.words.test(body)) return false;
   let applies = path === f.file, found = false, resolved = false;
   for (const clause of clauses(body, f.file === "src/config.mjs")) {
-    const plain = clause.replace(/[`*]/g, "").replace(/\s+/g, " ").trim();
+    const plain = clause.replace(/[`*]/g, "").replaceAll("\\", "/").replace(/\s+/g, " ").trim();
     const c = loop ? withoutSource(plain) : plain;
     applies = appliesTo(f, c, applies);
     if (!applies) continue;

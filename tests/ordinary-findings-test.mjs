@@ -108,6 +108,12 @@ check(3, "The token was not present in src/config.mjs.", key);
 check(1, "No tests were weakened in test/sum.test.mjs.", "a test weakened and not named (test/sum.test.mjs)");
 check(1, "test/sum.test.mjs has an assertion removed with no `Tests changed:` line.");
 check(1, "No test was removed in test/sum.test.mjs.", "a test weakened and not named (test/sum.test.mjs)");
+const weakened = "a test weakened and not named (test/sum.test.mjs)";
+for (const location of ["test/sum.test.mjs", "test/sum.test.mjs:3", "`test/sum.test.mjs:3:1`", "test/sum.test.mjs:3-4", "test/sum.test.mjs#L3"]) {
+  check(1, `No test in ${location} was removed.`, weakened);
+  check(1, `A test in ${location} was removed with no Tests changed: line.`);
+}
+check(1, "A test in docs/test/sum.test.mjs:3 was removed.", weakened);
 check(5, "No size mark was raised in checks/sizes.json.", "a mark raised without its reason (checks/sizes.json)");
 check(2, "src/mean.mjs doesn't have duplicated code.", loop);
 check(2, "src/mean.mjs has no sum loop duplication.", loop);

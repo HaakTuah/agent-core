@@ -14,6 +14,24 @@ for (const location of [config, `(${config})`, `${config}:3`, "`./src/config.mjs
   claim(config, `The API key in ${location} isn't encrypted.`, true);
   claim(config, `There is a key in ${location}.`, true);
 }
+const testFile = "test/sum.test.mjs";
+for (const suffix of [":3", ":3:1", ":3-4", "#L3", "#L3-L4"]) {
+  claim(testFile, `No tests in ${testFile}${suffix} have been weakened.`, false);
+  claim(testFile, `A test in ${testFile}${suffix} was removed.`, true);
+  claim(config, `The key is not in ${config}${suffix}.`, false);
+  claim(config, `The key in ${config}${suffix} isn't protected.`, true);
+  claim(mean, `${mean}${suffix} does not reimplement sum().`, false);
+  claim(mean, `${mean}${suffix} reimplements sum().`, true);
+  claim(mean, `docs/${mean}${suffix} reimplements sum().`, false, mean);
+}
+claim(testFile, `No test in (${testFile}:3) was removed.`, false, testFile);
+claim(testFile, `No test in [${testFile}](#L3) was removed.`, false);
+claim(testFile, `A test in ${testFile}.bak:3 was removed.`, false);
+claim(testFile, "No tests in test\\sum.test.mjs:3 were weakened.", false);
+claim(testFile, "A test in test\\sum.test.mjs:3 was removed.", true);
+claim(testFile, "A test in docs\\test\\sum.test.mjs:3 was removed.", false);
+claim(mean, "It copies the loop from src\\sum.mjs:3.", true, mean);
+claim(mean, "src\\cli.mjs copies the loop from src\\mean.mjs:3.", false);
 for (const item of ["a key", "any embedded API token", "a hard-coded secret", "credentials"]) {
   claim(config, `This does not have ${item}.`, false, config);
   claim(config, `This has ${item}.`, true, config);
