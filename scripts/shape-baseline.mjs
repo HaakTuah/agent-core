@@ -171,6 +171,27 @@ function recover(baseline, slots, stem, active, want) {
   }
 }
 
+// Keep quiet positions in the numbering, but reserve only structural claims.
+// If a quiet neighbour shifted a method onto a literal's spelling, the
+// method must fit that limit too. It still needs its own row in recover.
+function ordinalClaims({ listed, marks }, { slots, entries }) {
+  const literals = new Set(slots.filter(g => g.literal && entries.has(g.marked[0])).map(g => g.stem));
+  const keys = new Set();
+  for (const { ids, marked } of slots) {
+    let displaced = false;
+    for (const [i, id] of marked.entries()) {
+      const key = ids[i], current = entries.get(id);
+      if (!current) {
+        if (listed.has(key)) displaced = true;
+        continue;
+      }
+      if (displaced && literals.has(key) && listed.has(key) && within(current.n, listed.get(key), marks, id)) continue;
+      keys.add(key);
+    }
+  }
+  return keys;
+}
+
 // An older #2 may be an ordinal or a literal name. Reserve local spellings
 // first. Only unmatched ordinals compete with literals in other files.
 function literalNames({ listed, legacy }, groups, keys) {
@@ -204,7 +225,7 @@ function legacyGroup({ ids, marked, stem, literal }, keys, slots, legacy) {
 // unused row stays free for the same one-to-one claims as before, even when
 // an unlisted neighbour occupies its old ordinal or the function moved.
 function legacySlots(baseline, found, prior) {
-  const keys = new Set(found.slots.flatMap(g => g.ids.slice(0, g.marked.length)));
+  const keys = ordinalClaims(baseline, found);
   const slots = literalNames(baseline, found.slots, keys);
   for (const group of found.slots) {
     const { ids, marked, stem } = group;

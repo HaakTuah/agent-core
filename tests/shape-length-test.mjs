@@ -422,14 +422,44 @@ for (const depth of [false, true]) {
   const ordinary = mixed([["A", a], ["B", 0]], depth);
   const otherFile = { "src/z.js": mixed([["X", a], ["Y", a]], depth) };
   const four = [...short, ...short.map(([key, n]) => [key.replace("a.js", "z.js"), n])];
-  for (const [fixture, entries] of [
+  // A compact ordinal counts a long, straight neighbour for position only.
+  // It cannot displace a literal here or compete with it in another file.
+  const retired = { "src/z.js": mixed([["X", a], ["Y", 0, 61]], depth) };
+  const older = [...four.slice(0, 3), [four[3][0], { lines: 61, branches: 0, depth: 0 }]];
+  const shorter = mixed([["A", a], ["B", 0, 60]], depth);
+  const long = shorter.replace("  n++;", "  // explain\n  n++;");
+  const single = mixed([["A", a]], depth);
+  for (const first of [true, false]) {
+    const together = (n, text) => first ? numeric(n) + text : text + numeric(n);
+    const before = at(together(a, shorter));
+    const after = at(together(a, long));
+    assert.deepEqual(check(after, before, listed(short)).fail, []);
+    assert.deepEqual(push(after, before, listed(short)).fail, []);
+    // A leading comment can put two active declarations at the same old
+    // spelling. Both still need separate limits after an unrelated push.
+    const shifted = (x, y) => at(together(y, mixed([["B", 0, 61], ["A", x]], depth)));
+    const same = shifted(a, a), text = listed(short);
+    assert.deepEqual(check(same, same, text).fail, []);
+    assert.deepEqual(push(same, same, text).fail, []);
+    assert.deepEqual(check(same, same, text, record(same)).fail, []);
+    for (const worse of [shifted(a + 1, a), shifted(a, a + 1)]) {
+      assert.ok(check(worse, same, text).fail.length);
+      assert.ok(push(worse, same, text).fail.length);
+    }
+    assert.ok(check(same, same, listed(short.slice(1))).fail.length);
+  }
+  for (const [fixture, entries, count] of [
     [n => at(numeric(n) + ordinary), short],
     [n => at(ordinary + numeric(n)), short],
-    [n => ({ ...moved(mixed([["A", a]], depth) + numeric(n)), ...otherFile }), four],
+    [n => at(numeric(n) + long), short],
+    [n => at(long + numeric(n)), short],
+    [n => ({ ...moved(single + numeric(n)), ...otherFile }), four],
+    [n => ({ ...moved(single + numeric(n)), ...retired }), older, 3],
+    [n => ({ ...moved(numeric(n) + single), ...retired }), older, 3],
   ]) {
     const now = fixture(a), worse = fixture(a + 1);
     const before = listed(entries), after = record(now);
-    assert.equal(read(after).listed.size, entries.length);
+    assert.equal(read(after).listed.size, count ?? entries.length);
     assert.deepEqual(checkPush(now, entries).fail, []);
     assert.deepEqual(check(now, now, before, after).fail, []);
     for (const base of [before, after]) {
@@ -440,6 +470,8 @@ for (const depth of [false, true]) {
     }
   }
   const literal = moved(mixed([["A", a, 61]], depth).replace("work", '"work#2"'));
+  // Moving an ordinary method cannot turn its allowance into a literal's.
+  assert.equal(checkPush(literal, short.slice(0, 1)).fail[0]?.kind, "function");
   const legacy = listed([[next, rows([a], depth)[0][1]]]);
   assert.deepEqual(check(literal, literal, legacy).fail, []);
   assert.deepEqual(check(literal, literal, legacy, record(literal)).fail, []);
