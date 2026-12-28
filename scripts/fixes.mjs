@@ -12,11 +12,12 @@ import { execFileSync } from "node:child_process";
 import { DAY, defaultRef, repoOf } from "./core-cost.mjs";
 import { isShallow, shallowGap } from "./shallow.mjs";
 import { started } from "./started.mjs";
-import { guardProcess } from "./revision.mjs";
+import { OID, guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { sinceIncluding, timeOf } from "./moment.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
+export { OID };
 
 // A script the checker is run on: one of scripts/, and no test.
 export const SCRIPT = /^scripts\/[^/]+\.mjs$/u;
@@ -41,9 +42,6 @@ export function changedLines(diff) {
   }
   return out;
 }
-
-// A whole object id of git's, as it prints one: 40 hex digits, or 64 in a repository of SHA-256.
-export const OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 
 // The commits of `git log --format="%H %P"`, each { sha, parent, second }: a line whose ids are not all whole object
 // ids is left out, and a commit with no parent (the first, or one a shallow clone cut) has a null one.

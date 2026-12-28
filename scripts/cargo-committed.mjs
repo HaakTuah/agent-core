@@ -6,7 +6,7 @@ import { CARGO_FILE, FILES, cargoInventory } from "./cargo-inventory.mjs";
 import { MANIFEST, OWN, readCore } from "./core-path.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { trackedIn } from "./licence-locks.mjs";
-import { guardProcess } from "./revision.mjs";
+import { OID, guardProcess } from "./revision.mjs";
 guardProcess();
 
 const MAX = 16 << 20;
@@ -57,7 +57,7 @@ function tree(run) {
     if (file !== MANIFEST && file !== OWN && !CARGO_FILE.test(file) && !SETTINGS.test(file)) continue;
     const [mode, type, id] = line.slice(0, tab).split(" ");
     if (type === "tree" && /(?:^|\/)\.cargo$/u.test(file)) continue;
-    const regular = type === "blob" && /^100(644|755)$/u.test(mode) && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(id);
+    const regular = type === "blob" && /^100(644|755)$/u.test(mode) && OID.test(id);
     entries.set(file, regular && !file.includes("\ufffd") && !entries.has(file) ? id : null);
   }
   return entries;
