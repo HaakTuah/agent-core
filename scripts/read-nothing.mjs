@@ -2,6 +2,7 @@
 // check (shape.mjs), where the manifest turns it off (`none`, with the owner's reason; offBy), its config is missing or
 // its "code" and "tests" name no file of a language its readers know (shape-readers.mjs, LANGUAGES), listed by the shape
 // check's own lister (codeListed) so that the two cannot drift, or it leaves Rust unread even among other code;
+// the code scan, where tracked Rust has no local rules or host coverage is unverified;
 // and the strength of the tests (strength.mjs), where the
 // manifest names no mutation tool, or `none`, or Stryker from a folder that holds no lock file to install it from
 // (mutation-tools.mjs, folderOf), or the shape check's config, whose files it measures, is missing or names none it
@@ -32,6 +33,7 @@ import { ownText } from "./own-read.mjs";
 import { readsNone, runnable } from "./bug-fails-first.mjs";
 import { testsElsewhere } from "./tool-hooks.mjs";
 import { testsListed } from "./shape-files.mjs";
+import { trackedScanGap } from "./code-scan.mjs";
 import { rustGap } from "./rust-source.mjs";
 import { CODE, DEFAULT as TYPES, PYTHON, PYTHON_DEFAULT } from "./types.mjs";
 
@@ -143,6 +145,8 @@ export function readNothing(root, manifest, read) {
   const found = [["scripts/strength.mjs", strengthWhy(manifest, root, read, seen)], ["scripts/licences.mjs", licenceWhy(root)], ["scripts/bug-fails-first.mjs", bugWhy(root, manifest, read, seen)], ["scripts/types.mjs", typesWhy(root, read)]]
     .filter(([, why]) => why !== null).map(([script, why]) => ({ script, why }));
   if (shape) found.unshift({ script: "scripts/shape.mjs", ...shape });
+  const scan = trackedScanGap(root);
+  if (scan) found.push({ script: "scripts/code-scan.mjs", ...scan });
   if (!found.length) return [];
   const held = rulesHeldBy(manifest), copy = copyOf(root);
   return found.map(f => ({ ...f, check: `${copy}${f.script}`, holds: held.get(f.script) ?? [], ...(f.script === "scripts/licences.mjs" && licenceReads(trackedIn(root) ?? [], root) ? { partial: true } : {}) })).filter(f => f.holds.length);

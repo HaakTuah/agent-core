@@ -13,6 +13,8 @@ import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir, scratchRepositories, tally } from "../scripts/scratch-core.mjs";
 import { checkout, copied, OWN_SCRIPT } from "../scripts/core-path-scratch.mjs";
+import { readNothing, saidOf } from "../scripts/read-nothing.mjs";
+import { thrown } from "../scripts/hostile.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { falseAlarms, hostScans, installNot, runEngine, scan, answer as engineAnswer, targets, verdicts, unreadLines, unreadListed, unreadOf } from "../scripts/code-scan.mjs";
 
@@ -108,6 +110,10 @@ ok([...falseAlarms("Scan false alarm: `src/a.js:12`, a fixed list\n- Scan false 
   commit("no Rust source of the project's own");
   put("untracked.rs", "");
   ok(!rust(scan(root, { dir })), "a manifest, the copy and untracked files do not establish Rust source");
+  // The sync reads the whole checkout, independently of the shape reader and the PR diff.
+  const gap = (at = root) => readNothing(at, "| *shape check* | `none`: disabled |", () => null)
+    .find(row => row.script === "scripts/code-scan.mjs");
+  ok(!gap(), "the scan adds no sync notice for untracked, copied or non-source paths");
   put("old.rs", "");
   commit("two tracked sources");
   fs.unlinkSync(path.join(root, "old.rs"));
@@ -119,8 +125,15 @@ ok([...falseAlarms("Scan false alarm: `src/a.js:12`, a fixed list\n- Scan false 
     && !/passed|not installed/u.test(only.lines.join("\n")) && installNot(root, base)?.includes("no file") && installNot(root) === null,
     "only the changed Rust file is reported, without an engine install or an unread excuse", only.lines.join("\n"));
   ok(/2 tracked .*\.rs/u.test(rust(scan(root, { dir }))), "without a base both tracked sources count");
+  const empty = gap();
+  ok(empty && !empty.partial && empty.holds.some(rule => rule.startsWith("floor/topics/input.md:"))
+    && /vendor\/scripts\/code-scan\.mjs.*Rust.*2 tracked.*no Rust rules/u.test(saidOf([empty]).join("\n")),
+    "sync names the local scan and its rules for all tracked Rust outside the copy", empty?.why);
   put("lib.RS", "");
   put("index.js", "export {};\n");
+  git(root, "add", "index.js");
+  const partial = gap();
+  ok(partial?.partial && /2 tracked/u.test(partial.why), "local scan targets keep the sync gap partial", partial?.why);
   const host = ".github/workflows/scan.yml";
   fs.mkdirSync(path.join(root, ".github", "workflows"), { recursive: true });
   const call = languages => put(host, `jobs:\n  analyze:\n    uses: ${CORE}/.github/workflows/codeql.yml@${"1".repeat(40)}\n    with:\n      languages: '${JSON.stringify(languages)}'\n`);
@@ -130,6 +143,9 @@ ok([...falseAlarms("Scan false alarm: `src/a.js:12`, a fixed list\n- Scan false 
   ok(mixed.failed && /ran past/u.test(mixed.lines.join("\n")) && mended(mixed.lines.join("\n")) && /no Rust rules/u.test(rust(mixed))
     && targets(root, base).join(" ") === "index.js" && installNot(root, base) === null,
     "the base still selects the engine, Rust takes no engine slot and the existing failure keeps its mend", mixed.lines.join("\n"));
+  const routed = gap();
+  ok(routed && !routed.partial && /unverified.*2 tracked.*CodeQL/u.test(routed.why),
+    "a CodeQL call establishes neither local scan targets nor host coverage at sync", routed?.why);
   put("lib.RS", "pub fn value() {}\n");
   call(["actions", "rust"]);
   commit("request Rust analysis");
@@ -144,6 +160,9 @@ ok([...falseAlarms("Scan false alarm: `src/a.js:12`, a fixed list\n- Scan false 
   ok(!missing.failed && /\.rs.*missing.*Mend:/u.test(rust(missing)) && !/1 changed/u.test(rust(missing)),
     "a tracked path missing from the checkout is reported separately", missing.lines.join("\n"));
 
+  const incomplete = gap();
+  ok(/unverified.*1 tracked.*unknown.*1 .*missing/u.test(incomplete?.why ?? "") && !incomplete.why.includes("lib.RS"),
+    "sync distinguishes missing paths from present ones without disclosing names", incomplete?.why);
   const linked = checkout(tmp, "linked", { "via/outside.rs": "", "folder.rs": "" });
   const outside = path.join(tmp, "outside"), via = path.join(linked, "via");
   fs.renameSync(via, outside);
@@ -151,7 +170,9 @@ ok([...falseAlarms("Scan false alarm: `src/a.js:12`, a fixed list\n- Scan false 
   fs.unlinkSync(path.join(linked, "folder.rs"));
   fs.mkdirSync(path.join(linked, "folder.rs"));
   ok(!rust(scan(linked, { dir })), "a folder and a path through a link out of the checkout count as no Rust source");
+  ok(!gap(linked), "the sync leaves the same folders and links out as the scan");
   fs.renameSync(path.join(root, ".git"), path.join(tmp, "detached"));
+  ok(thrown(gap) === "FAIL: the code scan could not determine its tracked scope", "an unreadable checkout reaches the sync report as unknown");
   const unknown = scan(root, { dir });
   ok(!unknown.failed && /::warning::.*coverage unknown.*Mend: .*Git/u.test(unknown.lines.join("\n")),
     "an unavailable project listing cannot establish host coverage or require a local engine", unknown.lines.join("\n"));

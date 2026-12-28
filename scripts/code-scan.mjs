@@ -1,11 +1,10 @@
 // The scan of a private project's code (#546; CHOICES.md, "Choice: a private project's code is scanned by Semgrep's
 // engine, with the core's own rules"): where no workflow calls the core's codeql.yml,
 // Semgrep's engine reads the files a pull request changes with the core's own
-// rules (code-scan.yml beside this file) and fails a finding the pull request's base did not hold, saying its mend: the
-// base's own versions of those files are scanned too, so input the change brings to a sink whose line it leaves as it
-// was counts as the change's. A finding the base held is reported and passes (the core's core-changes/projects.md, "Nothing locks a
-// project"). Whether a workflow calls codeql.yml is read from the base's workflows, parsed, so a change cannot switch
-// the scan off. A finding the pull request's description lists on a line "Scan false alarm: `<path>:<line>`, <why>"
+// rules (code-scan.yml). Scan the base versions too so new inputs to an unchanged sink count as new findings.
+// Report existing findings without failing ("Nothing locks a project", core-changes/projects.md).
+// Parse workflows at the base so a change cannot switch the scan off. A finding the pull request's
+// description lists on a line "Scan false alarm: `<path>:<line>`, <why>"
 // passes, said so, for its security review to confirm, as floor rule 9 says of CodeQL's false alarms. With no base, as
 // on a push to main, it reads every tracked file of the kinds it reads and reports what it finds.
 //   The engine is a tool that only runs, installed before the check and never while it runs (#534, point 5; #654):
@@ -24,6 +23,10 @@
 // most MOST_FILES files, and all its runs of the engine take MOST_TIME together; past either it fails, saying its mend. It
 // reads JavaScript and TypeScript, C# and Python; a file that is a link, or leads out of the
 // project, is not read, nor the core's copy, whose code the host's CodeQL scans in the core's own public repository.
+// Last line: yes
+// Done: With a base, reject unexcused new findings or unread targets on the local route,
+// no answer on changed files after retries, and scans over the file or time limit.
+// Rust coverage is advisory. A workflow call alone cannot prove host analysis.
 // Node's own modules, git, and the engine.
 //
 //   node core/scripts/code-scan.mjs --install [--base <commit>]     before the check, in its job: a step of core.yml
@@ -328,14 +331,32 @@ export function scan(root, { base = null, description = "", dir = null, most = {
     skipped.lines.push(own`${opener("warning")}File coverage unknown. Mend: check the Git checkout and rerun the scan`);
     return skipped;
   }
-  const { files, rust, missing } = selected;
-  const result = host ? skipped : localScan(root, files, base, description, dir, most);
-  const count = `${rust} ${base ? "changed" : "tracked"} .rs file(s)`;
-  if (rust) result.lines.push(host
-    ? own`${opener("warning")}Rust scan unverified for ${count}. Mend: where supported, check the CodeQL language list for rust and verify the Analyze (rust) result for this revision. Include any gaps in the security review`
-    : own`${opener("warning")}Rust scan unavailable for ${count}. The core's Semgrep configuration has no Rust rules. Mend: include these files in the security review`);
-  if (missing) result.lines.push(own`${opener("warning")}Rust coverage unknown for ${missing} .rs path(s) missing or inaccessible in the checkout. Mend: restore access to the files and rerun the scan`);
+  const result = host ? skipped : localScan(root, selected.files, base, description, dir, most);
+  for (const note of rustNotes(selected, host, base)) result.lines.push(opener("warning") + note);
   return result;
+}
+
+function rustNotes({ rust, missing }, host, base) {
+  const notes = [];
+  const count = `${rust} ${base ? "changed" : "tracked"} .rs file(s)`;
+  if (rust) notes.push(host
+    ? own`Rust scan unverified for ${count}. Mend: where supported, check the CodeQL language list for rust and verify the Analyze (rust) result for this revision. Include any gaps in the security review`
+    : own`Rust scan unavailable for ${count}. The core's Semgrep configuration has no Rust rules. Mend: include these files in the security review`);
+  if (missing) notes.push(own`Rust coverage unknown for ${missing} .rs path(s) missing or inaccessible in the checkout. Mend: restore access to the files and rerun the scan`);
+  return notes;
+}
+
+// Sync lists targets without running the engine. A host call leaves no local targets.
+export function trackedScanGap(root) {
+  const host = hostScans(root);
+  let selected;
+  try { selected = scope(root, null, host ? "host" : "local"); }
+  catch (cause) {
+    if (cause.refused) throw cause;
+    throw new Error("the code scan could not determine its tracked scope", { cause });
+  }
+  const notes = rustNotes(selected, host, null);
+  return notes.length ? { why: notes.join(". "), partial: selected.files.length > 0 } : null;
 }
 
 function localScan(root, files, base, description, dir, most) {
