@@ -1,5 +1,6 @@
 // Which single file a step runs (#1615). Read literal arguments in command position only.
 // Leave compound scripts, extra files and uncertain working folders out of the record.
+import { cargoScope } from "./cargo-tests.mjs";
 import { commands, uncommented } from "./step-commands.mjs";
 
 // A file argument to an interpreter is literal. Test framework filters can match other
@@ -18,8 +19,8 @@ function unwrapped(words) {
   return args;
 }
 
-function target(words) {
-  const args = unwrapped(words), [program, file, option] = args;
+function target(args) {
+  const [program, file, option] = args;
   if (args.length === 1 && program?.startsWith("./")) return program;
   if (args.length === 2 && INTERPRETERS.has(program)) return file;
   if (program === "node" && args.length === 3 && file === "--test") return option;
@@ -27,15 +28,24 @@ function target(words) {
   return null;
 }
 
-export function singleTest(run, tests) {
+function directCommand(run) {
   // A block may introduce its command with a plain message. No pipelines, substitutions or control flow.
   const lines = run.split("\n").map(l => uncommented(l).trim()).filter(Boolean);
   const last = lines.pop();
-  if (!last || !lines.every(l => /^echo [\w .-]+$/u.test(l)) || !/^[-\w "'$./:+=\t]+$/u.test(last)) return null;
+  if (!last || !lines.every(l => /^echo [\w .-]+$/u.test(l)) || !/^[-\w "'$./:+=\t]+$/u.test(last)) return [];
   const [words, more] = commands(last);
-  if (!words || more) return null;
-  const arg = target(words.map(w => w.dynamic ? null : w.text));
+  if (!words || more) return [];
+  return unwrapped(words.map(w => w.dynamic ? null : w.text));
+}
+
+function singleTest(args, tests) {
+  const arg = target(args);
   if (!arg || arg.startsWith("-")) return null;
   const file = arg.replace(/^\.\//u, "");
   return tests.has(file) ? file : null;
+}
+
+export function stepTargets(run, tests) {
+  const args = directCommand(run);
+  return { test: singleTest(args, tests), scope: cargoScope(args) };
 }

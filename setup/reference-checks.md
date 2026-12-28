@@ -186,7 +186,18 @@ without `noise`, `target`, `mode` or `grown`.
   the whole suite runs when reach is unknown, there are too many files to read in time or no base is given.
   With Rust paths present or removed, the selector asks for the whole suite even on a change
   in another language. The project's runner still needs to run unit, integration and documentation
-  tests. The selector cannot tell which ran.
+  tests. The selector cannot tell which ran. The starter creates no project test job.
+  In a trusted, isolated test job with dependencies already available, a suite named
+  `native` can use `node core/scripts/shape.mjs checks/shape.json --suite native -- cargo test --workspace --frozen --no-fail-fast`.
+  Keep any additional project suites, features and platforms. Cargo can run arbitrary build and test code.
+  The timer reports the request and exit status. `--all-targets` leaves out documentation,
+  `--no-run` only compiles and a filter can select nothing.
+  At audit, `test-record.mjs --repo <owner>/<name> --workflow <file>.yml` reports
+  host step outcomes for identifiable direct Cargo test commands at the project root.
+  Check the current workflow against each revision. Review log hints for empty,
+  ignored, filtered and failed cases. Any test can print a summary. No Cargo command
+  or log adds a pass to the file table. Check each expected target separately,
+  including when a step or summary is missing.
   The selector also runs `test-first.mjs` to
   try the pull request's new and changed tests on its base (`tasks/tests.md`,
   "A test is seen to fail first"). At the audit, `test-record.mjs` reads each test's
