@@ -190,6 +190,23 @@ const earlier = arm("first", 16, "true");
 assert.ok(check(arm("last", 16, "true"), earlier).fail.length);
 assert.deepEqual(check(arm("first", 16, "false"), earlier).fail, []);
 
+// A guard changes the caller's branches, never the arm's binding.
+// Keep anonymous patterns and complete alternatives as distinct owners.
+for (const pattern of ["first", "_", "0 | 1", "item @ 1..=3"]) {
+  const guarded = arm(pattern, 16, "/* guard */ true");
+  const plain = at(guarded[file].replace(" if /* guard */ true", ""));
+  const before = rust(guarded[file]).functions, after = rust(plain[file]).functions;
+  assert.equal(before[0].branches, after[0].branches + 1);
+  assert.equal(before[1].owner, after[1].owner);
+  assert.deepEqual(check(plain, guarded).fail, []);
+  assert.deepEqual(compare(plain, guarded, record(guarded)), []);
+  assert.deepEqual(compare(guarded, plain, record(guarded)), []);
+  const other = arm("last", 16, "true");
+  assert.ok(check(other, plain).fail.length);
+  assert.ok(compare(other, plain, record(plain)).length);
+  assert.ok(compare(other, plain, record(other)).length);
+}
+
 // The saved list alone must distinguish a moved breach from a copy.
 const sparse = { ...at(branchy()), "src/b.rs": branchy(15) };
 const renamed = { "src/c.rs": branchy(), "src/b.rs": branchy(15) };
@@ -206,6 +223,25 @@ const borrow = at("fn f(raw:u32){let _ = &raw;}");
 const gap = "lost: " + file;
 const explained = reason => JSON.stringify({ ...JSON.parse(record(borrow)), grown: { [gap]: reason } });
 const reviewed = explained("Borrows of raw are outside the grammar.");
+// Restoration still needs both lists to name the declaration at its
+// actual position. An edited position cannot borrow an adjacent limit.
+{
+  const pair = (name, n) => at(implementation("A", 15) + implementation(name, n));
+  const original = pair("B", 16), entry = `function: ${file}#work`;
+  const saved = JSON.parse(record(original));
+  const held = { ...saved, listed: { ...saved.listed, [gap]: true }, grown: JSON.parse(reviewed).grown };
+  const prior = JSON.stringify(held);
+  for (const missing of [{ ...held, grown: {} }, { ...held, listed: saved.listed }]) {
+    assert.ok(compare(original, borrow, record(original), JSON.stringify(missing)).length);
+  }
+  assert.deepEqual(compare(original, borrow, record(original), prior), []);
+  for (const changed of [pair("C", 16), pair("B", 17), at(implementation("B", 16))]) {
+    const failed = compare(changed, borrow, record(changed), prior);
+    assert.match(failed.flat().join("\n"), /work.*\(line /);
+  }
+  saved.functionPositions[entry][0] = 3;
+  assert.ok(compare(original, borrow, JSON.stringify(saved), prior).length);
+}
 assert.deepEqual(compare(borrow, {}, reviewed), []);
 assert.ok(compare(borrow, {}, explained(" ")).length);
 assert.ok(compare(at("fn g("), borrow, reviewed, reviewed).length);

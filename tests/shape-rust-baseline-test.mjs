@@ -429,6 +429,41 @@ for (const [from, into] of [[src, "src/other.js"], ["src/other.js", dest]]) {
   assert.deepEqual(repeat().listed, {});
 }
 
+// Only the compact key of the second method changes when a comment
+// takes the first across 60 lines. Exercise both directions together.
+{
+  const { save, record, expect, read, repeat } = fixture("restored-length");
+  const methods = (lines, owner = "B") =>
+    `impl A { ${branchy(15).replace(" { ", " { " + "// detail\n".repeat(lines - 1))} } impl ${owner} { ${branchy()} }`;
+  const first = `function: ${src}#work`, second = `function: ${dest}#work`;
+  save(src, methods(60));
+  save(dest, methods(61));
+  record();
+  expect(0, "--write");
+  assert.deepEqual(read().functionPositions, { [first]: [2, "B"], [second + "#2"]: [2, "B"] });
+  record();
+  const grown = {};
+  for (const name of [src, dest]) {
+    save(name, "fn f(raw:u32){let _ = &raw;}");
+    grown["lost: " + name] = "Grammar cannot parse the borrow of raw.";
+  }
+  save(baseline, JSON.stringify({ ...read(), grown }));
+  expect(0, "--write");
+  record();
+  save(src, methods(61, "C"));
+  save(dest, methods(60));
+  assert.match(expect(1), /16 branch points/);
+  save(src, methods(61));
+  expect(0);
+  const restored = repeat();
+  assert.deepEqual(restored.functionPositions, { [first + "#2"]: [2, "B"], [second]: [2, "B"] });
+  record();
+  env.SHAPE_BASE = "";
+  expect(0);
+  env.SHAPE_BASE = "HEAD";
+  expect(0);
+}
+
 // A first project with just Rust. No registry access, no build and no test command.
 const first = fresh("rust");
 for (const folder of ["checks", "src"]) fs.mkdirSync(path.join(first, folder));

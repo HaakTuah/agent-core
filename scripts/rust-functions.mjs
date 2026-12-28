@@ -79,10 +79,11 @@ function ownerOf(node, outer, conditions) {
     const field = node.type === "field_initializer" ? "field" : "name";
     const name = node.childForFieldName(field);
     if (name && ["identifier", "type_identifier", "field_identifier"].includes(name.type)) return key([outer, node.type, name.text]);
-    // Parameters, locals and other bindings share the grammar's pattern
-    // field. Include the binding itself, never an arm's guard or value.
+    // A match_pattern wraps the pattern and an optional guard. Take
+    // the pattern alone, including anonymous tokens such as _.
     const pattern = node.childForFieldName("pattern");
-    return pattern ? key([outer, node.type, tokens(pattern, pattern.childForFieldName("condition"), true)]) : outer;
+    const binding = pattern?.type === "match_pattern" ? pattern.firstChild : pattern;
+    return binding ? key([outer, node.type, tokens(binding, null, true)]) : outer;
   }
   const parts = tokens(node, node.childForFieldName("body"));
   if (!outer && parts.length === 2 && parts[0] === "impl" && parts[1].length <= 256 &&

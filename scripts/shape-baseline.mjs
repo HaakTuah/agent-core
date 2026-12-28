@@ -2,7 +2,6 @@
 // Moved word for word out of shape.mjs, with nothing changed (#884); its other parts are shape-config.mjs, shape-baseline.mjs,
 // shape-survey.mjs, shape-files.mjs and shape-verdict.mjs.
 
-import { isDeepStrictEqual } from "node:util";
 import { isObject, optional, refuse } from "./shape-config.mjs";
 import { FIRST_READS, ALL_READERS as READERS, readersFor } from "./shape-readers.mjs";
 import { MOST_NODES } from "./tree-walk.mjs";
@@ -419,12 +418,13 @@ export function restoreMeasured(allowed, then, before, baseline, found) {
   for (const { stem, ids, owners } of found.slots) {
     const file = sourceFile(stem, before.readers);
     if (!before.read.rust.syntax.has(file)) continue;
-    const loss = "lost: " + file, old = then.owners.get(stem)?.names;
-    if (!old || !then.listed.has(loss) || !said(then.grown, loss)) continue;
+    const loss = "lost: " + file;
+    if (!then.listed.has(loss) || !said(then.grown, loss)) continue;
+    // Both owner maps use the actual occurrence. Compact keys can
+    // change when an earlier function crosses the advisory length.
+    const old = then.owners.get(stem)?.names, current = baseline.owners.get(stem)?.names;
     for (const [i, id] of ids.entries()) {
-      if (!found.entries.has(id) || owners[i] !== old.get(id)) continue;
-      const slot = then.positions.get(id);
-      if (!slot || !isDeepStrictEqual(slot, baseline.positions.get(id))) continue;
+      if (!found.entries.has(id) || owners[i] !== old?.get(id) || owners[i] !== current?.get(id)) continue;
       const limit = baseline.listed.get(id);
       if (limit && then.listed.has(id) && within(limit, then.listed.get(id), {}, id)) allowed.set(id, limit);
     }
