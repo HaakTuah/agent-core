@@ -657,6 +657,12 @@
      (the file missing, a link, on no fetched default branch or in the working tree alone, the core too) and `tests/review-caller-test.mjs` (no YAML, a call of another repository's or in another case, a root that does not hold the core or is not plain, jobs as a list, no call of the core's, an input read only at its run, a
      condition on the call, a job needed with none, no pull request among its triggers or only some, GitHub's own types, no comment trigger, no right to write statuses, a call granted less than it asks, a job needed that is not there, a call of another's, a concurrency, an input not defined or not of its type, a secret passed, a runner on a call, jobs needing each other or themselves, a job not a call, a key not the kit's, a job named as GitHub refuses, a comment on the line, each in a public repository and a private one; its
      size, by `own-files.mjs`'s and `parse-yaml.mjs`'s own readers' tests).
+   - npm's bulk advisory reply to the core's entry check (`scripts/npm-advisories.mjs`).
+     Only verified public package releases go to npm. No redirect, credentials or tree.
+     A missing key in a valid reply means no match. Reject duplicate or unexpected keys and
+     malformed lists. Show only advisory numbers, never the registry's text.
+     limits: 100 names per request, 1 MiB and 8 nested containers per reply, 4.5 s per request.
+     hostile tests: `tests/npm-advisories-test.mjs`.
    - what a package brings, from a registry or installed (its manifest, licence files and content hash), and what its
      registry and GitHub answer of it: read by the licence scan and the installed licences
      (`scripts/licence-scan.mjs`, `scripts/licence-installed.mjs`), the NuGet fetch (`scripts/nuget-fetch.mjs`), the

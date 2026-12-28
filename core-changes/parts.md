@@ -53,6 +53,12 @@ Read in the core by whoever replaces a part of the core, weighs one, fixes a bug
   for each committer) and may send data out of the repository. Held, for the pin, by the licence scan's check that a
   program a file downloads is pinned by version and checksum (`scripts/licence-scan.mjs`; #488); that no workflow runs
   such a tool through another's action, by no check yet (#639).
+- **Audit new npm versions in the core** (#650). When a change adds an exact package version
+  to the core's npm lock files, the package check asks npm's registry audit about it.
+  It refuses a known vulnerability, malicious code or an unread answer and says how to mend it.
+  Nothing changes it. A move of a version the base already held does not count. No score decides.
+  Reason: the registry can confirm a package's identity and age even when it lists a weakness.
+  Held by `scripts/week-wait.mjs` and `tests/npm-advisories-test.mjs`.
 - **A part is asked again** (#534). By default the pass twice a year over the choice records (`tasks/choices.md`) asks
   of each part the inventory marks keep or try whether something maintained now does it, and writes the day on the
   inventory's line `Weighed whole:`. The trigger that asks sooner: a bug filed that names such a part, or a pull request
