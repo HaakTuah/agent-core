@@ -171,53 +171,64 @@ function recover(baseline, slots, stem, active, want) {
   }
 }
 
-// Keep quiet positions in the numbering, but reserve only structural claims.
-// If a quiet neighbour shifted a method onto a literal's spelling, the
-// method must fit that limit too. It still needs its own row in recover.
-function ordinalClaims({ listed, marks }, { slots, entries }) {
-  const literals = new Set(slots.filter(g => g.literal && entries.has(g.marked[0])).map(g => g.stem));
-  const keys = new Set();
-  for (const { ids, marked } of slots) {
-    let displaced = false;
-    for (const [i, id] of marked.entries()) {
-      const key = ids[i], current = entries.get(id);
-      if (!current) {
-        if (listed.has(key)) displaced = true;
-        continue;
-      }
-      if (displaced && literals.has(key) && listed.has(key) && within(current.n, listed.get(key), marks, id)) continue;
-      keys.add(key);
-    }
-  }
-  return keys;
-}
-
-// An older #2 may be an ordinal or a literal name. Reserve local spellings
-// first. Only unmatched ordinals compete with literals in other files.
-function literalNames({ listed, legacy }, groups, keys) {
-  const slots = new Map();
-  const local = new Set(groups.filter(g => g.literal && !keys.has(g.stem)).map(g => g.stem));
-  const moved = new Set([...local].filter(id => !listed.has(id)).map(functionName));
-  for (const id of keys) if (!listed.has(id)) moved.delete(functionName(id));
-  for (const id of listed.keys()) {
-    const stem = id.replace(/#\d+$/u, "");
-    if (id.startsWith("function: ") && id !== stem && !keys.has(id) &&
-      (!Object.hasOwn(legacy, stem) || local.has(id) || moved.has(functionName(id)))) slots.set(id, id + "#1");
-  }
-  return slots;
-}
-
-// A quiet neighbour can have the same source id as a reserved literal.
-// Only the literal can assign that old row to a source position.
-function legacyGroup({ ids, marked, stem, literal }, keys, slots, legacy) {
+// Each old row has one use. A literal's first compact spelling belongs to
+// that name here. Leave the other ordinals in place, including any holes.
+function legacyGroup({ ids, marked, stem, literal }, names, slots, legacy) {
   const recorded = [];
   for (const [i, key] of ids.entries()) {
-    const id = literal && !i && !keys.has(stem) ? stem : key;
-    if (!Object.hasOwn(legacy, id) || (id !== stem && slots.has(id))) continue;
+    const first = literal && i === 0, id = first ? stem : key;
+    if (!Object.hasOwn(legacy, id) || names.has(id) !== first) continue;
     recorded.push(id);
     slots.set(id, marked[i] ?? vacant(stem, i));
   }
   return recorded;
+}
+
+// Which names can compete for a single compact spelling?
+function disputed(baseline, names) {
+  const literal = new Set([...names].map(functionName)), groups = new Set();
+  for (const id of baseline.listed.keys()) {
+    const { kind, group } = groupOf(id);
+    if (kind === "function" && literal.has(functionName(id))) groups.add(group).add(functionName(id));
+  }
+  return groups;
+}
+
+// An old writer could overwrite one record with another. Even a matching
+// earlier source needs distinct coverage before a disputed rewrite is safe.
+function protect(baseline, groups, found, prior) {
+  const affected = ([id, e]) => e.kind === "function" && groups.has(groupOf(id).group);
+  if (prior) {
+    const held = new Map([...prior.entries].filter(affected).map(([id, e]) => [id, e.n]));
+    if (!unclaimed(held, baseline.listed, baseline.marks).length) return;
+  }
+  baseline.unverified ??= new Set();
+  for (const [id] of [...found.entries].filter(affected)) baseline.unverified.add(id);
+}
+
+// A moved row ending in digits can spell either a literal or an ordinal
+// after a sibling. Give the vacant rows out together, exactly once each.
+// A name at the old path has already had its turn and cannot trade limits.
+function movedNames({ listed, legacy, marks }, { entries }, slots, groups, prior) {
+  const open = [...listed].filter(([id]) => id.startsWith("function: ") && !slots.has(id));
+  for (const [id] of open) if (!Object.hasOwn(legacy, id.replace(/#\d+$/u, ""))) slots.set(id, id + "#1");
+  if (!open.length || !groups.size) return;
+  const local = new Set([...slots].filter(([id]) => listed.has(id)).map(([, target]) => target));
+  const fits = new Map();
+  for (const [id, { n, kind }] of entries) {
+    const { group } = groupOf(id);
+    if (kind !== "function" || !groups.has(group) || local.has(id)) continue;
+    const covers = ([other, limit]) => {
+      const stem = other.replace(/#\d+$/u, "");
+      const ordinal = Object.hasOwn(legacy, stem) && functionName(stem) === group;
+      return (functionName(other) === group || ordinal) && within(n, limit, marks, id);
+    };
+    fits.set(id, open.filter(covers).sort((a, b) => size(a) - size(b)).map(([key]) => key));
+  }
+  for (const [target, id] of matched(fits)) {
+    slots.set(id, target);
+    if (prior) listed.set(id, numbersOf(entries.get(target).n));
+  }
 }
 
 // Legacy ids counted every function over any of the three marks, skipping
@@ -225,11 +236,11 @@ function legacyGroup({ ids, marked, stem, literal }, keys, slots, legacy) {
 // unused row stays free for the same one-to-one claims as before, even when
 // an unlisted neighbour occupies its old ordinal or the function moved.
 function legacySlots(baseline, found, prior) {
-  const keys = ordinalClaims(baseline, found);
-  const slots = literalNames(baseline, found.slots, keys);
+  const slots = new Map();
+  const names = new Set(found.slots.filter(g => g.literal && g.marked.some(id => found.entries.has(id))).map(g => g.stem));
   for (const group of found.slots) {
     const { ids, marked, stem } = group;
-    const recorded = legacyGroup(group, keys, slots, baseline.legacy);
+    const recorded = legacyGroup(group, names, slots, baseline.legacy);
 
     // Prefer the actual old claims. A comment may have shifted the old
     // threshold even where the counts match.
@@ -249,18 +260,22 @@ function legacySlots(baseline, found, prior) {
       for (const id of held) baseline.unverified.add(id);
     }
   }
-  return { moves: slots };
+  const groups = disputed(baseline, names);
+  movedNames(baseline, found, slots, groups, prior);
+  return { moves: slots, groups };
 }
 
 // Compare repeated declarations against a matching prior source when one
 // exists. A repair and a new comment can leave the old row count unchanged.
 export function align(baseline, found, previous = null, onBase = false) {
-  const repeated = found.slots.some(({ ids }) => ids.length > 1 && ids.some(id => baseline.listed.has(id)));
+  const repeated = baseline.listed.size && found.slots.some(({ ids, literal }) => literal || ids.length > 1);
   const prior = repeated && previous?.();
   const source = prior || found;
-  moveSlots(baseline, baseline.legacy ? legacySlots(baseline, source, onBase || prior) : places(baseline.owners, source, baseline.listed));
+  const slots = baseline.legacy ? legacySlots(baseline, source, onBase || prior) : places(baseline.owners, source, baseline.listed);
+  moveSlots(baseline, slots);
+  if (prior) baseline.listed = available(baseline.listed, prior);
+  if (!onBase && "groups" in slots && slots.groups.size) protect(baseline, slots.groups, found, prior);
   if (prior) {
-    baseline.listed = available(baseline.listed, prior);
     moveSlots(baseline, places(declared(prior), found, baseline.listed, prior.quiet));
   }
 }

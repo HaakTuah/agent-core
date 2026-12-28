@@ -422,6 +422,52 @@ for (const depth of [false, true]) {
   const ordinary = mixed([["A", a], ["B", 0]], depth);
   const otherFile = { "src/z.js": mixed([["X", a], ["Y", a]], depth) };
   const four = [...short, ...short.map(([key, n]) => [key.replace("a.js", "z.js"), n])];
+  // Use the earlier declarations even when none of their full ids survived.
+  // Check the edit, an unrelated push and the saved positions separately.
+  const retained = (before, now, rows, worse) => {
+    const text = listed(rows), saved = record(now);
+    assert.equal(read(saved).listed.size, rows.length);
+    for (const prior of [before, now]) {
+      assert.deepEqual(check(now, prior, text).fail, []);
+      assert.deepEqual(push(now, prior, text).fail, []);
+      assert.deepEqual(check(now, prior, text, saved).fail, []);
+      for (const changed of worse) {
+        assert.ok(check(changed, prior, text).fail.length);
+        assert.ok(push(changed, prior, text).fail.length);
+      }
+    }
+    for (const changed of worse) {
+      assert.ok(check(changed, now, saved).fail.length);
+      assert.ok(push(changed, now, saved).fail.length);
+    }
+  };
+  const pairFiles = (x, y) => ({ ...moved(mixed([["A", a]], depth) + numeric(x)),
+    "src/y.js": mixed([["X", a], ["Y", y]], depth) });
+  retained({ ...at(mixed([["A", a]], depth) + numeric(a)), ...otherFile }, pairFiles(a, a), four,
+    [pairFiles(a + 1, a), pairFiles(a, a + 1)]);
+  const larger = { ...short[1][1], branches: b, depth: depth ? b : 0 };
+  const unequal = four.map(([key, n], i) => [key, i === 1 ? larger : n]);
+  retained({ ...at(mixed([["A", a]], depth) + numeric(b)), ...otherFile }, pairFiles(b, a), unequal,
+    [pairFiles(b + 1, a), pairFiles(a, a + 1)]);
+  unresolved(pairFiles(a + 1, a), four, "work#2#1");
+  const leading = mixed([["B", 0, 60]], depth);
+  const notedLeading = leading.replace("return", "// explanation\nreturn");
+  const distinct = [rows([b], depth)[0], short[1]];
+  for (const first of [true, false]) {
+    const join = (left, right) => first ? left + right : right + left;
+    // An older writer could keep only the last of two colliding rows.
+    // Seeing the same three active methods again cannot restore the third.
+    const lost = at(join(numeric(b), mixed([["A", a], ["B", a]], depth)));
+    const overwritten = first ? short : [short[0], [short[1][0], larger]];
+    assert.match(push(lost, lost, listed(overwritten)).fail[0][0], /prior source.*SHAPE_BASE/);
+    const both = (quiet, x, y) => at(join(numeric(y), quiet + mixed([["A", x, 61]], depth)));
+    retained(both(leading, b, a), both(notedLeading, b, a), distinct,
+      [both(notedLeading, b + 1, a), both(notedLeading, b, a + 1)]);
+    unresolved(both(notedLeading, b, a + 1), distinct, first ? "work#2#1" : "work#2");
+    const names = (quiet, n) => at(join(quiet, mixed([["A", n, 61]], depth)).replaceAll("work", '"work#2"'));
+    retained(names(leading, a), names(notedLeading, a), [rows([a, a], depth)[1]], [names(notedLeading, a + 1)]);
+    unresolved(names(notedLeading, a + 1), [rows([a, a], depth)[1]], first ? "work#2#2" : "work#2#1");
+  }
   // A compact ordinal counts a long, straight neighbour for position only.
   // It cannot displace a literal here or compete with it in another file.
   const retired = { "src/z.js": mixed([["X", a], ["Y", 0, 61]], depth) };
