@@ -8,9 +8,11 @@ import { proof } from "../scripts/comment-only.mjs";
 import { project } from "../scripts/steps.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { quick } from "../scripts/hostile.mjs";
-import { hostSays, linkedAway, scratch } from "../scripts/scratch-core.mjs";
+import { mended } from "../scripts/mend.mjs";
+import { hostSays, linkedAway, projectOf, scratch, scratchDir, tally } from "../scripts/scratch-core.mjs";
 
-const { fresh, run, script, pin, git } = scratch("rust-updates-");
+const { ok, done } = tally();
+const { fresh, run, script, pin, git, core, env } = scratch("rust-updates-");
 const dir = fresh("mixed");
 hostSays(dir, true);
 assert.equal(Object.hasOwn(kind(project(dir)).o, "rust"), false);
@@ -72,6 +74,27 @@ assert.match(versions(), /configuration matches the kit/);
 const updateLog = versions("--issues");
 assert.match(updateLog, /^\[\]\r?\nRust /);
 assert.match(updateLog, /1\.91\.1/);
+// Use the same readers directly to cover hostile data without running a kit for each variant.
+const { rustVersions } = await import("../scripts/rust-versions.mjs");
+const { rustFiles } = await import("../scripts/rust-updates.mjs");
+const inspect = root => {
+  const lines = [];
+  assert.ok(quick(() => {
+    rustVersions(root, line => lines.push(line), line => lines.push(line));
+    return true;
+  }));
+  return lines.join("\n");
+};
+// The expected entries stay present alongside each bad sibling.
+for (const item of ["<input>", "null", "[]", "{}", "{package-ecosystem: 1}", "{package-ecosystem: ' '}",
+  "{package-ecosystem: npm}", "{package-ecosystem: npm, directory: [], schedule: {interval: weekly}}",
+  "{package-ecosystem: npm, directories: [1], schedule: {interval: weekly}}",
+  "{package-ecosystem: npm, directory: /, schedule: 3}"]) {
+  write(bot, initial + "  - " + item + "\n");
+  const log = inspect(dir);
+  ok(/compare .github\/dependabot.yml/u.test(log) && !/matches the kit|<input>/u.test(log), "reject a malformed update alongside the Rust groups", item + " -> " + log);
+}
+write(bot, initial);
 git(dir, "add", "-A");
 git(dir, "commit", "-qm", "first setup");
 converge();
@@ -108,18 +131,21 @@ write("tools/rust-toolchain.toml", '[toolchain]\nchannel = "1.89.0"');
 assert.match(versions(), /both toolchain files/);
 console.log("ok   Rust setup, versions and repeat sync");
 
-// Use the same readers directly to cover hostile data without running a kit for each variant.
-const { rustVersions } = await import("../scripts/rust-versions.mjs");
-const { rustFiles } = await import("../scripts/rust-updates.mjs");
+// A copy without its locked parsers must still read the plain pin and print only issues to stdout.
+fs.unlinkSync(path.join(dir, "tools/rust-toolchain.toml"));
+fs.renameSync(path.join(dir, "core/.packages/node_modules"), scratchDir("modules-") + "/held");
+env.CORE_PACKAGES_UNREACHED = "1";
+const missing = versions("--issues");
+delete env.CORE_PACKAGES_UNREACHED;
+ok(/^\[\]\r?\n/u.test(missing) && /Rust 1\.91\.1/u.test(missing), "the issue list remains JSON", missing);
+for (const name of ["smol-toml", "yaml"]) {
+  ok(missing.split("\n").some(line => line.startsWith("::warning::") && line.includes(name) && /did not run.*registry.*Mend:/u.test(line)),
+    "the warning names the unavailable " + name + " reader and recovery", missing);
+}
+ok(!/readable exact toolchain|compare .github|matches the kit|elsewhere/u.test(missing), "an absent reader gives no verdict on the files", missing);
+
 const probe = fresh("probe");
-const messages = () => {
-  const lines = [];
-  assert.ok(quick(() => {
-    rustVersions(probe, line => lines.push(line), line => lines.push(line));
-    return true;
-  }));
-  return lines.join("\n");
-};
+const messages = () => inspect(probe);
 const put = (file, text) => {
   fs.mkdirSync(path.dirname(path.join(probe, file)), { recursive: true });
   fs.writeFileSync(path.join(probe, file), text);
@@ -129,12 +155,19 @@ put("core/Cargo.toml", "");
 put("other/rust-toolchain.toml.bak", "");
 put("node_modules/dep/rust-toolchain", "");
 assert.equal(messages(), "");
-const away = linkedAway(probe, "linked/rust-toolchain");
-if (away) {
-  fs.writeFileSync(away, "1.33.1\n");
-  assert.match(messages(), /use plain Rust files/);
-  assert.doesNotMatch(messages(), /1\.33\.1/);
+// Windows resolves ".." lexically. Keep a tracked name behind a junction out of the project instead.
+function throughJunction() {
+  const target = scratchDir("external-pin-");
+  put("linked/rust-toolchain", "");
+  git(probe, "add", "linked/rust-toolchain");
+  fs.renameSync(path.join(probe, "linked"), path.join(target, "saved"));
+  fs.symlinkSync(target, path.join(probe, "linked"), "junction");
+  return path.join(target, "rust-toolchain");
 }
+const away = linkedAway(probe, "linked/rust-toolchain") ?? throughJunction();
+fs.writeFileSync(away, "1.33.1\n");
+assert.match(messages(), /use plain Rust files/);
+assert.doesNotMatch(messages(), /1\.33\.1/);
 put("src/core/true/Cargo.toml", "[workspace]");
 assert.match(messages(), /no toolchain file at or above \/src\/core\/true/);
 put("Cargo.lock", "version = 7");
@@ -170,3 +203,80 @@ for (const prefix of bad) {
 }
 assert.ok([...rustFiles(probe, Array.from({ length: 257 }, (_, n) => n + "/Cargo.toml")).gaps].some(g => g.includes("256 Rust inputs")));
 console.log("ok   Unreadable files, missing, floating or ambiguous pins and hostile inputs");
+
+// Exercise the marked-file check with actual commits. No Rust, then first activation, removal and a change of type.
+const repo = fresh("adopting");
+const save = (f, text) => fs.writeFileSync(path.join(repo, f), text);
+const get = f => fs.readFileSync(path.join(repo, f), "utf8");
+const commit = message => {
+  git(repo, "add", "-A");
+  git(repo, "commit", "-qm", message);
+};
+const compare = base => run(repo, "core/scripts/converge.mjs", "--check", "--base", base);
+const applyKit = () => {
+  const result = run(repo, "core/scripts/converge.mjs", "--write");
+  assert.equal(result.status, 0, result.out);
+  return result.out;
+};
+const refused = base => {
+  const { status, out } = compare(base);
+  ok(status === 1 && out.includes("FAIL " + bot) && mended(out, { from: projectOf() }), "new drift fails against " + base, out);
+};
+const setup = run(repo, script, "--owner", "example", "--versions", "--no-verdict");
+assert.equal(setup.status, 0, setup.out);
+commit("plain kit");
+const plain = get(bot);
+assert.doesNotMatch(plain, /cargo|rust-toolchain/u);
+assert.match(applyKit(), /nothing to write/u);
+assert.equal(get(bot), plain);
+save("Cargo.toml", "[workspace]\n");
+save("rust-toolchain", "1.90.0\n");
+applyKit();
+const activated = get(bot);
+assert.match(activated, /"cargo"/u);
+assert.match(activated, /"rust-toolchain"/u);
+assert.match(applyKit(), /nothing to write/u);
+commit("activate Rust");
+const compliant = compare("HEAD^");
+ok(compliant.status === 0 && !/stood otherwise/u.test(compliant.out), "compliant activation passes", compliant.out);
+save(bot, activated.replace("weekly", "monthly"));
+commit("depart after activation");
+refused("HEAD~2");
+save(bot, get(bot) + "# still changed\n");
+commit("retain old drift");
+const inherited = compare("HEAD^");
+ok(inherited.status === 0 && /dependabot.yml: .*stood otherwise.*reported, not failed/u.test(inherited.out), "inherited drift stays advisory", inherited.out);
+
+save(bot, activated);
+commit("restore policy");
+fs.unlinkSync(path.join(repo, "Cargo.toml"));
+save(bot, plain);
+commit("drop Cargo but omit toolchain updates too");
+refused("HEAD^");
+// Model an ordinary Git symlink even on systems without permission to create one.
+save("target", "rust-toolchain");
+const blob = git(repo, "hash-object", "-w", "target");
+git(repo, "update-index", "--add", "--cacheinfo", "120000," + blob + ",Cargo.toml");
+applyKit();
+git(repo, "add", bot);
+git(repo, "commit", "-qm", "link instead of a manifest");
+save("Cargo.toml", "[workspace]\n");
+save(bot, activated.replace("weekly", "monthly"));
+git(repo, "add", bot);
+git(repo, "update-index", "--cacheinfo", "100644," + git(repo, "hash-object", "-w", "Cargo.toml") + ",Cargo.toml");
+git(repo, "commit", "-qm", "replace link with ordinary manifest and change schedule");
+refused("HEAD^");
+
+fs.mkdirSync(path.join(repo, "extra crate"));
+save("extra crate/Cargo.toml", "[workspace]\n");
+save(bot, plain.replace(/^#.*\n/u, ""));
+save("core-manifest.md", get("core-manifest.md").replace(/## Differences\s+None\./u, '## Differences\n- ".github/dependabot.yml"'));
+commit("declare own Dependabot policy");
+const custom = get(bot);
+assert.ok(project(repo).differences.some(line => line.includes('".github/dependabot.yml"')));
+applyKit();
+assert.equal(get(bot), custom);
+const verdict = run(repo, "core/scripts/attached.mjs", "--fetched", core);
+ok(verdict.status === 0 && /^attached: yes$/mu.test(verdict.out) && /Rust updates incomplete/u.test(verdict.out),
+  "discovery gaps are advice and the declared setup is attached", verdict.out);
+done("Rust activation and diagnostics");

@@ -311,7 +311,7 @@ function check(p, base) {
   if (bad.length) { console.log(`the core's files and parts could not be read against the kit: ${bad.join("; ")}`); return; }
   const { kit } = kits(p, null, k), render = workflowPaths(p);
   let standing;
-  const before = to => (standing ??= baseWorkflows(p.root, base, k.o.private)).get(to);
+  const before = to => (standing ??= baseTargets(p.root, base, k.o.private)).get(to);
   const read = kit.filter(([to]) => changed.includes(to) && !p.differences.some(l => l.includes(`"${to}"`))).map(([to, want]) => [to, judged(p, base, to, want, render, before)]);
   const wrong = read.filter(([, j]) => j === "wrong").map(([to]) => to);
   // (each path as text alone, where the manifest places it; #1348)
@@ -335,20 +335,21 @@ function judged(p, base, to, want, render, before) {
   if (was === null) return "wrong";
   if (block) return part(was) === part(now) ? "stale" : "wrong";
   if (!ours(to, was) || lf(was) === lf(want)) return "wrong";
-  const prior = to.startsWith(".github/workflows/") ? before(to) : want;
+  const prior = usesProject(to) ? before(to) : want;
   const stale = typeof prior === "string" && lf(was) !== lf(prior);
   return stale ? "stale" : "wrong";
 }
 
-// Only a changed workflow that disagrees with the kit needs the base's own
-// calls, project kind and manifest. Never use the new paths to judge old drift.
-function baseWorkflows(root, base, priv) {
+// Only a changed workflow or update policy that disagrees with the kit needs the
+// base's own calls, file types and manifest. Never use the new paths to judge old drift.
+const usesProject = to => to.startsWith(".github/workflows/") || to === ".github/dependabot.yml";
+function baseTargets(root, base, priv) {
   const listed = gitExec(["ls-tree", "-r", "-z", "--name-only", "--end-of-options", base], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
   const place = placeAt(base), read = readAt(base, place, { bound: READ_MOST });
   const copyPath = readCore(readAt(base, place, { bound: MIB })(MANIFEST)).path ?? DEFAULT;
-  const p = { ...project(root, { listed, read }), copyPath };
+  const p = { ...project(root, { listed, read }), copyPath, regular: file => place(file) === file };
   const k = kind(p, { private: priv }), render = workflowPaths(p);
-  return new Map(fresh(p, undefined, { kitOnly: true, k }).filter(([to]) => to.startsWith(".github/workflows/")).map(([to, text]) => [to, render(to, text)]));
+  return new Map(fresh(p, undefined, { kitOnly: true, k }).filter(([to]) => usesProject(to)).map(([to, text]) => [to, render(to, text)]));
 }
 
 // The file `to` as the base holds it, or null where it holds none.

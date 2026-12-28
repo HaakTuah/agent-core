@@ -50,7 +50,7 @@ import { guardProcess, guardedEnv } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { LIST as MUTATION, leftFor, readProject, rowFor, setUp, setupFiles } from "./mutation-tools.mjs";
 import { Refused } from "./shape-config.mjs";
-import { RUST_TEMPLATE, rustFiles } from "./rust-updates.mjs";
+import { RUST_TEMPLATE, rustAdvice, rustFiles } from "./rust-updates.mjs";
 import { BUILD, BUILD_FORM, KINDS_HEADER, Failure, TEMPLATES, VERSIONS, VERSIONS_START, fail, files, licences, sizes, startOf, withTool } from "./kit-files.mjs";
 import { own } from "./own-mend.mjs";
 import { firstTypes, TYPE_FILES } from "./kit-types.mjs";
@@ -313,7 +313,7 @@ function init(argv) {
   // A pin from before #278 has no Rust template.
   if (git(["ls-tree", "--name-only", pin, "--", `${TEMPLATES}/${RUST_TEMPLATE}`], ROOT)) {
     o.rust = rustFiles(here, held);
-    for (const gap of o.rust.gaps) console.log(`Rust updates incomplete: ${gap}`);
+    for (const line of rustAdvice(o.rust)) console.log(line);
   }
   // (the manifest's row *mutation tool*, from the core's list for the code and tests the project holds already; #1107)
   const project = readProject(here, "", readProjectText);

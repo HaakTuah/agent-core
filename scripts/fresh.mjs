@@ -31,7 +31,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { KIT as CHOICES, where } from "./choices-records.mjs";
-import { rustFiles } from "./rust-updates.mjs";
+import { rustAdvice, rustFiles } from "./rust-updates.mjs";
 import { BUILD, FILES, TEMPLATES, VERSIONS, files, licences, sizes } from "./kit-files.mjs";
 import { MANIFEST, hooksAt, readCore } from "./core-path.mjs";
 import { MODULES, leftOut, projectKinds } from "./reading.mjs";
@@ -95,8 +95,8 @@ function signedIn(p, lock) {
 const nugetFolder = (named, built) => named ? named[1].replace(/(?<!\/)\/+$/, "") || "." : built ? path.posix.dirname(built) : ".";
 
 // As with the workflow options, leave the project's options alone where this does not apply.
-function rustKind(root, files) {
-  const rust = rustFiles(root, files);
+function rustKind(p, files) {
+  const rust = rustFiles(p.root, files, p.regular);
   return rust.cargo.size || rust.pins.size || rust.gaps.size ? { rust } : {};
 }
 
@@ -109,7 +109,7 @@ export function kind(p, host = privateOf(p.root)) {
   // (npm and NuGet from what the project holds, a lock file or a project file of its own, as well as from its calls to
   // the core's checks: a project that lost such a call still shows as one that needs it)
   const own = ownFiles(p);
-  Object.assign(o, rustKind(p.root, own));
+  Object.assign(o, rustKind(p, own));
   const shallowest = re => own.filter(f => re.test(f)).sort((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b))[0];
   const lock = shallowest(/(^|\/)(?:package-lock|npm-shrinkwrap)\.json$/);
   const folder = signedIn(p, lock);
@@ -227,7 +227,6 @@ export function differences(p, kit, older = []) {
   // (a check's config that a workflow names only when it runs is compared nowhere: said, so no comparison goes missing
   // unsaid)
   const out = configs(p).unread.map(why => plain(why, p.root)), paths = entryPaths(p);
-  for (const gap of rustFiles(p.root, ownFiles(p)).gaps) out.push(`.github/dependabot.yml: Rust updates incomplete: ${gap}`);
   for (const [to, want] of issueForms(p, kit, older).compare) {
     const declared = p.differences.some(l => l.includes(`"${to}"`));
     if (SKIPPED.has(to) || (declared && !BLOCKS.includes(to))) continue;
@@ -343,6 +342,7 @@ if (started(import.meta.url)) {
     else {
       const at = process.argv.indexOf("--older");
       const older = at < 0 ? [] : fs.readdirSync(process.argv[at + 1]).map(d => fresh(p, path.join(process.argv[at + 1], d, TEMPLATES), { k }));
+      for (const line of rustAdvice(k.o.rust)) console.log(line);
       console.log(report(differences(p, fresh(p, undefined, { k }), older)));
     }
   } catch (e) {
