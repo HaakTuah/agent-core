@@ -340,10 +340,10 @@ const old = new Map([["old", [1, 2, 3]], ["listed", [1, 2, 3]], ["missing", [1, 
 const allows = rustAllowance({ listed: 2 }, new Set(["old", "listed", "new"]), () => old);
 ok(allows("old", 3) && !allows("old", 4) && !allows("listed", 3) && !allows("new", 2) && !allows("missing", 2),
   "adoption is bounded by both readings and cannot raise a listed count");
+const { kitIn } = await import("../scripts/steps-kit.mjs");
 // Exercise the real key merge and all the writers in order, including a
 // second pass and the PR's comparison with the original private starter.
 {
-  const { kitIn } = await import("../scripts/steps-kit.mjs");
   const kit = kitIn(tmp)("private-starter", { private: true, packages: "." });
   const previous = readJson(kit, config);
   delete previous.code;
@@ -365,6 +365,26 @@ ok(allows("old", 3) && !allows("old", 4) && !allows("listed", 3) && !allows("new
   env.COPIES_BASE = beforeMerge;
   const proof = run(kit, check, config);
   ok(proof.status === 0 && /Rust copies read 2 of 2/u.test(proof.out), "the adopting PR verifies both places", proof.out);
+}
+
+// The rules' move can still be due when the later kinds move stands.
+// Start before adoption, since a committed Rust marker cannot be taken back.
+{
+  const { STAGES } = await import("../scripts/steps-stage.mjs");
+  const move = STEPS.find(s => s.lead.includes("the rules in folders"));
+  const kit = kitIn(tmp)("mixed-starter", { private: true, nuget: "." });
+  STAGES[move.lead].stage(kit);
+  stage.stage(kit);
+  const pair = [move, registered], due = notDone(kit, pair);
+  ok(due.length === 2 && due.every((s, i) => !s.unread && s.lead === pair[i].lead),
+    "the old modules folder and Rust copies are both reported when the kinds move stands", due.map(s => s.mend));
+  const mixed = readJson(kit, config), kinds = starter.prose.filter(p => p.startsWith("core/kinds/"));
+  assert.deepEqual(mixed.prose, [...original, ...kinds]);
+  for (const prose of [...kinds.map(k => [...original, k]), [...mixed.prose, kinds[0]], [...mixed.prose, ":!notes.md"]]) {
+    ok(!starterRust({ ...mixed, prose }, "core/"), "partial, duplicate or excluded patterns stay custom", prose);
+  }
+  ok(!starterRust({ ...mixed, proseFromSecurity: false }, "core/") &&
+    !starterRust({ ...mixed, code: ["src/", ":!src/lib.rs"] }, "core/"), "a mixed upgrade never overrides explicit selections");
 }
 
 // With room for two files a link to the last cannot buy it an earlier turn.

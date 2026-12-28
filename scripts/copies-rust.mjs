@@ -19,9 +19,13 @@ export function starterRust(config, copy) {
   const names = new Set(config.prose), modules = copy + "modules/*.md";
   const matches = paths => paths.length === names.size && paths.every(spec => names.has(spec));
   if (names.size !== config.prose.length) return false;
-  if (matches([copy + "floor/*.md", modules])) return true;
+  // The kinds move can stand even when the earlier folder move is still due.
+  const kind = spec => spec.startsWith(copy + "kinds/");
+  const kinds = prose.filter(kind);
+  const withOrWithoutKinds = paths => matches(paths) || matches([...paths, ...kinds]);
+  if (withOrWithoutKinds([copy + "floor/*.md", modules])) return true;
   names.delete(modules);
-  return matches(prose) || matches(prose.filter(spec => !spec.startsWith(copy + "kinds/")));
+  return withOrWithoutKinds(prose.filter(spec => !kind(spec)));
 }
 
 export function rustTracked(list, copy) {
