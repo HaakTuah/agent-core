@@ -616,7 +616,17 @@
      16 MiB, 10 seconds per Cargo Git call, 1 MiB per file and 16 MiB of Cargo lists including repeats,
      200 TOML levels, lock versions 3 and 4.
      Names up to 64 characters, versions and sources 2048, references 4096, display paths up to 1024.
-     Summarise unread evidence beyond five messages. hostile tests: `tests/cargo-inventory-test.mjs`.
+     Summarise unread evidence beyond five messages. `scripts/cargo-origins.mjs` reports up to five
+     locations per concern and counts the rest. Only list paths, positions and fixed categories
+     are displayed. Never follow or print declared sources. A 64-digit lowercase hexadecimal
+     checksum remains unverified. hostile tests: `tests/cargo-inventory-test.mjs`, `tests/cargo-origins-test.mjs`.
+   - Cargo source settings (`scripts/cargo-config.mjs`). The same committed inventory supplies
+     candidate `.cargo/config` and `.cargo/config.toml` paths for licence and sync reports.
+     Follow no links or directives and report no setting values. Effective settings, actual
+     build inputs and registry authenticity remain unverified.
+     limits: index with HEAD 512 MiB, Git tree 16 MiB, 10 seconds per Git call, 128 settings
+     paths, 1 MiB per UTF-8 blob, 4 MiB per settings batch including headers, 200 TOML levels.
+     Unread inputs stay visible. hostile tests: `tests/cargo-config-test.mjs`.
    - a project's build, package and workflow files: read by the licence, exact-versions, NuGet, workflow and agent-tools
      checks and the reader of where the tests run (`scripts/licences.mjs`, `scripts/exact-versions.mjs`,
      `scripts/nuget.mjs`, `scripts/workflows.mjs`, `scripts/agent-tools.mjs`, `scripts/runners.mjs`), the reader of a

@@ -85,8 +85,8 @@ What is no part of the core, each with why; every other tracked file is claimed 
   `.agents/rules/core.md`, `.kiro/steering/core.md`, `.claude/skills/`, `.agents/skills/`, `.kiro/skills/`: the rule
   text, and the entry files and skills that pull it into each tool, read as content; weighed as
   one mechanism above, "The rule text", whose form is #534's.
-- `setup/owner-guide.md`, `setup/server.md`, `setup/starter-kit.md`: guides for the owner and for a project's set-up,
-  read as content.
+- `setup/owner-guide.md`, `setup/server.md`, `setup/starter-kit.md`, `setup/reference-rust.md`:
+  guides for the owner and for a project's set-up, read as content.
 - `setup/reference-adoption.md`, `setup/reference-architecture.md`, `setup/reference-checks.md`,
   `setup/reference-project.md`, `setup/reference-reviews.md`, `setup/reference-settings.md`,
   `setup/reference-workflows.md`: reference pages split from the README that explain how the core works.
