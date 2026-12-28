@@ -22,6 +22,11 @@
    - the project's data map and observation report (`scripts/data-map.mjs`). Limits: 1 MiB per regular
      file, a report path of 256 characters, a run ID of 128, names of 256 and needs of 512. All entries
      within the byte limit, first 10 missing positions shown. Hostile tests: `tests/data-map-test.mjs`.
+   - Cargo metadata in `scripts/cargo-metadata.mjs`. Limits: one redirected regular UTF-8 JSON file,
+     format version 1 only, 4 MiB total including all packages and edges. Two arguments (committed lock
+     and isolated checkout root), paths and IDs up to 4096 characters each, names 64, versions and
+     sources 2048. Only compare paths as text. Use the committed Cargo inventory limits below and
+     10 seconds per Git call. Hostile tests: `tests/cargo-metadata-test.mjs`.
    - the project's optional speed budget at the base and in the checkout and the project's measurements
      on standard input (`scripts/speed-budget.mjs`). Limits: 1 MiB per input, 100 costs each, 10,000 samples
      per cost up to 9,007,199,254,740,991, names up to 64 characters, labels up to 120, base revision up to
