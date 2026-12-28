@@ -26,7 +26,8 @@ import { codeListed, offBy, parseConfig, where } from "./shape.mjs";
 import { measuredCode, toolOf } from "./strength.mjs";
 import { cargoConfig } from "./cargo-config.mjs";
 import { CARGO_FILE } from "./cargo-inventory.mjs";
-import { licencePaths } from "./cargo-committed.mjs";
+import { originGap } from "./cargo-origins.mjs";
+import { committedCargo, licencePaths } from "./cargo-committed.mjs";
 import { trackedIn } from "./licence-locks.mjs";
 import { copyAmong } from "./core-path.mjs";
 import { shown } from "./reading.mjs";
@@ -104,11 +105,13 @@ export function licenceUnread(tracked, root = ".", read = () => null, cargo = tr
 // Where an npm lock stands alongside a gap, report partial coverage.
 export const licenceReads = (tracked, root = ".") => { const copy = copyAmong(tracked, root); return tracked.some(f => LOCKFILE.test(f) && !f.split("/").includes("node_modules") && !(copy !== null && f.startsWith(copy))); };
 const licenceWhy = root => {
-  const { tracked, cargo } = licencePaths(root), read = f => ownText(join(root, f), { root });
+  const paths = licencePaths(root), { tracked, cargo } = paths;
+  const read = f => ownText(join(root, f), { root });
   const present = Boolean(cargo && (cargo.files.length || cargo.unread.length));
   const lists = tracked === null ? "package lists could not be read, so Cargo licences remain unchecked"
     : licenceUnread(tracked, root, read, present);
-  return [lists, cargoConfig(cargo).gap].filter(Boolean).join(". ") || null;
+  const origins = present ? originGap(committedCargo(root, paths)) : null;
+  return [lists, origins, cargoConfig(cargo).gap].filter(Boolean).join(". ") || null;
 };
 
 // The shape check's config as the checks here read it, of the manifest's text `manifest`: { at, text, config }, `text`

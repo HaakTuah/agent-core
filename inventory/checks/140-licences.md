@@ -6,10 +6,11 @@
   `tests/licence-scan-pins-test.mjs`, `tests/licence-scan-settings-test.mjs`, `tests/licence-cdn-test.mjs`, `tests/licence-distribution-test.mjs`,
   `scripts/licence-models.mjs`, `tests/licence-models-test.mjs`, `tests/licence-weight-digests-test.mjs`,
   `scripts/cargo-committed.mjs`, `scripts/cargo-inventory.mjs`, `tests/cargo-inventory-test.mjs`,
+  `scripts/cargo-origins.mjs`, `tests/cargo-origins-test.mjs`,
   `scripts/cargo-config.mjs`, `tests/cargo-config-test.mjs`, `tests/licence-weight-text-test.mjs`: hold
   every package the lock files install, and every entry of the audit, to floor rule 10's list, with the owner's yes for
   what is off it, and each model's weights the product ships or fetches to its version, publisher and digest (floor rule 7).
-  The scan compares tracked weights with their declared digests. The check also flags committed Cargo settings
+  The scan compares tracked weights with their declared digests. The check also flags Cargo declarations, locked origins and settings
   for source review with the core's locked TOML reader. The build's effective sources remain unverified.
   *Runs:* any session and the runners. *Else:* npm's own `npm sbom` (each installed package's licence,
   as SPDX or CycloneDX), kept, as the package system's own tool; licensee (Apache-2.0, 10 packages),
