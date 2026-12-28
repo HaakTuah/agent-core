@@ -171,8 +171,8 @@ function recover(baseline, slots, stem, active, want) {
   }
 }
 
-// Each old row has one use. A literal's first compact spelling belongs to
-// that name here. Leave the other ordinals in place, including any holes.
+// Keep the compact positions for names without competing spellings and
+// for isolated checks that cannot prove a reassignment.
 function legacyGroup({ ids, marked, stem, literal }, names, slots, legacy) {
   const recorded = [];
   for (const [i, key] of ids.entries()) {
@@ -206,12 +206,28 @@ function protect(baseline, groups, found, prior) {
   for (const [id] of [...found.entries].filter(affected)) baseline.unverified.add(id);
 }
 
-// A moved row ending in digits can spell either a literal or an ordinal
-// after a sibling. Give the vacant rows out together, exactly once each.
-// A name at the old path has already had its turn and cannot trade limits.
-function movedNames({ listed, legacy, marks }, { entries }, slots, groups, prior) {
+// A reassignment may put a method on another row's old key. Reserve a
+// distinct vacancy so a row that covered nothing on the earlier source
+// cannot disappear in the map or cover a new breach after the move.
+function vacantNames({ listed, legacy }, slots, groups, reserved) {
   const open = [...listed].filter(([id]) => id.startsWith("function: ") && !slots.has(id));
-  for (const [id] of open) if (!Object.hasOwn(legacy, id.replace(/#\d+$/u, ""))) slots.set(id, id + "#1");
+  for (const [i, [id]] of open.entries()) {
+    const stem = id.replace(/#\d+$/u, "");
+    const root = Object.hasOwn(legacy, stem) ? stem : id;
+    if (reserved && groups.has(functionName(root))) {
+      const key = vacant(root, i);
+      slots.set(id, key);
+      reserved.add(key);
+    } else if (root !== stem) slots.set(id, id + "#1");
+  }
+  return open;
+}
+
+// An old numbered row can cover a literal or, only where a first row
+// exists, an ordinal. Give out all competing rows together, once each.
+function movedNames(baseline, { entries }, slots, groups, reserved) {
+  const { listed, legacy, marks } = baseline;
+  const open = vacantNames(baseline, slots, groups, reserved);
   if (!open.length || !groups.size) return;
   const local = new Set([...slots].filter(([id]) => listed.has(id)).map(([, target]) => target));
   const fits = new Map();
@@ -227,7 +243,7 @@ function movedNames({ listed, legacy, marks }, { entries }, slots, groups, prior
   }
   for (const [target, id] of matched(fits)) {
     slots.set(id, target);
-    if (prior) listed.set(id, numbersOf(entries.get(target).n));
+    if (reserved) listed.set(id, numbersOf(entries.get(target).n));
   }
 }
 
@@ -238,8 +254,12 @@ function movedNames({ listed, legacy, marks }, { entries }, slots, groups, prior
 function legacySlots(baseline, found, prior) {
   const slots = new Map();
   const names = new Set(found.slots.filter(g => g.literal && g.marked.some(id => found.entries.has(id))).map(g => g.stem));
+  const groups = disputed(baseline, names);
   for (const group of found.slots) {
     const { ids, marked, stem } = group;
+    // Only an earlier source can establish the limits after a partial
+    // move. Include the whole competing group before reserving positions.
+    if (prior && groups.has(functionName(stem))) continue;
     const recorded = legacyGroup(group, names, slots, baseline.legacy);
 
     // Prefer the actual old claims. A comment may have shifted the old
@@ -260,9 +280,9 @@ function legacySlots(baseline, found, prior) {
       for (const id of held) baseline.unverified.add(id);
     }
   }
-  const groups = disputed(baseline, names);
-  movedNames(baseline, found, slots, groups, prior);
-  return { moves: slots, groups };
+  const reserved = prior ? new Set() : null;
+  movedNames(baseline, found, slots, groups, reserved);
+  return { moves: slots, groups, reserved };
 }
 
 // Compare repeated declarations against a matching prior source when one

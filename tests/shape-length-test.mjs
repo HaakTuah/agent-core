@@ -447,11 +447,42 @@ for (const depth of [false, true]) {
     [pairFiles(a + 1, a), pairFiles(a, a + 1)]);
   const larger = { ...short[1][1], branches: b, depth: depth ? b : 0 };
   const unequal = four.map(([key, n], i) => [key, i === 1 ? larger : n]);
+  // The isolated list is not evidence for trading two standing limits.
+  const trade = { ...at(mixed([["A", a]], depth) + numeric(a)), "src/z.js": mixed([["X", a], ["Y", a + 1]], depth) };
+  assert.ok(checkPush(trade, unequal).fail.length);
+  // The two vacant rows cannot cover a new breach after the other pair
+  // has proved its own separate claims.
+  const standing = at(mixed([["A", a]], depth) + numeric(a));
+  const expanded = { ...standing, ...moved(mixed([["X", a]], depth)) };
+  assert.ok(push(expanded, standing, listed(four)).fail.length);
   retained({ ...at(mixed([["A", a]], depth) + numeric(b)), ...otherFile }, pairFiles(b, a), unequal,
     [pairFiles(b + 1, a), pairFiles(a, a + 1)]);
   unresolved(pairFiles(a + 1, a), four, "work#2#1");
+  // Moving just the literal leaves an unused ordinal at its old path.
+  // Neither a short nor a long quiet neighbour claims a structural row.
+  for (const [x, lines] of [[0, 3], [a, 3], [a, 60], [a, 61]]) {
+    const rest = mixed([["A", x], ["B", 0, lines]], depth);
+    const after = n => ({ ...at(rest), ...moved(numeric(n)) });
+    retained(at(rest + numeric(a)), after(a), x ? short : short.slice(1), [after(a + 1)]);
+  }
+  // Exchange an ordinary method with a literal, leaving their compact rows
+  // in place. Only the original pair has a first ordinary row.
+  for (const path of ["src/z.js", "src/y.js"]) {
+    const exchange = (x, y) => ({ ...at(mixed([["A", a]], depth) + numeric(x)), [path]: mixed([["B", y]], depth) });
+    for (const cap of [a, b]) {
+      const before = { ...at(mixed([["A", a], ["B", a]], depth)), "src/z.js": numeric(cap) };
+      const entries = [...short, [four[3][0], cap === b ? larger : short[1][1]]];
+      retained(before, exchange(cap, a), entries, [exchange(cap + 1, a), exchange(a, a + 1)]);
+    }
+  }
   const leading = mixed([["B", 0, 60]], depth);
   const notedLeading = leading.replace("return", "// explanation\nreturn");
+  const repeatedLiteral = (quiet, n) => at((quiet + mixed([["A", n], ["D", b]], depth)).replaceAll("work", '"work#2"'));
+  const literalRows = [short[1], [short[1][0] + "#2", larger]];
+  retained(repeatedLiteral(leading, a), repeatedLiteral(notedLeading, a), literalRows, [repeatedLiteral(notedLeading, a + 1)]);
+  unresolved(repeatedLiteral(notedLeading, a), literalRows, "work#2#3");
+  const rooted = (quiet, n) => at(mixed([["Z", a]], depth) + repeatedLiteral(quiet, n)["src/a.js"]);
+  retained(rooted(leading, a), rooted(notedLeading, a), [short[0], ...literalRows], [rooted(notedLeading, a + 1)]);
   const distinct = [rows([b], depth)[0], short[1]];
   for (const first of [true, false]) {
     const join = (left, right) => first ? left + right : right + left;
