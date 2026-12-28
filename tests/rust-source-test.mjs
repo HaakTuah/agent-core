@@ -40,17 +40,33 @@ function select() {
 put("core-manifest.md", manifest);
 put("vendor/core/Cargo.toml", "");
 put("vendor/core/sample.rs", "");
-put(config, starter);
 put(source, unit);
 commit("a library with no separate tests");
+const noConfig = shape();
+ok(noConfig.status === 0 && /::warning::.*Rust/u.test(noConfig.out) && /nothing was held/u.test(noConfig.out)
+  && /Rust/u.test(sync()?.why), "without a config or a base, neither sync nor the command credits discovered Rust", noConfig.out);
+env.SHAPE_BASE = "HEAD";
+const fallback = shape();
+env.SHAPE_BASE = "";
+ok(fallback.status === 0 && /1 of 1 files measured, 1 function/u.test(fallback.out) && /Partial Rust coverage/u.test(fallback.out),
+  "the starter config with a base measures source and retains the boundary warning", fallback.out);
+put(config, JSON.stringify({ baseline, code: ["src/"] }));
 const first = shape(config, "--first"), empty = sync();
-commit("the initial baseline");
 ok(first.status === 0 && /::warning::.*Rust.*1 .*\.rs/u.test(first.out) && !/rust/iu.test(fs.readFileSync(path.join(dir, baseline), "utf8")),
   "the first baseline discloses unmeasured Rust and claims no Rust reader", first.out);
 ok(empty && !empty.partial && /Rust/u.test(empty.why), "the sync names the gap even with no other language", empty?.why);
+ok(/1 outside the config/u.test(first.out) && /0 regular Rust/u.test(empty?.why), "excluded Rust has a count but no measurement", first.out);
+put(config, starter);
+const adopted = shape(config, "--write"), included = sync();
+ok(adopted.status === 0 && /1 of 1 files measured, 1 function/u.test(adopted.out) &&
+  JSON.parse(fs.readFileSync(path.join(dir, baseline), "utf8")).reads.includes("rust-tree") &&
+  /1 regular Rust/u.test(included?.why) && !included.partial, "Rust source is measured, while a path alone grants no rules in the sync report", adopted.out);
+commit("the initial baseline");
 const check = shape();
 ok(check.status === 0 && /::warning::.*Rust/u.test(check.out) && !/^ok .*nothing new/mu.test(check.out),
   "a Rust-only project gets no clean bill of health", check.out);
+ok(/Rust system boundaries/u.test(check.out) && !/Rust unchecked|does not measure Rust functions/u.test(check.out),
+  "the warning identifies the boundary gap without denying the measured functions", check.out);
 put(source, unit.replace("usize { 1", "usize { 2"));
 commit("a change that breaks an inline test and a documentation example");
 function whole(why) {
@@ -69,6 +85,8 @@ whole("a new manifest and integration test keep the whole run");
 const mixed = sync(), repeat = shape(config, "--write");
 ok(mixed?.partial && /Rust/u.test(saidOf([mixed], "vendor/core/").join("\n")) &&
   repeat.status === 0 && /::warning::.*Rust.*2 .*\.rs/u.test(repeat.out), "other code cannot hide the gap from sync or repeat writes", repeat.out);
+ok(/1 of 2 files measured, 1 function, 1 test file exempt/u.test(repeat.out) && /2 regular Rust/u.test(mixed?.why),
+  "the integration test is exempt and the inline test does not count as a production function", repeat.out);
 put("src/shared.mjs", "export const value = 2;");
 commit("only JavaScript changes");
 whole("changing another language keeps Rust tests in scope");
@@ -84,6 +102,9 @@ commit("narrow paths leave out the native project");
 put("src/shared.mjs", "export const value = 3;");
 commit("change to a declared path only");
 whole("the shape configuration cannot bound what Rust may use");
+const narrowed = shape();
+ok(narrowed.status === 0 && /2 outside the config/u.test(narrowed.out) && !/files measured/u.test(narrowed.out) &&
+  /0 regular Rust/u.test(sync()?.why), "the narrowed config reports every missing source alongside measured JavaScript", narrowed.out);
 // The caller's pathspec mode applies to the configured paths. It must not
 // reinterpret the core's own probes for files outside those paths.
 function withModes(settings, checkModes) {
@@ -130,7 +151,12 @@ const malformed = shape();
 ok(malformed.status === 0 && /::warning::.*Rust/u.test(malformed.out) && !malformed.out.includes("private")
   && select().run === "RUN=all\n", "an untracked malformed source outside configured paths stays private and unmeasured", malformed.out);
 
-// A later reader may supply texts, or only a test path. Neither proves reach.
+put("src/other.RS", unit);
+const upper = shape();
+ok(upper.status === 0 && /1 outside the config/u.test(upper.out) && /1 of 1 files measured, 1 function/u.test(upper.out)
+  && !upper.out.includes("private"), "case-insensitive discovery and measurement agree on the configured subset", upper.out);
+
+// A source text or a test path alone cannot prove reach.
 const project = { changed: ["src/shared.mjs"], config: parseConfig(starter), texts: {}, tests: new Set() };
 for (const data of [{ texts: { [source]: unit } }, { tests: new Set([target]) }, { changed: [source] }, { changed: ["Cargo.lock"] }]) {
   const pick = selection({ ...project, ...data });

@@ -4,6 +4,7 @@
 // (javascript-functions.mjs); C# by shape-csharp.mjs, all it reads on the parser too (csharp-tree.mjs); Python by
 // shape-python.mjs, its functions, imports and tokens on the parser too (python-tree.mjs); and the scripts that share
 // one global space, those of JavaScript or TypeScript with no import or export, by the names their top level declares.
+// Rust contributes only source functions, through the same parser (rust-functions.mjs).
 // None runs the code it reads. Node's own modules, and the parser's installed packages.
 //
 // Each reader has a name, which a baseline lists under "reads" once it lists what that reader finds: a baseline written
@@ -15,6 +16,7 @@ import { javascriptTree } from "./javascript-functions.mjs";
 import { OWN as CS_OWN, csharpIndex, csharpPackages, readCsharp, resolveCsharp } from "./shape-csharp.mjs";
 import { unreachedFor } from "./parser.mjs";
 import { OWN as PY_OWN, STDLIB, pythonPackages, readPython, resolvePython } from "./shape-python.mjs";
+import { rustFunctions } from "./rust-functions.mjs";
 import { normal } from "./pypi-name.mjs";
 
 // Each reader by its name, with what it reads, as a note says it.
@@ -40,12 +42,15 @@ export const READERS = {
   changes: "the comments that mark a change",
   inputs: "direct reads of raw input outside a named entrance",
 };
-export const applicableReaders = config => Object.keys(READERS).filter(r => r !== "inputs" || Object.values(config.systems).some(s => s.entrance));
+// A project without Rust keeps the same baseline. Once named, a reader stays named.
+export const ALL_READERS = { ...READERS, "rust-tree": "Rust source functions" };
+export const readersFor = rust => Object.keys(rust ? ALL_READERS : READERS);
+export const applicableReaders = (config, rust) => readersFor(rust).filter(r => r !== "inputs" || Object.values(config.systems).some(s => s.entrance));
 // The readers that read on the parser and could not run, its packages not installed (parser.mjs, unreachedFor): the
 // check reads their finds as a reader's the baseline does not name, reported and never failed, and
 // says so (#654, point 4; #719).
 // (each reader on the parser, by the grammars it reads with)
-const ON_PARSER = { "javascript-tree": ["javascript", "typescript", "tsx"], "csharp-tree": ["csharp"], "python-tree": ["python"] };
+const ON_PARSER = { "javascript-tree": ["javascript", "typescript", "tsx"], "csharp-tree": ["csharp"], "python-tree": ["python"], "rust-tree": ["rust"] };
 const readersWhere = gone => Object.keys(ON_PARSER).filter(r => ON_PARSER[r].some(gone));
 export const unreachedReaders = () => readersWhere(unreachedFor);
 // (the readers that read all they find on the parser, imports and tokens too, so that none of a file's finds is read
@@ -77,8 +82,12 @@ export const FIRST_READS = ["javascript"];
 // The language of each file of code the readers follow, by its extension; a file of none is no code to them.
 const LANGUAGE = new Map([...CODE.map(/** @returns {[string, string]} */ e => [e, "JavaScript and TypeScript"]), [".cs", "C#"], [".py", "Python"]]);
 export const isCode = file => LANGUAGE.has(path.posix.extname(file));
+// Rust source measurements prove no imports. Selection must still treat a Rust change as unknown.
+const RUST = ".rs";
+export const isRust = file => file.slice(-RUST.length).toLowerCase() === RUST;
+export const measured = file => isCode(file) || isRust(file);
 // The languages they read, by name (read-nothing.mjs says them).
-export const LANGUAGES = [...new Set(LANGUAGE.values())];
+export const LANGUAGES = ["Rust source functions", ...new Set(LANGUAGE.values())];
 const PACKAGE_FILE = /(^|\/)(package\.json|pyproject\.toml|[^/]*requirements[^/]*\.txt|[^/]+\.csproj)$/u;
 export const isPackageFile = file => PACKAGE_FILE.test(file);
 // (the same, as git pathspecs)
@@ -128,6 +137,7 @@ function javascript(file, text, withFunctions, inputs) {
 // (select.mjs; #962): C#'s and Python's imports are read on their parser, so theirs are read all the same.
 export function reading(file, text, { functions = true, inputs = false } = {}) {
   const ext = path.posix.extname(file);
+  if (isRust(file)) return { reader: "rust-tree", lang: "rust", imports: null, ...rustFunctions(text) };
   if (ext === ".cs") { const r = readCsharp(text, inputs); return { ...r, reader: "csharp-tree", imports: r.usings, own: CS_OWN, lang: "csharp" }; }
   if (ext === ".py") return { ...readPython(text, inputs), reader: "python-tree", own: PY_OWN, lang: "python" };
   return javascript(file, text, functions, inputs);

@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { parseBaseline } from "./shape-baseline.mjs";
 import { configOf } from "./shape-config.mjs";
 import { git } from "./shape-files.mjs";
-import { isCode, isPackageFile } from "./shape-readers.mjs";
+import { measured, isPackageFile } from "./shape-readers.mjs";
 import { parseBounded } from "./guards.mjs";
 import { MIB } from "./own-read.mjs";
 import { OID } from "./fixes.mjs";
@@ -53,7 +53,7 @@ function introduction(run, { config }, rev, before, after) {
   if (previous?.day === audited.day || !isDeepStrictEqual(was, now)) return null;
   if (![after.count, Object.keys(now.listed).length].includes(audited.listed)) return null;
   const files = run(["diff", "--name-only", "--no-renames", "-z", rev + "^1", rev, "--", ...config.code, ...config.tests]);
-  return files.split("\0").some(f => isCode(f) || isPackageFile(f)) ? null : after.count;
+  return files.split("\0").some(f => measured(f) || isPackageFile(f)) ? null : after.count;
 }
 
 // One extra first parent bounds the range. A missing predecessor, including

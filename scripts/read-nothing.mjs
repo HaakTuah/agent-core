@@ -20,7 +20,7 @@
 import { copyOf } from "./core-path.mjs";
 import { holders } from "./holders.mjs";
 import { ROOT, takenRules } from "./rules.mjs";
-import { LANGUAGES } from "./shape-readers.mjs";
+import { LANGUAGES, isCode, isRust } from "./shape-readers.mjs";
 import { folderOf } from "./mutation-tools.mjs";
 import { codeListed, offBy, parseConfig, where } from "./shape.mjs";
 import { measuredCode, toolOf } from "./strength.mjs";
@@ -53,10 +53,13 @@ function shapeGap(manifest, root, { at, text, config }) {
   const off = offBy(manifest);
   if (off) return { why: `the manifest's *shape check* is \`none\`, which turns it off: ${off}` };
   const rust = rustGap(root);
-  const extra = rust ? ". " + rust : "";
+  const files = config && codeListed(config, root);
+  const candidates = files && rust ? `. The config lists ${files.filter(isRust).length} regular Rust source paths. The shape check reports which it measured` : "";
+  const extra = rust ? ". " + rust.why + candidates : "";
   if (text === null) return { why: `the project holds no \`${at}\`, the check's config${extra}` };
-  if (config && !codeListed(config, root).length) return { why: `\`${at}\` names under "code" and "tests" no file the check's readers know (${LANGUAGES.join(", ")})${extra}` };
-  if (rust) return { why: rust, partial: Boolean(config) };
+  if (files && !files.length) return { why: `\`${at}\` names under "code" and "tests" no file the check's readers know (${LANGUAGES.join(", ")})${extra}` };
+  // A path alone cannot certify a Rust measurement. Keep credit for other languages in a mixed project.
+  if (rust) return { why: rust.why + candidates, partial: Boolean(files?.some(isCode)) };
   return null;
 }
 

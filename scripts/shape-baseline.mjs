@@ -3,7 +3,7 @@
 // shape-survey.mjs, shape-files.mjs and shape-verdict.mjs.
 
 import { isObject, optional, refuse } from "./shape-config.mjs";
-import { FIRST_READS, READERS } from "./shape-readers.mjs";
+import { FIRST_READS, ALL_READERS as READERS, readersFor } from "./shape-readers.mjs";
 import { MOST_NODES } from "./tree-walk.mjs";
 
 // ---- the baseline ----
@@ -33,10 +33,21 @@ export function fileOf(id) {
   return from.slice(0, from.indexOf(" -> "));
 }
 
+// A Rust path can itself contain #. Strip the raw identifier and ordinal from
+// the right only where the resulting path is a known Rust source. Leave
+// other readers' literal suffixes and compact ids alone.
+function sourceFile(id, readers, discovered = null) {
+  if (id.startsWith("function: ")) {
+    const path = id.slice("function: ".length).replace(/#(?:r#)?[^#/]+(?:#\d+)?$/u, "");
+    if (readers?.get(path) === "rust-tree" || discovered?.has(path)) return path;
+  }
+  return fileOf(id);
+}
+
 // The reader that found an entry: the reader of its file as the check reads it now, the shared space's own; null where
 // the file is not read now.
 const OWN_READER = { global: "scripts", screen: "screens", timed: "clocks", process: "processes", "not run": "skips", change: "changes", input: "inputs" };
-export const readerOf = (id, readers) => OWN_READER[groupOf(id).kind] ?? readers.get(fileOf(id)) ?? null;
+export const readerOf = (id, readers) => OWN_READER[groupOf(id).kind] ?? readers.get(sourceFile(id, readers)) ?? null;
 
 export const NUMBERS = ["lines", "depth", "branches", "count"];
 // Keep the recorded length for readers of the three numbers. It gives no credit, costs
@@ -46,6 +57,10 @@ const heldNumbers = id => id.startsWith("function: ") ? limits : NUMBERS;
 export const pastLimit = (n, marks) => n.depth > marks.depth || n.branches > marks.branches;
 export const within = (n, listed, marks, id) => n === true || listed === true || heldNumbers(id).every(k => (n[k] ?? 0) <= Math.max(listed[k] ?? 0, marks[k] ?? 0));
 const size = ([id, n]) => (n === true ? 0 : heldNumbers(id).reduce((s, k) => s + (n[k] ?? 0), 0));
+
+// Recognise a vacated Rust slot even after the file has disappeared. A
+// raw name and a path containing # are both legal.
+const rustSlot = id => id.startsWith("function: ") && /^function: (.*\.rs)#((?:r#)?[^#/]+)(?:#\d+)?$/isu.exec(id);
 
 // What `want` claims of `pool`: { left, taken }, `left` the entries of `want` that nothing in the pool covers, `taken`
 // each entry of `want` that claimed one to the id of the one it claimed. Each claims one entry of the pool, the one of
@@ -63,9 +78,14 @@ export function claims(want, pool, marks = {}, groups = groupOf) {
   const fits = new Map([...later].map(([id, n]) => {
     // A continuing declaration already tried its own limit. Only a move
     // can use a different declaration's vacated limit.
-    if (pool.standing?.has(id)) return [id, []];
+    if (pool.standing?.has(id) || (groups === groupOf && rustSlot(id))) return [id, []];
     const { kind, group } = groups(id);
-    const covers = ([other, listed]) => { const o = groups(other); return o.kind === kind && o.group === group && within(n, listed, marks, id); };
+    // Rust moves have already been paired by declaration, before the
+    // general name-only fallback. Neither side can change readers.
+    const covers = ([other, listed]) => {
+      const o = groups(other);
+      return o.kind === kind && o.group === group && !(groups === groupOf && rustSlot(other)) && within(n, listed, marks, id);
+    };
     return [id, [...free].filter(covers).sort((a, b) => size(a) - size(b) || a[0].localeCompare(b[0])).map(([other]) => other)];
   }));
   const held = matched(fits);
@@ -126,11 +146,95 @@ function remaining({ moves, reserved }, stem, was, marked, free, found) {
     }
   }
 }
+// Plain declarations keep one opaque name. Pattern scopes carry two
+// bounded hashes in the existing owner field. All other names stay whole.
+function scopeKeys(owner) {
+  return /^\$[a-f0-9]{64}\.\$[a-f0-9]{64}$/u.test(owner) ? owner.split(".") : [owner, owner];
+}
+function sameOwner(owner, saved) {
+  if (owner === saved) return true;
+  const [exact, edit] = scopeKeys(owner), [prior, context] = scopeKeys(saved);
+  return exact === prior || edit === context;
+}
+
+// Match declarations before comparing numbers. Include quiet siblings on
+// both sides so neither a surviving function nor a copy can free a limit.
+function rustMoves(prior, found, moves) {
+  const rust = found.read.rust;
+  if (!rust) return;
+  const before = [], now = [];
+  const row = (stem, id, name, owner) => {
+    const [exact, edit] = scopeKeys(owner);
+    return { stem, id, name, exact, edit };
+  };
+  for (const [stem, { names }] of prior) {
+    const slot = rustSlot(stem);
+    if (!slot || unmeasuredRust(stem, found)) continue;
+    if (Object.hasOwn(found.texts, slot[1]) && !rust.measured.has(slot[1])) continue;
+    for (const [id, owner] of names) {
+      before.push(row(stem, id, slot[2], owner));
+    }
+  }
+  for (const { stem, ids, owners } of found.slots) {
+    const slot = rustSlot(stem);
+    if (!slot || !rust.measured.has(slot[1])) continue;
+    for (const [i, id] of ids.entries()) now.push(row(stem, id, slot[2], owners[i]));
+  }
+  pairScopes(before, now, moves);
+  // Even a different owner may now occupy this ordinal.
+  for (const { id, stem } of before) {
+    if (!moves.has(id) && (found.entries.has(id) || found.quiet.has(id))) moves.set(id, vacant(stem, ordinal(id)));
+  }
+}
+
+// Resolve each file's continuations before considering moves. At both
+// stages reserve exact selectors first. An edit needs a unique pair.
+function pairScopes(before, now, moves) {
+  for (const where of ["stem", "name"]) {
+    for (const how of ["exact", "edit"]) {
+      const identity = row => JSON.stringify([row[where], row[how]]);
+      const relevant = row => how === "exact" || row.exact !== row.edit;
+      const left = Map.groupBy(before.filter(relevant), identity);
+      const right = Map.groupBy(now.filter(relevant), identity);
+      for (const [key, rows] of left) {
+        const next = right.get(key);
+        if (!next) continue;
+        if (rows.length === 1 && next.length === 1) moves.set(rows[0].id, next[0].id);
+        else if (where === "stem" && how === "exact") {
+          // Indistinguishable declarations only keep their own slot.
+          const same = new Set(next.map(row => row.id));
+          for (const row of rows) if (same.has(row.id)) moves.set(row.id, row.id);
+        }
+      }
+      // A tie is unresolved. Neither declaration can be offered again
+      // under weaker evidence, even if only one unmatched row remains.
+      before = before.filter(row => !relevant(row) || !right.has(identity(row)));
+      now = now.filter(row => !relevant(row) || !left.has(identity(row)));
+    }
+  }
+}
+
+// The next run may have only the saved list. A move backed by the PR's
+// full source still needs a rewrite if the sparse list cannot replay it.
+export function rustNeedsRewrite(baseline, found) {
+  if (!baseline.positions.size || !found.read.rust) return false;
+  const moves = new Map(), limits = new Map();
+  rustMoves(baseline.owners, found, moves);
+  for (const id of baseline.positions.keys()) {
+    if (baseline.listed.has(id)) limits.set(moves.get(id) ?? id, baseline.listed.get(id));
+  }
+  for (const [id, { n }] of found.entries) {
+    if (!rustSlot(id)) continue;
+    if (!limits.has(id) || !within(n, limits.get(id), found.marks, id)) return true;
+  }
+  return false;
+}
+
 function places(prior, found, listed, quiet = null) {
   const moves = new Map(), standing = new Set(), reserved = new Set();
   for (const { stem, ids, owners, marked } of found.slots) {
     const was = prior.get(stem);
-    if (!was) continue;
+    if (!was || rustSlot(stem)) continue;
     const byOwner = Map.groupBy(ids.keys(), i => owners[i]);
     const free = new Set(ids);
     for (const [id, owner] of was.names) {
@@ -143,7 +247,36 @@ function places(prior, found, listed, quiet = null) {
     }
     remaining({ moves, reserved }, stem, was, marked, free, found);
   }
+  rustMoves(prior, found, moves);
   return { moves, standing, reserved };
+}
+
+// An unread Rust function can neither lend its entry nor be recorded as mended.
+export function unmeasuredRust(id, found) {
+  const file = sourceFile(id, found.readers, found.gap?.sources);
+  if (found.gap?.sources.has(file) && !Object.hasOwn(found.texts, file)) return true;
+  const rust = found.read?.rust;
+  if (!rust) return false;
+  return rust.skipped.has(file) || (id.startsWith("function: ") && rust.lost.has(file));
+}
+
+// Only a named parser gap can keep its earlier declarations across a
+// rewrite. Missing paths or unexplained losses still block the writer.
+export function preserveRust(old, found, previous) {
+  // During adoption the input list is the only one the writer may edit.
+  // Otherwise use the prior list at its proven positions, before a gap
+  // made those positions impossible to reconstruct from the checkout.
+  const before = old.reads.includes("rust-tree") ? previous : old;
+  const preserved = new Map();
+  for (const [id, limit] of before.listed) {
+    if (!unmeasuredRust(id, found)) continue;
+    const file = sourceFile(id, found.readers);
+    if (!found.read.rust?.syntax.has(file) || !said(old.grown, "lost: " + file)) {
+      refuse("a Rust file with a listed breach could not be measured", "restore the file and its configured path or mend the syntax before lowering its baseline");
+    }
+    preserved.set(id, { id, ...before.positions.get(id), limit });
+  }
+  return preserved;
 }
 
 // A function still in place and now under both limits cannot lend its entry
@@ -152,7 +285,8 @@ export function available(listed, found, prior = null) {
   const b = { listed, grown: {} };
   if (prior && listed.size) moveSlots(b, places(declared(prior), found, listed, prior.quiet));
   const slots = b.listed;
-  return Object.assign(new Map([...slots].filter(([id]) => !found.quiet.has(id) && !slots.reserved?.has(id))), { standing: slots.standing });
+  const standing = slots.standing ?? new Set();
+  return Object.assign(new Map([...slots].filter(([id]) => !found.quiet.has(id) && !slots.reserved?.has(id) && !unmeasuredRust(id, found))), { standing });
 }
 
 // A prior accepted source can outlive the edit that shifted the ordinals.
@@ -285,18 +419,78 @@ function legacySlots(baseline, found, prior) {
   return { moves: slots, groups, reserved };
 }
 
+// Only active breaches on a measured base can survive a later gap.
+// Retire a proven improvement together with its position. Leave records
+// for unread files untouched until there is evidence to replace them.
+function measuredRust(baseline, source) {
+  const measured = source.read.rust?.measured;
+  if (!measured) return;
+  for (const id of baseline.listed.keys()) {
+    const slot = rustSlot(id);
+    if (!slot || !measured.has(slot[1]) || source.entries.has(id)) continue;
+    baseline.listed.delete(id);
+    baseline.positions.delete(id);
+    delete baseline.grown[id];
+  }
+  const groups = source.slots.filter(group => rustSlot(group.stem));
+  for (const [id, row] of positionsOf(baseline.listed, groups)) baseline.positions.set(id, row);
+}
+
+// The base cannot remeasure a function hidden by a reviewed syntax gap.
+// Its retained limit covers only that declaration in that file and slot.
+export function restoreMeasured(allowed, then, before, baseline, found) {
+  if (!before.read.rust?.syntax.size) return;
+  for (const { stem, ids, owners } of found.slots) {
+    const file = sourceFile(stem, before.readers);
+    if (!before.read.rust.syntax.has(file)) continue;
+    const loss = "lost: " + file;
+    if (!then.listed.has(loss) || !said(then.grown, loss)) continue;
+    // Both owner maps use the actual occurrence. Compact keys can
+    // change when an earlier function crosses the advisory length.
+    const old = then.owners.get(stem)?.names, current = baseline.owners.get(stem)?.names;
+    for (const [i, id] of ids.entries()) {
+      if (!found.entries.has(id) || !sameOwner(owners[i], old?.get(id)) || !sameOwner(owners[i], current?.get(id))) continue;
+      const limit = baseline.listed.get(id);
+      if (limit && then.listed.has(id) && within(limit, then.listed.get(id), {}, id)) allowed.set(id, limit);
+    }
+  }
+}
+
+// A unique name at a different path may already have stood there
+// below the marks. Consult the parent for moves as well as overloads.
+function needsPrior(baseline, found) {
+  if (!baseline.listed.size) return false;
+  if (found.slots.some(({ ids, literal }) => literal || ids.length > 1)) return true;
+  return baseline.positions.size && [...found.entries.keys()].some(id => rustSlot(id) && !baseline.positions.has(id));
+}
+
+// Earlier Rust lists named only the binding. The measured base can
+// resolve that record at its original occurrence. Edited code cannot.
+function priorBindings(baseline, source) {
+  for (const { stem, ids, owners, bindings } of source.slots) {
+    const old = baseline.owners.get(stem)?.names;
+    if (!old || !bindings) continue;
+    for (const [i, id] of ids.entries()) {
+      if (old.get(id) === bindings[i]) old.set(id, owners[i]);
+    }
+  }
+}
+
 // Compare repeated declarations against a matching prior source when one
 // exists. A repair and a new comment can leave the old row count unchanged.
 export function align(baseline, found, previous = null, onBase = false) {
-  const repeated = baseline.listed.size && found.slots.some(({ ids, literal }) => literal || ids.length > 1);
-  const prior = repeated && previous?.();
+  const prior = previous && needsPrior(baseline, found) && previous();
   const source = prior || found;
+  if (onBase || prior) priorBindings(baseline, source);
   const slots = baseline.legacy ? legacySlots(baseline, source, onBase || prior) : places(baseline.owners, source, baseline.listed);
   moveSlots(baseline, slots);
+  if (onBase && baseline.positions.size) measuredRust(baseline, source);
+  const before = prior && { ...baseline };
   if (prior) baseline.listed = available(baseline.listed, prior);
   if (!onBase && "groups" in slots && slots.groups.size) protect(baseline, slots.groups, found, prior);
   if (prior) {
     moveSlots(baseline, places(declared(prior), found, baseline.listed, prior.quiet));
+    restoreMeasured(baseline.listed, before, prior, before, found);
   }
 }
 
@@ -337,7 +531,7 @@ function readPositions(b, table, at, restore) {
   const wrong = () => refuse(`${at} has invalid or duplicate function positions`, restore);
   if (!isObject(table)) wrong();
   const slots = new Map(), positions = new Map(), last = new Map();
-  if (!Object.keys(table).length) return;
+  if (!Object.keys(table).length && ![...b.listed.keys()].some(rustSlot)) return;
   for (const [id, value] of Object.entries(table)) {
     if (!id.startsWith("function: ") || !b.listed.has(id)) wrong();
     positions.set(id, position(id, value, wrong));
@@ -350,13 +544,14 @@ function readPositions(b, table, at, restore) {
     if (!b.owners.has(stem)) b.owners.set(stem, { names: new Map() });
     b.owners.get(stem).names.set(target, owner);
     slots.set(id, target);
+    if (rustSlot(id)) b.positions.set(target, { id, value: table[id] });
   }
   moveSlots(b, { moves: slots });
 }
 
 // Retire length-only entries without renumbering any of their neighbours.
 function active(b, marks, at, restore) {
-  const parsed = { marks, owners: new Map(), listed: new Map(Object.entries(b.listed)), grown: b.grown ?? {},
+  const parsed = { marks, positions: new Map(), owners: new Map(), listed: new Map(Object.entries(b.listed)), grown: b.grown ?? {},
     legacy: b.functionPositions === undefined ? b.listed : null, audited: isObject(b.audited) ? b.audited : null, reads: b.reads ?? FIRST_READS };
   if (b.functionPositions !== undefined) readPositions(parsed, b.functionPositions, at, restore);
   if (marks) for (const [id, n] of parsed.listed) {
@@ -379,11 +574,10 @@ export function parseBaseline(text, at, restore, marks) {
   return active(b, marks, at, restore);
 }
 
-// Preserve the compact ids an older check expects. Record named containers,
-// literal suffixes and shifts from counting unlisted short neighbours.
-// An empty table says these positions are already known.
-export function written(listed, grown, audited, groups = []) {
-  const slots = new Map(), functionPositions = [...listed.keys()].some(id => id.startsWith("function: ")) ? {} : undefined;
+// A move can change both the file and the rank among unlisted neighbours.
+// Use the same compact record for a measured base and for the writer.
+function positionsOf(listed, groups) {
+  const positions = new Map();
   const keys = new Set(groups.flatMap(g => g.ids.slice(0, g.marked.length)));
   for (const { ids, marked, stem, literal, owners } of groups) {
     const index = new Map(ids.map((id, i) => [id, i + 1]));
@@ -391,17 +585,29 @@ export function written(listed, grown, audited, groups = []) {
       if (!listed.has(id)) return;
       const n = index.get(id), owner = owners[n - 1];
       if (literal && !i && !keys.has(stem)) {
-        slots.set(id, stem);
-        functionPositions[stem] = [n, owner, 1];
+        positions.set(id, { id: stem, value: [n, owner, 1] });
         return;
       }
-      if (!owner && id === ids[i]) return;
-      slots.set(id, ids[i]);
-      functionPositions[ids[i]] = owner ? [n, owner] : n;
+      const value = owner ? [n, owner] : id === ids[i] ? undefined : n;
+      positions.set(id, { id: ids[i], value });
     });
+  }
+  return positions;
+}
+
+// Preserve the compact ids an older check expects. Record named containers,
+// literal suffixes and shifts from counting unlisted short neighbours.
+// An empty table says these positions are already known.
+export function written(listed, grown, audited, groups = [], rust = false, preserved = new Map()) {
+  const slots = new Map(), functionPositions = [...listed.keys()].some(id => id.startsWith("function: ")) ? {} : undefined;
+  // Keep the original compact positions of declarations hidden by a
+  // reviewed syntax gap. No current parse can reconstruct those owners.
+  for (const [target, { id, value }] of [...preserved, ...positionsOf(listed, groups)]) {
+    slots.set(target, id);
+    if (value !== undefined) functionPositions[id] = value;
   }
   const table = { listed, grown };
   moveSlots(table, { moves: slots });
-  return JSON.stringify({ ...(audited ? { audited } : {}), functionPositions, reads: Object.keys(READERS),
+  return JSON.stringify({ ...(audited ? { audited } : {}), functionPositions, reads: readersFor(rust),
     ...(Object.keys(grown).length ? { grown: table.grown } : {}), listed: sorted(table.listed) }, null, 2) + "\n";
 }

@@ -5,7 +5,7 @@
 import { append, CODE, cycles, lyingUnder, nameTree, resolve } from "./code-shape.mjs";
 import path from "node:path";
 import { BUILTIN, isObject } from "./shape-config.mjs";
-import { index, isCode, linked, REACH, reachRuns, reading, shared } from "./shape-readers.mjs";
+import { index, isCode, measured, linked, REACH, reachRuns, reading, shared } from "./shape-readers.mjs";
 import { fileOf, pastLimit } from "./shape-baseline.mjs";
 import { skipOf } from "./weakened.mjs";
 import { NOT_RUN } from "./not-run.mjs";
@@ -66,7 +66,9 @@ function markedFunctions(ctx, file, fns) {
       if (held) add(ctx, "function", key(i), name, { lines: fn.lines, depth: fn.depth, branches: fn.branches, line: fn.line });
       else ctx.quiet.add(id);
     }
-    ctx.slots.push({ ids, marked, stem, literal, owners: methods.map(fn => fn.owner) });
+    const owners = methods.map(fn => fn.scope ?? fn.owner);
+    const bindings = methods.some(fn => fn.scope) ? methods.map(fn => fn.owner) : null;
+    ctx.slots.push({ ids, marked, stem, literal, owners, bindings });
   }
 }
 
@@ -301,6 +303,15 @@ function checkInputs(ctx, file, { entrance, inputs, lang }) {
   }
 }
 
+function inspectTokens(ctx, file, r, domain) {
+  if (r.lang === "rust") return;
+  if (domain === "rules") ownClock(ctx, file, r);
+  changeMarks(ctx, file, r.marks);
+  checkInputs(ctx, file, r);
+  testReach(ctx, file, r);
+  mayNotRun(ctx, file, r);
+}
+
 function oneFile(ctx, file, r, watch) {
   const system = r.system, domain = system ? ctx.config.systems[system].domain ?? null : null, from = { file, system, domain };
   if (computed(r, ctx.texts[file] ?? "")) ctx.unsure.add(file);
@@ -309,13 +320,7 @@ function oneFile(ctx, file, r, watch) {
   if (!r.functions) { ctx.read.jsx++; add(ctx, "lost", file, file); }
   else if (!ctx.tests.has(file)) markedFunctions(ctx, file, r.functions);
   // Selection needs the imports and names below, never these extra passes over the tokens of a test or rule.
-  if (!watch) {
-    if (domain === "rules") ownClock(ctx, file, r);
-    changeMarks(ctx, file, r.marks);
-    checkInputs(ctx, file, r);
-    testReach(ctx, file, r);
-    mayNotRun(ctx, file, r);
-  }
+  if (!watch) inspectTokens(ctx, file, r, domain);
   if (unfollowed(r)) ctx.unsure.add(file);
   for (const imp of r.imports ?? []) { if (r.lang === "javascript") oneImport(ctx, from, imp); else foreign(ctx, from, imp, r); }
   const names = ctx.tests.has(file) ? null : shared(file, r, ctx.idx);
@@ -349,7 +354,7 @@ function wrappedOnce(ctx) {
 
 // The size limits apply even where the change settles selection without reading imports.
 export function codeToRead(texts, watch) {
-  const code = Object.keys(texts).filter(isCode).sort();
+  const code = Object.keys(texts).filter(watch ? isCode : measured).sort();
   // (one file of JavaScript or TypeScript is lexed whole, whatever its size, and one of Python is read whole for its
   // computed imports and the names it holds; one of C# past `LARGEST` is read not at all, so it is held to no characters
   // of its own)
@@ -375,6 +380,16 @@ export function survey(texts, config, tests = new Set(), watch = null) {
     const system = systemOf(config, file), home = system && config.systems[system];
     const entrance = !watch && !tests.has(file) && home?.domain !== "tests" && home?.entrance !== file && home?.entrance;
     const r = reading(file, texts[file], { functions: !watch, inputs: Boolean(entrance) });
+    if (r.lang === "rust") {
+      const rust = read.rust ??= { measured: new Map(), files: 0, tests: 0, functions: 0, lost: new Set(), syntax: new Set(), skipped: new Set() };
+      rust.files++;
+      if (r.syntax) rust.syntax.add(file);
+      if (r.skipped) rust.skipped.add(file);
+      else if (!r.functions) rust.lost.add(file);
+      else if (tests.has(file)) rust.tests++;
+      else { rust.measured.set(file, r.source); rust.functions += r.functions.length; }
+      if (r.failure && texts[file] !== null) rust.failure ??= r.failure;
+    }
     if (!watch) r.marks = marksOf(config, r.comments);
     delete r.comments;
     return { ...r, system, entrance };

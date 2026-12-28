@@ -3,13 +3,14 @@
 // shape-survey.mjs, shape-files.mjs and shape-verdict.mjs.
 
 import { isDeepStrictEqual } from "node:util";
-import { align, available, claims, fileOf, groupOf, NUMBERS, parseBaseline, readerOf, said, unclaimed, unclaimedOf, within } from "./shape-baseline.mjs";
+import { align, available, claims, fileOf, groupOf, NUMBERS, parseBaseline, readerOf, restoreMeasured, rustNeedsRewrite, said, unclaimed, unclaimedOf, unmeasuredRust, within } from "./shape-baseline.mjs";
 import { LARGEST, MOST_NODES } from "./tree-walk.mjs";
 import { survey, unfollowed } from "./shape-survey.mjs";
 import { append } from "./code-shape.mjs";
 import { isObject, MARKS, parseConfig } from "./shape-config.mjs";
 import { tolerant } from "./shape-files.mjs";
-import { applicableReaders, READERS, unreachedReaders, WHOLE_ON_PARSER } from "./shape-readers.mjs";
+import { changedLosses, sameLoss } from "./rust-source.mjs";
+import { applicableReaders, ALL_READERS as READERS, unreachedReaders, WHOLE_ON_PARSER } from "./shape-readers.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
 // ---- the verdict ----
@@ -30,8 +31,8 @@ const SAID = {
   cycle: n => [`${plural(n, "import lies", "imports lie")} on a cycle between files that did not stand before`, "turn one import of the cycle round: move what both files need into a file that imports neither, or pass it in"],
   platform: n => [`${plural(n, "import binds", "imports bind")} code to one platform outside the system declared for that`, "move the code that needs it into the system of the domain \"platform\", and have the rest call what that system offers, so that the rest builds and tests wherever the project's checks run"],
   package: n => [`${plural(n, "import takes", "imports take")} a package the project ships with outside the one system that wraps it`, "import it in one system alone, named under that system's \"wraps\" in the config, and have the others use what that system offers"],
-  lost: n => [`${plural(n, "file", "files")} of code ${n === 1 ? "holds" : "hold"} what the reader cannot follow to its end (JavaScript, TypeScript, C# or Python the grammar the core installs cannot read whole, or within its time, a file of them past the largest its reader takes, ${LARGEST.javascript.toLocaleString("en")} characters of JavaScript or TypeScript, ${LARGEST.python.toLocaleString("en")} of Python and ${LARGEST.csharp.toLocaleString("en")} of C#, a tree of more than ${MOST_NODES.toLocaleString("en")} nodes, or C# or Python nested more than 200 levels deep), so ${n === 1 ? "its" : "their"} functions are not held`,
-    "write it so that the reader can follow it: close each element of JSX, write a } or > in JSX's text as {'}'} or {'>'}, and nest less deep; where a script wrote it as data past that size, leave it out of the config's \"code\" (\"!\" before its pathspec); where it is code that builds, newer than the grammar reads, list the entry under \"grown\" with that reason, by its id, and tell the core which construct it is, never the project's code (the core's README.md, \"Reporting to the core\"); the check's failure on the file then names what it holds"],
+  lost: n => [`${plural(n, "file", "files")} of code ${n === 1 ? "holds" : "hold"} what the reader cannot follow to its end (JavaScript, TypeScript, Rust, C# or Python the grammar the core installs cannot read whole, or within its time, a file of them past the largest its reader takes, ${LARGEST.javascript.toLocaleString("en")} characters of JavaScript or TypeScript, ${LARGEST.python.toLocaleString("en")} of Python, ${LARGEST.rust.toLocaleString("en")} of Rust and ${LARGEST.csharp.toLocaleString("en")} of C#, a tree of more than ${MOST_NODES.toLocaleString("en")} nodes, or C# or Python nested more than 200 levels deep), so ${n === 1 ? "its" : "their"} functions are not held`,
+    "write it so that the reader can follow it: close each element of JSX, write a } or > in JSX's text as {'}'} or {'>'}, and nest less deep; where a script wrote it as data past that size, leave it out of the config's \"code\" (\"!\" before its pathspec); where it is code that builds, newer than the grammar reads, give a fresh reason under \"grown\" in the baseline by id (lost: <path>) and in the pull request, use --write against SHAPE_BASE, get an independent review and tell the core which construct it is, never the project's code (the core's README.md, \"Reporting to the core\"); the check's failure on the file then names what it holds"],
   global: n => [`${plural(n, "name joins", "names join")} the global space that scripts with no import or export share: a second name of one file there, or a name another such file declares too`,
     "make the file a module that imports what it uses and exports what it offers; where the page cannot load it so, put what it adds under the one name the file declares there already (an object of its functions), and give a name that two files declare one home"],
   screen: n => [`${plural(n, "test imports", "tests import")} what opens a screen, a window or a device, where no test of ${n === 1 ? "its" : "their"} file did before`,
@@ -57,16 +58,19 @@ const SAID = {
 // breach that still stands where the base held it claims that one first, so a new one of its name takes no
 // breach's place that covers itself. Of a reader the baseline does not list (`unread`), one the base held, or any where
 // no base is told, is `later`: reported, never failed, until --write lists it. The rest are new, each kind with its mend.
-function fresh({ config, at, self, found, current, base, news, unread, baseline }) {
+function fresh({ config, at, self, found, current, base, news, unread, baseline, previous }) {
   // (a file the readers cannot follow that the base held, its text as the base holds it, or any where no base is told,
   // is said, never failed: a reader that comes to take less, a file past a smaller size or one a newer grammar reads
   // otherwise, turns nothing that stood red, and only one a pull request adds or changes fails: tasks/code-shape.md,
   // "What the check reads"; core-changes/projects.md, "Nothing locks a project". Its text is compared, since whether a file is lost can
   // hang on the parser's time: a base read past its budget on one run excuses nothing a change brings to the file)
   const lost = id => groupOf(id).kind === "lost" && !unread(id);
-  const unchanged = id => base.standing().texts[fileOf(id)] === found.texts[fileOf(id)];
+  const unchanged = id => sameLoss(found, base.standing(), fileOf(id));
   const later = base ? [] : news.filter(unread), unfollowed = base ? [] : news.filter(lost);
+  const changed = changedLosses(found, base?.standing, baseline.grown, previous);
   const fail = [];
+  fail.push(...byKind([...changed], found, current, config));
+  news = news.filter(id => !changed.has(id));
   let unresolved = false;
   if (!base) {
     news = news.filter(id => !unread(id) && !lost(id));
@@ -189,13 +193,16 @@ export function thenOf(base, baseline, baselineText, config, found) {
   const then = base.baseline === null ? null : tolerant(() => parseBaseline(base.baseline, base.name, "", (old ?? config).marks));
   const own = old && !sameConfig(old, config) ? readAt({ standing: () => (base.own ?? base.standing)(old) }, old) : base;
   const wrote = asWritten(base.baseline) !== asWritten(baselineText);
+  const rewrite = !wrote && rustNeedsRewrite(baseline, found);
   if (then?.listed.size) align(then, own.found(), null, true);
   if (baseline.listed.size) align(baseline, wrote ? found : own.found(), null, !wrote);
   const under = then ? heldAt(then, own, (old ?? config).marks) : new Map(), read = new Set(under.values());
   const held = new Map([...under].map(([at, id]) => [at, then.listed.get(id)]));
   const active = new Set(available(under, found, own.found()).values());
   const covers = wrote ? coverAt(baseline, base, config.marks, then, held, found) : new Map([...baseline.listed].filter(([id]) => active.has(id)));
-  return { then, old, held, read, wrote, covers: available(covers, found, wrote ? null : own.found()) };
+  const allowed = available(covers, found, wrote ? null : own.found());
+  if (then?.listed.size) restoreMeasured(allowed, then, own.found(), baseline, found);
+  return { then, old, held, read, wrote, rewrite, covers: allowed };
 }
 
 // Against the pull request's base: what joined the baseline that the base neither listed nor held, and each mark
@@ -204,6 +211,9 @@ function againstBase({ config, at, self, baseline, base, found, then, old, read 
   const fail = [];
   // (of what the base lists: each entry its check read a breach under, and each this baseline keeps at its id, which no other claims)
   const was = then && new Map([...then.listed].filter(([id]) => read.has(id) || baseline.listed.has(id)));
+  const record = (b, id) => [b.listed.get(id), b.positions.get(id)];
+  const altered = id => !isDeepStrictEqual(record(then, id), record(baseline, id));
+  if (then && [...then.listed.keys()].some(id => unmeasuredRust(id, found) && altered(id))) fail.push([ownMend`FAIL: ${config.baseline} dropped or changed an entry from an unread Rust file. Mend: restore the entry from ${base.name} and measure the file before lowering its baseline`]);
   // (the readers a baseline names only grow: one dropped would let what it lists go unlisted while it stands)
   const dropped = (then?.reads ?? []).filter(r => !baseline.reads.includes(r));
   if (dropped.length) fail.push([ownMend`FAIL: ${config.baseline} no longer names ${plural(dropped.length, "reader")} that ${base.name}'s names: ${dropped.join(", ")}. Mend: take "reads" back as ${base.name} holds it (git checkout ${base.name} -- ${config.baseline}), then run node ${self} ${at} --write if the baseline must be lowered`]);
@@ -240,10 +250,13 @@ export function lengthAdvice(found, base, config) {
   if (!base || !found.long.size) return warnings;
   const before = base.standing();
   for (const [file, functions] of found.long) {
-    const text = found.texts[file], old = before.texts[file];
-    if (text === old) continue;
+    // Compare offsets within the exact text passed to the parser.
+    const text = found.read.rust?.measured.get(file) ?? found.texts[file];
+    if (text === before.texts[file]) continue;
+    const earlier = before.texts[file] ? base.found() : null;
+    const old = earlier?.read.rust?.measured.get(file) ?? before.texts[file];
     const unchanged = new Map();
-    for (const fn of old ? base.found().long.get(file) ?? [] : []) {
+    for (const fn of earlier?.long.get(file) ?? []) {
       const body = signature(fn, old);
       unchanged.set(body, (unchanged.get(body) ?? 0) + 1);
     }
@@ -272,26 +285,28 @@ export function verdict({ config, at, self, found, baselineText, base, previous 
   const reads = new Set(baseline.reads), skipped = unreachedReaders();
   const wholly = id => { const r = found.readers.get(fileOf(id)); return skipped.includes(r) && (WHOLE_ON_PARSER.includes(r) || groupOf(id).kind === "input"); };
   const unread = id => { const r = readerOf(id, found.readers); return r !== null && (!reads.has(r) || (skipped.includes(r) && groupOf(id).kind === "function") || wholly(id)); };
-  const kept = id => !current.has(id) && ((skipped.includes(readerOf(id, found.readers)) && ["function", "lost"].includes(groupOf(id).kind)) || wholly(id));
+  const kept = id => !current.has(id) && (unmeasuredRust(id, found) || (skipped.includes(readerOf(id, found.readers)) && ["function", "lost"].includes(groupOf(id).kind)) || wholly(id));
   const gone = id => !current.has(id) && !unread(id) && !kept(id);
   // (against the base, a listed entry covers what the base's code still holds of it, wherever it stands now: #750, point 5)
   // (what a reader the baseline does not name finds claims after every other, so that it leaves no other without)
   if (!base) align(baseline, found, previous);
   const told = base ? thenOf(readAt(base, config), baseline, baselineText, config, found) : null;
   const news = unclaimed(new Map([...current].sort(([a], [b]) => unread(a) - unread(b))), told?.covers ?? available(baseline.listed, found), config.marks);
-  const { fail, later, unfollowed, unresolved } = fresh({ config, at, self, found, current, base, news, unread, baseline });
-  const lowered = staleOf({ config, at, self, baseline, wrote: told?.wrote, gone, unresolved });
+  const { fail, later, unfollowed, unresolved } = fresh({ config, at, self, found, current, base, news, unread, baseline, previous: told?.then?.grown });
+  if (found.read.rust?.failure) fail.push([ownMend`FAIL: ${found.read.rust.failure}. Mend: restore readable UTF-8 Rust files, install the parser's packages and run node ${self} ${at} again`]);
+  const lowered = staleOf({ config, at, self, baseline, wrote: told?.wrote, gone, unresolved, rewrite: !fail.length && told?.rewrite });
   fail.push(...lowered.fail);
   if (told) fail.push(...againstBase({ config, at, self, baseline, base, found, ...told }));
   const reread = [...baseline.listed.keys()].filter(id => !current.has(id) && unread(id) && !kept(id)).length;
-  const older = unlisted({ config, at, self, reads, later, reread, unresolved });
+  const older = unlisted({ config, at, self, reads, rust: found.read.rust, later, reread, unresolved });
   return { fail, warnings: lengthAdvice(found, base, config), notes: [...notesOf(found.read), ...lowered.notes, ...unfollowedNote({ config, at, self, base, unfollowed }), ...older], listed: baseline.listed.size, read: found.read, kept: [...baseline.listed.keys()].filter(kept).length };
 }
 
-// The entries a baseline lists that are gone or moved now (`gone`): { fail, notes }. One that only shrank passes as it
-// is listed, since --write lowers its numbers whenever it is run; one gone or moved fails only a change that writes the
-// baseline, which then writes it whole, and is said, never failed, where the change only improves on it (#750, point 5).
-function staleOf({ config, at, self, baseline, wrote, gone, unresolved }) {
+// A smaller breach can wait until the next rewrite (#750, point 5).
+// A move can wait too if the saved list still proves the allowance
+// without the earlier source. Any rewrite must remove stale rows.
+function staleOf({ config, at, self, baseline, wrote, gone, unresolved, rewrite }) {
+  if (rewrite) return { fail: [[ownMend`FAIL: ${config.baseline} cannot identify the moved Rust functions without the earlier source. Mend: set SHAPE_BASE to the pull request's base, run node ${self} ${at} --write and commit the updated positions`]], notes: [] };
   const stale = [...baseline.listed.keys()].filter(gone), n = stale.length, they = n === 1 ? ["is", "it"] : ["are", "them"];
   if (!n) return { fail: [], notes: [] };
   if (unresolved) return { fail: [], notes: [`Compare the earlier source before removing entries from ${config.baseline}.`, ...some(stale, baseline.listed)] };
@@ -301,8 +316,8 @@ function staleOf({ config, at, self, baseline, wrote, gone, unresolved }) {
 }
 
 // What a baseline written before a reader came does not list yet, said, never failed.
-function unlisted({ config, at, self, reads, later, reread, unresolved }) {
-  const missing = applicableReaders(config).filter(r => !reads.has(r)).map(r => READERS[r]);
+function unlisted({ config, at, self, reads, rust, later, reread, unresolved }) {
+  const missing = applicableReaders(config, rust).filter(r => !reads.has(r)).map(r => READERS[r]);
   if (!missing.length) return [];
   const found = [later.length ? `${plural(later.length, "breach", "breaches")} that stood before ${later.length === 1 ? "is" : "are"} not listed yet` : "", reread ? `${plural(reread, "entry", "entries")} listed there ${reread === 1 ? "reads" : "read"} otherwise now` : ""].filter(Boolean);
   const history = `${config.baseline} was written before the check read ${missing.join(", ")}${found.length ? `: ${found.join(", and ")}` : ""}`;

@@ -54,7 +54,10 @@ For the part each check plays, see [what each check leaves out](../README.md#wha
   that state makes due (`tasks/cleaning.md`).
   The check and sync report missing Rust coverage even in a mixed project.
   They count Git paths ending in `.rs` or named `Cargo.toml` or `Cargo.lock` outside the core copy,
-  including paths outside the config. Review Rust functions and boundaries separately.
+  including paths outside the config. The shape check measures functions and block closures in
+  configured Rust source, with advisory length and the same branch and nesting limits. It reports
+  exempt test files and missing measurements. The sync report counts paths only. Review unmeasured
+  source and Rust system boundaries separately. The check does not expand macros or run Cargo.
 - **The screen checks,** where a project with a screen turns one on: `screens.mjs`, run by the project's own
   workflow after its own tool, which holds what that tool found against a baseline in the shape check's form, which
   only shrinks (the *screen checks*; `kinds/screens.md`, "What holds it"). The core runs it nowhere by itself.

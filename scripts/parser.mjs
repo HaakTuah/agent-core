@@ -7,7 +7,7 @@
 // (csharp-tree.mjs); bash's, for the commands of a workflow's step, which the steps read (bash-commands.mjs);
 // JavaScript's, TypeScript's and TSX's, for the functions of JavaScript and TypeScript the shape check and the measures
 // find (javascript-functions.mjs); Python's, for the functions, imports and tokens of Python the shape check reads
-// (python-tree.mjs).
+// (python-tree.mjs); Rust's for source functions (rust-functions.mjs), loaded only on demand.
 //
 // The parser starts only where a file is read with it, so that a script that reads none, as most that load the shape
 // check's readers, pays nothing for it: in a worker thread of its own (parser-worker.mjs), which the reader's call
@@ -29,6 +29,7 @@ const GRAMMARS = {
   javascript: ["tree-sitter-javascript", "tree-sitter-javascript.wasm"],
   typescript: ["tree-sitter-typescript", "tree-sitter-typescript.wasm"], tsx: ["tree-sitter-typescript", "tree-sitter-tsx.wasm"],
   python: ["tree-sitter-python", "tree-sitter-python.wasm"],
+  rust: ["tree-sitter-rust", "tree-sitter-rust.wasm"],
 };
 // Whether the parser or the grammar of `language` could not be installed (packages.mjs, unreached()): the registry not
 // answering, or, in a project's own job, its install failing where the copy ran it (#1093, point 1): its reader then
@@ -73,11 +74,17 @@ export async function load() {
   // the reader as an error, and its file is counted lost; #1763, point 2)
   await Parser.init({ wasmBinary: bytes("web-tree-sitter", "web-tree-sitter.wasm"), printErr: line => { if (!/^Aborted\(/u.test(line)) console.error(line); } });
   const languages = new Map();
-  for (const [name, [pkg, file]] of Object.entries(GRAMMARS)) languages.set(name, await Language.load(bytes(pkg, file)));
+  const prepare = async name => {
+    if (languages.has(name)) return;
+    const [pkg, file] = GRAMMARS[name];
+    languages.set(name, await Language.load(bytes(pkg, file)));
+  };
+  for (const name of Object.keys(GRAMMARS)) if (name !== "rust") await prepare(name);
   // (one parser for each language, kept for the thread's life: a reader that reads many short texts, as the steps of
   // a workflow, pays for none but the first)
   const parsers = new Map();
   return {
+    prepare,
     // (with `budget`, in milliseconds, a parse that runs past it is stopped and gives null, so that a reader of short
     // texts is never held by one the grammar recovers from slowly)
     parse(language, text, budget = null) {
@@ -129,7 +136,8 @@ export function failedWith({ error, mend, kind }) {
 }
 
 /** The export `name` of the module at `url` (a reader's own, beside this file), called in the parser's thread as
- *  name(parse, ...args), and its result, which must be data that can be copied; the call waits for it. */
+ *  name(parse, ...args), and its result, which must be data that can be copied; the call waits for it.
+ *  With { reader, grammar } in place of the name, load that grammar in the worker first. */
 export function inParser(url, name, ...args) {
   bridge ??= start();
   Atomics.store(bridge.signal, 0, 0);

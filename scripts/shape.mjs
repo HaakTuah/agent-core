@@ -1,5 +1,5 @@
 // The shape check (tasks/code-shape.md; core archive 226; #246), for every project that takes the core: how its code
-// is put together may not get worse. It reads the project's JavaScript and TypeScript (JSX among them), C# and Python,
+// is put together may not get worse. It reads the project's JavaScript and TypeScript (JSX among them), C#, Python and Rust (source functions only),
 // each with its reader (shape-readers.mjs, beside this file), and fails what is new of:
 //   - a function past a nesting or branching limit (length is advisory), tests left out;
 //   - an import from one system into another that it does not declare it uses ("systems", each with its "paths", the
@@ -90,16 +90,16 @@ import { logged, loggedAlone, opener, reportRules, withoutMark } from "./guards.
 import fs from "node:fs";
 import { BOUND, git, noteScan, notLinked, offBy, rowNames, standing, standingAt, tolerant, where } from "./shape-files.mjs";
 import path from "node:path";
-import { align, available, numbersOf, parseBaseline, readerOf, said, unclaimed, unclaimedOf, written } from "./shape-baseline.mjs";
+import { align, available, numbersOf, parseBaseline, readerOf, said, unclaimed, unclaimedOf, preserveRust, written } from "./shape-baseline.mjs";
 import { byKind, lengthAdvice, missingPrior, plural, readAt, sameConfig, thenOf, verdict } from "./shape-verdict.mjs";
 import { bothSignals } from "./core-both.mjs";
 import { coreItself, manifestRead, manifestText } from "./core-path.mjs";
 import { andHidden } from "./hidden.mjs";
 import { CORE_ROOT, readOwn } from "./own-read.mjs";
 import { survey } from "./shape-survey.mjs";
-import { rustGap } from "./rust-source.mjs";
+import { rustGap, changedLosses } from "./rust-source.mjs";
 import { REVISION, guardProcess } from "./revision.mjs";
-import { READERS, unreachedReaders } from "./shape-readers.mjs";
+import { ALL_READERS as READERS, unreachedReaders } from "./shape-readers.mjs";
 import { installStep, notInstalled } from "./packages.mjs";
 import { ParserFailed } from "./parser.mjs";
 import { fileURLToPath } from "node:url";
@@ -157,10 +157,37 @@ function suite(config, at, self, [name, ...rest]) {
 function first(config, at, self, numbers, _base, found) {
   if (fs.existsSync(notLinked(config.baseline))) refuse(`${config.baseline} exists, and --first writes only a project's first baseline`, `run node ${self} ${at} to check, or with --write to lower the baseline`);
   stepOutput.mkdirSync(path.dirname(config.baseline), { recursive: true });
-  stepOutput.writeFileSync(config.baseline, written(numbers, {}, null, found.slots));
+  stepOutput.writeFileSync(config.baseline, written(numbers, {}, null, found.slots, found.read.rust));
   console.log(`${config.baseline}: the first baseline, ${plural(numbers.size, "entry", "entries")} that stand today, to be cleaned over time`);
   noteScan(config.baseline);
   return 0;
+}
+
+// The Rust reader joins a project conditionally. Separate new findings from earlier ones on adoption.
+function newEntries(numbers, covers, reads, found, config, there) {
+  const joins = unclaimed(numbers, covers, config.marks);
+  const reader = id => readerOf(id, found.readers);
+  const held = joins.filter(id => reads.has(reader(id)));
+  const firstRust = reads.has("rust-tree") ? [] : joins.filter(id => reader(id) === "rust-tree");
+  if (!firstRust.length) return held;
+  if (there) return held.concat(firstRust);
+  // A local sync with no SHAPE_BASE may adopt only what HEAD already holds.
+  const prior = tolerant(() => standingAt("HEAD", config));
+  if (!prior) notRun("no committed Rust source to compare with", "set SHAPE_BASE to the pull request's base and run the check again");
+  const last = readAt({ standing: () => prior }, config);
+  return held.concat(unclaimedOf(firstRust, numbers, available(last.stood(), found, last.found()), config.marks));
+}
+
+function checkLosses(found, old, config, there, then) {
+  if (!found.read.rust?.lost.size) return then?.then;
+  const standingBefore = there ? there.standing() : tolerant(() => standingAt("HEAD", config));
+  const previous = there ? then.then : tolerant(() => parseBaseline(git(["show", "HEAD:" + config.baseline], { maxBuffer: BOUND }), config.baseline, "", config.marks));
+  if (changedLosses(found, () => standingBefore, old.grown, previous?.grown).size) notRun("cannot verify unchanged Rust omissions",
+    "set SHAPE_BASE to the pull request's base and restore or mend each new or changed unread Rust file before writing. For code that builds beyond the grammar, give a fresh reason under grown by id (lost: <path>) and in the pull request for independent review");
+  if (!there && standingBefore && previous?.positions.size) {
+    align(previous, survey(standingBefore.texts, config, standingBefore.tests), null, true);
+  }
+  return previous;
 }
 
 // The baseline lowered to what still stands: an entry that is gone goes, one that moved is listed where it stands, a
@@ -174,15 +201,20 @@ function write(config, at, self, numbers, base, found, named) {
   const old = parseBaseline(text, config.baseline, `write it again from what stands (delete it, then node ${self} ${at} --first), in a pull request the reviews read`, config.marks);
   const reads = new Set(old.reads);
   const there = base && readAt(toldOf(base, named, config), config);
+  const then = there && thenOf(there, old, text, config, found);
+  const previous = checkLosses(found, old, config, there, then);
   if (!there) align(old, found, () => previousSource(config, at, text, found));
-  let joins = unclaimed(numbers, there ? thenOf(there, old, text, config, found).covers : available(old.listed, found), config.marks).filter(id => reads.has(readerOf(id, found.readers)));
+  const preserved = preserveRust(old, found, previous ?? old);
+  const covers = then ? then.covers : available(old.listed, found);
+  let joins = newEntries(numbers, covers, reads, found, config, there);
   const unknown = there ? [] : missingPrior(old, joins, numbers);
   if (unknown.length) return failures(unknown);
   if (there && joins.length) joins = unclaimedOf(joins, numbers, available(there.stood(), found, there.found()), config.marks);
   joins = new Set(joins);
   const kept = new Map([...numbers].filter(([id]) => !joins.has(id) || said(old.grown, id)));
+  for (const [id, row] of preserved) kept.set(id, row.limit);
   const grown = Object.fromEntries(Object.entries(old.grown).filter(([id]) => kept.has(id) || id.startsWith("mark: ")));
-  stepOutput.writeFileSync(config.baseline, written(kept, grown, old.audited, found.slots));
+  stepOutput.writeFileSync(config.baseline, written(kept, grown, old.audited, found.slots, found.read.rust || reads.has("rust-tree"), preserved));
   console.log(`${config.baseline}: ${plural(kept.size, "entry", "entries")} listed, ${old.listed.size} before`);
   if ([...kept.keys()].some(id => !old.listed.has(id))) noteScan(config.baseline);
   return 0;
@@ -236,39 +268,62 @@ function failures(groups) {
   return 1;
 }
 
+// Warn before reading the configured paths. Their listing may itself fail.
+function warnRust() {
+  const gap = rustGap();
+  if (gap) console.log(ownMend`${opener("warning")}${gap.why}. Mend: review Rust boundaries separately and check any source the parser did not measure`);
+  return gap;
+}
+
 // A refused current-file read or an initial parser load failure gives no verdict. A later comparison can have other findings.
 function readCurrent(config) {
   let now, gap;
   try {
-    gap = rustGap();
-    if (gap) console.log(ownMend`${opener("warning")}${gap}. Mend: review Rust functions and system boundaries separately`);
+    gap = warnRust();
     now = standing(config);
   } catch (error) {
     if (error instanceof Refused) reportRules([]);
     throw error;
   }
-  try { return { ...survey(now.texts, config, now.tests), gap }; } catch (error) {
+  try {
+    const found = survey(now.texts, config, now.tests);
+    const rust = found.read.rust;
+    if (gap) console.log(`note Rust source paths: ${[...gap.sources].filter(file => !Object.hasOwn(now.texts, file)).length} outside the config. No macro expansion, import or build boundaries, compiler or test execution checked.`);
+    if (rust) {
+      const missing = [...rust.skipped, ...rust.lost];
+      if (missing.some(file => now.texts[file] === null && !now.omitted.has(file))) {
+        rust.failure ??= "Rust source unavailable in the checkout or past the file size limit";
+      }
+      console.log(`note Rust source functions: ${rust.files - missing.length - rust.tests} of ${rust.files} files measured, ${plural(rust.functions, "function")}, ${plural(rust.tests, "test file")} exempt, ${missing.length} unread. Direct #[test] and #[cfg(test)] items exempt.`);
+      if (missing.length) console.log("note Rust files without measurements (first 20): " + logged(missing.slice(0, 20).join(", ")));
+    }
+    return { ...found, gap, omitted: now.omitted };
+  } catch (error) {
     const cause = error?.cause;
     if (cause instanceof ParserFailed && cause.kind === "load") reportRules([]);
     throw error;
   }
 }
 
-const outcome = found => found.gap ? "note Rust unchecked" : "ok   nothing new in how the code is put together";
+function requireRust(found) {
+  if (found.read.rust?.failure) notRun(found.read.rust.failure, `restore readable UTF-8 Rust files and run ${installStep("parser")} before checking again`);
+}
+const outcome = found => found.gap ? "note Partial Rust coverage" : "ok   nothing new in how the code is put together";
 
 // A project that has not written its config yet: held to the starter kit's own, with the pull request's base as its
 // baseline, so that from the sync that brings the check nothing gets worse and nothing that stood before fails.
 function unwritten(self, base) {
   const config = parseConfig(readOwn(TEMPLATE, { root: CORE_ROOT }), "the starter kit's config");
   const yet = `the project has not written its config of the shape check yet (${KIT}; core/setup/sync-notes/, "how code is put together")`;
-  if (!base) { console.log(`ok   ${yet}, and there is no base to compare with: nothing was held`); return 0; }
+  if (!base) { warnRust(); console.log(`ok   ${yet}, and there is no base to compare with: nothing was held`); return 0; }
   const found = readCurrent(config);
   const current = new Map([...found.entries].map(([id, e]) => [id, e.n]));
   const before = readAt({ standing: () => standingAt(base.name, config) }, config);
   warn(lengthAdvice(found, before, config));
   const news = unclaimed(current, available(before.stood(), found, before.found()), config.marks);
-  const fail = byKind(news, found, current, config, `; a file of tests is not held to the marks once the project's own config names it under "tests"`);
+  const fail = byKind([...new Set([...news, ...changedLosses(found, before.standing)])], found, current, config, `; a file of tests is not held to the marks once the project's own config names it under "tests"`);
   if (fail.length) return failures(fail);
+  requireRust(found);
   console.log(`${outcome(found)} against ${base.name}, by the starter kit's config: ${yet}`);
   return 0;
 }
@@ -398,8 +453,9 @@ function main(argv) {
   // is no reason to refuse, so a project with no file a reader on the parser reads writes its own with the parser's
   // packages not installed)
   const skipped = unreachedReaders().filter(r => [...found.readers.values()].includes(r));
-  if (command && skipped.length) notRun(`the core's packages are not installed, so ${skipped.map(r => READERS[r]).join(", ")} cannot be read and a baseline written now would leave out what stands there`, `run ${installStep("all")} until it installs them, then run this again`);
   if (!command) return check(config, at, self, found, base, named);
+  requireRust(found);
+  if (skipped.length) notRun(`the core's packages are not installed, so ${skipped.map(r => READERS[r]).join(", ")} cannot be read and a baseline written now would leave out what stands there`, `run ${installStep("all")} until it installs them, then run this again`);
   if (command === write && !fs.existsSync(config.baseline)) refuse(`there is no baseline at ${config.baseline}`, `write the project's first with node ${self} ${at} --first, and commit it`);
   return command(config, at, self, new Map([...found.entries].map(([id, e]) => [id, numbersOf(e.n)])), base, found, named);
 }
