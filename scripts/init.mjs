@@ -1,17 +1,8 @@
-// The starter kit (README.md, "How a project takes the core"; setup/starter-kit.md): run from a clone of the core, in
-// the root of a project that has none of these files yet, it writes what the project needs before its first task (the
-// manifest, the rule files, the hooks' settings, the configs of the copies, shape, reading-size and licence checks, the issue
-// forms, the choice records, Dependabot's config and its calls to the core's workflows, each pinned to the commit the
-// manifest pins; what each file holds: kit-files.mjs, beside this file; a tool's own parts only where the project holds
-// a file of its own in that tool's folder, #2370) and makes the first copy of the core under
-// core/. The templates and the copy are both read from the commit the manifest pins, never from the clone's working
-// folder, so what it writes is what was reviewed. It never overwrites (#1083): of a file of its own that the project
-// holds already it takes what the core owns alone, as every sync does (converge.mjs), its part of AGENTS.md and
-// CLAUDE.md, or a whole file the core marks or the kit writes, and names each it leaves as the project's; a project
-// that holds the core already is taken by the sync (sync.mjs), run from the same clone; it writes through no link,
-// which could lead outside the project (floor rule 13), and refuses a folder core/ that no manifest names. It ends by
-// listing what is left: the lines the project fills in itself, and the owner's settings, and then, last, with the copy's
-// one verdict, `attached: yes` or what stands in the way (attached.mjs; #1113). It commits and pushes nothing. Git, tar and Node's own modules only.
+// The starter kit (setup/starter-kit.md) writes the files kit-files.mjs lists from the
+// commit the manifest pins and makes the first copy of the core under core/. An existing
+// copy goes through sync.mjs. As in converge.mjs, take only the core's part of existing
+// files, name what the project keeps, refuse links and never overwrite an unrelated core/.
+// Report remaining work and the copy's verdict (attached.mjs). Never commit or push.
 //
 // Last line: yes
 // Done: Record a reading at setup only for a repository with no files, index entries or commits.
@@ -34,7 +25,7 @@
 //   --writers  how many people the host lets write, as for sync.mjs
 //   --pages    (with --game) a game served by GitHub Pages: its preview.yml, which calls the core's once the build of
 //              that name has run on a pull request (setup/reference-workflows.md, "GitHub Pages")
-//   --versions it has versions Dependabot cannot see: its versions.yml, monthly, with the config checks/versions.json
+//   --versions monthly check of pins Dependabot cannot see and Rust update coverage (checks/versions.json)
 //   --outline  it starts from an outline: its *purpose page*, docs/purpose.md, laid out empty under the headings
 //              outline.mjs reads, for the session that plans its queue to write (tasks/planning.md, "From an outline
 //              to a queue, one procedure")
@@ -59,6 +50,7 @@ import { guardProcess, guardedEnv } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { LIST as MUTATION, leftFor, readProject, rowFor, setUp, setupFiles } from "./mutation-tools.mjs";
 import { Refused } from "./shape-config.mjs";
+import { RUST_TEMPLATE, rustFiles } from "./rust-updates.mjs";
 import { BUILD, BUILD_FORM, KINDS_HEADER, Failure, TEMPLATES, VERSIONS, VERSIONS_START, fail, files, licences, sizes, startOf, withTool } from "./kit-files.mjs";
 import { own } from "./own-mend.mjs";
 import { firstTypes, TYPE_FILES } from "./kit-types.mjs";
@@ -318,6 +310,11 @@ function init(argv) {
   o.kinds = kindsOfProject({ files: held, game: o.game, writers: o.writers });
   const pin = pinOf(o);
   const moduleNames = modulesAt(pin);
+  // A pin from before #278 has no Rust template.
+  if (git(["ls-tree", "--name-only", pin, "--", `${TEMPLATES}/${RUST_TEMPLATE}`], ROOT)) {
+    o.rust = rustFiles(here, held);
+    for (const gap of o.rust.gaps) console.log(`Rust updates incomplete: ${gap}`);
+  }
   // (the manifest's row *mutation tool*, from the core's list for the code and tests the project holds already; #1107)
   const project = readProject(here, "", readProjectText);
   if (!project) fail(own`the starter kit cannot read the shape config to choose a mutation tool. Mend: correct checks/shape.json and rerun the starter kit`);

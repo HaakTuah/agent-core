@@ -31,6 +31,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { KIT as CHOICES, where } from "./choices-records.mjs";
+import { rustFiles } from "./rust-updates.mjs";
 import { BUILD, FILES, TEMPLATES, VERSIONS, files, licences, sizes } from "./kit-files.mjs";
 import { MANIFEST, hooksAt, readCore } from "./core-path.mjs";
 import { MODULES, leftOut, projectKinds } from "./reading.mjs";
@@ -102,6 +103,7 @@ export function kind(p, host = privateOf(p.root)) {
   // (npm and NuGet from what the project holds, a lock file or a project file of its own, as well as from its calls to
   // the core's checks: a project that lost such a call still shows as one that needs it)
   const own = ownFiles(p);
+  o.rust = rustFiles(p.root, own);
   const shallowest = re => own.filter(f => re.test(f)).sort((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b))[0];
   const lock = shallowest(/(^|\/)(?:package-lock|npm-shrinkwrap)\.json$/);
   const folder = signedIn(p, lock);
@@ -219,6 +221,7 @@ export function differences(p, kit, older = []) {
   // (a check's config that a workflow names only when it runs is compared nowhere: said, so no comparison goes missing
   // unsaid)
   const out = configs(p).unread.map(why => plain(why, p.root)), paths = entryPaths(p);
+  for (const gap of rustFiles(p.root, ownFiles(p)).gaps) out.push(`.github/dependabot.yml: Rust updates incomplete: ${gap}`);
   for (const [to, want] of issueForms(p, kit, older).compare) {
     const declared = p.differences.some(l => l.includes(`"${to}"`));
     if (SKIPPED.has(to) || (declared && !BLOCKS.includes(to))) continue;
@@ -255,6 +258,8 @@ function asHeld(p, to, text) {
   const core = readCore(p.manifest), copy = copyAt(p);
   if (to === ".claude/settings.json" && !core.wrong) return hooksAt(atCopy(text, copy), core);
   if (SKILLS.test(to)) return skillAt(text, copy);
+  // A project path such as /src/core/lib in a directory list never names the copy.
+  if (to === ".github/dependabot.yml") return text.replace(/^.*$/gmu, line => line.startsWith("    directories:") ? line : atCopy(line, copy));
   if (to !== "core-manifest.md") return atCopy(text, copy);
   const own = core.form === "carried" ? /^Core: .*(?:\nFloor copy: .*)?$/m.exec(p.manifest)?.[0] : null;
   const bare = text.replace(/^## Differences\r?\n+None\.[ \t]*$/m, "## Differences");
