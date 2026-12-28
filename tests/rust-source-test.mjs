@@ -11,6 +11,8 @@ import { root, scratchRepositories, tally } from "../scripts/scratch-core.mjs";
 import { long, nested } from "../scripts/shape-scratch.mjs";
 import { write } from "../scripts/stage-helpers.mjs";
 import { mended } from "../scripts/mend.mjs";
+import { lsFiles } from "../scripts/shape-files.mjs";
+import { thrown } from "../scripts/hostile.mjs";
 
 const { ok, done } = tally();
 const { env, git, run, fresh, tmp } = scratchRepositories("rust-source-");
@@ -77,10 +79,38 @@ ok(failed.status === 1 && mended(failed.out) && /::warning::.*Rust/u.test(failed
   && failed.out.includes("#deep") && /::warning::.*#length/u.test(failed.out),
   "the Rust warning keeps existing branch and nesting failures and length advice visible", failed.out);
 put(config, JSON.stringify({ baseline, code: ["src/"], tests: ["tests/"], select: { none: ["native/"] } }));
+put(source, unit + 'pub const SHARED: &str = include_str!("../../src/shared.mjs");\n');
 commit("narrow paths leave out the native project");
 put("src/shared.mjs", "export const value = 3;");
 commit("change to a declared path only");
 whole("the shape configuration cannot bound what Rust may use");
+// The caller's pathspec mode applies to the configured paths. It must not
+// reinterpret the core's own probes for files outside those paths.
+function withModes(settings, checkModes) {
+  const saved = Object.keys(settings).map(key => [key, process.env[key]]);
+  Object.assign(env, settings);
+  Object.assign(process.env, settings);
+  try { checkModes(); } finally {
+    for (const [key, value] of saved) {
+      delete env[key];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+for (const mode of ["LITERAL", "GLOB", "NOGLOB", "ICASE"]) withModes({ [`GIT_${mode}_PATHSPECS`]: "1" }, () => {
+  const report = sync(), shown = shape(), pick = select();
+  ok(pick.status === 0 && pick.run === "RUN=all\n", `${mode} keeps the Rust consumer of the changed JavaScript input in scope`, pick.out);
+  ok(report?.partial && /2 for \.rs and 1 for Cargo/u.test(report.why), `${mode} preserves the sync warning`, report?.why);
+  ok(shown.status === 0 && /::warning::.*2 for \.rs and 1 for Cargo/u.test(shown.out), `${mode} preserves the shape warning`, shown.out);
+  const files = lsFiles(["src/*.mjs"], dir);
+  ok(files.includes("src/shared.mjs") === (mode === "GLOB" || mode === "ICASE"), `${mode} still applies to project pathspecs`, files);
+});
+for (const modes of [{ GIT_LITERAL_PATHSPECS: "invalid" }, { GIT_GLOB_PATHSPECS: "1", GIT_NOGLOB_PATHSPECS: "1" }]) withModes(modes, () => {
+  const shown = shape(config), pick = select(), failure = thrown(sync);
+  ok(shown.status === 1 && /::warning::.*Rust/u.test(shown.out) && mended(shown.out) && mended(failure) &&
+    pick.status === 1 && !pick.run, "bad matching settings still refuse the configured listing after the fixed probe", shown.out + pick.out + failure);
+});
 git(dir, "rm", "-q", source, target);
 commit("remove the Rust files");
 whole("deleted Rust paths override exclusions");

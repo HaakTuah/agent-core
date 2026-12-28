@@ -35,6 +35,7 @@ const OFF = { diff: DIFF, log: DIFF, show: DIFF, whatchanged: DIFF, blame: ["--n
 // git's options and variables that change how it reads a pathspec, which the look's own listing of the index does not
 // take, so its ":/" names the whole work tree whatever the call reads its own by.
 const PATHSPECS = /^--(?:literal|glob|noglob|icase)-pathspecs$/u, PATHSPEC_VARIABLES = /^GIT_(?:LITERAL|GLOB|NOGLOB|ICASE)_PATHSPECS$/iu;
+export const defaultPathspecs = env => Object.fromEntries(Object.entries(env).filter(([name]) => !PATHSPEC_VARIABLES.test(name)));
 const looked = new Map();
 let filling = false;
 // (the repository's own settings, looked at with the same options and environment the call runs with, again where a
@@ -54,7 +55,7 @@ function look(leading, cwd, env, options = {}) {
       if (r.error?.code === "ETIMEDOUT" || r.error?.code === "ENOENT") unsure = true;
       return r;
     };
-    seen = { said: settingsSaid(leading.filter(a => !PATHSPECS.test(a)), path.resolve(cwd ?? "."), Object.fromEntries(Object.entries(env).filter(([name]) => !PATHSPEC_VARIABLES.test(name))), run, new Set()) };
+    seen = { said: settingsSaid(leading.filter(a => !PATHSPECS.test(a)), path.resolve(cwd ?? "."), defaultPathspecs(env), run, new Set()) };
     if (!unsure) looked.set(key, seen);
   }
   // (said once on its own line too, so a caller that takes a failed git for "none" leaves it seen: at the first call that
