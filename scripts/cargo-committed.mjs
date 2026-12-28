@@ -4,6 +4,8 @@ import { readBlobs } from "./blobs.mjs";
 import { CARGO_FILE, FILES, cargoInventory } from "./cargo-inventory.mjs";
 import { copyAmong } from "./core-path.mjs";
 import { gitExec } from "./git-entry.mjs";
+import { guardProcess } from "./revision.mjs";
+guardProcess();
 
 const MAX = 16 << 20;
 
