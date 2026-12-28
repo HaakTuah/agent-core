@@ -94,6 +94,12 @@ function signedIn(p, lock) {
 // solution's or project file's folder (`built`).
 const nugetFolder = (named, built) => named ? named[1].replace(/(?<!\/)\/+$/, "") || "." : built ? path.posix.dirname(built) : ".";
 
+// As with the workflow options, leave the project's options alone where this does not apply.
+function rustKind(root, files) {
+  const rust = rustFiles(root, files);
+  return rust.cargo.size || rust.pins.size || rust.gaps.size ? { rust } : {};
+}
+
 // The starter kit's options for a project set up as `p` is, its kind as its files, calls and host give it (steps.mjs reads it), and the pin its manifest names;
 // `unread`, with its mend, where the host could not say whether the repository is private (`host`, as privateOf gives
 // it), so no reader writes or compares a kind it guessed.
@@ -103,8 +109,7 @@ export function kind(p, host = privateOf(p.root)) {
   // (npm and NuGet from what the project holds, a lock file or a project file of its own, as well as from its calls to
   // the core's checks: a project that lost such a call still shows as one that needs it)
   const own = ownFiles(p);
-  const rust = rustFiles(p.root, own);
-  if (rust.cargo.size || rust.pins.size || rust.gaps.size) o.rust = rust;
+  Object.assign(o, rustKind(p.root, own));
   const shallowest = re => own.filter(f => re.test(f)).sort((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b))[0];
   const lock = shallowest(/(^|\/)(?:package-lock|npm-shrinkwrap)\.json$/);
   const folder = signedIn(p, lock);
