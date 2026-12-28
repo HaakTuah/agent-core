@@ -9,6 +9,8 @@
 // assertion only changed, which may be made stricter, is listed and asks nothing. A line is matched by its pattern,
 // and a line that only looks like one is listed too: the reviewer rules on it. An assertion spread over several lines
 // is read by the line that holds its call alone. Git and Node's own modules.
+// Last line: yes
+// Done: Identify changed tests under the base's policy for the description and test checks, or report an unread list.
 //
 //   node core/scripts/weakened.mjs                 each line, by its file, against where HEAD left origin/main
 //                                                  (with none, a merge commit against its first parent)
@@ -17,7 +19,7 @@ import { configOf } from "./shape-config.mjs";
 import { where } from "./shape-files.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
-import { whole } from "./reading.mjs";
+import { attributeArgs, attributeSourceAvailable, whole } from "./reading.mjs";
 import { NOT_RUN } from "./not-run.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
@@ -131,10 +133,12 @@ export function configAt(dir = ".", base = "HEAD^1") {
 export function testFiles(dir = ".", base = "HEAD^1", { kept = false, config = configAt(dir, base) } = {}) {
   const tests = config?.tests ?? [];
   if (!tests.length) return null;
+  const attrs = attributeArgs(tests, base);
+  if (!attributeSourceAvailable(dir, attrs)) return null;
   const git = gitIn(dir);
   // (each file by its name, read whole from git's list and given back as a literal path, so that no name git would
   // quote, and no attribute a pull request sets, keeps a line from its own file)
-  const names = git("diff", "--name-only", "-z", "--no-renames", ...(kept ? ["--diff-filter=d"] : []), base, "HEAD", "--", ...tests);
+  const names = git(...attrs, "diff", "--name-only", "-z", "--no-renames", ...(kept ? ["--diff-filter=d"] : []), base, "HEAD", "--", ...tests);
   return names === null ? null : names.split("\0").filter(Boolean);
 }
 
