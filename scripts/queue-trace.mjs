@@ -23,13 +23,12 @@ export function trace(lines, args) {
   if (!lines.length) return { status: 1, out: own`FAIL: no readable issue lines. Mend: check the progress file and its format by hand` };
   const n = Number(ref[1]), rows = lines.filter(l => l.issues.includes(n));
   const waits = lines.filter(l => l.waits.includes(n) || l.after.includes(n));
-  const out = [`Source supplied: issues/${n}${ref[2] ? "#issuecomment-" + ref[2] : ""}. Local progress file only.`];
+  const out = [`Source supplied: issues/${n}${ref[2] ? "#issuecomment-" + ref[2] : ""}. Local numbered lines only. Check other records directly.`];
   if (rows.length) out.push(`Issue lines: ${references(rows, location)}. Check scope, holds and delivery separately.`);
   else out.push("No matching issue line read. If approved and due, check prior work and refer any missing admission to the queue writer.");
   if (waits.length) out.push(`Wait references: ${references(waits)}.`);
-  if (!rows.length) {
-    const uncertain = lines.filter(l => l.kept);
-    if (uncertain.length) out.push(`Verify uncertain lines: ${references(uncertain)}.`);
-  }
+  // A second scope may be in a range too wide or reversed for the queue reader.
+  const uncertain = lines.filter(l => l.kept && (!rows.length || l.ranges?.some(([lo, hi]) => lo < n && n < hi)));
+  if (uncertain.length) out.push(`Verify uncertain lines: ${references(uncertain)}.`);
   return { status: 0, out: out.join("\n") };
 }

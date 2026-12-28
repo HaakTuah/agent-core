@@ -59,13 +59,17 @@ const numbers = text => [...String(text).matchAll(/(?<![\w/-])#(\d{1,9})\b(?:\s+
 // keeps the line, as does a row's first cell holding anything but issues, the words that join them and their points,
 // steps, cases or parts; a bare number joined to an issue ("#12, 13 and 14", "#12/13") is read as one.
 const RANGE = /#(\d{1,9})\b\s*(?:-|\u2010|\u2011|\u2012|\u2212|~|\u2013|\u2014|\.{2,3}|\u2026|\bup\s+to\b|\bto\b|\bthrough\b|\bthru\b|\btill\b|\buntil\b)\s*#?(\d{1,9})\b/giu;
-function named(text, strict) {
+function named(text, strict, ranges) {
   const issues = [];
   let kept = false;
   const rest = String(text).replace(RANGE, (_, a, b) => {
     const [from, to] = [Number(a), Number(b)];
     if (to >= from && to - from <= 100) issues.push(...Array.from({ length: to - from + 1 }, (_, i) => from + i));
-    else { kept = true; issues.push(from, to); }
+    else {
+      kept = true;
+      issues.push(from, to);
+      ranges?.push([Math.min(from, to), Math.max(from, to)]);
+    }
     return " ";
   });
   for (const m of rest.matchAll(/#(\d{1,9})\b((?:\s*(?:[,&+/]|\band\b)\s*\d{1,9}\b)*)/gu)) { issues.push(Number(m[1])); for (const n of m[2].matchAll(/\d{1,9}/gu)) issues.push(Number(n[0])); }
@@ -93,16 +97,18 @@ function waitsOf(words) {
 // `kept` whether they could not be read whole, a line that never goes by itself;
 // `waits` the numbers what it waits on names (a row's last cell, or what an item names after "waits on") whose code it
 // needs, `after` those it only merges after (waitsOf), `words` that text; `owner` whether a row's second cell holds it for the owner ("the owner", AGENTS.md, "The queue").
-export function linesOf(text) {
+// Only --trace needs the bounds of unexpanded ranges. Keep these out of issue membership.
+export function linesOf(text, withRanges = false) {
   const raw = String(text ?? "").split("\n"), all = raw.map(l => l.replace(/\r$/u, ""));
   return all.map((plain, at) => {
     const row = ROW.exec(plain), item = row ? null : ITEM.exec(plain);
     const { span, wraps } = item ? wrapped(all, at, item[1].replace(/\t/gu, "    ").length) : { span: 1, wraps: 1 }, whole = all.slice(at, at + wraps).join(" ");
-    const head = row ? (/^\s*#\d/u.test(row[1]) ? named(row[1], true) : null) : item ? named(whole.replace(/\bwaits\s+on\b[^]*$/iu, ""), false) : null;
+    const ranges = withRanges ? [] : undefined;
+    const head = row ? (/^\s*#\d/u.test(row[1]) ? named(row[1], true, ranges) : null) : item ? named(whole.replace(/\bwaits\s+on\b[^]*$/iu, ""), false, ranges) : null;
     if (!head?.issues.length) return null;
     const cells = row ? plain.split("|").slice(1, -1) : [];
     const words = (row ? cells.at(-1) ?? "" : /\bwaits\s+on\b([^]*)$/iu.exec(whole)?.[1] ?? "").trim();
-    return { at, span, text: raw[at], issues: head.issues, kept: head.kept, ...waitsOf(words), words, owner: row !== null && /^\s*the owner\b/iu.test(cells[1] ?? "") };
+    return { at, span, text: raw[at], issues: head.issues, kept: head.kept, ...(ranges?.length ? { ranges } : {}), ...waitsOf(words), words, owner: row !== null && /^\s*the owner\b/iu.test(cells[1] ?? "") };
   }).filter(Boolean);
 }
 // What an item at `at` spans: { span, wraps }, `span` itself and each line after it indented past its bullet (its
@@ -201,7 +207,7 @@ export function command(flag, at, args = []) {
   if (args.includes("--trace")) return { status: 1, out: own`FAIL: mixed options. Mend: use --trace ISSUE alone` };
   const FILE = at.file ?? "QUEUE.md", got = readIn(flag, at, FILE);
   if (got.fail) return { status: 1, out: got.fail };
-  if (flag === "--trace") return trace(linesOf(got.text), args);
+  if (flag === "--trace") return trace(linesOf(got.text, true), args);
   if (flag === "--check") return checking(FILE, got, at);
   const { open, gone, free } = got.all;
   if (flag === "--clear") return clearing(FILE, got, at);

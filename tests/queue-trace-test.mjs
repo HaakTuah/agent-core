@@ -1,4 +1,4 @@
-// #3393: one decision against the progress file without trusting a match or changing the queue.
+// #3393: exercise scripts/queue-trace.mjs through the queue command without trusting a match or changing the file.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mended } from "../scripts/mend.mjs";
@@ -62,4 +62,34 @@ test("a misplaced trace cannot clear a queue and a long list reports the remaind
   assert.ok(mended(mixed.out));
   assert.match(trace(["1"], "- #1\n".repeat(21)).out, /20 and 1 more/);
   assert.doesNotMatch(trace(["16"]).out, /Verify uncertain/);
+});
+
+test("an exact line leaves unresolved ranges visible, including wrapped and reversed ones", () => {
+  const mixed = [
+    "- #100 point 1",
+    "- #1 to #200",
+    "- #90 through",
+    "  #300",
+    "|#101–#99|builder||",
+    "|#1 to #5, #200 to #500|builder||",
+    "- #5 and #500",
+  ].join("\n");
+  const { out } = trace(["100"], mixed);
+  assert.match(out, /Issue lines: 1\./);
+  assert.match(out, /Verify uncertain lines: 2, 3, 5\./);
+  assert.doesNotMatch(out, /No matching|admission/);
+  assert.match(trace(["100"], "- #100\n" + "- #1 to #200\n".repeat(21)).out, /21 and 1 more/);
+});
+
+test("a mixed file can have other records even when a numbered line matches", () => {
+  const mixed = "- inbox/task.md\n- #23\n";
+  for (const issue of ["23", "24"]) {
+    const { out } = trace([issue], mixed);
+    assert.match(out, /numbered.*check.*directly/i);
+    assert.doesNotMatch(out, /inbox|task\.md/);
+  }
+  const file = trace(["inbox/task.md"], mixed);
+  assert.equal(file.status, 1);
+  assert.ok(mended(file.out));
+  assert.doesNotMatch(file.out, /inbox|task\.md/);
 });
