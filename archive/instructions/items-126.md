@@ -116,6 +116,8 @@ The index, and how an item is written: `archive/instructions.md`.
      passes, and the owner agreed to this after reading the lines before and after the final word. Told that both games
      had written that bar for themselves, the owner was asked for a yes to move it into the core's review guidelines,
      which change only on the owner's word. Decided: The owner agreed to the text bar.
+     **Clarification, 28 December 2026 (#3379).** When a pull request shows existing lines and proposed
+     replacements, the owner has final say. This record does not establish that the owner read them.
 
 142. **11 November 2026** (the core). Asked: The owner asked why the stand-in did not answer on ideas and whether there
      was more it could do. Told that it answers open points in work the owner has chosen, while nothing is built from an
@@ -147,6 +149,8 @@ The index, and how an item is written: `archive/instructions.md`.
      could spend usage left over at the end of a week, and asked whether each game should add a polish point that it can
      spend what is left on. Decided: To the design session's shape of the polish lane, the owner agreed and asked that
      things be made as refined as possible.
+     **Clarification, 28 December 2026 (#3379).** The owner made the remaining allowance available for that week,
+     suggested using it for polish and approved the lane’s design.
 
 146. **11 November 2026** (both games, in the design chat). Asked: After the final audit's report, the owner
      remarked that it had taken a couple of hours, and proposed removing all reference to usage caps, since the session
