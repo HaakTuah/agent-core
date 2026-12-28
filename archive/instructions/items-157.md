@@ -7,11 +7,16 @@ The index, and how an item is written: `archive/instructions.md`.
      address, so that the build would have to take the name from outside; allowing a company's name there was the
      alternative put to the owner. Decided: a company's name may stand there. Behind: the second exception of floor rule
      11, the company name a project is sold under, naming no person.
+     **Clarification, 28 December 2026 (#3379).** The owner clarified that the name was a company’s. The session
+     inferred permission and applied the exception while unsure. The owner confirmed it later in item 164 in this
+     file.
 
 158. **12 November 2026** (the core, in the design chat). Asked: was the core, as it stood, permissive for development
      with other tools, such as one a project might fall back on? Decided: the core must not inhibit development with
      another tool or provider, while it keeps working the same as it does now. Behind: the end of "Another provider
      builds" (`modules/roles.md`) and the two lines of `modules/other-builders.md` on the brief and the pull request.
+     **Clarification, 28 December 2026 (#3379).** The owner saw a separate tool as a possible fallback when usage
+     ran out and understood the terms then to rule out integrating it into Claude Code.
 
 159. **12 November 2026** (the core, in the design chat). Asked, first, how a project learns that the core has moved
      (whether a script triggered on GitHub should make the pull request for new core versions) and, second, whether the
@@ -35,6 +40,8 @@ The index, and how an item is written: `archive/instructions.md`.
      the one instance a human starts, so dictating it to the agents makes little sense; should the table just say so?
      Decided: the orchestrator is started by the owner, at the model and effort the owner chooses; Sonnet is enough,
      since it builds nothing itself (item 27). Behind: the orchestrator's row in `modules/claude.md`.
+     **Clarification, 28 December 2026 (#3379).** The owner expressed a belief about the model in use and suggested
+     wording. The implemented row left model and effort to the owner.
 
 161. **12 November 2026** (the core, in the design chat). Asked: whether a project may clearly extend and override the
      core's rules, and whether it should. Told that a project may fill slots, pick modules, add rules of its own and add
@@ -77,6 +84,8 @@ The index, and how an item is written: `archive/instructions.md`.
      request, the last line of "Work from main" in `modules/git.md` with `scripts/session-cost.mjs`, and the owner's
      yes, now said, to floor rule 11's second exception.
      Changed by: 169, 171, #1858.2.
+     **Clarification, 28 December 2026 (#3379).** The audit obtained express approval for the exception the session
+     had already applied on its uncertain reading of item 157.
 
 165. **12 November 2026** (the core, in the design chat). Asked: whether the core should be a package a project
      installs, and whether anything more would make it better. Advised: no package, since every reader of the rules
@@ -100,6 +109,8 @@ The index, and how an item is written: `archive/instructions.md`.
      marked unsure, so that the project's owner sees it first and can overrule it. Decided: that answer stands. Behind:
      the rule that an answer resting only on the core's archive, where the core's owner is another, is always unsure, in
      `modules/inbox.md`, "The stand-in".
+     **Clarification, 28 December 2026 (#3379).** The owner asked about opting in. The session chose to search by
+     default with the warning and marked its interpretation unsure.
 
 167. **12 November 2026** (the core, in the design chat). Asked: whether there should be rules not to run tests on
      anything already tested, since duplicated tests and reviews take resources and time and should ideally be
@@ -126,6 +137,9 @@ The index, and how an item is written: `archive/instructions.md`.
      `modules/inbox.md`, which replaces item 142's hold. What the stand-in is never sure of stays as it was: a call of
      taste, and an answer resting only on the core's archive in a project of another owner.
      Changes: 142.
+     **Clarification, 28 December 2026 (#3379).** The owner initially expected wider discretion. Later approval
+     covered a sweep after a week without a verdict and decisions on ideas with sure verdicts. The session was
+     unsure where to queue them.
 
 169. **12 November 2026** (the core, in the design chat). Asked, on being told that the core said who builds first but
      left each project to write down how a Claude session hands a task to another provider, and that neither game did.
@@ -178,6 +192,9 @@ The index, and how an item is written: `archive/instructions.md`.
      `modules/roles.md`, "The builders", and the *other builders* slot; the *security reviewer* slot's default, Codex of
      what its own provider built too, floor rule 3's two reviews standing; and the cap of item 164 at 47 KB.
      Changes: 164.
+     **Clarification, 28 December 2026 (#3379).** The owner tentatively suggested keeping Codex for security and
+     accepted the broader plan. The session marked both the security default and the default builder order as unsure
+     readings.
 
 172. **12 November 2026** (the core, in the design chat). Asked, an hour after item 170, whose words were read as the
      weekly sweep alone, whether the stand-in is now told to do all when it steps forward; told that six ideas in one
