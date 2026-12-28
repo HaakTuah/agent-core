@@ -94,6 +94,8 @@ const link = git(only, "rev-parse", "HEAD:Cargo.toml");
 git(only, "update-index", "--add", "--cacheinfo", `120000,${link},Cargo.lock`);
 git(only, "commit", "-qm", "link");
 assert.match(alone().reports.join(" "), /Cargo.lock.*unreadable/u);
+// With core.symlinks=false, git add would keep the link mode (#3418).
+git(only, "update-index", "--force-remove", "Cargo.lock");
 writeFileSync(join(only, "Cargo.lock"), lock);
 git(only, "add", "Cargo.lock");
 git(only, "commit", "-qm", "regular blob");
