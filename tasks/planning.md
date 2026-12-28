@@ -72,7 +72,7 @@ Issue and PR citations refer to agent-core. Queue examples and `#n` use the proj
   the description check, which holds that the pull request reaching a milestone names it; the sitting itself, by none.
 - **Choose work before starting builders** (#2043, point 1). On each wake the orchestrator, or at its
   start a builder without one, runs `node core/scripts/queue.mjs`. Advance authorised work concurrently
-  when faster at equal or better quality and no higher expected total cost for the same result.
+  when faster for the same result without reducing quality or raising expected total cost.
   Estimate from evidence. As work ends, check what extra workers, reviews, reasoning effort,
   coordination, automation or rules add. Check diminishing returns in useful work completed, quality
   and time saved against total cost including repeated context, coordination, conflicts,
