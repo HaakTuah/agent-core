@@ -1,4 +1,4 @@
-// #764. Only HEAD supplies Cargo paths, copy identity, exclusions and bytes.
+// #764. Each commit supplies its own Cargo paths, copy identity, exclusions and bytes.
 // The index is still the licence check's authority for npm.
 import { readBlobs } from "./blobs.mjs";
 import { SETTINGS } from "./cargo-config.mjs";
@@ -6,7 +6,7 @@ import { CARGO_FILE, FILES, cargoInventory } from "./cargo-inventory.mjs";
 import { MANIFEST, OWN, readCore } from "./core-path.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { trackedIn } from "./licence-locks.mjs";
-import { OID, guardProcess } from "./revision.mjs";
+import { OID, REVISION, guardProcess } from "./revision.mjs";
 guardProcess();
 
 const MAX = 16 << 20;
@@ -49,9 +49,9 @@ function blobs(ids, run) {
   return text;
 }
 
-function tree(run) {
+function tree(run, revision) {
   const entries = new Map();
-  for (const line of listing(run(["ls-tree", "-rtz", "HEAD"]))) {
+  for (const line of listing(run(["ls-tree", "-rtz", revision]))) {
     const tab = line.indexOf("\t"), file = line.slice(tab + 1);
     if (tab < 0 || !file) throw new Error(unavailable);
     if (file !== MANIFEST && file !== OWN && !CARGO_FILE.test(file) && !SETTINGS.test(file)) continue;
@@ -63,12 +63,12 @@ function tree(run) {
   return entries;
 }
 
-function scope(run, fallback = null) {
+function scope(run, fallback = null, revision = "HEAD") {
   try {
     // An empty, newly initialized checkout can have no HEAD yet. A staged
     // Cargo list there still needs the unavailable-evidence report.
     if (fallback && !fallback.some(f => CARGO_FILE.test(f)) && !run(["rev-parse", "--revs-only", "HEAD"]).length) return null;
-    const entries = tree(run);
+    const entries = tree(run, revision);
     let files = [...entries.keys()].filter(f => CARGO_FILE.test(f));
     const unread = [];
     if (files.length && entries.has(MANIFEST) && !entries.get(OWN)) {
@@ -78,17 +78,20 @@ function scope(run, fallback = null) {
       if (copy) {
         for (const file of entries.keys()) if (file.startsWith(copy)) entries.delete(file);
         files = files.filter(f => entries.has(f));
-      } else unread.push(`${MANIFEST} unreadable or invalid in HEAD, no copy excluded`);
+      } else unread.push(`${MANIFEST} unreadable or invalid in ${revision === "HEAD" ? "HEAD" : "the base"}, no copy excluded`);
     }
     return { files, unread, entries, run };
-  } catch { return { files: [], unread: [unavailable] }; }
+  } catch { return { files: [], unread: [unavailable], entries: null, run: null }; }
 }
 
 // Other consumers can use the same inventory directly. The licence check passes
 // its own listing so a clean project with no Cargo lists needs no second call.
 export function committedCargo(root, { cargo } = licencePaths(root)) {
   if (cargo === null) return cargoInventory([]);
-  const { files, unread, entries, run } = cargo ?? scope(runIn(root));
+  return readInventory(cargo ?? scope(runIn(root)));
+}
+
+function readInventory({ files, unread, entries, run }) {
   if (!files.length) return { ...cargoInventory([]), unread };
   try {
     const text = blobs(files.slice(0, FILES).map(f => entries.get(f)), run);
@@ -96,4 +99,34 @@ export function committedCargo(root, { cargo } = licencePaths(root)) {
     result.unread.unshift(...unread);
     return result;
   } catch { return { ...cargoInventory([]), unread: [...unread, unavailable] }; }
+}
+
+// Resolve once, through the same guarded Git as the tree read. A tree alone,
+// an option, a path or a replacement object cannot supply a base commit.
+function commit(run, ref) {
+  if (typeof ref !== "string" || ref.length > 1024 || !REVISION.test(ref)) return null;
+  const id = run(["rev-parse", "--verify", "--end-of-options", ref + "^{commit}"]).toString().trim();
+  return OID.test(id) && (!OID.test(ref) || id === ref) ? id : null;
+}
+
+// Only the CLI supplies LOOKUP_BASE. Its HEAD^1 means the first parent of
+// a merge. Never silently substitute a different base for a named one.
+function baseCommit(run, base, named) {
+  if (named === null) return commit(run, base);
+  if (typeof named !== "string") return null;
+  if (base === "HEAD^1" && !commit(run, "HEAD^2")) return null;
+  if (!named) return commit(run, base);
+  if (named === "HEAD^1") return base === named ? commit(run, base) : null;
+  if (named.length !== 40 || !OID.test(named)) return null;
+  return commit(run, base ?? named) === named ? named : null;
+}
+
+export function cargoBase(root, base, named = null) {
+  const run = runIn(root);
+  try {
+    const id = baseCommit(run, base, named);
+    if (!id) return null;
+    const cargo = scope(run, null, id);
+    return cargo.entries ? readInventory(cargo) : null;
+  } catch { return null; }
 }
