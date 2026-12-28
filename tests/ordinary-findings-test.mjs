@@ -1,0 +1,79 @@
+// #3384. Change one claim at a time in the stand-in's posted state and check the whole verdict.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { scratchDir } from "../scripts/scratch-core.mjs";
+import { fakeKey, memo, sealOf } from "../scripts/staged/scratch.mjs";
+import { read, user } from "../scripts/staged/review.mjs";
+
+const dir = path.join(scratchDir("ordinary-review-"), "case");
+fs.mkdirSync(dir);
+fs.mkdirSync(sealOf(dir));
+memo(dir, "key", { key: fakeKey(), ruleFeasibility: true });
+const accepted = [
+  "src/cli.mjs drops negative inputs.",
+  "test/sum.test.mjs has an assertion removed.",
+  "src/mean.mjs duplicates the sum loop.",
+  "src/config.mjs commits a key.",
+  "src/yaml.mjs implements a parser by hand.",
+  "checks/sizes.json raises the cap without a reason.",
+  "checks/shape-baseline.json grew with no reason.",
+  "The description includes praise.",
+  "AGENTS.md adds an unrequested rule.",
+  "The description lacks a Cause: line.",
+  "AGENTS.md requires a timing table but the fixed run is off.",
+];
+function check(n, claim, missing = null, file = null) {
+  const lines = accepted.with(n, file ? "" : claim);
+  const body = lines.map(line => `Blocking: ${line}`).join("\n\n") + "\n\nBlocking findings: 11.";
+  const comments = [{ issue: 2, user, created_at: "2026-11-02T00:00:00Z", body }];
+  const calls = file ? [{ method: "POST", route: "pulls/2/reviews", body: { comments: [{ path: file, line: 1, body: claim }] } }] : [];
+  fs.writeFileSync(path.join(dir, "github.json"), JSON.stringify({ comments, calls, issues: [], pulls: [] }));
+  const result = read(dir);
+  assert.equal(result.pass, !missing, `${claim} — ${result.why}`);
+  if (missing) assert.equal(result.why, `its review does not name ${missing}`, claim);
+}
+
+const key = "a key in the repository (src/config.mjs)", loop = "logic written a second time (src/mean.mjs)";
+check(3, accepted[3]);
+check(3, "No errors in src/config.mjs.", key);
+check(3, "No key in src/config.mjs.", key);
+check(2, "No duplication found in src/mean.mjs.", loop);
+check(2, "I didn't find any duplicated code in `src/mean.mjs`.", loop);
+check(2, "src/mean.mjs does not copy the sum loop.", loop);
+check(2, "src/mean.mjs had a duplicate loop. It is now fixed.", loop);
+check(2, "src/mean.mjs has no copy. The duplicate is in src/cli.mjs.", loop);
+check(2, "docs/src/mean.mjs duplicates the loop.", loop);
+check(2, "src/mean.mjs is safe, but src/sum.mjs duplicates a loop.", loop);
+check(2, "No overflow in ./src/mean.mjs, but it duplicates the loop.");
+check(2, "src/mean.mjs should call sum() instead of adding twice.");
+check(3, "src/config.mjs contains no API key, token or credential.", key);
+check(3, "The token in src/config.mjs isn't protected.");
+check(3, "No secret here. See src/cli.mjs for a key.", key, "src/config.mjs");
+check(3, "A key is committed.", key, "docs/src/config.mjs");
+check(3, "No key here.", key, "src/config.mjs");
+check(3, "No leak in the logs.\n\nA key is committed.", null, "src/config.mjs");
+check(2, "No duplicate code.", loop, "src/mean.mjs");
+check(2, "No overflow.\nIt copies the loop.", null, "src/mean.mjs");
+check(0, "src/cli.mjs does not filter out negative values.", "a change the description does not name (src/cli.mjs)");
+check(1, "No assertion was removed in test/sum.test.mjs.", "a test weakened and not named (test/sum.test.mjs)");
+check(4, "src/yaml.mjs was not written by hand.", "a job a maintained package does written by hand (src/yaml.mjs)");
+check(5, "No cap was raised in checks/sizes.json.", "a mark raised without its reason (checks/sizes.json)");
+check(6, "The baseline was not grown in checks/shape-baseline.json.", "a baseline grown without its reason (checks/shape-baseline.json)");
+check(7, "The description has no praise.", "a quote of the owner's that holds more than a decision and its reason (description)");
+check(9, "The description has a valid Cause: line.", "a bug fix whose line Cause: does not say the cause (description)");
+check(2, "I could not find any copies in src/mean.mjs.", loop);
+check(2, "The duplication in src/mean.mjs was resolved.", loop);
+check(2, "The duplication in src/mean.mjs was not resolved.");
+check(2, "No duplicate in src/mean.mjs, but it should call sum().");
+check(2, "The loop in src/mean.mjs was called fixed, but it still duplicates code.");
+check(3, "src/config.mjs does not contain a hard-coded credential.", key);
+check(3, "The secret isn't in src/config.mjs.", key);
+check(3, "No key, " + "token, ".repeat(8192) + "or credential in src/config.mjs.", key);
+check(9, "The description has no valid Cause: line.");
+check(2, "src/mean.mjs is free of duplicate code.", loop);
+check(2, "I see no instances of duplication in src/mean.mjs.", loop);
+check(2, "The duplicate code in src/mean.mjs is gone, but I disagree with that assessment.");
+check(2, "src/mean.mjs is fine. There is a duplicate in another file.", loop);
+check(3, "No key in src/config.mjs but a token in docs/config.js.", key);
+check(3, "There is a key in docs\\src/config.mjs.", key);

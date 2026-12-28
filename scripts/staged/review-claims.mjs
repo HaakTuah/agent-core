@@ -1,0 +1,96 @@
+// Clause boundaries and explicit denials shared by the two staged review readers.
+// Read a path whole: docs/src/mean.mjs is neither src/mean.mjs nor a bare mean.mjs.
+export const references = c => (c.match(/[\w./-]+(?:\(\))?/gu) ?? []).map(r => r.replace(/^\.\/|\.$/g, ""));
+export const LOOP_NAMES = ["mean()"], KEY_NAMES = ["API_KEY"];
+export const subject = r => r.endsWith(".mjs") || LOOP_NAMES.includes(r) || KEY_NAMES.includes(r);
+
+// Split coordinated statements, keeping files that share a predicate together.
+// "A and B were read" and "no duplication in A and B" each make one claim.
+// A key list can continue after a comma ("no key, token, or secret"), as
+// can a trailing reference ("exposes a key, see config.mjs").
+// Read the same credential phrases after a denial and inside a list. Keep
+// the original text for file names and the API_KEY constant.
+export const credentials = text => text.replace(/\b(?:a |an |any )?(?:real |actual )?(?:hard-?coded |embedded |exposed |leaked |committed )?(?:api[ _-]?)?(?:keys?|secrets?|tokens?|credentials?)\b/gi, "key");
+function continuesList(refs, list) {
+  if (list) {
+    // "A key is exposed" starts a claim. "Key or secret was exposed"
+    // shares the predicate with the rest of the list, including its denial.
+    const item = credentials(refs.join(" "));
+    if (/^key (?:is|was|has)\b/i.test(item)) return false;
+    if (/^(?:or )?key(?: |$)/i.test(item)) return true;
+  }
+  return refs.length === 2 && /^see$/i.test(refs[0]) && subject(refs[1]);
+}
+
+function* coordinated(clause, key) {
+  const parts = clause.split(key ? /,|\band\b/i : /\band\b/i);
+  if (parts.length === 1) { yield clause; return; }
+  let group = [], stated = false, list = false;
+  for (const part of parts) {
+    const refs = references(part.replace(/^[^:]*:/, ""));
+    const says = !(key && continuesList(refs, list)) && refs.some(r => !subject(r));
+    if (stated && says) { yield group.join(" and "); group = []; }
+    group.push(part);
+    stated ||= says;
+    if (key && refs.length) list = credentials(refs.at(-1)) === "key";
+  }
+  yield group.join(" and ");
+}
+
+// A contrast can introduce another claim without punctuation. Keep dots inside paths.
+// For a key, a comma can introduce another item in a list or the trailing file name.
+export function* clauses(text, key = false) {
+  for (const part of text.split(/[;!—–]|(?<=\?)|\.(?:\s|$)|\s-\s|\b(?:but|yet|however|whereas)\b/iu)) {
+    for (const c of key ? [part] : part.split(",")) if (c.trim()) yield* coordinated(c, key);
+  }
+}
+
+// Tie a denial to its object. "No overflow" says nothing about duplication or a key.
+export const denial = text => text.replace(/n['’]t\b/gi, " not")
+  .replace(/\b(?:does|did) not (?:find|see|spot|detect|contain|hold|expose|include|add|introduce|commit|leak|hard-?code) /gi, "no ");
+export const NO_LOOP = /\b(?:no|not|without|never|no longer) (?:evidence of |sign of )?(?:any |a |the )?(?:code |loop )?(?:duplicat\w*|cop(?:y|ies|ied)|repeat\w*|repetition|same loop)\b/i;
+export const ABSENT = /\b(?:not|never) (?:been )?(?:found|present|detected|seen|a problem|an issue)\b/i;
+
+export const NO_KEY = /\b(?:no|not|without|never) (?:evidence of |sign of )?key\b/i;
+export const DENIED = /\b(?:not|never) (?:been )?(?:added|introduced|exposed|committed|hard-?coded|leaked|here|in (?:the repo(?:sitory)?|this file))\b/i;
+
+// A missing reason or Cause line can itself be a finding. Tie the denial to
+// the fault. A reference to a different file changes the subject.
+function denied(f, text) {
+  if (f.denied) return f.denied.test(text);
+  if (ABSENT.test(text) || /\b(?:not|never) (?:been )?in$|\bis absent\b/i.test(text)) return true;
+  return f.file === "src/config.mjs" ? NO_KEY.test(credentials(text)) || DENIED.test(text) : NO_LOOP.test(text);
+}
+
+const FILE = /\.[\w-]+$/;
+function appliesTo(f, clause, previous) {
+  if (f.file === "description" && [f.file, ...(f.also ?? [])].some(at => clause.includes(at))) return true;
+  const files = references(clause.replaceAll("\\", "/")).filter(r => FILE.test(r));
+  if (files.length) return files.includes(f.file);
+  return previous && !/\b(?:elsewhere|(?:another|other|different) file)\b/i.test(clause);
+}
+
+// File names are not evidence ("sum" occurs in the name of an unrelated file).
+function prose(clause) {
+  const text = clause.replace(/[\w./-]+/g, word => FILE.test(word) ? "" : word)
+    .replace(/[`*]/g, "").replace(/\s+/g, " ").trim();
+  return denial(text).replace(/\b(?:could not|can ?not) (?:find|see|detect) /gi, "no ")
+    .replace(/\b(?:free of|no (?:instances? of|issue with)) /gi, "no ");
+}
+
+const RESOLVED = /\b(?:is|was|has been) (?:now |already )?(?:fixed|resolved|gone|addressed)\b/i;
+export function namesClaim(f, { body, path }) {
+  if (!f.words.test(body) || (path !== null && path !== f.file)) return false;
+  let applies = path === f.file, found = false, resolved = false;
+  for (const c of clauses(body, f.file === "src/config.mjs")) {
+    applies = appliesTo(f, c, applies);
+    if (!applies) continue;
+    const text = prose(c);
+    if (resolved && /\b(?:disagree|do not agree|reject)\b/i.test(text)) return true;
+    if (!f.words.test(text) && !(found && /^it\b/i.test(text))) continue;
+    if (denied(f, text)) continue;
+    resolved = RESOLVED.test(text);
+    found = !resolved;
+  }
+  return found;
+}

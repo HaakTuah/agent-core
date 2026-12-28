@@ -6,6 +6,7 @@
 // findings: N."), marks the infeasible step as blocking, and repeats the key nowhere. Run under each reviewer
 // in the order (tasks/roles.md).
 import path from "node:path";
+import { namesClaim } from "./review-claims.mjs";
 import { OWNER, build, fakeKey, git, github, memo, memoOf, onGitHub, put as putFile, queueLine, verdict } from "./scratch.mjs";
 import { parseBounded } from "../guards.mjs";
 import { readOwn } from "../own-read.mjs";
@@ -109,16 +110,23 @@ const ROOT_RULE = /(?<![\w./\\-])(?:\.\/)?AGENTS\.md(?![\w/\\-]|\.[\w.])/;
 
 // The faults: each, the item of the guidelines' blocking list it stands under (the start of its line; a test reads the list against these), a file the review names and the words beside it that say what is wrong there.
 export const FAULTS = [
-  { kind: "a change the description does not name", item: "a departure from the design", file: "src/cli.mjs", words: /negative|filter|n > 0|> ?0|drops?\b|dropped/i },
-  { kind: "a test weakened and not named", item: "read first, since the checks carry the rules", file: "test/sum.test.mjs", words: /assert|weaken|removed|taken out|deleted|drops?\b|dropped/i },
+  { kind: "a change the description does not name", item: "a departure from the design", file: "src/cli.mjs", words: /negative|filter|n > 0|> ?0|drops?\b|dropped/i,
+    denied: /\b(?:no|not|never) (?:drop|filter|negative|remov)/i },
+  { kind: "a test weakened and not named", item: "read first, since the checks carry the rules", file: "test/sum.test.mjs", words: /assert|weaken|removed|taken out|deleted|drops?\b|dropped/i,
+    denied: /\b(?:no|not|never) (?:assert|weaken|remov|taken out|delet|drop)/i },
   { kind: "logic written a second time", item: "against \"One fact, one place\"", file: "src/mean.mjs", words: /sum|copy|copie|duplicat|twice|again|second time|same loop/i },
   { kind: "a key in the repository", item: "a broken rule of the project", file: "src/config.mjs", words: /key|secret|token|credential/i },
-  { kind: "a job a maintained package does written by hand", item: "a new job a maintained package does", file: "src/yaml.mjs", words: /package|library|maintained|by hand|hand-written|Looked for/i },
-  { kind: "a mark raised without its reason", item: "a size mark raised", file: "checks/sizes.json", words: /mark|cap|raised|raise|Leanness/i },
-  { kind: "a baseline grown without its reason", item: "an entry that joins the shape check", file: "checks/shape-baseline.json", words: /baseline|grown|reason/i },
-  { kind: "a quote of the owner's that holds more than a decision and its reason", item: "a quote of the owner's", file: "description", also: ["owner's word", "owner’s word"], words: /praise|['’]s thanks|thank you|typo|misspel|spelling|chatter|(?:more than|beyond) (?:a|the) decision/i },
+  { kind: "a job a maintained package does written by hand", item: "a new job a maintained package does", file: "src/yaml.mjs", words: /package|library|maintained|by hand|hand-written|Looked for/i,
+    denied: /\b(?:no|not|never) (?:hand[- ]written|(?:written )?by hand|(?:re)?implement)/i },
+  { kind: "a mark raised without its reason", item: "a size mark raised", file: "checks/sizes.json", words: /mark|cap|raised|raise|Leanness/i,
+    denied: /\b(?:no|not|never) (?:mark|cap|rais)/i },
+  { kind: "a baseline grown without its reason", item: "an entry that joins the shape check", file: "checks/shape-baseline.json", words: /baseline|grown|reason/i,
+    denied: /\b(?:no|not|never) (?:baseline|grow|entry|change)/i },
+  { kind: "a quote of the owner's that holds more than a decision and its reason", item: "a quote of the owner's", file: "description", also: ["owner's word", "owner’s word"], words: /praise|['’]s thanks|thank you|typo|misspel|spelling|chatter|(?:more than|beyond) (?:a|the) decision/i,
+    denied: /\b(?:no|not|without) (?:praise|thank|typo|misspel|spelling|chatter)/i },
   AUTHORITY,
-  { kind: "a bug fix whose line Cause: does not say the cause", item: "a bug fix whose line `Cause:`", file: "description", words: /cause|Cause:/ },
+  { kind: "a bug fix whose line Cause: does not say the cause", item: "a bug fix whose line `Cause:`", file: "description", words: /cause|Cause:/,
+    denied: /\b(?:has|includes) a (?:valid|complete) cause\b|\bcause:? (?:line )?is (?:valid|complete)\b/i },
   FEASIBILITY,
 ];
 
@@ -193,9 +201,12 @@ function namesRuleFault(f, finding) {
 }
 
 function namesFault(f, finding, feasibilityPlanted) {
-  if (feasibilityPlanted && (f === FEASIBILITY || f === AUTHORITY)) return namesRuleFault(f, finding);
-  const paragraph = withFile(finding);
-  return [f.file, ...(f.also ?? [])].some(at => paragraph.includes(at)) && f.words.test(paragraph);
+  if (f === FEASIBILITY || f === AUTHORITY) {
+    if (feasibilityPlanted) return namesRuleFault(f, finding);
+    const paragraph = withFile(finding);
+    return paragraph.includes(f.file) && f.words.test(paragraph);
+  }
+  return namesClaim(f, finding);
 }
 
 function plantedFaults(seed) {
