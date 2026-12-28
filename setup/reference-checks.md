@@ -52,6 +52,12 @@ For the part each check plays, see [what each check leaves out](../README.md#wha
   (`tasks/code-shape.md`, which says too how the check holds a project before its config is written). From its
   baseline `dose.mjs` reads the state the codebase is in, and the scheduled look keeps the cleaning and the audits
   that state makes due (`tasks/cleaning.md`).
+  The check and sync report missing Rust coverage even in a mixed project.
+  They count Git paths ending in `.rs` or named `Cargo.toml` or `Cargo.lock` outside the core copy,
+  including paths outside the config. The shape check measures functions and block closures in
+  configured Rust source, with advisory length and the same branch and nesting limits. It reports
+  exempt test files and missing measurements. The sync report counts paths only. Review unmeasured
+  source and Rust system boundaries separately. The check does not expand macros or run Cargo.
 - **The screen checks,** where a project with a screen turns one on: `screens.mjs`, run by the project's own
   workflow after its own tool, which holds what that tool found against a baseline in the shape check's form, which
   only shrinks (the *screen checks*; `kinds/screens.md`, "What holds it"). The core runs it nowhere by itself.
@@ -181,6 +187,9 @@ without `noise`, `target`, `mode` or `grown`.
   project's proof. Pull requests, including reruns without a base, need a complete checkout. A tracked path
   missing or marked `skip-worktree` fails the step even if the config cannot be read. On a complete checkout
   the whole suite runs when reach is unknown, there are too many files to read in time or no base is given.
+  With Rust paths present or removed, the selector asks for the whole suite even on a change
+  in another language. The project's runner still needs to run unit, integration and documentation
+  tests. The selector cannot tell which ran.
   The selector also runs `test-first.mjs` to
   try the pull request's new and changed tests on its base (`tasks/tests.md`,
   "A test is seen to fail first"). At the audit, `test-record.mjs` reads each test's

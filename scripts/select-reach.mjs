@@ -29,6 +29,8 @@ import { CS, heldBeside, ofNoProject, tooMuch } from "./select-csharp-project.mj
 import { copyChange, copyReaching } from "./select-copy.mjs";
 import { codeToRead, survey } from "./shape-survey.mjs";
 import { isCode } from "./shape-readers.mjs";
+import { rustPath } from "./rust-source.mjs";
+import { underCopy } from "./core-path.mjs";
 
 // A file of JavaScript or TypeScript without its comments, as far as a line tells them: a line that opens with one, and
 // one that ends a line after a space. What is left over names more, never less.
@@ -93,7 +95,22 @@ function needsSurvey(changed, ignored, copy, texts) {
 // `changed` the paths it changes (gone ones among them), `texts` and `tests` the project as the shape check reads it,
 // `reach` its imports (read here if not given), `failed` the tests that failed last time, `config` the shape check's, `before` a changed file's
 // text at the base (null where it was not there), `beside` what git holds of C# and MSBuild beside the texts (heldBeside).
-export function selection({ changed, texts, tests, reach = null, scripts = new Set(), unsure = new Set(), unread = [], failed = [], config, watch = null, before = () => null, beside = heldBeside, copy = null, pinned = new Set() }) {
+export function selection(input) {
+  const { changed, texts, tests, copy, watch } = input;
+  // Look before exclusions, even on deletion of the last Rust path. A test can
+  // depend on other languages and live inside a library or its documentation.
+  if (changed.some(f => !underCopy(f, copy) && rustPath(f)) || Object.keys(texts).some(rustPath) || [...tests].some(rustPath)) {
+    codeToRead(texts, watch);
+    return rustSelection(tests);
+  }
+  return byReach(input);
+}
+
+// No replay can establish a whole Cargo run from a list of test files.
+export const rustSelection = tests => ({ all: true, incomplete: true, rust: true, tests: [...tests].sort(),
+  why: "Rust test reach is unknown. Run the whole suite including unit, integration and documentation tests. Selection cannot verify execution" });
+
+function byReach({ changed, texts, tests, reach = null, scripts = new Set(), unsure = new Set(), unread = [], failed = [], config, watch = null, before = () => null, beside = heldBeside, copy = null, pinned = new Set() }) {
   const proof = matcher(config.select.proof), m = { whole: matcher(config.select.whole), none: matcher(config.select.none), isTest: matcher(config.tests) };
   const ignored = f => m.none(f) || pinned.has(f);
   if (!reach) {

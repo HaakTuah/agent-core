@@ -1,7 +1,9 @@
 - `scripts/shape.mjs`, `scripts/shape-config.mjs`, `scripts/shape-baseline.mjs`, `scripts/shape-survey.mjs`, `scripts/shape-files.mjs`, `scripts/shape-verdict.mjs`, `scripts/code-shape.mjs`, `scripts/code-shape-lexer.mjs`, `scripts/code-shape-readers.mjs`, `scripts/shape-readers.mjs`, `tests/shape-readers-csharp-test.mjs`, `tests/shape-readers-python-test.mjs`, `tests/code-shape-functions-test.mjs`, `tests/shape-config-test.mjs`, `tests/shape-breaches-test.mjs`, `tests/shape-other-code-test.mjs`, `tests/shape-verdict-test.mjs`, `tests/shape-runs-test.mjs`, `tests/shape-copy-left-out-test.mjs`, `scripts/shape-scratch.mjs`, `scripts/shape-csharp.mjs`,
   `scripts/shape-input.mjs`, `tests/shape-input-test.mjs`, `scripts/shape-python.mjs`, `scripts/csharp-tree.mjs`, `scripts/csharp-text.mjs`, `scripts/javascript-functions.mjs`,
   `scripts/python-tree.mjs`, `scripts/rust-functions.mjs`, `tests/shape-readers-rust-test.mjs`, `tests/shape-rust-baseline-test.mjs`, `scripts/tree-walk.mjs`, `scripts/dose.mjs`, `scripts/dose-history.mjs`, `scripts/audit-record.mjs`, `scripts/revision.mjs`, `scripts/git-entry.mjs`, `tests/revision-test.mjs`, `tests/git-guard-test.mjs`, `scripts/wait.mjs`, `.github/shape.json`,
-  `.github/shape-baseline.json`, `tests/readers-test.mjs`, `tests/shape-length-test.mjs`. The check warns about changed long functions.
+  `.github/shape-baseline.json`, `tests/readers-test.mjs`, `tests/shape-length-test.mjs`,
+  `scripts/rust-source.mjs`, `tests/rust-source-test.mjs`. The check warns about changed long functions
+  and reports Rust paths it cannot measure. The selector requests a whole run for Rust paths.
   The Rust grammar reads source functions only. On both Rust samples from #487 it matched the hand counts of
   functions, lines and branches (11/72/19 and 19/162/34). It misses some valid syntax, including a borrow of a
   variable named `raw`, reported as an unread file.

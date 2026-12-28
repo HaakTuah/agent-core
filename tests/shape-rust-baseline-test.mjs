@@ -56,6 +56,16 @@ assert.equal(again.status, 0, again.out);
 assert.deepEqual(JSON.parse(get(baseline)), now);
 commit();
 
+// Excluding a file that still stands is no evidence that its finding went away.
+put(cfg, config({ code: ["src/new.rs"] }));
+const omitted = check();
+assert.equal(omitted.status, 0, omitted.out);
+assert.match(omitted.out, /2 outside the config/);
+assert.doesNotMatch(omitted.out, /no longer stand/);
+assert.notEqual(check("--write").status, 0);
+assert.deepEqual(JSON.parse(get(baseline)), now);
+put(cfg, config());
+
 put("src/mixed.js", long("big", 62));
 put("src/new.rs", branchy());
 for (const invalid of ["fn incomplete(", Buffer.from([47, 47, 255])]) {
@@ -95,8 +105,14 @@ const copy = path.join(tmp, "copy");
 for (const part of ["scripts", ".packages/parser"]) fs.cpSync(path.join(root, part), path.join(copy, part),
   { recursive: true, filter: f => path.basename(f) !== "node_modules" });
 fs.mkdirSync(path.join(copy, "tests"));
-env.CORE_PACKAGES_UNREACHED = "1";
 const unavailable = (...args) => run(first, path.join(copy, "scripts/shape.mjs"), cfg, ...args);
+delete env.CORE_PACKAGES_UNREACHED;
+const missing = unavailable();
+assert.notEqual(missing.status, 0, missing.out);
+assert.match(missing.out, /0 of 1 files measured.*1 unread/);
+assert.match(missing.out, /could not load the Rust grammar/);
+assert.ok(mended(missing.out, { from: first }), missing.out);
+env.CORE_PACKAGES_UNREACHED = "1";
 const skipped = unavailable();
 assert.equal(skipped.status, 0, skipped.out);
 assert.match(skipped.out, /0 of 1 files measured.*1 unread/);

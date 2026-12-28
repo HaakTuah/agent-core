@@ -97,6 +97,7 @@ import { coreItself, manifestRead, manifestText } from "./core-path.mjs";
 import { andHidden } from "./hidden.mjs";
 import { CORE_ROOT, readOwn } from "./own-read.mjs";
 import { survey } from "./shape-survey.mjs";
+import { rustGap } from "./rust-source.mjs";
 import { REVISION, guardProcess } from "./revision.mjs";
 import { ALL_READERS as READERS, unreachedReaders } from "./shape-readers.mjs";
 import { installStep, notInstalled } from "./packages.mjs";
@@ -186,7 +187,7 @@ function newEntries(numbers, covers, reads, found, config, there) {
 function write(config, at, self, numbers, base, found, named) {
   const text = readOwn(notLinked(config.baseline), { bound: BOUND });
   const old = parseBaseline(text, config.baseline, `write it again from what stands (delete it, then node ${self} ${at} --first), in a pull request the reviews read`, config.marks);
-  if ([...old.listed.keys()].some(id => unmeasuredRust(id, found))) notRun("a Rust file with a listed breach could not be measured", "restore the unread file or mend the syntax before lowering its baseline");
+  if ([...old.listed.keys()].some(id => unmeasuredRust(id, found))) notRun("a Rust file with a listed breach could not be measured", "restore the file and its configured path or mend the syntax before lowering its baseline");
   const reads = new Set(old.reads);
   const there = base && readAt(toldOf(base, named, config), config);
   if (!there) align(old, found, () => previousSource(config, at, text, found));
@@ -252,22 +253,33 @@ function failures(groups) {
   return 1;
 }
 
+// Warn before reading the configured paths. Their listing may itself fail.
+function warnRust() {
+  const gap = rustGap();
+  if (gap) console.log(ownMend`${opener("warning")}${gap.why}. Mend: review Rust boundaries separately and check any source the parser did not measure`);
+  return gap;
+}
+
 // A refused current-file read or an initial parser load failure gives no verdict. A later comparison can have other findings.
 function readCurrent(config) {
-  let now;
-  try { now = standing(config); } catch (error) {
+  let now, gap;
+  try {
+    gap = warnRust();
+    now = standing(config);
+  } catch (error) {
     if (error instanceof Refused) reportRules([]);
     throw error;
   }
   try {
     const found = survey(now.texts, config, now.tests);
     const rust = found.read.rust;
+    if (gap) console.log(`note Rust source paths: ${[...gap.sources].filter(file => !Object.hasOwn(now.texts, file)).length} outside the config. No macro expansion, import or build boundaries, compiler or test execution checked.`);
     if (rust) {
       const missing = [...rust.skipped, ...rust.lost];
-      console.log(`note Rust source functions: ${rust.files - missing.length - rust.tests} of ${rust.files} files measured, ${plural(rust.functions, "function")}, ${rust.tests} test files exempt, ${missing.length} unread. Direct #[test] and #[cfg(test)] items exempt. No macro expansion, import or build boundaries, compiler or test execution checked.`);
+      console.log(`note Rust source functions: ${rust.files - missing.length - rust.tests} of ${rust.files} files measured, ${plural(rust.functions, "function")}, ${plural(rust.tests, "test file")} exempt, ${missing.length} unread. Direct #[test] and #[cfg(test)] items exempt.`);
       if (missing.length) console.log("note Rust files without measurements (first 20): " + logged(missing.slice(0, 20).join(", ")));
     }
-    return found;
+    return { ...found, gap };
   } catch (error) {
     const cause = error?.cause;
     if (cause instanceof ParserFailed && cause.kind === "load") reportRules([]);
@@ -278,13 +290,14 @@ function readCurrent(config) {
 function requireRust(found) {
   if (found.read.rust?.failure) notRun(found.read.rust.failure, `restore readable UTF-8 Rust files and run ${installStep("parser")} before checking again`);
 }
+const outcome = found => found.gap ? "note Partial Rust coverage" : "ok   nothing new in how the code is put together";
 
 // A project that has not written its config yet: held to the starter kit's own, with the pull request's base as its
 // baseline, so that from the sync that brings the check nothing gets worse and nothing that stood before fails.
 function unwritten(self, base) {
   const config = parseConfig(readOwn(TEMPLATE, { root: CORE_ROOT }), "the starter kit's config");
   const yet = `the project has not written its config of the shape check yet (${KIT}; core/setup/sync-notes/, "how code is put together")`;
-  if (!base) { console.log(`ok   ${yet}, and there is no base to compare with: nothing was held`); return 0; }
+  if (!base) { warnRust(); console.log(`ok   ${yet}, and there is no base to compare with: nothing was held`); return 0; }
   const found = readCurrent(config);
   const current = new Map([...found.entries].map(([id, e]) => [id, e.n]));
   const before = readAt({ standing: () => standingAt(base.name, config) }, config);
@@ -293,7 +306,7 @@ function unwritten(self, base) {
   const fail = byKind(news, found, current, config, `; a file of tests is not held to the marks once the project's own config names it under "tests"`);
   if (fail.length) return failures(fail);
   requireRust(found);
-  console.log(`ok   nothing new in how the code is put together against ${base.name}, by the starter kit's config: ${yet}`);
+  console.log(`${outcome(found)} against ${base.name}, by the starter kit's config: ${yet}`);
   return 0;
 }
 
@@ -359,7 +372,7 @@ function check(config, at, self, found, base, named) {
   if (skipped.length) console.log(ownMend`${opener("warning")}The shape check did not read ${skipped.map(r => `${READERS[r]} (the reader ${r})`).join(", ")}: ${why}, so what it would find there on the parser is reported, never failed${v.kept ? `, and the ${plural(v.kept, "entry", "entries")} its baseline lists there (functions, ${found.read.inputsMissed ? "raw input calls, " : ""}files the grammar cannot read, and all of a file of C# or Python) ${v.kept === 1 ? "is" : "are"} kept as listed, never failed as gone` : ""}; what it reads without the parser is held as ever. Mend: ${mend}`);
   if (!base) console.log("note no base to compare with (set SHAPE_BASE to the branch the work started from), so the baseline was not checked for what joined it, and what the config newly reads is not told from what is new");
   if (v.fail.length) return failures(v.fail);
-  console.log(`ok   nothing new in how the code is put together: ${plural(found.read.functions, "function")} and ${plural(found.read.imports, "import")} read, ${plural(v.listed, "old breach", "old breaches")} listed in ${config.baseline}, to be cleaned`);
+  console.log(`${outcome(found)}: ${plural(found.read.functions, "function")} and ${plural(found.read.imports, "import")} read, ${plural(v.listed, "old breach", "old breaches")} listed in ${config.baseline}, to be cleaned`);
   return 0;
 }
 

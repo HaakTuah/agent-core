@@ -1,7 +1,8 @@
 // Which of the core's checks that read a project's code found nothing there they could read (#459, point 2): the shape
 // check (shape.mjs), where the manifest turns it off (`none`, with the owner's reason; offBy), its config is missing or
 // its "code" and "tests" name no file of a language its readers know (shape-readers.mjs, LANGUAGES), listed by the shape
-// check's own lister (codeListed) so that the two cannot drift; and the strength of the tests (strength.mjs), where the
+// check's own lister (codeListed) so that the two cannot drift, or it leaves Rust unread even among other code;
+// and the strength of the tests (strength.mjs), where the
 // manifest names no mutation tool, or `none`, or Stryker from a folder that holds no lock file to install it from
 // (mutation-tools.mjs, folderOf), or the shape check's config, whose files it measures, is missing or names none it
 // measures (measuredCode, its own lister); and the licence check (licences.mjs), where packages stand in a package.json
@@ -18,7 +19,7 @@
 import { copyOf } from "./core-path.mjs";
 import { holders } from "./holders.mjs";
 import { ROOT, takenRules } from "./rules.mjs";
-import { LANGUAGES } from "./shape-readers.mjs";
+import { LANGUAGES, isCode, isRust } from "./shape-readers.mjs";
 import { folderOf } from "./mutation-tools.mjs";
 import { codeListed, offBy, parseConfig, where } from "./shape.mjs";
 import { measuredCode, toolOf } from "./strength.mjs";
@@ -31,6 +32,7 @@ import { ownText } from "./own-read.mjs";
 import { readsNone, runnable } from "./bug-fails-first.mjs";
 import { testsElsewhere } from "./tool-hooks.mjs";
 import { testsListed } from "./shape-files.mjs";
+import { rustGap } from "./rust-source.mjs";
 import { CODE, DEFAULT as TYPES, PYTHON, PYTHON_DEFAULT } from "./types.mjs";
 
 // The rules each of the core's scripts holds, by its path under scripts/, as scripts/holders/ names them: those of the
@@ -43,12 +45,18 @@ function rulesHeldBy(manifest) {
 }
 
 // Let listing failures reach the reports. Returning null here would give the check credit for reading code.
-// Why the shape check read nothing, or null where it read something; the third, its config as readNothing reads it.
-function shapeWhy(manifest, root, { at, text, config }) {
+// A supported language in the same project must not hide the missing coverage.
+function shapeGap(manifest, root, { at, text, config }) {
   const off = offBy(manifest);
-  if (off) return `the manifest's *shape check* is \`none\`, which turns it off: ${off}`;
-  if (text === null) return `the project holds no \`${at}\`, the check's config`;
-  if (config && !codeListed(config, root).length) return `\`${at}\` names under "code" and "tests" no file the check's readers know (${LANGUAGES.join(", ")})`;
+  if (off) return { why: `the manifest's *shape check* is \`none\`, which turns it off: ${off}` };
+  const rust = rustGap(root);
+  const files = config && codeListed(config, root);
+  const candidates = files && rust ? `. The config lists ${files.filter(isRust).length} regular Rust source paths. The shape check reports which it measured` : "";
+  const extra = rust ? ". " + rust.why + candidates : "";
+  if (text === null) return { why: `the project holds no \`${at}\`, the check's config${extra}` };
+  if (files && !files.length) return { why: `\`${at}\` names under "code" and "tests" no file the check's readers know (${LANGUAGES.join(", ")})${extra}` };
+  // A path alone cannot certify a Rust measurement. Keep credit for other languages in a mixed project.
+  if (rust) return { why: rust.why + candidates, partial: Boolean(files?.some(isCode)) };
   return null;
 }
 
@@ -134,8 +142,10 @@ export const bugReadsNothing = (root, manifest, read) => bugWhy(root, manifest, 
 // same as the project calls it (by its copy's path), `holds` the rules it holds.
 export function readNothing(root, manifest, read) {
   const seen = seenOf(manifest, read);
-  const found = [["scripts/shape.mjs", shapeWhy(manifest, root, seen)], ["scripts/strength.mjs", strengthWhy(manifest, root, read, seen)], ["scripts/licences.mjs", licenceWhy(root)], ["scripts/bug-fails-first.mjs", bugWhy(root, manifest, read, seen)], ["scripts/types.mjs", typesWhy(root, read)]]
+  const shape = shapeGap(manifest, root, seen);
+  const found = [["scripts/strength.mjs", strengthWhy(manifest, root, read, seen)], ["scripts/licences.mjs", licenceWhy(root)], ["scripts/bug-fails-first.mjs", bugWhy(root, manifest, read, seen)], ["scripts/types.mjs", typesWhy(root, read)]]
     .filter(([, why]) => why !== null).map(([script, why]) => ({ script, why }));
+  if (shape) found.unshift({ script: "scripts/shape.mjs", ...shape });
   if (!found.length) return [];
   const held = rulesHeldBy(manifest), copy = copyOf(root);
   return found.map(f => ({ ...f, check: `${copy}${f.script}`, holds: held.get(f.script) ?? [], ...(f.script === "scripts/licences.mjs" && licenceReads(trackedIn(root) ?? [], root) ? { partial: true } : {}) })).filter(f => f.holds.length);

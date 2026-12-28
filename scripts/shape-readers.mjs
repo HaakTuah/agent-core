@@ -83,7 +83,8 @@ export const FIRST_READS = ["javascript"];
 const LANGUAGE = new Map([...CODE.map(/** @returns {[string, string]} */ e => [e, "JavaScript and TypeScript"]), [".cs", "C#"], [".py", "Python"]]);
 export const isCode = file => LANGUAGE.has(path.posix.extname(file));
 // Rust source measurements prove no imports. Selection must still treat a Rust change as unknown.
-export const isRust = file => path.posix.extname(file) === ".rs";
+const RUST = ".rs";
+export const isRust = file => file.slice(-RUST.length).toLowerCase() === RUST;
 export const measured = file => isCode(file) || isRust(file);
 // The languages they read, by name (read-nothing.mjs says them).
 export const LANGUAGES = ["Rust source functions", ...new Set(LANGUAGE.values())];

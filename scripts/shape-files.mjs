@@ -15,7 +15,7 @@ import { MIB, ownText } from "./own-read.mjs";
 import { refuse } from "./shape-config.mjs";
 export { offBy, rowNames, where } from "./reading.mjs";
 import { SAFE, guardProcess } from "./revision.mjs";
-import { gitExec, gitSync } from "./git-entry.mjs";
+import { defaultPathspecs, gitExec, gitSync } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
 import { copyAside, underCopy } from "./core-path.mjs";
 guardProcess();
@@ -39,14 +39,17 @@ function pathspecLimit(args, code) {
   const separator = args.indexOf("--");
   return args[0] === "ls-files" && separator >= 0 && separator + 1 < args.length;
 }
+const completePaths = out => out === "" || (typeof out === "string" && out.endsWith("\0") && !out.startsWith("\0") && !out.includes("\0\0"));
 // The configured files and the working copy's lists all use Git's NUL-terminated paths.
 // Git can omit an unreadable folder and still succeed. Its diagnostic may contain private paths.
-export function gitPaths(args, root, maxBuffer = BOUND) {
+// A fixed probe supplies its own matching rules. Project pathspecs keep the caller's.
+export function gitPaths(args, root, maxBuffer = BOUND, { fixedPathspecs = false } = {}) {
   if (args.some(s => s.includes("\0"))) refuse("git ls-files cannot take a pathspec containing a NUL", "remove the NUL from the shape config's code or tests and rerun the check");
   let result;
   try {
     result = gitSync([...SAFE, ...args],
-      { cwd: root, encoding: "utf8", maxBuffer, caught: true, stdio: ["ignore", "pipe", "pipe"] });
+      { cwd: root, encoding: "utf8", maxBuffer, caught: true, stdio: ["ignore", "pipe", "pipe"],
+        env: fixedPathspecs ? defaultPathspecs(process.env) : process.env });
   } catch (e) {
     if (!e.refused) throw e;
     refuse("Git could not verify the project file list", "check the repository's Git settings locally and rerun the check");
@@ -59,8 +62,7 @@ export function gitPaths(args, root, maxBuffer = BOUND) {
   if (result.error?.code === "ENOBUFS") refuse(`${command} exceeded ${maxBuffer / MIB} MB`,
     "check the changed files and leave generated files out of the project listing, then rerun the check");
   const out = result.stdout;
-  const complete = out === "" || (typeof out === "string" && out.endsWith("\0") && !out.startsWith("\0") && !out.includes("\0\0"));
-  if (result.error || result.status !== 0 || result.stderr !== "" || !complete) {
+  if (result.error || result.status !== 0 || result.stderr !== "" || !completePaths(out)) {
     refuse(`${command} may have returned an incomplete project file list`, diff
       ? "run git diff --name-only --no-renames HEAD locally, fix any access warnings, then rerun the check"
       : "run git ls-files --cached --others --exclude-standard locally, fix any access warnings or invalid shape pathspecs, then rerun the check");

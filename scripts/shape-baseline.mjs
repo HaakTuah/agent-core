@@ -148,9 +148,10 @@ function places(prior, found, listed, quiet = null) {
 
 // An unread Rust function can neither lend its entry nor be recorded as mended.
 export function unmeasuredRust(id, found) {
+  const file = fileOf(id);
+  if (found.gap?.sources.has(file) && !Object.hasOwn(found.texts, file)) return true;
   const rust = found.read?.rust;
   if (!rust) return false;
-  const file = fileOf(id);
   return rust.skipped.has(file) || (id.startsWith("function: ") && rust.lost.has(file));
 }
 
