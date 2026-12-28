@@ -17,7 +17,7 @@ source="registry+https://shadow.invalid/index"
 checksum="${digest}"
 `;
 const lock = (...rows) => "version=4\n" + rows.join("");
-const { fresh, git } = scratchRepositories("cargo-digests-");
+const { fresh, git, env, run } = scratchRepositories("cargo-digests-");
 const root = fresh("mixed");
 const put = (file, text) => write(file, text)(root);
 const save = () => {
@@ -165,17 +165,30 @@ const inconsistent = cliReports(split);
 ok(saw(inconsistent, /base comparison unavailable/u) && !changed.test(inconsistent.join(" ")),
   "a conflicting named commit prevents comparison, without silently substituting the first parent");
 function hiddenMerge(reason) {
-  assert.equal(baseOf(root), null);
+  const probe = run(root, "--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    const [, entry, settings, ...names] = process.argv;
+    const { baseOf, check } = await import(entry);
+    const root = process.cwd(), config = JSON.parse(settings);
+    assert.equal(baseOf(root), null);
+    console.log(JSON.stringify(names.map(named => check(config, root, baseOf(root), undefined, named).reports)));
+  `, new URL("../scripts/licences.mjs", import.meta.url).href, JSON.stringify(config), split, old, "HEAD^1", "");
+  assert.equal(probe.status, 0, probe.out);
   assert.ok(read(split, null).locks.some(l => l.lockPath === "other/Cargo.lock"));
-  const wrong = cliReports(split);
+  const [wrong, exact, relative, fallback] = JSON.parse(probe.out);
   ok(saw(wrong, /base comparison unavailable/u) && !changed.test(wrong.join(" ")),
     reason + " cannot make the second parent a valid named base");
-  ok(saw(cliReports(old), changed, "base old/Cargo.lock") && saw(cliReports("HEAD^1"), changed, "base old/Cargo.lock") &&
-    saw(cliReports(""), changed, "base old/Cargo.lock"),
+  ok(saw(exact, changed, "base old/Cargo.lock") && saw(relative, changed, "base old/Cargo.lock") &&
+    saw(fallback, changed, "base old/Cargo.lock"),
     reason + " preserves comparison with the actual first parent");
 }
 git(root, "replace", merge, split);
+// Let just the scratch probe see the synthetic replacement, even when
+// the runner ignores replacements. Keep the runner's environment intact.
+const inherited = env.GIT_NO_REPLACE_OBJECTS;
+delete env.GIT_NO_REPLACE_OBJECTS;
 hiddenMerge("a linear replacement for a merge");
+if (inherited !== undefined) env.GIT_NO_REPLACE_OBJECTS = inherited;
 git(root, "replace", "-d", merge);
 put(".git/shallow", merge + "\n");
 hiddenMerge("a shallow boundary at a merge");
