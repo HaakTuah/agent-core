@@ -77,7 +77,7 @@ function appliesTo(f, clause, previous) {
 
 // Keep the location for "not in (path:line)", without crediting a word in a file name.
 function prose(f, clause) {
-  const text = clause.replace(/[(\[]?([\w./-]+)/g, (token, word) => {
+  const text = clause.replace(/[([]?([\w./-]+)/g, (token, word) => {
     if (!FILE.test(word)) return token;
     return references(word).includes(f.file) ? "this file" : "other file";
   });
