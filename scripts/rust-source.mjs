@@ -8,6 +8,21 @@ const CARGO = ["cargo.toml", "cargo.lock"];
 const paths = ["*.rs", ...CARGO].map(name => `:(glob,icase)**/${name}`);
 export const rustPath = file => isRust(file) || CARGO.includes(path.posix.basename(file).toLowerCase());
 
+// A lost file stands for the same source only. Two absent readings alone
+// establish nothing. A linked path and a regular file are distinct.
+export function changedLosses(found, standing) {
+  const changed = new Set();
+  if (!standing || !found.read.rust?.lost.size) return changed;
+  const before = standing();
+  for (const file of found.read.rust.lost) {
+    const text = found.texts[file], evidence = found.omitted?.get(file);
+    const same = typeof text === "string" ? text === before?.texts[file]
+      : evidence && evidence === before?.omitted?.get(file);
+    if (!same) changed.add("lost: " + file);
+  }
+  return changed;
+}
+
 export function rustPaths(root = ".", copy = undefined, limit = undefined) {
   // Literal matching would silently treat the globs as file names.
   const listed = gitPaths(listArgs(paths), root, limit, { fixedPathspecs: true });

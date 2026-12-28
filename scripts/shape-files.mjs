@@ -6,6 +6,7 @@
 
 import { measured, isRust, isPackageFile, PACKAGE_FILES } from "./shape-readers.mjs";
 import { isUtf8 } from "node:buffer";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -80,17 +81,23 @@ const readable = f => measured(f) || isPackageFile(f);
 // repository), nor one under a folder that is a link, as standing() reads it: git elsewhere lists a linked folder as
 // the link alone, but git for Windows takes a junction for a folder and lists what lies under it (#2041). `folders`
 // keeps what each folder on the way was found to be, for one listing.
-const onDisk = (f, root, folders) => {
+const onDisk = (f, root, folders, omitted) => {
   const parts = f.split("/");
   for (let i = 1; i < parts.length; i++) {
     const dir = parts.slice(0, i).join("/");
     if (!folders.has(dir)) folders.set(dir, (() => { try { const s = fs.lstatSync(path.join(root, dir)); return s.isDirectory() && !s.isSymbolicLink(); } catch { return null; } })());
     if (!folders.get(dir)) return folders.get(dir);
   }
-  try { return fs.lstatSync(path.join(root, f)).isFile(); } catch { return null; }
+  try {
+    const at = path.join(root, f), stat = fs.lstatSync(at);
+    if (omitted && isRust(f) && stat.isSymbolicLink()) {
+      omitted.set(f, fingerprint("link", fs.readlinkSync(at, { encoding: "buffer" })));
+    }
+    return stat.isFile();
+  } catch { return null; }
 };
 // (the test of each file of one listing, sharing what it found of their folders)
-const onDiskIn = root => { const folders = new Map(); return f => onDisk(f, root, folders); };
+const onDiskIn = (root, omitted = null) => { const folders = new Map(); return f => onDisk(f, root, folders, omitted); };
 // The files of code its readers know that the check reads under the config's "code" and "tests", in the working folder
 // (read-nothing.mjs counts them, so that the two lists cannot drift; #459).
 export const codeListed = (config, root = ".") => ownListed([...config.code, ...config.tests], root).filter(measured).filter(onDiskIn(root));
@@ -102,14 +109,20 @@ export const testsListed = (config, root = ".", maxBuffer = BOUND) => ownListed(
 // run to megabytes): the 64 MB of a file the steps read (SECURITY.md, rule 5); one past it in the working folder is refused.
 export const BOUND = 64 * MIB;
 
-// An invalid encoding could otherwise turn into replacement characters in a valid tree.
-const source = (file, bytes) => isRust(file) && !isUtf8(bytes) ? null : bytes.toString("utf8");
+// Keep comparable evidence of an omission outside the source text. Never
+// parse a link's target name or substitute characters for invalid UTF-8.
+const fingerprint = (kind, bytes) => kind + ":" + createHash("sha256").update(bytes).digest("hex");
+function source(file, bytes, omitted, link = false) {
+  if (!link && (!isRust(file) || isUtf8(bytes))) return bytes.toString("utf8");
+  omitted.set(file, fingerprint(link ? "link" : "file", bytes));
+  return null;
+}
 
 // The project's files as they stand in the working folder, never through a link. Keep the first path git
 // lists that cannot be inspected: a replay must not take a sparse checkout for a deletion in the change.
 // The selector supplies the copy path from the same manifest it used to choose the config.
 export function standing(config, root = ".", copy = copyAside(root), maxBuffer = BOUND) {
-  const texts = {}, onDiskHere = onDiskIn(root);
+  const texts = {}, omitted = new Map(), onDiskHere = onDiskIn(root, omitted);
   const listed = specs => ownListed(specs, root, copy, maxBuffer);
   let missing = null;
   for (const f of new Set([...listed([...config.code, ...config.tests]), ...listed(PACKAGE_FILES)].filter(readable))) {
@@ -119,33 +132,33 @@ export function standing(config, root = ".", copy = copyAside(root), maxBuffer =
     if (!present) continue; // (listed, not on disk, a link, or under one)
     const text = ownText(path.join(root, f), { root, bound: BOUND, linked: false, bytes: true });
     if (text === null && !isRust(f)) refuse(`${f} stands and is not read: it is past ${BOUND / MIB} MB, or no file of the project's own, so what it holds would not be counted`, `split it into files under ${BOUND / MIB} MB, each a file of the project's own, or take it out of the config's code and tests`);
-    texts[f] = text === null ? null : source(f, text);
+    texts[f] = text === null ? null : source(f, text, omitted);
   }
   // A runner can discover tests in languages the readers do not parse.
   const tests = new Set(listed(config.tests));
   for (const f of tests) if (!Object.hasOwn(texts, f) && onDiskHere(f) === null) missing ??= f;
-  return { texts, tests, missing };
+  return { texts, tests, missing, omitted };
 }
 
 // The same files as a commit holds them, read through an index of its own, so that the pathspecs mean what they mean
-// in the working folder; a link and a submodule are passed over.
+// in the working folder. A Rust link supplies only evidence of an omission.
 export function standingAt(commit, config) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shape-")), env = { ...process.env, GIT_INDEX_FILE: path.join(dir, "index") };
   try {
     git(["read-tree", commit], { env });
-    const aFile = m => m && m[1] !== "120000" && m[1] !== "160000" && !m[3].includes("\n");
+    const aFile = m => m && (m[1] !== "120000" || isRust(m[3])) && m[1] !== "160000" && !m[3].includes("\n");
     const staged = specs => (specs.length ? git(["ls-files", "-z", "--stage", "--", ...specs], { env }).split("\0").map(l => /^(\d+) ([0-9a-f]+) \d\t([\s\S]+)$/u.exec(l)).filter(aFile) : []);
     const copy = copyAside(), ownStaged = specs => staged(specs).filter(m => !underCopy(m[3], copy));
-    const wanted = new Map([...ownStaged([...config.code, ...config.tests]), ...ownStaged(PACKAGE_FILES)].filter(m => readable(m[3])).map(m => [m[3], m[2]]));
-    const out = gitExec([...SAFE, "cat-file", "--batch"], { input: `${[...wanted.values()].join("\n")}\n`, maxBuffer: 1 << 30, stdio: ["pipe", "pipe", "ignore"] });
-    const texts = {};
+    const wanted = new Map([...ownStaged([...config.code, ...config.tests]), ...ownStaged(PACKAGE_FILES)].filter(m => readable(m[3])).map(m => [m[3], m]));
+    const out = gitExec([...SAFE, "cat-file", "--batch"], { input: `${[...wanted.values()].map(m => m[2]).join("\n")}\n`, maxBuffer: 1 << 30, stdio: ["pipe", "pipe", "ignore"] });
+    const texts = {}, omitted = new Map();
     let at = 0;
-    for (const file of wanted.keys()) {
+    for (const [file, entry] of wanted) {
       const end = out.indexOf(10, at), bytes = Number(out.subarray(at, end).toString().split(" ")[2]);
-      texts[file] = source(file, out.subarray(end + 1, end + 1 + bytes));
+      texts[file] = source(file, out.subarray(end + 1, end + 1 + bytes), omitted, entry[1] === "120000");
       at = end + 1 + bytes + 1;
     }
-    return { texts, tests: new Set(ownStaged(config.tests).map(m => m[3])) };
+    return { texts, tests: new Set(ownStaged(config.tests).map(m => m[3])), omitted };
   } finally { fs.rmSync(dir, { recursive: true, force: true, ...RETRIED }); }
 }
 

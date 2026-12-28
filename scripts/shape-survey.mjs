@@ -385,7 +385,7 @@ export function survey(texts, config, tests = new Set(), watch = null) {
       else if (!r.functions) rust.lost.add(file);
       else if (tests.has(file)) rust.tests++;
       else rust.functions += r.functions.length;
-      if (r.failure) rust.failure ??= r.failure;
+      if (r.failure && texts[file] !== null) rust.failure ??= r.failure;
     }
     if (!watch) r.marks = marksOf(config, r.comments);
     delete r.comments;

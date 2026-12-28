@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { reading } from "../scripts/shape-readers.mjs";
 import { survey, verdict } from "../scripts/shape.mjs";
+import { numbersOf, written } from "../scripts/shape-baseline.mjs";
 import { cfg, config, ids, listed, mended } from "../scripts/shape-scratch.mjs";
 import { LARGEST, MOST_NODES } from "../scripts/tree-walk.mjs";
 
@@ -57,6 +58,13 @@ assert.match(failures, /broken\.rs/);
 assert.deepEqual(ids(survey(at(branchy(15)), cfg())), []);
 assert.deepEqual(ids(survey(at(branchy()), cfg(), new Set([file]))), []);
 assert.deepEqual(ids(survey(at(`#[test]\n${branchy()}\n#[cfg(test)] mod tests { ${nested} }`), cfg())), []);
+const attributes = `# /* why */ [test /* unit */] ${branchy()}
+#[cfg /* here */ ( // enabled
+  test )] mod checks { ${nested} }
+#[cfg(not(test))] fn release() {}
+#[cfg(feature = "test")] fn optional() {}
+#[test_case] fn parameter() {}`;
+assert.deepEqual(rust(attributes).functions.map(f => f.name), ["release", "optional", "parameter"]);
 const inherited = check(at(branchy()), at(branchy()));
 assert.deepEqual(inherited.fail, []);
 assert.match(inherited.notes.join("\n"), /Rust/);
@@ -76,6 +84,31 @@ for (const bad of ["fn f(raw:u32){let _ = &raw;}", "fn f() {", "fn broken(", "<b
 assert.deepEqual(rust("").functions, []);
 assert.equal(rust("fn f(){if let Some(x)=a && let Some(y)=b && x && y {}}").functions[0].branches, 4);
 assert.deepEqual(rust("impl A { fn run() {} } impl B { fn run() {} }").functions.map(f => f.owner), ["A", "B"]);
+const implementation = (header, n) => `impl ${header} { ${branchy(n)} }`;
+for (const [a, b] of [["First for Item", "Second for Item"], ["Store<u8>", "Store<u16>"],
+  ["Trait<u8> for Store", "Trait<u16> for Store"], ["Item", "Trait for Item"],
+  ["a::Item", "b::Item"], ["<T> Read for Store<T> where T: A", "<T> Read for Store<T> where T: B"]]) {
+  const old = implementation(a, 16), small = implementation(b, 15), big = implementation(b, 16);
+  const owners = rust(old + small).functions.map(f => f.owner);
+  assert.notEqual(owners[0], owners[1]);
+  assert.ok(owners.every(owner => owner.length > 0 && owner.length <= 256));
+  assert.deepEqual(check(at(small + old), at(old + small)).fail, []);
+  assert.ok(check(at(big), at(old)).fail.length);
+  assert.ok(check(at(big + implementation(a, 15)), at(old + small)).fail.length);
+  const prior = survey(at(old + small), cfg());
+  const text = written(new Map([...prior.entries].map(([id, entry]) => [id, numbersOf(entry.n)])), {}, null, prior.slots, true);
+  assert.deepEqual(check(at(small + old), at(old + small), text).fail, []);
+  assert.ok(check(at(big), at(old + small), text).fail.length);
+}
+const type = "A".repeat(280);
+assert.notEqual(rust(implementation(type, 16)).functions[0].owner, rust(implementation(type + "B", 16)).functions[0].owner);
+const optional = (condition, n) => `#[cfg(${condition})] ${implementation("Read for Store<u8>", n)}`;
+assert.ok(check(at(optional("windows", 16)), at(optional("unix", 16))).fail.length);
+assert.deepEqual(check(at(implementation("Read /* bytes */ for Store< u8 >", 16)),
+  at(implementation("Read for Store<u8>", 16))).fail, []);
+assert.deepEqual(check(at("fn bad("), at("fn bad(")).fail, []);
+assert.ok(check(at("fn changed("), at("fn bad(")).fail.length);
+assert.ok(check(at(null), at(null)).fail.length);
 assert.deepEqual(ids(survey(at(branchy().replace("work", "r#mod")), cfg())), ["function: src/lib.rs#r#mod"]);
 for (const value of [null, 1e50, {}]) assert.ok(rust(value).failure);
 assert.equal(rust("fn a() {}\0fn b() {}").functions, null);

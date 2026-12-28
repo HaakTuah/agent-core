@@ -50,7 +50,6 @@ const bodyRows = (node, body) => [body.startPosition.row, body.endPosition.row];
 const containers = new Map([
   ["class_declaration", "name"], ["class", "name"], ["class_definition", "name"],
   ["struct_declaration", "name"], ["record_declaration", "name"], ["namespace_declaration", "name"],
-  ["mod_item", "name"], ["trait_item", "name"], ["impl_item", "type"],
   ["variable_declarator", "name"], ["assignment_expression", "left"], ["pair", "key"],
 ]);
 // Keep only bounded identifier paths. Do not copy an arbitrary expression
@@ -68,10 +67,12 @@ function enclosing(node, outer) {
   return nested(outer, key);
 }
 
-export function walkFunctions(root, { functionBody, nameOf, branches, isControl, rowsOf = bodyRows, outside = null, childrenOf = node => node.children }) {
+export function walkFunctions(root, { functionBody, nameOf, branches, isControl, rowsOf = bodyRows,
+  outside = null, childrenOf = node => node.children, ownerOf = null, nestedIn = nested }) {
   const found = [], stack = [{ node: root, parent: null, fn: null, level: 0, owner: "" }];
   while (stack.length) {
-    const { node, parent, fn, level, owner } = stack.pop();
+    const { node, parent, fn, level, owner: outer } = stack.pop();
+    const owner = ownerOf ? ownerOf(node, outer) : outer;
     const body = functionBody(node);
     if (body) {
       const [first, last] = rowsOf(node, body);
@@ -80,7 +81,7 @@ export function walkFunctions(root, { functionBody, nameOf, branches, isControl,
       // (what stands outside its body, a parameter's default or a lambda passed to C#'s : base(...), counts where the
       // function itself stands, as the lexer read it)
       for (const c of [...node.children].reverse()) push(stack, c.id === body.id ? null : c, node, fn, level, owner);
-      push(stack, body, node, own, 0, nested(owner, own.name));
+      push(stack, body, node, own, 0, nestedIn(owner, own.name));
       continue;
     }
     // (outside every function, a node no function can lie under, where the reader names them, is passed over whole)
@@ -89,7 +90,7 @@ export function walkFunctions(root, { functionBody, nameOf, branches, isControl,
     const inner = isControl(node, parent) ? level + 1 : level;
     if (fn && inner > level) fn.depth = Math.max(fn.depth, inner);
     // (all of a node's children at once: one by one, each costs as many steps as the children before it)
-    const children = childrenOf(node), scope = enclosing(node, owner);
+    const children = childrenOf(node), scope = ownerOf ? owner : enclosing(node, owner);
     for (let k = children.length - 1; k >= 0; k--) push(stack, children[k], node, fn, inner, scope);
   }
   // (a lambda passed to C#'s : base(...) opens before its constructor's body)

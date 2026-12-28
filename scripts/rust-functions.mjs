@@ -1,16 +1,17 @@
 // Choice 030 and #487 count a function from its declaration, and a closure only
 // with a block body. Count syntax, including conditional alternatives, never expansions.
+import { createHash } from "node:crypto";
 import { inParser, unreachedFor } from "./parser.mjs";
 import { LARGEST, budgetOf, parseWithin, walkFunctions } from "./tree-walk.mjs";
 
 export function rustFunctions(src) {
   if (unreachedFor("rust")) return { functions: [], skipped: true };
-  if (typeof src !== "string") return { functions: [], skipped: true, failure: "Rust source unavailable as a regular UTF-8 project file under the size limit" };
+  if (typeof src !== "string") return { functions: null, failure: "Rust source unavailable as a regular UTF-8 project file under the size limit" };
   if (src.length > LARGEST.rust || src.includes("\0")) return { functions: null };
   try {
     return { functions: inParser(import.meta.url, { grammar: "rust", reader: "read" }, src) };
   } catch (e) {
-    if (e?.kind === "read" || e?.kind === "lost") return { functions: null };
+    if (e?.kind === "read") return { functions: null };
     if (e?.kind === "load") return { functions: [], skipped: true, failure: "The installed parser could not load the Rust grammar" };
     throw e;
   }
@@ -40,19 +41,52 @@ function branches(node) {
 const isControl = (node, parent) => node.type === "match_block" ||
   (node.type === "block" && (control.has(parent.type) || parent.type === "else_clause"));
 
+const comment = node => node.type === "line_comment" || node.type === "block_comment";
+
+// Compare syntax tokens without comments or layout. Stop before the body,
+// which can change independently of its owner.
+function tokens(node, body = null) {
+  const stack = [node], parts = [];
+  while (stack.length) {
+    const next = stack.pop();
+    if (next.id === body?.id || comment(next)) continue;
+    if (!next.childCount) parts.push(next.text);
+    else for (const child of next.children.toReversed()) stack.push(child);
+  }
+  return parts;
+}
+
+// Keep a plain top-level type name where possible. Store a fixed-size key for
+// qualified types, trait implementations and nested contexts. Include the
+// whole header (type parameters and where clauses too), never the body.
+const key = parts => "$" + createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+const nestedIn = (owner, name) => key([owner, "fn", name]);
+function ownerOf(node, outer, conditions) {
+  if (conditions.has(node)) outer = key([outer, conditions.get(node)]);
+  if (!["mod_item", "trait_item", "impl_item"].includes(node.type)) return outer;
+  const parts = tokens(node, node.childForFieldName("body"));
+  if (!outer && parts.length === 2 && parts[0] === "impl" && parts[1].length <= 256 &&
+    /^[\p{ID_Continue}#]+$/u.test(parts[1])) return parts[1];
+  return key([outer, node.type, parts]);
+}
+
 // Attributes are siblings of the item, possibly separated by comments or other
 // attributes. Recognise only direct test markers, never infer a feature selection.
-function childrenOf(node) {
+function childrenOf(node, conditions) {
   const children = node.children;
   if (!["source_file", "declaration_list", "block"].includes(node.type)) return children;
-  let test = false;
+  let test = false, cfg = [];
   return children.filter(c => {
     if (c.type === "attribute_item") {
-      test ||= ["#[test]", "#[cfg(test)]"].includes(c.text.replace(/\s/gu, ""));
+      const parts = tokens(c);
+      test ||= ["# [ test ]", "# [ cfg ( test ) ]"].includes(parts.join(" "));
+      if (["cfg", "cfg_attr"].includes(parts[2])) cfg.push(parts);
       return false;
     }
-    if (c.type === "line_comment" || c.type === "block_comment") return false;
+    if (comment(c)) return false;
     const include = !test;
+    if (cfg.length) conditions.set(c, cfg);
+    cfg = [];
     test = false;
     return include;
   });
@@ -64,7 +98,10 @@ export function read(parse, src) {
   try {
     const root = tree.rootNode;
     if (root.hasError) return null;
-    return walkFunctions(root, { functionBody, nameOf, branches, isControl, childrenOf,
+    const conditions = new WeakMap();
+    return walkFunctions(root, { functionBody, nameOf, branches, isControl, nestedIn,
+      childrenOf: node => childrenOf(node, conditions),
+      ownerOf: (node, owner) => ownerOf(node, owner, conditions),
       rowsOf: node => [node.startPosition.row, node.endPosition.row] });
   } finally { tree.delete(); }
 }

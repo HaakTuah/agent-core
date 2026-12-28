@@ -9,6 +9,7 @@ import { survey, unfollowed } from "./shape-survey.mjs";
 import { append } from "./code-shape.mjs";
 import { isObject, MARKS, parseConfig } from "./shape-config.mjs";
 import { tolerant } from "./shape-files.mjs";
+import { changedLosses } from "./rust-source.mjs";
 import { applicableReaders, ALL_READERS as READERS, unreachedReaders, WHOLE_ON_PARSER } from "./shape-readers.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 
@@ -66,7 +67,10 @@ function fresh({ config, at, self, found, current, base, news, unread, baseline 
   const lost = id => groupOf(id).kind === "lost" && !unread(id);
   const unchanged = id => base.standing().texts[fileOf(id)] === found.texts[fileOf(id)];
   const later = base ? [] : news.filter(unread), unfollowed = base ? [] : news.filter(lost);
+  const changed = changedLosses(found, base?.standing);
   const fail = [];
+  fail.push(...byKind([...changed], found, current, config));
+  news = news.filter(id => !changed.has(id));
   let unresolved = false;
   if (!base) {
     news = news.filter(id => !unread(id) && !lost(id));

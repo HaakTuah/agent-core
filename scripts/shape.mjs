@@ -97,7 +97,7 @@ import { coreItself, manifestRead, manifestText } from "./core-path.mjs";
 import { andHidden } from "./hidden.mjs";
 import { CORE_ROOT, readOwn } from "./own-read.mjs";
 import { survey } from "./shape-survey.mjs";
-import { rustGap } from "./rust-source.mjs";
+import { rustGap, changedLosses } from "./rust-source.mjs";
 import { REVISION, guardProcess } from "./revision.mjs";
 import { ALL_READERS as READERS, unreachedReaders } from "./shape-readers.mjs";
 import { installStep, notInstalled } from "./packages.mjs";
@@ -190,6 +190,9 @@ function write(config, at, self, numbers, base, found, named) {
   if ([...old.listed.keys()].some(id => unmeasuredRust(id, found))) notRun("a Rust file with a listed breach could not be measured", "restore the file and its configured path or mend the syntax before lowering its baseline");
   const reads = new Set(old.reads);
   const there = base && readAt(toldOf(base, named, config), config);
+  const standingBefore = there?.standing ?? (() => tolerant(() => standingAt("HEAD", config)));
+  if (changedLosses(found, standingBefore).size) notRun("cannot verify unchanged Rust omissions",
+    "set SHAPE_BASE to the pull request's base and restore or mend each new or changed unread Rust file before writing");
   if (!there) align(old, found, () => previousSource(config, at, text, found));
   const covers = there ? thenOf(there, old, text, config, found).covers : available(old.listed, found);
   let joins = newEntries(numbers, covers, reads, found, config, there);
@@ -276,10 +279,13 @@ function readCurrent(config) {
     if (gap) console.log(`note Rust source paths: ${[...gap.sources].filter(file => !Object.hasOwn(now.texts, file)).length} outside the config. No macro expansion, import or build boundaries, compiler or test execution checked.`);
     if (rust) {
       const missing = [...rust.skipped, ...rust.lost];
+      if (missing.some(file => now.texts[file] === null && !now.omitted.has(file))) {
+        rust.failure ??= "Rust source unavailable in the checkout or past the file size limit";
+      }
       console.log(`note Rust source functions: ${rust.files - missing.length - rust.tests} of ${rust.files} files measured, ${plural(rust.functions, "function")}, ${plural(rust.tests, "test file")} exempt, ${missing.length} unread. Direct #[test] and #[cfg(test)] items exempt.`);
       if (missing.length) console.log("note Rust files without measurements (first 20): " + logged(missing.slice(0, 20).join(", ")));
     }
-    return { ...found, gap };
+    return { ...found, gap, omitted: now.omitted };
   } catch (error) {
     const cause = error?.cause;
     if (cause instanceof ParserFailed && cause.kind === "load") reportRules([]);
@@ -303,7 +309,7 @@ function unwritten(self, base) {
   const before = readAt({ standing: () => standingAt(base.name, config) }, config);
   warn(lengthAdvice(found, before, config));
   const news = unclaimed(current, available(before.stood(), found, before.found()), config.marks);
-  const fail = byKind(news, found, current, config, `; a file of tests is not held to the marks once the project's own config names it under "tests"`);
+  const fail = byKind([...new Set([...news, ...changedLosses(found, before.standing)])], found, current, config, `; a file of tests is not held to the marks once the project's own config names it under "tests"`);
   if (fail.length) return failures(fail);
   requireRust(found);
   console.log(`${outcome(found)} against ${base.name}, by the starter kit's config: ${yet}`);

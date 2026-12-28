@@ -106,6 +106,39 @@ const unread = check("--write");
 assert.notEqual(unread.status, 0, unread.out);
 assert.equal(get(baseline), held);
 
+// An older project can adopt the reader while some sources remain unread.
+const binary = "src/bytes.rs", partial = "src/unfinished.rs";
+const bytes = Buffer.from([47, 47, 255]);
+put(cfg, config({ code: [binary, partial] }));
+put(baseline, lostBaseline);
+put(binary, bytes);
+put(partial, "fn unfinished(");
+commit();
+for (const result of [check(), check("--write"), check()]) {
+  assert.equal(result.status, 0, result.out);
+  assert.match(result.out, /0 of 2 files measured.*2 unread/);
+  assert.match(result.out, /bytes\.rs/);
+  assert.match(result.out, /unfinished\.rs/);
+}
+const losses = get(baseline);
+assert.deepEqual(JSON.parse(losses).listed, { ["lost: " + binary]: true, ["lost: " + partial]: true });
+for (const previous of [lostBaseline, losses]) {
+  put(baseline, previous);
+  if (previous === losses) commit();
+  for (const [name, value] of [[binary, Buffer.from([47, 47, 254])], [partial, "fn other("]]) {
+    const original = fs.readFileSync(at(name));
+    put(name, value);
+    for (const failure of [check(), check("--write")]) {
+      assert.notEqual(failure.status, 0, failure.out);
+      assert.ok(failure.out.includes(name) && mended(failure.out, { from: dir }), failure.out);
+      assert.equal(get(baseline), previous);
+    }
+    put(name, original);
+  }
+}
+assert.equal(check("--write").status, 0);
+assert.equal(get(baseline), losses);
+
 // A first project with just Rust. No registry access, no build and no test command.
 const first = fresh("rust");
 for (const folder of ["checks", "src"]) fs.mkdirSync(path.join(first, folder));
@@ -143,4 +176,21 @@ assert.notEqual(incomplete.status, 0, incomplete.out);
 assert.match(incomplete.out, /cycle between files/);
 assert.notEqual(unavailable("--write").status, 0);
 assert.equal(fs.readFileSync(path.join(first, baseline), "utf8"), saved);
+delete env.CORE_PACKAGES_UNREACHED;
+fs.writeFileSync(path.join(copy, "scripts/await-reply.mjs"), "export const awaitReply = () => ({});");
+const alone = fresh("worker");
+for (const folder of ["checks", "src"]) fs.mkdirSync(path.join(alone, folder));
+fs.writeFileSync(path.join(alone, cfg), config());
+fs.writeFileSync(path.join(alone, "src/lib.rs"), branchy());
+const noReply = run(alone, path.join(copy, "scripts/shape.mjs"), cfg, "--first");
+assert.notEqual(noReply.status, 0, noReply.out);
+assert.match(noReply.out, /thread signalled/);
+assert.ok(mended(noReply.out, { from: alone }));
+assert.equal(fs.existsSync(path.join(alone, baseline)), false);
+git(alone, "add", "src/lib.rs");
+fs.unlinkSync(path.join(alone, "src/lib.rs"));
+const absent = run(alone, path.join(root, "scripts/shape.mjs"), cfg, "--first");
+assert.notEqual(absent.status, 0, absent.out);
+assert.ok(mended(absent.out, { from: alone }));
+assert.equal(fs.existsSync(path.join(alone, baseline)), false);
 console.log("ok   Conditional Rust adoption, fresh and repeated writes, mixed and unread files");

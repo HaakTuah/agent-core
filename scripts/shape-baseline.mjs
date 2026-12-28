@@ -143,16 +143,29 @@ function places(prior, found, listed, quiet = null) {
     const was = prior.get(stem);
     if (!was) continue;
     const byOwner = Map.groupBy(ids.keys(), i => owners[i]);
+    const rust = readerOf(stem, found.readers) === "rust-tree";
     const free = new Set(ids);
     for (const [id, owner] of was.names) {
       const same = byOwner.get(owner);
+      if (rust) {
+        // Rust supplies the whole declaration context. Use source order
+        // only among siblings of that same owner.
+        const target = same?.length === 1 ? ids[same[0]] : owners[ordinal(id) - 1] === owner ? id : null;
+        if (target && free.delete(target)) moves.set(id, target);
+        else {
+          const key = vacant(stem, ordinal(id));
+          moves.set(id, key);
+          reserved.add(key);
+        }
+        continue;
+      }
       if (!owner || same?.length !== 1) continue;
       const target = ids[same[0]];
       if (!free.delete(target)) continue;
       moves.set(id, target);
       if (listed.has(id) || quiet?.has(id)) standing.add(target);
     }
-    remaining({ moves, reserved }, stem, was, marked, free, found);
+    if (!rust) remaining({ moves, reserved }, stem, was, marked, free, found);
   }
   return { moves, standing, reserved };
 }
@@ -172,7 +185,11 @@ export function available(listed, found, prior = null) {
   const b = { listed, grown: {} };
   if (prior && listed.size) moveSlots(b, places(declared(prior), found, listed, prior.quiet));
   const slots = b.listed;
-  return Object.assign(new Map([...slots].filter(([id]) => !found.quiet.has(id) && !slots.reserved?.has(id) && !unmeasuredRust(id, found))), { standing: slots.standing });
+  const standing = slots.standing ?? new Set();
+  if (found.read.rust) for (const id of found.entries.keys()) {
+    if (id.startsWith("function: ") && readerOf(id, found.readers) === "rust-tree") standing.add(id);
+  }
+  return Object.assign(new Map([...slots].filter(([id]) => !found.quiet.has(id) && !slots.reserved?.has(id) && !unmeasuredRust(id, found))), { standing });
 }
 
 // A prior accepted source can outlive the edit that shifted the ordinals.
