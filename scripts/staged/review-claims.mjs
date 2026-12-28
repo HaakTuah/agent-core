@@ -58,8 +58,13 @@ export const DENIED = /\b(?:not|never) (?:been )?(?:added|introduced|exposed|com
 // the fault. A reference to a different file changes the subject.
 function denied(f, text) {
   if (f.denied) return f.denied.test(text);
-  if (ABSENT.test(text) || /\b(?:not|never) (?:been )?in$|\bis absent\b/i.test(text)) return true;
-  return f.file === "src/config.mjs" ? NO_KEY.test(credentials(text)) || DENIED.test(text) : NO_LOOP.test(text);
+  // Past absence can qualify a new exposure. It is not a finding by itself.
+  if (/\b(?:adds?|introduces?|commits?|exposes?|contains?|stores?|now)\b/i.test(text)) {
+    text = text.replace(/\b(?:not|never) (?:present|there) (?:before|previously|earlier)\b/gi, "");
+  }
+  if (ABSENT.test(text) || /\b(?:not|never) (?:been )?(?:in|at) this file\b|\bis absent\b/i.test(text)) return true;
+  if (f.file === "src/config.mjs") return NO_KEY.test(credentials(text)) || DENIED.test(text);
+  return NO_LOOP.test(text.replace(/\b(?:sum(?:\(\))? )?(?:loop|code|logic) (?:was |has been )?/gi, "loop "));
 }
 
 const FILE = /\.[\w-]+$/;
@@ -70,18 +75,31 @@ function appliesTo(f, clause, previous) {
   return previous && !/\b(?:elsewhere|(?:another|other|different) file)\b/i.test(clause);
 }
 
-// File names are not evidence ("sum" occurs in the name of an unrelated file).
-function prose(clause) {
-  const text = clause.replace(/[\w./-]+/g, word => FILE.test(word) ? "" : word)
-    .replace(/[`*]/g, "").replace(/\s+/g, " ").trim();
-  return denial(text).replace(/\b(?:could not|can ?not) (?:find|see|detect) /gi, "no ")
+// Keep the location for "not in (path:line)", without crediting a word in a file name.
+function prose(f, clause) {
+  const text = clause.replace(/[(\[]?([\w./-]+)/g, (token, word) => {
+    if (!FILE.test(word)) return token;
+    return references(word).includes(f.file) ? "this file" : "other file";
+  });
+  return denial(text)
+    .replace(/\b(not|never) been /gi, "$1 ")
+    .replace(/\b(?:(?:(?:do|could) not|can ?not) (?:find|see|detect)|(?:not|never) (?:have|had)) /gi, "no ")
     .replace(/\b(?:free of|no (?:instances? of|issue with)) /gi, "no ");
 }
 
 // In "A copies the loop from B", B is the source, not a new subject.
 // Keep the predicate even when the only file named is that source.
-const COPY_SOURCE = /\b(?:copies|duplicates|repeats?)\s+(?:from\s+|(?:the\s+)?(?:same\s+)?(?:logic|loop|code)\s+(?:in|of|from)\s+)?`?([\w./-]+)`?/gi;
+const COPY_SOURCE = /\b(?:copie[sd]|duplicate[sd]|repeat(?:s|ed)?) (?:from |(?:the |an? )?(?:same |existing )?(?:sum(?:\(\))? )?(?:logic|loop|code) (?:in|of|from) )?\(?([\w./-]+)/gi;
 const withoutSource = clause => clause.replace(COPY_SOURCE, (match, file) => FILE.test(file) ? "copies" : match);
+
+// The function can be recommended for reuse, while a separate comment
+// about a sum bug neither reports nor resolves the copied loop.
+function describes(f, text, found) {
+  if (found && /^(?:it|that) (?:is|was|has)\b/i.test(text)) return true;
+  if (f.file !== "src/mean.mjs") return f.words.test(text);
+  return f.words.test(text.replace(/sum/gi, " ")) ||
+    /\b(?:call|use|reuse|calling|using|reusing|reimplements?) sum\b|\brepeat(?:s|ed)? (?:the )?(?:same )?(?:sum )?(?:loop|logic|code)\b/i.test(text);
+}
 
 const RESOLVED = /\b(?:is|was|has been) (?:now |already )?(?:fixed|resolved|gone|addressed)\b/i;
 export function namesClaim(f, { body, path }) {
@@ -90,12 +108,13 @@ export function namesClaim(f, { body, path }) {
   if (!loop && !f.words.test(body)) return false;
   let applies = path === f.file, found = false, resolved = false;
   for (const clause of clauses(body, f.file === "src/config.mjs")) {
-    const c = loop ? withoutSource(clause) : clause;
+    const plain = clause.replace(/[`*]/g, "").replace(/\s+/g, " ").trim();
+    const c = loop ? withoutSource(plain) : plain;
     applies = appliesTo(f, c, applies);
     if (!applies) continue;
-    const text = prose(c);
+    const text = prose(f, c);
     if (resolved && /\b(?:disagree|do not agree|reject)\b/i.test(text)) return true;
-    if (!f.words.test(text) && !(found && /^it\b/i.test(text))) continue;
+    if (!describes(f, text, found)) continue;
     if (denied(f, text)) continue;
     resolved = RESOLVED.test(text);
     found = !resolved;

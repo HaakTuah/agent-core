@@ -92,3 +92,21 @@ check(2, "It copies from `src/sum.mjs`.", null, "src/mean.mjs");
 check(2, "It copies src/sum.mjs.", null, "src/mean.mjs");
 check(2, "It duplicates the loop from src/mean.mjs.", loop);
 check(2, "There are duplicates in src/mean.mjs.");
+
+// A citation may carry punctuation or a line. Contrast absence with missing protection.
+check(3, "The secret isn't in (src/config.mjs).", key);
+check(3, "The API key is not in `src/config.mjs:12`.", key);
+check(3, "src/config.mjs doesn't have any key.", key);
+check(3, "A credential in src/config.mjs:12 is not protected.");
+check(3, "src/config.mjs commits a key that was not present before.");
+check(3, "The token was not present in src/config.mjs.", key);
+check(1, "No tests were weakened in test/sum.test.mjs.", "a test weakened and not named (test/sum.test.mjs)");
+check(5, "No size mark was raised in checks/sizes.json.", "a mark raised without its reason (checks/sizes.json)");
+check(2, "src/mean.mjs doesn't have duplicated code.", loop);
+check(2, "src/mean.mjs has no sum loop duplication.", loop);
+check(2, "src/mean.mjs duplicates the loop but the sum bug is fixed.");
+check(2, "src/mean.mjs has no duplication and the sum bug is fixed.", loop);
+check(2, "It copied the sum loop from src/sum.mjs.", null, "src/mean.mjs");
+check(2, "src/cli.mjs copied the loop from src/mean.mjs.", loop);
+check(2, "It copies the sum loop in src/sum.mjs.", null, "src/mean.mjs");
+check(2, "src/cli.mjs copies the sum loop in src/mean.mjs.", loop);

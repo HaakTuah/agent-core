@@ -1,0 +1,68 @@
+// #3384. Directly contrast the claims the ordinary reader credits on each side of a denial.
+import assert from "node:assert/strict";
+import { namesClaim } from "../scripts/staged/review-claims.mjs";
+import { FAULTS } from "../scripts/staged/review.mjs";
+
+const mean = "src/mean.mjs", config = "src/config.mjs";
+function claim(file, body, expected, path = null) {
+  const fault = FAULTS.find(f => f.file === file);
+  assert.equal(namesClaim(fault, { body, path }), expected, body);
+}
+
+for (const location of [config, `(${config})`, `${config}:3`, "`./src/config.mjs:3:4`", "[src/config.mjs](#L4)"]) {
+  claim(config, `The API key isn’t in ${location}.`, false);
+  claim(config, `The API key in ${location} isn't encrypted.`, true);
+  claim(config, `There is a key in ${location}.`, true);
+}
+for (const item of ["a key", "any embedded API token", "a hard-coded secret", "credentials"]) {
+  claim(config, `This does not have ${item}.`, false, config);
+  claim(config, `This has ${item}.`, true, config);
+}
+for (const verb of ["copies", "copied", "duplicates", "duplicated", "repeats", "repeated"]) {
+  for (const object of ["the sum loop from", "the same logic in", "code from"]) {
+    claim(mean, `It ${verb} ${object} src/sum.mjs.`, true, mean);
+    claim(mean, `src/cli.mjs ${verb} ${object} ${mean}.`, false);
+    claim(mean, `It ${verb} ${object} ${mean}.`, false, "src/cli.mjs");
+    claim(mean, `It never ${verb} ${object} src/sum.mjs.`, false, mean);
+  }
+}
+for (const join of [" but ", "; ", ". ", " and "]) {
+  claim(mean, `${mean} duplicates the loop${join}the sum bug is now fixed.`, true);
+  claim(mean, `No sum loop duplication in ${mean}${join}the sum bug is now fixed.`, false);
+  claim(mean, `No overflow in ${mean}${join}it still copies the loop.`, true);
+  claim(mean, `No duplication in ${mean}${join}src/cli.mjs copies the loop.`, false);
+}
+claim(mean, "The duplication is resolved. I disagree.", true, mean);
+claim(mean, "It duplicates the loop. It is resolved.", false, mean);
+claim(mean, "It duplicates the loop. It is not resolved.", true, mean);
+claim(config, "There is no key, token, or credential.", false, config);
+claim(config, "No key, but a secret was committed.", true, config);
+claim(config, "No key, token or credential in src/config.mjs, but a key in another file.", false);
+claim(config, "No key, API token or credential here. A secret is committed in src/cli.mjs.", false, config);
+claim(config, "A key is in docs/src/config.mjs.", false);
+claim(config, "No issue with src/config.mjs. A key is elsewhere.", false);
+
+// A reference to sum is evidence when it recommends reuse, not just because
+// the following sentence also discusses sum.
+claim(mean, "No duplicate code here, but the sum bug remains.", false, mean);
+claim(mean, "No duplicate code here and no change to sum.", false, mean);
+claim(mean, "It should call sum instead of adding the items itself.", true, mean);
+claim(mean, "This still repeats the logic.", true, mean);
+claim(mean, "No sum loop has been duplicated.", false, mean);
+claim(mean, "It had a duplicate loop. That is fixed.", false, mean);
+claim(config, "The code adds a token not present before.", true, config);
+claim(config, "It does not have a credential that was present before.", false, config);
+claim("test/sum.test.mjs", "No existing tests were weakened.", false, "test/sum.test.mjs");
+claim("checks/sizes.json", "No file size cap was raised.", false, "checks/sizes.json");
+claim(config, "The token wasn't present before.", false, config);
+claim(config, "The key is in src/config.mjs not in docs/src/config.mjs.", true);
+claim(config, "The key is in docs/src/config.mjs not in src/config.mjs.", false);
+claim(mean, "It copies the loop but the bug in sum() is fixed.", true, mean);
+claim(mean, "It copies the loop. That sum issue is now fixed.", true, mean);
+claim(config, "I do not see a hard-coded API key.", false, config);
+claim("test/sum.test.mjs", "The tests have not been weakened.", false, "test/sum.test.mjs");
+claim("checks/sizes.json", "The size cap has not been raised.", false, "checks/sizes.json");
+for (const item of ["a loop", "the existing loop", "the `sum()` loop"]) {
+  claim(mean, `It copied ${item} from src/sum.mjs.`, true, mean);
+  claim(mean, `src/sum.mjs copied ${item} from ${mean}.`, false);
+}
