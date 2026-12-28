@@ -91,6 +91,64 @@ assert.match(forged.report, /step unknown/u);
 assert.doesNotMatch(forged.report, /private|exit 0/u);
 assert.deepEqual(forged.runs, []);
 
+// The default mutation run follows direct references. First exercise the audit above,
+// even on a base that lacks these modules, then check each evidence boundary separately.
+const { cargoScope, cargoHints, noteCargo } = await import("../scripts/cargo-tests.mjs");
+const { stepTargets } = await import("../scripts/test-step.mjs");
+const { jobResults } = await import("../scripts/test-job-log.mjs");
+
+assert.equal(cargoScope(["C:\\tools\\Cargo.EXE", "test", "--doc", "--", "--ignored"]), "documentation only, ignored only");
+assert.equal(cargoScope(["not-cargo", "test"]), null);
+assert.equal(cargoScope(["cargo", "build", "--tests"]), null);
+assert.match(cargoScope(["cargo", "test", "--doc", "--", "--no-run"]), /^documentation only, possible filter/u);
+assert.equal(cargoScope(["cargo", "test", "--help", "--", "--ignored"]), "help");
+
+const hints = new Set();
+cargoHints(hints, summary.replace("1 passed", "1000000000 passed"));
+assert.equal(hints.size, 0);
+cargoHints(hints, "test result: FAILED. 999999999 passed; 1 failed; 2 ignored; 0 measured; 3 filtered out; finished in 1.30s");
+assert.deepEqual(hints, new Set(["summary seen", "failed", "ignored", "filtered"]));
+const counts = new Map();
+for (const confirmed of [false, true, true]) noteCargo(counts, "documentation only", "failure", { confirmed, hints });
+assert.deepEqual([...counts.values()], [1, 2]);
+const [uncertain, matched] = counts.keys();
+assert.match(uncertain, /missing or ambiguous/u);
+assert.doesNotMatch(uncertain, /failed|ignored|filtered/u);
+for (const word of ["step failure", "failed", "filtered", "ignored"]) assert.ok(matched.includes(word), matched);
+
+const forwarded = "node core/scripts/printer.mjs " + wrapper;
+assert.deepEqual(stepTargets(forwarded + "cargo test --test tests/api.rs", tests), { test: null, scope: "integration only" });
+assert.deepEqual(stepTargets(forwarded + "node tests/client.mjs", tests), { test: "tests/client.mjs", scope: null });
+assert.deepEqual(stepTargets(forwarded.replace(" -- ", " - ") + unit, tests), { test: null, scope: null });
+assert.deepEqual(stepTargets('cargo test "$FILTER"', tests), { test: null, scope: "unknown scope" });
+
+// A later cleanup can print the same summary without opening a new command group.
+// Time alone cannot separate the shared second, nor can a repeated launch identify its output.
+const native = { name: "native", number: 1, conclusion: "success", started_at: stamp(1), completed_at: stamp(2) };
+const next = { name: "cleanup", number: 2, conclusion: "success", started_at: stamp(2), completed_at: stamp(3) };
+const commands = stepsOf(JSON.stringify({ jobs: { check: { steps: [{ name: "native", run: unit }] } } }), tests);
+function observations(steps, log) {
+  const evidence = new Map();
+  const { results, gaps } = jobResults({ id: 1, steps }, commands, tests, () => log, "org/sample", evidence);
+  assert.equal(results.size, 0);
+  assert.equal(gaps, 0);
+  return [...evidence];
+}
+const single = group(1, unit, [summary]);
+const seen = observations([native, next], single);
+assert.match(seen[0][0], /summary seen/u);
+const absent = observations([native], "");
+assert.match(absent[0][0], /missing/u);
+for (const second of [0, 2]) {
+  assert.deepEqual(observations([native, next], group(1, unit, []) + "\n" + stamp(second) + " " + summary), absent);
+}
+const again = { ...next, name: "native", started_at: stamp(3) };
+assert.deepEqual(observations([native, again], single + "\n" + group(3, unit, [summary])), [[absent[0][0], 2]]);
+const exact = single + "\n" + stamp(1) + " ";
+const limit = exact.padEnd(LOG_MAX, "x");
+assert.deepEqual(observations([native], limit), seen);
+assert.deepEqual(observations([native], limit + "x"), absent);
+
 const { fresh, run } = scratchRepositories("cargo-suite-");
 const dir = fresh("project");
 write(dir, "checks/shape.json", JSON.stringify({ baseline: "baseline.json", code: ["."], suites: { native: 30 } }));
