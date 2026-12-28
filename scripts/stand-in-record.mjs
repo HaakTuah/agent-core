@@ -17,6 +17,8 @@ import { readPages } from "./gh-pages.mjs";
 import { sinceIncluding, timeOf } from "./moment.mjs";
 import { REPO } from "./core-cost.mjs";
 import { parseBounded, seen } from "./guards.mjs";
+import { DOUBLE_QUOTE, linesOf } from "./pr-head.mjs";
+import { coreText } from "./own-read.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -25,7 +27,139 @@ guardProcess();
 
 // (no two runs that can take the same spaces or stars, so a line of any shape is read in time in step with its length)
 export const VERDICT = /stand-in['’]s verdict(?:,? updated)?\**\s*(?:[:(]\s*)?(?:(?<!\*)\*+\s*)?(yes|later|no)\b/i;
-const ANSWER = /stand-in['’]s verdict (matched|missed)\b/i;
+
+// Reports can follow an attribution or another sentence. Read assertions in visible prose,
+// not a quoted example, a question or a choice of outcomes. Conflicting reports decide nothing.
+// Recognise the whole heading. A possible answer and a reminder to report the
+// result both end like reports. Neither introduces an observed outcome.
+function reportHeading(heading) {
+  const text = heading.toLowerCase().replaceAll("’", "'").replace(/^[*_]{1,2}|[*_]{1,2}$/gu, "").trim();
+  const clause = text.replace(/^(?:when|after) (?:(?:the )?owner (?:answered|replied|was asked)|asked), /u, "");
+  const label = clause.replace(/^(?:record of|please note|(?:we|i) (?:noted|recorded)) /u, "");
+  return /^(?:correction|update|updated|from a chat session)$/u.test(clause)
+    || /^(?:the )?owner (?:has )?(?:answered|confirmed|replied|said|agreed)(?: (?:yes|no|later|the (?:fix|answer|result)))?$/u.test(clause)
+    || /^(?:the |this )?(?:owner's )?(?:actual |observed |confirmed |recorded |final )?(?:answer|result|response)(?: was (?:yes|no|later))?$/u.test(label);
+}
+
+// Use the same list as labels.mjs (which itself imports verdict). A listed
+// attribution can precede an answer label, or a reminder still to be ignored.
+let openers;
+function assertionOf(text) {
+  const colon = text.indexOf(":");
+  if (colon < 0) return text;
+  openers ??= new Set(parseBounded(coreText("scripts/labels.json")).openers.map(s => s.toLowerCase()));
+  const lead = text.slice(0, colon).toLowerCase().replace(/, on #\d+$/u, "").replaceAll("’", "'");
+  const rest = openers.has(lead) ? text.slice(colon + 1).trimStart() : text;
+  const end = rest.indexOf(":");
+  if (end < 0 || !reportHeading(rest.slice(0, end))) return rest;
+  return rest.slice(end + 1).replace(/^[*_]{0,2}/u, "").trimStart();
+}
+const ANSWER = /^[*_]{0,2}(?:the )?stand-in['’]s verdict (matched|missed)\b/iu;
+const CONTINUATION = /^(?:and|or|but)\s+(?:(?:it|(?:the )?stand-in['’]s verdict)\s+)?(matched|missed)\b/iu;
+function reportIn(sentence, following = "") {
+  const assertion = assertionOf(sentence);
+  const mark = ANSWER.exec(assertion);
+  if (!mark || assertion.includes("?")) return null;
+  const after = assertion.slice(mark[0].length).replace(/^[*_]{0,2}/u, "").trimStart();
+  if (/^(?:[/|]|\(?(?:or|is)\b)/iu.test(after)) return null;
+  const result = mark[1].toLowerCase();
+  // Only an immediate continuation shares the subject. In the explanation,
+  // another outcome must name the stand-in's verdict again to contradict it.
+  // A bare outcome can have its alternative in the next sentence or list item.
+  const tail = after.replace(/^[,.;!:—–-]?\s*/u, "");
+  const continuation = (tail || following).replace(/^\(\s*/u, "");
+  // A condition qualifies the outcome only before the sentence ends.
+  if (!/^[.!]$/u.test(after) && /^(?:only )?if\b/iu.test(continuation)) return null;
+  if (/^or\s+not\b/iu.test(continuation)) return null;
+  const next = CONTINUATION.exec(continuation);
+  if (next && next[1].toLowerCase() !== result) return null;
+  for (const other of after.matchAll(/\bstand-in['’]s verdict\s+(matched|missed)\b/giu)) {
+    if (other[1].toLowerCase() !== result) return null;
+  }
+  return result;
+}
+
+// Unrecognised labels retain their scope across a break. The same rule
+// applies on one line: their text still precedes the apparent assertion.
+const endsInLabel = text => /:[*_]*$/u.test(text);
+function startsPrompt(text) {
+  const sentence = assertionOf(text);
+  if (ANSWER.test(sentence) || /[.!?;]$/u.test(sentence)) return false;
+  if (sentence.includes(":")) return endsInLabel(sentence);
+  if (reportHeading(sentence)) return false;
+  return /\bwhether[*_]*$/iu.test(sentence) || /\bexamples?\b/iu.test(sentence)
+    || /^(?:please|record|say|write|if|when|once)\b/iu.test(sentence);
+}
+
+// Mask quotations across visible lines before deciding which breaks separate
+// paragraphs. A label introduces its text the same way across either kind of break.
+function paragraphs(body) {
+  // Only the source tells us the indent. Masked prose can start with a space for a quotation.
+  const source = body.split(/\r\n|\r|\n/u);
+  const rows = linesOf(body, null, { wrapped: true }).filter(({ prose, text }) => prose || !text.trim());
+  const masked = rows.map(row => row.text.trim()).join("\n")
+    .replace(DOUBLE_QUOTE, maskQuote).replace(SINGLE_QUOTE, maskQuote).split("\n");
+  const parts = [];
+  let part, last = 0, gap = false;
+  for (const [i, { at, item }] of rows.entries()) {
+    const line = masked[i];
+    gap ||= at > last + 1;
+    last = at;
+    if (!line) { part = null; continue; }
+    const wrapped = part && !gap && !item;
+    if (!wrapped || part.lines.at(-1).endsWith(":")) {
+      part = { lines: [], item, gap, continuation: wrapped || /^[ \t]/u.test(source[at - 1]) };
+      parts.push(part);
+      gap = false;
+    }
+    part.lines.push(line);
+  }
+  return parts;
+}
+
+// A single quote between letters, as in stand-in's, belongs to the word.
+const SINGLE_QUOTE = /(?<!\w)'(?:[^']|(?<=\w)'(?=\w))*'(?!\w)|‘(?:[^‘’]|(?<=\w)’(?=\w))*’/gu;
+
+// Mask the words and internal punctuation before splitting sentences. Retain
+// a boundary only at the end of a quoted sentence. A quoted question does
+// not turn a surrounding report into a question.
+function maskQuote(quote) {
+  // Keep each placeholder on its own Markdown line, even across a blank line.
+  const end = /[.!?]$/u.test(quote.slice(1, -1).trimEnd()) ? '"".' : '""';
+  return '""\n'.repeat(quote.split("\n").length - 1) + end;
+}
+
+function sentencesOf(body) {
+  const sentences = [];
+  let prompt = null;
+  for (const { lines, item, gap, continuation } of paragraphs(body)) {
+    if (gap) prompt = null;
+    if (prompt === "list" && (item || continuation)) continue;
+    if (prompt === "label" && (item || !lines[0].startsWith('""'))) {
+      // Nested labels still need a body, even with blank lines between them.
+      prompt = item ? "list" : endsInLabel(lines.at(-1)) ? "label" : null;
+      continue;
+    }
+    const visible = lines.join(" ").replace(/\s+/gu, " ");
+    for (const sentence of visible.split(/(?<=[.!?;]) /u)) sentences.push(sentence);
+    prompt = startsPrompt(sentences.at(-1)) ? "label" : null;
+  }
+  return sentences;
+}
+
+function answerOf(body) {
+  if (typeof body !== "string" || !/stand-in['’]s\s+verdict/iu.test(body)) return null;
+  let answer = null;
+  // A soft wrap alone doesn't start a new assertion or end a choice of outcomes.
+  const sentences = sentencesOf(body);
+  for (const [i, sentence] of sentences.entries()) {
+    const result = reportIn(sentence, sentences[i + 1]);
+    if (!result) continue;
+    if (answer && answer !== result) return null;
+    answer = result;
+  }
+  return answer;
+}
 
 // The kind and sureness of a verdict, from a comment's first line, or null where the line holds none or quotes one
 // (">", as an answer to a verdict may open with it). "Not sure" is unsure.
@@ -62,7 +196,7 @@ export const tally = comments => tallyOf(comments.filter(c => c.writer).map(mark
 function markOf({ issue, at, body }) {
   const v = verdict(body);
   if (v) return { issue, at, v };
-  const answer = ANSWER.exec(String(body ?? ""))?.[1].toLowerCase();
+  const answer = answerOf(body);
   return answer ? { issue, at, answer } : null;
 }
 
