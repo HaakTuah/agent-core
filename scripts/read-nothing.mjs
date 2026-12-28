@@ -90,9 +90,9 @@ function npmUnread(tracked, root, read) {
 // Inventory has no bearing on licence coverage. Even malformed lists need the warning.
 // The actual sync supplies the committed scope, including any failure to establish it.
 export function licenceUnread(tracked, root = ".", read = () => null, cargo = tracked.some(f => CARGO_FILE.test(f))) {
-  const npm = npmUnread(tracked, root, read);
-  const rust = cargo ? "Cargo licences remain unchecked, even where the licence report lists locked rows" : null;
-  return [npm, rust].filter(Boolean).join(". ") || null;
+  const npmGap = npmUnread(tracked, root, read);
+  const cargoGap = cargo ? "Cargo licences remain unchecked, even where the licence report lists locked rows" : null;
+  return [npmGap, cargoGap].filter(Boolean).join(". ") || null;
 }
 
 // Where an npm lock stands alongside a gap, report partial coverage.
