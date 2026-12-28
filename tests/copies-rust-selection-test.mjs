@@ -4,6 +4,7 @@ import { coreText } from "../scripts/own-read.mjs";
 import { rustGap } from "../scripts/rust-source.mjs";
 import { scratchRepositories, tally } from "../scripts/scratch-core.mjs";
 import { write } from "../scripts/stage-helpers.mjs";
+import { NEW_GLOBS } from "../scripts/step-checks-moved.mjs";
 
 const { ok, done } = tally();
 const { fresh, git } = scratchRepositories("copies-selection-");
@@ -34,5 +35,18 @@ for (const missing of ["core/kinds/*.md", "core/kinds/game/*.md"]) {
   delete old.code;
   ok(completedKinds(old, withoutCode, "core/"), "the kinds writer alone leaves an omitted key alone");
   ok(matches(old), "the key merge can fill the missing optional code list");
+
+  const modules = { ...starter, prose: ["core/floor/*.md", "core/modules/*.md", ...old.prose.filter(p => p.startsWith("core/kinds/"))] };
+  const prose = [...modules.prose];
+  prose.splice(2, 0, ...NEW_GLOBS.map(g => JSON.parse(g)));
+  prose.splice(prose.indexOf("core/tasks/*.md") + 1, 0, missing);
+  const combined = { ...starter, prose };
+  ok(completedKinds(modules, combined, "core/") && !completedKinds({ ...modules, code: [":!src/"] }, combined, "core/"),
+    "both moves preserve an empty selection but cannot erase an exclusion");
+  delete modules.code;
+  ok(completedKinds(modules, combined, "core/"), "both moves can precede the key merge");
+  [prose[2], prose[3]] = [prose[3], prose[2]];
+  ok(starterRust(combined, "core/") && !completedKinds(modules, combined, "core/"),
+    "a reordered folder block is a starter but cannot prove the writer's change");
 }
 done("Rust selection and the kinds move");

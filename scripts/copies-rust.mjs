@@ -29,15 +29,20 @@ export function starterRust(config, copy) {
   return withOrWithoutKinds(prose.filter(spec => !kind(spec)));
 }
 
-// Step 870 inserts a missing kinds pattern immediately after tasks. Undo just
-// that insertion in a recognized starter to compare with the earlier config.
+// In a recognized starter, undo the writers' exact insertions in reverse order.
+// Step 870 adds the missing kinds pattern immediately after tasks.
 export function completedKinds(previous, current, copy) {
   const prose = [...current.prose], at = prose.indexOf(copy + "tasks/*.md") + 1;
   if (!at || ![copy + "kinds/*.md", copy + "kinds/game/*.md"].includes(prose[at])) return false;
   prose.splice(at, 1);
   // The later key merge can supply an omitted code list, never remove it.
   const before = current.code === undefined ? previous : { code: [], ...previous };
-  return isDeepStrictEqual(before, { ...current, prose });
+  const matches = () => isDeepStrictEqual(before, { ...current, prose });
+  if (matches()) return true;
+  // Step 450 may have supplied tasks in the same write (step-checks-moved.mjs).
+  const after = prose.indexOf(copy + "modules/*.md") + 1;
+  const folders = ["floor/topics", "roles", "roles/shared", "tasks", "tools"].map(dir => copy + dir + "/*.md");
+  return after > 0 && isDeepStrictEqual(prose.splice(after, folders.length), folders) && matches();
 }
 
 export function rustTracked(list, copy) {

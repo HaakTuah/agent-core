@@ -1,5 +1,5 @@
-// Step 870 fills either missing prose pattern. The next writer, step 941,
-// must prove the old Rust counts against that same partial config (#3392).
+// Step 870 fills either missing prose pattern, sometimes after 450 adds the
+// folders. Step 941 must prove the old counts against the original config (#3392).
 import { removeScratch, scratchRepositories, tally } from "../scripts/scratch-core.mjs";
 import { readJson, write } from "../scripts/stage-helpers.mjs";
 import { kitIn } from "../scripts/steps-kit.mjs";
@@ -10,6 +10,9 @@ const { env, git, run, tmp } = scratchRepositories("adopt-kinds-");
 const source = Array.from({ length: 10 }, (_, i) => `pub const ZONE_${i}_MAXIMUM: usize = ${i * 100};`).join("\n");
 const path = "checks/copies.json";
 for (const missing of ["core/kinds/*.md", "core/kinds/game/*.md"]) {
+  for (const modules of [false, true]) upgradePartial(missing, modules);
+}
+function upgradePartial(missing, modules) {
   const dir = kitIn(tmp)("partial", { private: true, packages: "." });
   const before = readJson(dir, path), baseline = before.baseline, empty = readJson(dir, baseline);
   const save = (file, data) => write(dir, file, JSON.stringify(data));
@@ -18,6 +21,7 @@ for (const missing of ["core/kinds/*.md", "core/kinds/game/*.md"]) {
   const commit = text => { git(dir, "add", "-A"); git(dir, "commit", "-qm", text); };
   const rejected = r => r.status === 1 && mended(r.out, { from: dir });
   before.prose = before.prose.filter(p => p !== missing);
+  if (modules) before.prose = ["core/floor/*.md", "core/modules/*.md", ...before.prose.filter(p => p.startsWith("core/kinds/"))];
   save(path, before);
   for (const file of ["left.rs", "right.rs"]) write(dir, file, source);
   commit("custom empty selection missing " + missing);
@@ -28,8 +32,9 @@ for (const missing of ["core/kinds/*.md", "core/kinds/game/*.md"]) {
     "a single kinds pattern leaves the empty code selection alone", initial.out);
   const first = upgrade(), after = readJson(dir, path), listed = readJson(dir, baseline);
   const counts = Object.values(listed.windows);
-  ok(first.status === 0 && after.prose.includes(missing) && listed.rust && counts.length && counts.every(n => n === 2),
-    "one write adds " + missing + " and lists the two old places", first.out);
+  ok(first.status === 0 && after.prose.includes("core/tasks/*.md") && after.prose.includes(missing) &&
+    listed.rust && counts.length && counts.every(n => n === 2),
+    "one write adds " + (modules ? "the folders and " : "") + missing + " and lists the two old places", first.out);
   commit("apply the kinds and Rust copies steps");
   const push = copies(), second = upgrade();
   ok(push.status === 0 && second.status === 0 && !git(dir, "status", "--porcelain") && /No step left/u.test(second.out),
