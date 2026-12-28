@@ -8,6 +8,9 @@ import { selectionRuns, strengthNamed } from "../scripts/step-checks-tests.mjs";
 import { doneLeads, notDone, STEPS } from "../scripts/steps.mjs";
 
 const { ok, done } = tally();
+ok(rowFor({ tests: false }).none === NO_TESTS, "an absent file list gives no Rust advice without test paths");
+ok(/no package-lock/u.test(rowFor({ code: ["a.ts"], tests: true, runner: "vitest" }).none),
+  "an omitted lock result gives Vitest no credit");
 const { fresh, git, env, run, tmp } = scratchRepositories("tool-advice-");
 const dir = fresh("project"), manifest = "core-manifest.md";
 const put = (f, text) => fs.writeFileSync(path.join(dir, f), text);
@@ -256,6 +259,11 @@ narrow(["absent/"]);
 ok(/no file.*Rust/u.test(gap()?.why), "a config that omits all code still names the Rust gap");
 narrow(["client.js"]);
 ok(gap()?.partial && retryRust().status === 0 && row() === earlier, "a narrower config and a previous command cannot hide Rust or replace that command");
+place(manifest, earlier.replace("node vendor/", "node ./vendor/"));
+const outside = gap();
+ok(outside?.partial && /shape.*"code".*outside.*"tests".*vendor\/core\/scripts\/strength-report/u.test(outside.why),
+  "a tool for omitted Rust sources also needs the code and test paths set correctly", outside?.why);
+place(manifest, earlier);
 place("checks/shape.json", "{broken");
 ok(/config.*Rust/iu.test(gap()?.why), "a broken config cannot give Stryker credit for Rust");
 narrow(["client.js"]);

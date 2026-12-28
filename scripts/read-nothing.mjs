@@ -30,7 +30,8 @@ import { licencePaths } from "./cargo-committed.mjs";
 import { trackedIn } from "./licence-locks.mjs";
 import { copyAmong } from "./core-path.mjs";
 import { shown } from "./reading.mjs";
-import { join, posix } from "node:path";
+import { join, posix, resolve } from "node:path";
+import { nodeEntry } from "./step-commands.mjs";
 import { LOCKFILE } from "./licence-scan.mjs";
 import { ownText } from "./own-read.mjs";
 import { readsNone, runnable } from "./bug-fails-first.mjs";
@@ -61,21 +62,30 @@ function shapeGap(manifest, root, { at, text, config }) {
   return null;
 }
 
+// Only Node's entry identifies the driver. A project tool can take the same
+// script as an argument. Compare paths lexically, without following links.
+function strykerFolder(root, command, copy) {
+  if (command?.[0] !== "node") return null;
+  const entry = nodeEntry(command, 1), driver = `${copy}scripts/stryker.mjs`;
+  if (typeof entry !== "number" || resolve(root, command[entry]) !== resolve(root, driver)) return null;
+  return folderOf([driver, ...command.slice(entry + 1)]);
+}
+
 // Rust can join after setup or outside the configured paths. A project tool
 // can support it independently. The list and the core's Stryker command cannot.
-function rustAdvice(root, manifest, tool, folder) {
-  const copy = copyOf(root);
+function rustAdvice(root, manifest, tool, copy, stryker) {
   const listed = tool.none !== undefined && fillable(manifest);
-  const stryker = folder && tool.command[0] === "node" && tool.command[1] === `${copy}scripts/stryker.mjs`;
   if (!(listed || stryker) || !rustPaths(root).size) return "";
   const gap = stryker ? "Stryker does not measure Rust test strength" : "The core lists no Rust mutation tool";
-  return `${gap}. Review changed Rust lines separately or name a project mutation tool that covers them and writes the report described in \`${copy}scripts/strength-report.mjs\``;
+  return `${gap}. Review changed Rust lines separately. To measure them, include the Rust sources in the shape config under "code" outside "tests" and name a project mutation tool that covers them and writes the report described in \`${copy}scripts/strength-report.mjs\``;
 }
 
 function strengthGap(manifest, root, read, { at, text, config }) {
   const tool = toolOf(manifest);
   if (tool === null) return { why: "the manifest names no *mutation tool*" };
-  const folder = folderOf(tool.command), rust = rustAdvice(root, manifest, tool, folder);
+  const copy = copyOf(root), stryker = strykerFolder(root, tool.command, copy);
+  const rust = rustAdvice(root, manifest, tool, copy, stryker);
+  const folder = rust && stryker ? stryker : folderOf(tool.command);
   const missing = why => ({ why: rust ? `${why}. ${rust}` : why });
   if (tool.none !== undefined) return missing("the manifest's *mutation tool* is `none`");
   if (folder && read(`${folder}/package-lock.json`) === null) return missing(`the manifest's *mutation tool* runs Stryker from \`${folder}\`, which holds no lock file to install it from, so no job installs it and the check says it did not measure`);

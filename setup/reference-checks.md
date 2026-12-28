@@ -174,12 +174,13 @@ without `noise`, `target`, `mode` or `grown`.
   base. `strength.mjs` runs the manifest's *mutation tool* on changed lines and reports how many
   faults the tests caught. After a whole run at audit writes the baseline beside the shape check's,
   an unlisted survivor fails. With no tool, the check says it read no report and measured nothing.
-  A project tool can supply the format in `strength-report.mjs`.
+  A project tool can supply the format in `strength-report.mjs`. Only files under "code"
+  outside "tests" in the shape config can supply changed lines.
   - `stryker.mjs` runs Stryker from the project's lock (here, in `tests/mutation/`) for JavaScript
     and TypeScript. Use `--runner vitest` for Vitest. Only tests run by Node support the audit's
     `--every` option, which names each test that caught a fault on a completed run.
-  - The core lists no Rust mutation tool. The kit cannot tell from file paths whether inline
-    or documentation tests exist. Sync reports the gap even when Stryker covers other code.
+  - The core lists no Rust mutation tool. Paths alone cannot identify inline or documentation
+    tests. Sync reports the Rust gap even when the core's Stryker command covers other code.
 - **What the tests cost** (`tasks/tests.md`, `tasks/test-runs.md`, `tasks/test-writing.md`): `select.mjs`, a step of the same job before the tests, with
   `SELECT_BASE` set to the pull request's base, selects the tests the change can reach and always includes the
   project's proof. Pull requests, including reruns without a base, need a complete checkout. A tracked path
