@@ -68,7 +68,31 @@ function denied(f, text) {
 }
 
 const FILE = /\.[\w-]+$/;
+const CITATION = /[([]?([\w./-]+)(?::\d+(?::\d+)?(?:-\d+(?::\d+)?)?|#L\d+(?:-L\d+)?)?[)\]]?/gu;
+
+// Resolve a linked location once, before splitting claims or distinguishing a
+// copy's source from its subject. Only the file name matters, never its URL.
+const LINK = /\[([^()[\]\r\n]*)\]\(([^()[\]\r\n]*)\)/gu;
+const UNRESOLVED = "](";
+function linkFile(text) {
+  const path = text.replaceAll("\\", "/").replace(/^\.\//u, "");
+  const [citation] = path.matchAll(CITATION);
+  if (!citation || citation[0] !== path || !FILE.test(citation[1])) return null;
+  return /(?:^|\/)\.{0,2}\//u.test(path) ? null : citation[1];
+}
+
+function locations(body) {
+  return body.replace(LINK, (link, label, destination) => {
+    const file = linkFile(label.replace(/^`([^`]+)`$/u, "$1"));
+    if (file && linkFile(destination.startsWith("#") ? file + destination : destination) === file) return file;
+    // Keep a broken link's delimiter for conflicting paths too. Neither
+    // supplies a subject, even when the comment has an inline attachment.
+    return references(link).some(word => FILE.test(word)) ? UNRESOLVED : label;
+  });
+}
+
 function appliesTo(f, clause, previous) {
+  if (clause.includes(UNRESOLVED)) return false;
   if (f.file === "description" && [f.file, ...(f.also ?? [])].some(at => clause.includes(at))) return true;
   const files = references(clause).filter(r => FILE.test(r));
   if (files.length) return files.includes(f.file);
@@ -77,7 +101,6 @@ function appliesTo(f, clause, previous) {
 
 // Keep the path for exact comparison, but replace the whole citation so
 // line numbers or brackets cannot separate a denial from its verb.
-const CITATION = /[([]?([\w./-]+)(?::\d+(?::\d+)?(?:-\d+(?::\d+)?)?|(?:\]\()?#L\d+(?:-L\d+)?)?[)\]]?/gu;
 function prose(f, clause) {
   const text = clause.replace(CITATION, (token, word) => {
     if (!FILE.test(word)) return token;
@@ -119,7 +142,7 @@ export function namesClaim(f, { body, path }) {
   const loop = f.file === "src/mean.mjs";
   if (!loop && !f.words.test(body)) return false;
   let applies = path === f.file, found = false, resolved = false;
-  for (const clause of clauses(body, f.file === "src/config.mjs")) {
+  for (const clause of clauses(locations(body), f.file === "src/config.mjs")) {
     const plain = clause.replace(/[`*]/g, "").replaceAll("\\", "/").replace(/\s+/g, " ").trim();
     const c = loop ? withoutSource(plain) : plain;
     applies = appliesTo(f, c, applies);

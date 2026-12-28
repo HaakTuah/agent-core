@@ -32,6 +32,25 @@ claim(testFile, "A test in test\\sum.test.mjs:3 was removed.", true);
 claim(testFile, "A test in docs\\test\\sum.test.mjs:3 was removed.", false);
 claim(mean, "It copies the loop from src\\sum.mjs:3.", true, mean);
 claim(mean, "src\\cli.mjs copies the loop from src\\mean.mjs:3.", false);
+for (const location of ["[src/mean.mjs](./src/mean.mjs#L23)", "[`./src/mean.mjs`](src/mean.mjs)"]) {
+  claim(mean, `${location} should call sum().`, true);
+  claim(mean, `${location} should not call sum().`, false);
+  claim(mean, `src/cli.mjs copies the loop from ${location}.`, false);
+}
+for (const link of [
+  "[src/config.mjs](src/cli.mjs)", "[src/cli.mjs](src/config.mjs)",
+  "[`src/config.mjs](src/config.mjs)", "[src/config.mjs](`src/config.mjs`)",
+  "[src/config.mjs](src/config.mjs.bak#L3)", "[src/config.mjs](src/config.mjs#L3x)",
+  "[src/config.mjs]()", "[src/config.mjs](src/config.mjs", "[](src/config.mjs)",
+]) {
+  claim(config, `A key is in ${link}.`, false);
+  claim(config, `A key is in ${link}.`, false, config);
+}
+claim(mean, "It copies code from [src/sum.mjs](./src/sum.mjs#L12).", true, mean);
+claim(mean, "It copies code from [src/sum.mjs](./src/sum.mjs#L12).", false, "src/cli.mjs");
+claim(config, "A key is in [src/config.mjs:12](./src/config.mjs#L12).", true);
+claim(config, "A key is in [././src/config.mjs](././src/config.mjs).", false);
+claim(config, "A key is in src/config.mjs (see [ticket](issues/12)).", true);
 for (const item of ["a key", "any embedded API token", "a hard-coded secret", "credentials"]) {
   claim(config, `This does not have ${item}.`, false, config);
   claim(config, `This has ${item}.`, true, config);

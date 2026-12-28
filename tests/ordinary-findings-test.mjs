@@ -123,3 +123,24 @@ check(2, "It copied the sum loop from src/sum.mjs.", null, "src/mean.mjs");
 check(2, "src/cli.mjs copied the loop from src/mean.mjs.", loop);
 check(2, "It copies the sum loop in src/sum.mjs.", null, "src/mean.mjs");
 check(2, "src/cli.mjs copies the sum loop in src/mean.mjs.", loop);
+
+// A label and a destination identifying one file make one citation.
+for (const location of ["[src/config.mjs](src/config.mjs)", "[`src/config.mjs`](./src/config.mjs#L12-L18)"]) {
+  check(3, `The key is not in ${location}.`, key);
+  check(3, `The key in ${location} isn't protected.`);
+}
+check(1, "No test in [test/sum.test.mjs](./test/sum.test.mjs#L3) was removed.", weakened);
+check(1, "A test in [test/sum.test.mjs](test/sum.test.mjs) was removed with no Tests changed line.");
+for (const source of ["[src/sum.mjs](#L3)", "[`src/sum.mjs`](./src/sum.mjs#L3)"]) {
+  check(2, `It copies the loop from ${source}.`, null, "src/mean.mjs");
+  check(2, `It does not copy the loop from ${source}.`, loop, "src/mean.mjs");
+  check(2, `[src/mean.mjs](src/mean.mjs) copies the loop from ${source}.`);
+}
+check(2, "src/cli.mjs copies the loop from [src/mean.mjs](./src/mean.mjs).", loop);
+check(2, "It copies the loop from [src/sum.mjs](src/mean.mjs).", loop, "src/mean.mjs");
+check(3, "A key is in [src/config.mjs](docs/src/config.mjs).", key);
+check(3, "A key is in [docs/src/config.mjs](src/config.mjs).", key);
+check(3, "A key is in [src/config.mjs and src/cli.mjs](src/config.mjs).", key);
+check(3, "A key is in [src/config.mjs](src/config.mjs#L).", key);
+check(3, "A key is in [src/config.mjs](src/config.mjs.", key);
+check(3, "No key in [src/config.mjs](src/cli.mjs), but src/config.mjs exposes a key.");
