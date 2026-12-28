@@ -1,0 +1,119 @@
+// #278 points 2 and 3. A lock can stand unchanged while Cargo picks different sources.
+import { check } from "../scripts/licences.mjs";
+import { write, LOCK } from "../scripts/licence-scan-stage.mjs";
+import { scratchRepositories, tally } from "../scripts/scratch-core.mjs";
+import { CORE } from "../scripts/core-address.mjs";
+import { BLOB_MAX } from "../scripts/blobs.mjs";
+import { readNothing } from "../scripts/read-nothing.mjs";
+import { ownFiles } from "../scripts/own-files.mjs";
+
+const { ok, done } = tally();
+const { fresh, git } = scratchRepositories("cargo-config-");
+const root = fresh("project");
+const manifest = "Core: " + CORE + " at " + "a".repeat(40) + ", copied whole under vendor/core/\n";
+const gap = dir => readNothing(dir, manifest, ownFiles(dir).read).find(row => row.script === "scripts/licences.mjs");
+const put = (file, text) => write(file, text)(root);
+const commit = why => { git(root, "add", "-A"); git(root, "commit", "-qm", why); };
+const config = { ships: [], lockfiles: ["package-lock.json"] };
+const report = (base = null) => check(config, root, base, config);
+const cargo = result => result.reports.filter(line => line.startsWith("Cargo ")).join("\n");
+const modern = ".cargo/config.toml", legacy = ".cargo/config";
+put("licences.json", JSON.stringify(config));
+put("core-manifest.md", manifest);
+put("vendor/core/README.md", "initial copy");
+LOCK("MIT")(root);
+put(modern, '[alias]\ntry = "build --config outside.toml"');
+put("native.rs", "");
+commit("no Cargo lists");
+const before = report();
+ok(!before.failures.length && !before.reports.length && !gap(root), "a config or Rust source alone starts no Cargo checks");
+
+const list = "native/Cargo.lock";
+put(list, "opaque");
+put(legacy, 'paths = ["../private-marker"]');
+put("native/.cargo/config.toml", [
+  '[source."crates-io"]', '"replace-with" = "private-marker"', "[source.local]", 'directory = "target/private-marker"',
+].join("\n"));
+commit("overrides without any change to npm");
+const mixed = report("HEAD^");
+ok(!mixed.failures.length && mixed.summary === before.summary.replace("0 failing", mixed.reports.length + " reported; 0 failing") &&
+  /path overrides/u.test(cargo(mixed)) && /nested.*source replacement.*directory/u.test(cargo(mixed)),
+  "lock alone, nested replacement and path override get a review with npm still checked", JSON.stringify(mixed));
+ok(/config takes precedence over config\.toml/u.test(cargo(mixed)) && !/command aliases/u.test(cargo(mixed)),
+  "the legacy config shadows the other in its own directory", cargo(mixed));
+ok(/unverified/u.test(cargo(mixed)) && /CARGO_HOME/u.test(cargo(mixed)) && /--config/u.test(cargo(mixed)) &&
+  /build-writable/u.test(cargo(mixed)) && !/private-marker/u.test(cargo(mixed)), "outside and mutable settings still need proof, and no setting value is printed", cargo(mixed));
+
+put("core-manifest.md", manifest.replace("a".repeat(40), "b".repeat(40)));
+put("vendor/core/README.md", "updated copy");
+commit("a sync alone");
+const sync = report("HEAD^");
+ok(!sync.failures.length && cargo(sync) === cargo(mixed), "the same review after taking a copy, with nothing new failing");
+const partial = gap(root);
+ok(partial?.partial && partial.check === "vendor/core/scripts/licences.mjs" && /source replacement/u.test(partial.why) && !/private-marker/u.test(partial.why),
+  "a sync keeps npm credit separate from the unverified Cargo source", partial?.why);
+put(legacy, "");
+git(root, "update-index", "--force-remove", list, legacy);
+ok(cargo(report()) === cargo(mixed), "index deletions and a worktree edit cannot hide the committed list or override");
+git(root, "replace", git(root, "rev-parse", "HEAD:" + legacy), git(root, "rev-parse", "HEAD:" + modern));
+ok(cargo(report()) === cargo(mixed), "Git replacement objects cannot hide a path override");
+
+const risks = [
+  ['[patch.crates-io]\ncrate = { git = "private-marker" }', "patch overrides, Git source"],
+  ['patch.other.crate.path = "../../private-marker"', "patch overrides, local path"],
+  ['[registries.private-marker]\nindex = "private-marker"', "registry"],
+  ['include = ["../../private-marker.toml"]', "include"],
+  ['[env]\nPRIVATE = "private-marker"', "environment"],
+  ['[build]\nrustc-wrapper = "private-marker"', "build"],
+  ['[credential-alias]\nprivate-marker = ["private-marker"]', "credential"],
+  ['[alias]\ntry = "build --config private-marker"', "command aliases"],
+  ['[unknown]\n"__proto__" = "<private-marker>"', "unsupported"],
+  ['[source]\nmalformed = 2.0', "source"],
+  ['[source.mirror]\ngit = "private-marker"', "Git source"],
+  ['[term]\ncolor = 999999999', "unsupported"],
+  ['[source\n', "TOML"],
+  ['paths = []\npaths = []', "TOML"],
+  ["#" + "x".repeat(BLOB_MAX), "unread"],
+  [Buffer.from([35, 0, 10]), "unread"],
+  [Buffer.from([35, 255, 10]), "unread"],
+];
+const cases = fresh("cases");
+write("Cargo.toml", "not parsed")(cases);
+const current = () => check({ ships: [] }, cases);
+git(cases, "add", "-A");
+git(cases, "commit", "-qm", "manifest alone");
+ok(/unverified/u.test(cargo(current())), "even the absence of a config does not prove the effective sources");
+const onlyLists = cargo(current());
+for (const cosmetic of ["", '[term]\ncolor = "auto"']) {
+  write(modern, cosmetic)(cases);
+  git(cases, "add", "-A");
+  git(cases, "commit", "-qm", "no source change");
+  ok(cargo(current()) === onlyLists, "an empty or display-only config adds no source finding");
+}
+for (const [text, issue] of risks) {
+  write(modern, text)(cases);
+  git(cases, "add", "-A");
+  git(cases, "commit", "-qm", issue);
+  const result = current(), note = cargo(result);
+  ok(!result.failures.length && note.split("\n").some(s => s.includes("needs review for") && s.includes(issue)) &&
+    !/private-marker/u.test(note) && note.split("\n").every(s => s.includes("Mend: ")),
+    "a committed setting or unread input stays visible with a remedy and no value (" + issue + ")", JSON.stringify(result));
+}
+const unread = gap(cases);
+ok(unread && !unread.partial && /unread settings/u.test(unread.why), "the sync names unread settings with no package credit", unread?.why);
+const id = git(cases, "rev-parse", "HEAD:" + modern);
+for (const file of [legacy, "nested/.cargo"]) git(cases, "update-index", "--add", "--cacheinfo", "120000," + id + "," + file);
+git(cases, "commit", "-qm", "links in place of settings");
+const links = cargo(current());
+ok(/root path is unread.*link/u.test(links) && /nested path is unread.*link/u.test(links), "a link in place of the folder or file is never read as a plain config");
+const many = fresh("many");
+write("cargo.Toml", "")(many);
+write(".CARGO/CONFIG.toml", "alias = {}")(many);
+git(many, "add", "-A");
+git(many, "commit", "-qm", "case aliases");
+ok(/path alias/u.test(cargo(check({ ships: [] }, many))), "review ambiguous spellings even where a platform would ignore them");
+for (let n = 0; n < 129; n++) write(n + "/" + modern, "")(many);
+git(many, "add", "-A");
+git(many, "commit", "-qm", "more than the bounded list");
+ok(/coverage is incomplete.*Mend: .*128/u.test(cargo(check({ ships: [] }, many))), "a truncated settings inventory is never a clean report");
+done("Cargo configuration coverage");

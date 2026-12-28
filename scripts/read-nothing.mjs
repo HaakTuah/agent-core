@@ -6,7 +6,8 @@
 // manifest names no mutation tool, or `none`, or Stryker from a folder that holds no lock file to install it from
 // (mutation-tools.mjs, folderOf), or the shape check's config, whose files it measures, is missing or names none it
 // measures (measuredCode, its own lister); and the licence check (licences.mjs), where packages stand in a package.json
-// with no lock file, a yarn.lock or a pnpm-lock.yaml, which it does not read (#1351); and the run of a bug's test on its
+// with no lock file, a yarn.lock or a pnpm-lock.yaml, which it does not read (#1351), or Cargo sources remain
+// unverified even after reading project settings; and the run of a bug's test on its
 // base (bug-fails-first.mjs), where package.json's test script names a runner other than node, whose tests it does not
 // run, or the shape check's config names under "tests" no file of those it runs (NODE_RUNS; #1807), or the manifest's
 // row *test system* names a system other than Linux, where its job runs (#2265, point 5); and the type check
@@ -24,6 +25,7 @@ import { folderOf } from "./mutation-tools.mjs";
 import { codeListed, offBy, parseConfig, where } from "./shape.mjs";
 import { measuredCode, toolOf } from "./strength.mjs";
 import { trackedIn } from "./licence-locks.mjs";
+import { cargoConfig } from "./cargo-config.mjs";
 import { copyAmong } from "./core-path.mjs";
 import { shown } from "./reading.mjs";
 import { join, posix } from "node:path";
@@ -93,7 +95,9 @@ export function licenceUnread(tracked, root = ".", read = () => null) {
 export const licenceReads = (tracked, root = ".") => { const copy = copyAmong(tracked, root); return tracked.some(f => LOCKFILE.test(f) && !f.split("/").includes("node_modules") && !(copy !== null && f.startsWith(copy))); };
 const licenceWhy = root => {
   const tracked = trackedIn(root), read = f => ownText(join(root, f), { root });
-  return tracked === null ? null : licenceUnread(tracked, root, read);
+  const packages = tracked === null ? null : licenceUnread(tracked, root, read);
+  // Settings can expose a source gap. Only the package reader earns coverage.
+  return [packages, cargoConfig(root, tracked).gap].filter(Boolean).join(". ") || null;
 };
 
 // The shape check's config as the checks here read it, of the manifest's text `manifest`: { at, text, config }, `text`

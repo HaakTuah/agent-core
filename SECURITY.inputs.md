@@ -601,6 +601,13 @@
      characters for `owner/name`, 16 digits and a positive safe integer for the PR number, 255 UTF-8 bytes for the
      branch, 5 pages of up to 100 runs, 100 selected runs and 5 pages of up to 100 jobs per run, 4 MiB per response,
      200 JSON nesting levels, 30 seconds shared across all requests. hostile tests: `tests/ci-observations-test.mjs`.
+   - Cargo source settings (`scripts/cargo-config.mjs`). The licence check reports candidate
+     `.cargo/config` and `.cargo/config.toml` settings in the Git commit with Cargo lists.
+     It follows no links or directives and reports no setting values. It cannot determine
+     effective settings, actual build inputs or registry authenticity.
+     limits: 10 s per Git call, 64 MiB per listing, 128 configuration paths,
+     1 MiB per UTF-8 blob, 4 MiB per batch including headers. Unread inputs stay visible.
+     hostile tests: `tests/cargo-config-test.mjs`.
    - a project's build, package and workflow files: read by the licence, exact-versions, NuGet, workflow and agent-tools
      checks and the reader of where the tests run (`scripts/licences.mjs`, `scripts/exact-versions.mjs`,
      `scripts/nuget.mjs`, `scripts/workflows.mjs`, `scripts/agent-tools.mjs`, `scripts/runners.mjs`), the reader of a
