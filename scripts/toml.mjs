@@ -24,6 +24,16 @@ const put = (table, key, value) => Object.defineProperty(table, key, { value, en
 export class TomlUnreached extends Error {}
 
 export function parseToml(text) {
+  return bounded(plain(rawToml(text)));
+}
+
+// Readers of typed fields must distinguish a quoted value from a date, float or large integer.
+// The parser returns integers as BigInt so even an integral float stays distinct.
+export function typedToml(text) {
+  return bounded(rawToml(text));
+}
+
+function rawToml(text) {
   if (unreached("smol-toml")) throw new TomlUnreached(notInstalled("smol-toml"));
   // (a CRLF line end is read as LF, inside a string of several lines too, as the reader before the package read it;
   // where a CR stands alone anywhere, the text is left as it is, for the package to refuse: "\r\r\n" never becomes CRLF)
@@ -37,10 +47,13 @@ export function parseToml(text) {
     const what = e.message.split("\n")[0].replace(/^Invalid TOML document: /u, "");
     throw parseFault(/excessively nested/u.test(what) ? `a value nests deeper than ${DEEPEST}` : what, s, { line: e.line, col: e.column });
   }
-  const root = plain(read);
+  return read;
+}
+
+function bounded(read) {
   // (the package counts its depth its own way: the whole is counted once more, as guards.mjs counts JSON)
-  if (tooDeep(root)) throw new SyntaxError(`the file nests deeper than ${DEEPEST} tables and arrays`);
-  return root;
+  if (tooDeep(read)) throw new SyntaxError(`the file nests deeper than ${DEEPEST} tables and arrays`);
+  return read;
 }
 
 // Where a multi-line basic string's line-ending backslash runs into a closing """ that holds one or two quotes of the
