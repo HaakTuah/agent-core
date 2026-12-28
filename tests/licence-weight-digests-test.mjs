@@ -158,7 +158,7 @@ for (const digest of [hash(bytes), ` SHA256:${hash(bytes).toUpperCase()} `, hash
   ok(f.some(m => m.includes("Old model: a model's weights name one exact version")), "an unused base audit grants no standing to missing model pins", asOutput(f));
   ok(refused(f), "a file the base config never used as an audit gives no standing", asOutput(f));
 }
-{
+for (const symlinks of [false, true]) {
   // Exercise the CLI's configAt -> check path with real base trees, including where the checkout cannot make links.
   let same, changed, missing, cyclic;
   const f = run(dir => {
@@ -173,7 +173,13 @@ for (const digest of [hash(bytes), ` SHA256:${hash(bytes).toUpperCase()} `, hash
       return git(["write-tree"]);
     };
     const base = linked("settings.json"), cycle = linked("licences.json");
-    git(["add", "-A"]); // restore the project's actual index before checking it against the saved trees
+    const mode = `core.symlinks=${symlinks}`;
+    // With symlinks disabled, git add can retain the link mode (#3420).
+    git(["-c", mode, "read-tree", "HEAD"]);
+    const staged = git(["ls-files", "--stage", "--", "licences.json", "settings.json"]);
+    ok(staged === `100644 ${id} 0\tlicences.json`, `${mode} restores only the original regular config`, staged);
+    const links = [base, cycle].map(tree => git(["ls-tree", tree, "--", "licences.json"]));
+    ok(links.every(row => row.startsWith("120000 ")), `${mode} keeps both saved config links`, links.join("\n"));
     missing = compare(absent);
     cyclic = compare(cycle);
     same = compare(base);
