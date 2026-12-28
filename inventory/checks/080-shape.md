@@ -2,7 +2,7 @@
   `scripts/shape-input.mjs`, `tests/shape-input-test.mjs`, `scripts/shape-python.mjs`, `scripts/csharp-tree.mjs`, `scripts/csharp-text.mjs`, `scripts/javascript-functions.mjs`,
   `scripts/python-tree.mjs`, `scripts/rust-functions.mjs`, `tests/shape-readers-rust-test.mjs`, `tests/shape-rust-baseline-test.mjs`, `scripts/tree-walk.mjs`, `scripts/dose.mjs`, `scripts/dose-history.mjs`, `scripts/audit-record.mjs`, `scripts/revision.mjs`, `scripts/git-entry.mjs`, `tests/revision-test.mjs`, `tests/git-guard-test.mjs`, `scripts/wait.mjs`, `.github/shape.json`,
   `.github/shape-baseline.json`, `tests/readers-test.mjs`, `tests/shape-length-test.mjs`,
-  `scripts/rust-source.mjs`, `tests/rust-source-test.mjs`. The check warns about changed long functions
+  `scripts/rust-source.mjs`, `tests/rust-source-test.mjs`, `tests/shape-rust-paths-test.mjs`. The check warns about changed long functions
   and reports Rust paths it cannot measure. The selector requests a whole run for Rust paths.
   The Rust grammar reads source functions only. On both Rust samples from #487 it matched the hand counts of
   functions, lines and branches (11/72/19 and 19/162/34). It misses some valid syntax, including a borrow of a
