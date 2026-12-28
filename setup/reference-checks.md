@@ -38,6 +38,7 @@ For the part each check plays, see [what each check leaves out](../README.md#wha
   tool or what ships.
 - **Rust copies.** With the starter's empty `code` list and its rule-file selection,
   the copies check reads tracked `.rs` files outside the core, including tests.
+  The starter counts a linked source once and only if its target is in that selection.
   It compares text in windows of eight significant lines and at least 240 characters.
   A new exact copy fails. A match after replacing names and numbers is for review.
   This needs no compiler and makes no claim about Rust syntax or macro expansion.

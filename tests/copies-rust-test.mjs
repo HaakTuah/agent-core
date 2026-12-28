@@ -94,6 +94,15 @@ if (process.platform !== "win32") {
   ok(r.status === 0 && /Rust.*3 of 6.*alias\.rs.*core-link\.rs.*outside\.rs/u.test(r.out),
     "links into the core or outside the project are skipped and a physical source counts once", r.out);
   for (const name of Object.keys(links)) fs.unlinkSync(path.join(dir, name));
+  put(".gitignore", "/ignored.rs\n");
+  put("ignored.rs", shipping);
+  fs.symlinkSync("ignored.rs", path.join(dir, "linked.rs"));
+  r = staged();
+  ok(r.status === 0 && /Rust.*3 of 4.*linked\.rs/u.test(r.out) && !/new copy:/u.test(r.out),
+    "a tracked alias cannot pull ignored Rust text into the starter", r.out);
+  fs.unlinkSync(path.join(dir, "linked.rs"));
+  fs.unlinkSync(path.join(dir, "ignored.rs"));
+  fs.unlinkSync(path.join(dir, ".gitignore"));
   const unusual = "line\nbreak.rs";
   put(unusual, shipping.replaceAll("charge", "total"));
   r = staged();
@@ -248,7 +257,10 @@ ok(!notDone(dir, step).length && state().rust === true, "the stage's mend comple
 stage.after(dir);
 ok(JSON.stringify(shape()) === JSON.stringify(before), "stage cleanup restores the original shape selection");
 
-const { rustAllowance, rustCoverage, starterRust } = await import("../scripts/copies-rust.mjs");
+const { rustAllowance, rustCoverage, rustPlace, starterRust } = await import("../scripts/copies-rust.mjs");
+const target = rustPlace(f => f === "alias.rs" ? source : "ignored.rs", [source, "alias.rs"]);
+ok(target("alias.rs") === source && target("other.rs") === null,
+  "only a Rust alias whose physical target is selected can supply code");
 const unknown = rustCoverage(path.join(dir, "missing"), "core/", new Set());
 ok(/coverage unknown/u.test(unknown) && !unknown.includes(tmp), "a failed listing discloses uncertainty without a machine's path", unknown);
 const { rustListing, rustSource } = await import("../scripts/rust-files.mjs");

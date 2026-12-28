@@ -29,11 +29,15 @@ export function rustTracked(list, copy) {
   return list(["."]).filter(f => rustSource(f) && !underCopy(f, copy));
 }
 
-// A tracked alias can point back into the core.
-export const rustPlace = (place, copy) => file => {
-  const real = place(file);
-  return real !== null && underCopy(real, copy) ? null : real;
-};
+// A tracked alias can point into the core or to an ignored file. Check the
+// physical target against the same selection before comparing any text.
+export function rustPlace(place, files) {
+  const tracked = new Set(files);
+  return file => {
+    const real = place(file);
+    return tracked.has(real) ? real : null;
+  };
+}
 
 // Git's candidates include untracked files outside ignored folders. Reject a
 // partial result or a warning without passing private diagnostic text through.

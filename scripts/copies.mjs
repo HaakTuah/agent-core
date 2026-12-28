@@ -18,7 +18,8 @@
 // and a project may hold copies in them from before. Nothing locks a project (core-changes/projects.md of the core): until the
 // baseline lists it, a copy in one of those files that the pull request's base held, in as many places, is noted and
 // fails nothing, as is every such copy where there is no base to read against (a push to main); one the base did not
-// hold fails. --tools lists them, and against the base the baseline may grow by those alone.
+// hold fails. --tools lists those copies alone. The starter's empty code list now reads tracked Rust
+// sources. --rust may list their old windows once, proved against the pull request's base (#3392).
 //
 // Last line: yes
 // Done: refuse disallowed new copies, newly repeated values, and changes that weaken the baseline or file coverage.
@@ -500,7 +501,7 @@ function toolCopiesAt(commit) {
 // The starter's empty selection takes tracked Rust sources outside the copy.
 // Leave explicit Git choices alone. Name gaps against the larger discovery set.
 const selected = starter ? rustTracked(ls, CORE) : ls(CODE_SPECS);
-const CODE_FILES = once(selected, starter ? rustPlace(placeHere(CODE), CORE) : placeHere(CODE));
+const CODE_FILES = once(selected, starter ? rustPlace(placeHere(CODE), selected) : placeHere(CODE));
 const readSources = new Set();
 const readCode = f => {
   const text = ownText(f, { bound: CODE });
@@ -606,7 +607,7 @@ const { list: lsBase, close: closeBase } = listingAt(baseCommit);
 // Apply the same file and run bounds, and count links to one place only once.
 function rustWindowsAt(commit, place, copy) {
   const read = readAt(commit, place, { bound: CODE });
-  const files = once(rustTracked(lsBase, copy), rustPlace(place, copy));
+  const tracked = rustTracked(lsBase, copy), files = once(tracked, rustPlace(place, tracked));
   let left = TOTAL;
   return byCode(files, f => {
     const size = place.size(place(f));
