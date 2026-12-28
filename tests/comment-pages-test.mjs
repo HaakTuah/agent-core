@@ -105,6 +105,17 @@ const expected = { comments: comments.length, verdicts: { "sure no": 1, "unsure 
 assert.deepEqual(records.tally(comments), expected);
 assert.equal(paged, records.print(expected, repo));
 
+// A wrapped reminder on page one cannot offset a real answer on page two.
+const heading = "Record of the owner's answer:\nThe stand-in's verdict missed.";
+const reminder = "Please record\nthis answer\nlater:\n\nThe stand-in's verdict matched.";
+const wrapped = records.recordOf(repo, owner, false, (route, jq, keep) => readPages(route, page =>
+  page.endsWith("page=1") ? [first[1], ...Array(99).fill(["1", at, "o", reminder])] : [
+    ["1", at, "O", heading], ["1", at, "other", heading],
+    ["1", at, "o", `The stand-in's verdict matched. ${heading}`],
+  ], keep));
+assert.equal(wrapped, "The stand-in's record in o/r, from 103 comments:\n  verdicts on ideas: 1 (unsure yes 1)\n"
+  + "  the owner's answers marked: 1, matched 0 (unsure: 0 of 1)");
+
 const bot = { login: CODEX, type: "Bot" };
 const find = { user: bot, body: "<!-- codex-security-review-finding:v1 -->\n![P1 Badge]\nRule: core/tasks/x.md: One" };
 const review = { user: { login: "O" }, body: "Code review: read\nRule: tasks/x.md: Two" };

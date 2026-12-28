@@ -30,7 +30,7 @@ export const VERDICT = /stand-in['’]s verdict(?:,? updated)?\**\s*(?:[:(]\s*)?
 
 // Reports can follow an attribution or another sentence. Read assertions in visible prose,
 // not a quoted example, a question or a choice of outcomes. Conflicting reports decide nothing.
-const INTRO = /^(?:(?:the )?(?:owner['’]s )?answer(?: was (?:yes|no|later))?|correction|the owner (?:confirmed|answered)):\s*/iu;
+const INTRO = /\b(?:answer(?: was (?:yes|no|later))?|result|correction|owner (?:confirmed|answered|said (?:yes|no|later)))$/iu;
 // Use the same list as labels.mjs (which itself imports verdict). A listed
 // attribution can precede an answer label, or a reminder still to be ignored.
 let openers;
@@ -40,7 +40,10 @@ function assertionOf(text) {
   openers ??= new Set(parseBounded(coreText("scripts/labels.json")).openers.map(s => s.toLowerCase()));
   const lead = text.slice(0, colon).toLowerCase().replace(/, on #\d+$/u, "").replaceAll("’", "'");
   const rest = openers.has(lead) ? text.slice(colon + 1).trimStart() : text;
-  return rest.replace(INTRO, "");
+  const end = rest.indexOf(":");
+  if (end < 0 || ANSWER.test(rest)) return rest;
+  const heading = rest.slice(0, end);
+  return INTRO.test(heading) && !request(heading) ? rest.slice(end + 1).trimStart() : rest;
 }
 const ANSWER = /^[*_]{0,2}(?:the )?stand-in['’]s verdict (matched|missed)\b/iu;
 const CONTINUATION = /^(?:and|or|but)\s+(?:(?:it|(?:the )?stand-in['’]s verdict)\s+)?(matched|missed)\b/iu;
@@ -64,50 +67,73 @@ function reportIn(sentence, following = "") {
   return result;
 }
 
-// A prompt covers the following paragraph or list, including blanks between items.
-// A line that already reports an outcome can wrap in the middle of its explanation.
-function startsPrompt(line) {
-  const sentence = line.split(/(?<=[.!?;])\s+/u).at(-1);
-  if (ANSWER.test(assertionOf(sentence))) return false;
-  if (/\b(?:examples?:|whether:?)[*_]*$/iu.test(sentence)) return true;
-  // Only an unfinished condition or request governs the next line. A colon
-  // after an ordinary heading or statement can still precede a real report.
-  return /(?:^|[:,]\s*)(?:if|when|once|please|record|say|write)\b/iu.test(sentence) && !/[.!?;]$/u.test(sentence);
+// A heading and its soft wraps form one sentence. Look for the request or
+// condition itself. An attribution, a polite opening or a past event alone
+// does not establish that the result is still pending.
+function request(text) {
+  if (/\bexamples?\b/iu.test(text)) return true;
+  return text.split(/[:,]\s*/u).some(clause =>
+    /^(?:if\b|(?:when|once) (?:the )?owner (?!was\b)\w+s\b)/iu.test(clause)
+    || /^(?:please )?(?:record|say|write)\b(?! of\b)/iu.test(clause));
 }
 
-function promptAfter(prompt, line, item, prose) {
-  // Only the first line of a list item has a marker. After a blank the list
-  // continues with another item or an indented paragraph.
-  if (!line && prompt === "list") return "between";
-  if (!line) return prompt === "body" ? null : prompt;
-  if (prompt && (item || prompt === "list")) return "list";
-  if (startsPrompt(line) || (prompt === "label" && line.endsWith(":"))) return "label";
-  if (!prompt) return null;
-  if (prompt === "between") return /^[ \t]/u.test(prose) ? "list" : null;
-  return "body";
+function startsPrompt(text) {
+  const sentence = assertionOf(text.split(/(?<=[.!?;])\s+/u).at(-1));
+  if (ANSWER.test(sentence) || /[.!?;]$/u.test(sentence)) return false;
+  // A label with an example already supplied leaves no request pending.
+  if (sentence.includes(":") && !/:[*_]*$/u.test(sentence)) return false;
+  return /\bwhether:?[*_]*$/iu.test(sentence) || request(sentence);
 }
 
-function reportText(body) {
-  const lines = [];
-  let prompt = null;
+// Keep soft wraps inside their paragraph. A new item starts a paragraph;
+// skipped code and block quotes break the connection to a previous prompt.
+function paragraphs(body) {
+  const parts = [];
+  let part, last = 0, gap = false;
   for (const { prose, text, at, item } of linesOf(body, null, { wrapped: true })) {
     const line = text.trim();
-    // Skipping code and block quotes leaves a gap that ends the prompt.
     if (!prose && line) continue;
-    const before = at > lines.length + 1 ? null : prompt;
-    prompt = promptAfter(before, line, item, prose);
-    // Keep a real report in an earlier sentence on the line that opens the prompt.
-    lines[at - 1] = before && prompt ? "" : (item ? "\n" : "") + line;
+    gap ||= at > last + 1;
+    last = at;
+    if (!line) { part = null; continue; }
+    if (!part || gap || item) {
+      part = { lines: [], item, gap, indented: /^[ \t]/u.test(prose) };
+      parts.push(part);
+      gap = false;
+    }
+    part.lines.push(line);
   }
-  // Only a soft wrap can continue a quotation. Keep paragraph boundaries between reports.
-  return lines.join("\n").split(/\n{2,}/u).map(p => p.replace(DOUBLE_QUOTE, " ").trim()).join("\n\n");
+  return parts;
+}
+
+function sentencesOf(body) {
+  const sentences = [];
+  let prompt = null;
+  for (const { lines, item, gap, indented } of paragraphs(body)) {
+    if (gap) prompt = null;
+    if (prompt === "list" && (item || indented)) continue;
+    if (prompt === "label") { prompt = item ? "list" : null; continue; }
+    prompt = null;
+    // Mask quotes before a colon inside one can split it into two claims.
+    // Keep the empty quotes until we know whether a heading stands alone.
+    const chunks = lines.join("\n").replace(DOUBLE_QUOTE, '""').split(/(?<=:)\n/u);
+    for (const [i, chunk] of chunks.entries()) {
+      const visible = chunk.replaceAll('""', " ").trim();
+      for (const s of visible.split(/(?<=:)[ \t]*\n|(?<=[.!?;])\s+/u)) sentences.push(s.replace(/\s+/gu, " "));
+      // Only a prompt with no example here consumes the next paragraph or list.
+      if (!startsPrompt(chunk.replace(/\s+/gu, " "))) continue;
+      if (i === chunks.length - 1 || chunks.at(-1).endsWith(":")) prompt = "label";
+      break;
+    }
+  }
+  return sentences;
 }
 
 function answerOf(body) {
-  if (typeof body !== "string" || !/stand-in['’]s verdict/iu.test(body)) return null;
+  if (typeof body !== "string" || !/stand-in['’]s\s+verdict/iu.test(body)) return null;
   let answer = null;
   // A soft wrap alone doesn't start a new assertion or end a choice of outcomes.
-  const sentences = reportText(body).split(/\n{2,}|(?<=:)[ \t]*\n|(?<=[.!?;])\s+/u);
+  const sentences = sentencesOf(body);
   for (const [i, sentence] of sentences.entries()) {
     const result = reportIn(sentence, sentences[i + 1]);
     if (!result) continue;

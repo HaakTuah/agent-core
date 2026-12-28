@@ -109,6 +109,35 @@ checkReport(`Update:\n${miss}.`, "missed");
 checkReport(`The owner confirmed the fix:\n${match}.`, "matched");
 checkReport(`The owner replied. ${miss}:\nThe owner agreed with the reviewers.`, "missed");
 checkReport(`The owner answered. Answer:\n${match}.`, "matched");
+checkReport(`When the owner was asked, we noted the result:\n${miss}.`, "missed");
+checkReport(`“The owner answered:\n${match}.”\n\n${miss}.`, "missed");
+checkReport(`If the owner agrees:\nAnswer:\n\n${match}.`, null);
+checkReport(`Please record the result: ${match}.`, null);
+checkReport(`Example answer: ${miss}.`, null);
+checkReport(`An example result:\n${match}.\n\n${miss}.`, "missed");
+checkReport(`Example: "${match}."\n\n${miss}.`, "missed");
+checkReport(`Example: \`${match}.\`\n\n${miss}.`, "missed");
+checkReport(`When the owner replies later:\n\n${miss}.`, null);
+checkReport(`The stand-in's\nverdict\nmissed.`, "missed");
+// The whole heading distinguishes an observed result from a request. A soft
+// wrap anywhere in it must not change either a report or a conflict.
+for (const heading of ["Please note the result:", "When asked, the owner said no:", "The owner said no:",
+  "Record of the owner's answer:", "When the owner answered, we recorded this result:", "The owner confirmed:"]) {
+  for (const text of [heading, heading.replaceAll(" ", "\n")]) {
+    checkReport(`${text}\n${miss}.`, "missed");
+    checkReport(`${match}. ${text}\n${miss}.`, null);
+    checkReport(`${text} ${miss}.`, "missed");
+    checkReport(`${match}. ${text} ${miss}.`, null);
+  }
+}
+for (const request of ["Please record this answer\nlater:", "Please record\nthis answer\nlater:",
+  "Please\nrecord\nthis\nanswer\nlater:", "If the owner\nagrees, use\nthese words:"]) {
+  for (const gap of ["\n", "\n\n", "\n- "]) {
+    const example = `${request}${gap}${match}.`;
+    checkReport(example, null);
+    checkReport(`${example}\n\n${miss}.`, "missed");
+  }
+}
 // A soft wrap changes neither the scope of the prompt nor where a real report can resume.
 for (const wrap of [" ", "\n  ", "\n\n  "]) {
   const example = `Examples:\n- If the owner agrees, say${wrap}${match}.`;
