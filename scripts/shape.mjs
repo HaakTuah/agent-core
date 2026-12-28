@@ -97,6 +97,7 @@ import { coreItself, manifestRead, manifestText } from "./core-path.mjs";
 import { andHidden } from "./hidden.mjs";
 import { CORE_ROOT, readOwn } from "./own-read.mjs";
 import { survey } from "./shape-survey.mjs";
+import { rustGap } from "./rust-source.mjs";
 import { REVISION, guardProcess } from "./revision.mjs";
 import { READERS, unreachedReaders } from "./shape-readers.mjs";
 import { installStep, notInstalled } from "./packages.mjs";
@@ -237,17 +238,23 @@ function failures(groups) {
 
 // A refused current-file read or an initial parser load failure gives no verdict. A later comparison can have other findings.
 function readCurrent(config) {
-  let now;
-  try { now = standing(config); } catch (error) {
+  let now, gap;
+  try {
+    gap = rustGap();
+    if (gap) console.log(ownMend`${opener("warning")}${gap}. Mend: review Rust functions and system boundaries separately`);
+    now = standing(config);
+  } catch (error) {
     if (error instanceof Refused) reportRules([]);
     throw error;
   }
-  try { return survey(now.texts, config, now.tests); } catch (error) {
+  try { return { ...survey(now.texts, config, now.tests), gap }; } catch (error) {
     const cause = error?.cause;
     if (cause instanceof ParserFailed && cause.kind === "load") reportRules([]);
     throw error;
   }
 }
+
+const outcome = found => found.gap ? "note Rust unchecked" : "ok   nothing new in how the code is put together";
 
 // A project that has not written its config yet: held to the starter kit's own, with the pull request's base as its
 // baseline, so that from the sync that brings the check nothing gets worse and nothing that stood before fails.
@@ -262,7 +269,7 @@ function unwritten(self, base) {
   const news = unclaimed(current, available(before.stood(), found, before.found()), config.marks);
   const fail = byKind(news, found, current, config, `; a file of tests is not held to the marks once the project's own config names it under "tests"`);
   if (fail.length) return failures(fail);
-  console.log(`ok   nothing new in how the code is put together against ${base.name}, by the starter kit's config: ${yet}`);
+  console.log(`${outcome(found)} against ${base.name}, by the starter kit's config: ${yet}`);
   return 0;
 }
 
@@ -328,7 +335,7 @@ function check(config, at, self, found, base, named) {
   if (skipped.length) console.log(ownMend`${opener("warning")}The shape check did not read ${skipped.map(r => `${READERS[r]} (the reader ${r})`).join(", ")}: ${why}, so what it would find there on the parser is reported, never failed${v.kept ? `, and the ${plural(v.kept, "entry", "entries")} its baseline lists there (functions, ${found.read.inputsMissed ? "raw input calls, " : ""}files the grammar cannot read, and all of a file of C# or Python) ${v.kept === 1 ? "is" : "are"} kept as listed, never failed as gone` : ""}; what it reads without the parser is held as ever. Mend: ${mend}`);
   if (!base) console.log("note no base to compare with (set SHAPE_BASE to the branch the work started from), so the baseline was not checked for what joined it, and what the config newly reads is not told from what is new");
   if (v.fail.length) return failures(v.fail);
-  console.log(`ok   nothing new in how the code is put together: ${plural(found.read.functions, "function")} and ${plural(found.read.imports, "import")} read, ${plural(v.listed, "old breach", "old breaches")} listed in ${config.baseline}, to be cleaned`);
+  console.log(`${outcome(found)}: ${plural(found.read.functions, "function")} and ${plural(found.read.imports, "import")} read, ${plural(v.listed, "old breach", "old breaches")} listed in ${config.baseline}, to be cleaned`);
   return 0;
 }
 
