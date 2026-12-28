@@ -362,8 +362,12 @@ function starterFiles(files) {
 const ls = (specs, env = process.env) => {
   if (!specs.length) return [];
   try {
-    const { paths } = readPaths(["ls-files", "-z", "--", ...specs], ROOT, 1 << 28, { env });
+    const { paths, status } = readPaths(["ls-files", "-z", "--", ...specs], ROOT, 1 << 28, { env });
     if (paths) return paths;
+    // Explain Git's syntax with an example. Even a single pathspec can name a private file.
+    if (status > 0) {
+      return fail(own`git ls-files failed for the copies check. For example, git cannot read the pathspecs :(bogus)x: "bogus" is unknown magic and x stands for any path. Mend: write each as a plain git pathspec, a path or a glob with ":!" before an exclusion, in the config's "code", "prose" or "tests" or on SECURITY.md's "the rule files:" line. Check access with git ls-files locally and rerun the check`);
+    }
   } catch { /* Keep Git diagnostics and private paths out of the log. */ }
   return fail(own`git cannot read a complete file list for the copies check. Mend: check access and pathspecs with git ls-files locally, use valid UTF-8 paths and rerun the check`);
 };

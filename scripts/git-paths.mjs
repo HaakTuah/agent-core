@@ -10,7 +10,7 @@ export const listArgs = specs => ["ls-files", "-z", "--cached", "--others", "--e
 // Decode only after checking the bytes. Replacement decoding can turn two
 // distinct paths into the same name. A literal U+FFFD and a leading BOM are valid.
 export function pathList(bytes) {
-  if (!isUtf8(bytes)) return null;
+  if (!Buffer.isBuffer(bytes) || !isUtf8(bytes)) return null;
   const out = bytes.toString("utf8");
   if (out && (!out.endsWith("\0") || out.startsWith("\0") || out.includes("\0\0"))) return null;
   return out.split("\0").slice(0, -1);
@@ -21,6 +21,7 @@ export function readPaths(args, root, maxBuffer, { fixedPathspecs = false, env =
     cwd: root, maxBuffer, caught: true, stdio: ["ignore", "pipe", "pipe"],
     env: fixedPathspecs ? defaultPathspecs(env) : env,
   });
-  if (result.error || result.status !== 0 || result.stderr.length) return { paths: null, error: result.error };
-  return { paths: pathList(result.stdout), error: undefined };
+  const { status, error, stderr, stdout } = result;
+  const paths = !error && status === 0 && stderr?.length === 0 ? pathList(stdout) : null;
+  return { paths, error, status };
 }
