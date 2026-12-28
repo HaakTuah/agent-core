@@ -52,8 +52,8 @@ import { fileURLToPath } from "node:url";
 import { inProject, leadsOut, logged, noSignInWhole, opener, parseBounded, quotedAlone } from "./guards.mjs";
 import { PROSE_FILE, blobAt, covers, licenceJsonAt, scan } from "./licence-scan.mjs";
 import { cargoReports } from "./cargo-inventory.mjs";
-import { committedCargo } from "./cargo-committed.mjs";
-import { stoodAt, trackedIn, unnamedLocks } from "./licence-locks.mjs";
+import { committedCargo, licencePaths } from "./cargo-committed.mjs";
+import { stoodAt, unnamedLocks } from "./licence-locks.mjs";
 import { acceptedList, yesFaults } from "./licence-yes.mjs";
 import { modelFaults, runsForUsers } from "./licence-models.mjs";
 import { rawOf } from "./nit-fix.mjs";
@@ -615,9 +615,9 @@ export function check(config, root, base = null, baseConfig = undefined) {
   failures.push(...npmrcFailures(root));
   failures.push(...scriptsFaults(root, config.ignoreScriptsIn ?? []));
   const wait = waitFaults(root, base, config.ignoreScriptsIn ?? []);
-  const tracked = trackedIn(root);
-  const unnamed = unnamedLocks(root, tracked, config, base, stoodAt(root, base, ctx.then));
-  ctx.reports.push(...cargoReports(committedCargo(root, tracked)));
+  const paths = licencePaths(root);
+  const unnamed = unnamedLocks(root, paths.tracked, config, base, stoodAt(root, base, ctx.then));
+  ctx.reports.push(...cargoReports(committedCargo(root, paths)));
   failures.push(...wait.failures, ...unnamed.failures);
   const all = [...new Set(failures)]; // (a package a lockfile holds twice fails once)
   ctx.reports = [...ctx.reports, ...wait.reports, ...unnamed.reports, ...(scanned?.reports ?? [])];

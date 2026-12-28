@@ -2,6 +2,7 @@
 // edge, owner, source, digest, licence or advisory result. Retain every row in order, including duplicates.
 // Only use sources and dependency strings as data. Never follow them or expose them in a report.
 import { posix } from "node:path";
+import { SEMVER } from "./semver.mjs";
 import { logged } from "./guards.mjs";
 import { own } from "./own-mend.mjs";
 import { typedToml, TomlUnreached } from "./toml.mjs";
@@ -13,20 +14,9 @@ const label = f => f.length > 1024 ? "(Cargo path over 1024 characters)" : logge
 const nameOk = n => typeof n === "string" && /^[a-zA-Z0-9_-]{1,64}$/u.test(n);
 const table = v => v !== null && typeof v === "object" && !Array.isArray(v) && !(v instanceof Date);
 const visible = s => typeof s === "string" && s.length <= 2048 && !/[^!-~]|[<>"`\\]/u.test(s);
-const numeric = s => /^(0|[1-9][0-9]*)$/u.test(s);
 
-// A conservative lexical screen only. Leave Cargo's range semantics and the lock's freshness to Cargo.
-function versionOk(version) {
-  if (!visible(version)) return false;
-  const [body, build, extra] = version.split("+");
-  if (extra !== undefined || (build !== undefined && !segments(build, false))) return false;
-  const dash = body.indexOf("-");
-  if (dash >= 0 && !segments(body.slice(dash + 1), true)) return false;
-  const parts = (dash < 0 ? body : body.slice(0, dash)).split(".");
-  return parts.length === 3 && parts.every(numeric);
-}
-
-const segments = (s, pre) => s.split(".").every(v => /^[a-zA-Z0-9-]+$/u.test(v) && !(pre && /^0[0-9]+$/u.test(v)));
+// Lexical evidence only. Leave requirements and freshness to Cargo.
+const versionOk = version => visible(version) && SEMVER.test(version);
 
 function originOk(source, checksum) {
   if (source === null) return checksum === null;
@@ -49,7 +39,8 @@ function packageRow(row) {
   const { name, version, source = null, checksum = null, dependencies = [] } = row;
   if (!nameOk(name) || !versionOk(version) || !originOk(source, checksum)) return null;
   if (!Array.isArray(dependencies) || !dependencies.every(referenceOk)) return null;
-  return { name, version, source, checksum, dependencies };
+  if (row.replace !== undefined && !referenceOk(row.replace)) return null;
+  return { name, version, source, checksum, dependencies, ...(row.replace !== undefined ? { replace: row.replace } : {}) };
 }
 
 function readLock(file, data, result) {

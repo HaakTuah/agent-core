@@ -1,39 +1,89 @@
-// #764. Reuse the licence check's tracked paths. Read matching regular blobs in HEAD, never the
-// working tree or a build's package cache. No Cargo lists means no extra Git call or package load.
+// #764. Only HEAD supplies Cargo paths, copy identity, exclusions and bytes.
+// The index is still the licence check's authority for npm.
 import { readBlobs } from "./blobs.mjs";
 import { CARGO_FILE, FILES, cargoInventory } from "./cargo-inventory.mjs";
-import { copyAmong } from "./core-path.mjs";
-import { gitExec } from "./git-entry.mjs";
+import { MANIFEST, OWN, readCore } from "./core-path.mjs";
+import { gitSync } from "./git-entry.mjs";
+import { trackedIn } from "./licence-locks.mjs";
 import { guardProcess } from "./revision.mjs";
 guardProcess();
 
 const MAX = 16 << 20;
-
-function committed(root, files) {
-  const run = (args, ids) => gitExec(["--no-replace-objects", ...args], {
-    cwd: root, timeout: 10000, maxBuffer: MAX, input: ids ? ids.join("\n") + "\n" : undefined,
-    stdio: [ids ? "pipe" : "ignore", "pipe", "ignore"],
+const unavailable = "Git checkout unavailable or 16 MiB listing or batch limit exceeded";
+const runIn = root => (args, ids, maxBuffer = MAX) => {
+  const result = gitSync(["--no-replace-objects", ...args], {
+    cwd: root, timeout: 10000, maxBuffer, input: ids ? ids.join("\n") + "\n" : undefined,
+    stdio: [ids ? "pipe" : "ignore", "pipe", "pipe"],
     env: { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "" },
   });
-  const wanted = new Set(files.slice(0, FILES)), ids = new Map();
-  const listing = run(["ls-tree", "-rz", "HEAD"]).toString("utf8");
-  for (const line of listing.split("\0")) {
-    const tab = line.indexOf("\t"), file = line.slice(tab + 1);
-    if (!wanted.has(file) || file.includes("\ufffd")) continue;
-    const [mode, type, id] = line.slice(0, tab).split(" ");
-    if (type === "blob" && /^100(644|755)$/u.test(mode)) ids.set(file, id);
-  }
-  const { text } = readBlobs([...ids.values()], run);
-  if (!text) throw new Error("Cargo blobs unavailable");
-  return file => text.get(ids.get(file));
+  if (result.status !== 0 || result.error || result.signal || result.stderr.length) throw new Error(unavailable);
+  return result.stdout;
+};
+
+// As in select.mjs, include HEAD so even a staged deletion triggers a tree read.
+// M can mean either an unmerged index entry or an overlaid path. On ambiguity
+// use the unchanged npm listing and ask HEAD directly.
+export function licencePaths(root) {
+  const run = runIn(root);
+  try {
+    const rows = run(["ls-files", "-tz", "--with-tree=HEAD"], null, 1 << 29).toString("utf8").split("\0").filter(Boolean);
+    if (rows.every(row => /^[HS] /u.test(row))) {
+      const tracked = rows.map(row => row.slice(2));
+      return { tracked, cargo: tracked.some(f => CARGO_FILE.test(f)) ? scope(run) : null };
+    }
+  } catch { /* No HEAD yet, or the combined listing failed. */ }
+  const tracked = trackedIn(root);
+  return { tracked, cargo: scope(run, tracked) };
 }
 
-export function committedCargo(root, tracked) {
-  if (!tracked?.some(f => CARGO_FILE.test(f))) return cargoInventory([]);
-  const copy = copyAmong(tracked, root);
-  const files = tracked.filter(f => CARGO_FILE.test(f) && !(copy && f.startsWith(copy)));
-  if (!files.length) return cargoInventory([]);
-  try { return cargoInventory(files, committed(root, files)); } catch {
-    return { manifests: [], locks: [], unread: ["Git checkout unavailable or 16 MiB listing or batch limit exceeded"] };
+function blobs(ids, run) {
+  const { text } = readBlobs(ids, run);
+  if (!text) throw new Error("Cargo blobs unavailable");
+  return text;
+}
+
+function tree(run) {
+  const entries = new Map();
+  const listing = run(["ls-tree", "-rtz", "HEAD"]).toString("utf8");
+  for (const line of listing.split("\0")) {
+    const tab = line.indexOf("\t"), file = line.slice(tab + 1);
+    if (file !== MANIFEST && file !== OWN && !CARGO_FILE.test(file)) continue;
+    const [mode, type, id] = line.slice(0, tab).split(" ");
+    const regular = type === "blob" && /^100(644|755)$/u.test(mode);
+    entries.set(file, regular && !file.includes("\ufffd") && !entries.has(file) ? id : null);
   }
+  return entries;
+}
+
+function scope(run, fallback = null) {
+  try {
+    // An empty, newly initialized checkout can have no HEAD yet. A staged
+    // Cargo list there still needs the unavailable-evidence report.
+    if (fallback && !fallback.some(f => CARGO_FILE.test(f)) && !run(["rev-parse", "--revs-only", "HEAD"]).length) return null;
+    const entries = tree(run);
+    let files = [...entries.keys()].filter(f => CARGO_FILE.test(f));
+    const unread = [];
+    if (files.length && entries.has(MANIFEST) && !entries.get(OWN)) {
+      const id = entries.get(MANIFEST);
+      const text = blobs([id], run).get(id);
+      const copy = text && !text.includes("\ufffd") && readCore(text).path;
+      if (copy) files = files.filter(f => !f.startsWith(copy));
+      else unread.push(`${MANIFEST} unreadable or invalid in HEAD, no copy excluded`);
+    }
+    return { files, unread, entries, run };
+  } catch { return { files: [], unread: [unavailable] }; }
+}
+
+// Other consumers can use the same inventory directly. The licence check passes
+// its own listing so a clean project with no Cargo lists needs no second call.
+export function committedCargo(root, { cargo } = licencePaths(root)) {
+  if (cargo === null) return cargoInventory([]);
+  const { files, unread, entries, run } = cargo ?? scope(runIn(root));
+  if (!files.length) return { ...cargoInventory([]), unread };
+  try {
+    const text = blobs(files.slice(0, FILES).map(f => entries.get(f)), run);
+    const result = cargoInventory(files, f => text.get(entries.get(f)));
+    result.unread.unshift(...unread);
+    return result;
+  } catch { return { ...cargoInventory([]), unread: [...unread, unavailable] }; }
 }

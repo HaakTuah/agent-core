@@ -1,10 +1,10 @@
 // #764. A report of committed Rust package evidence must not hide a row, turn missing evidence into approval,
 // execute a build or merge equal names across sources, locks or package systems.
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { check } from "../scripts/licences.mjs";
-import { scratchRepositories } from "../scripts/scratch-core.mjs";
+import { scratchRepositories, tally } from "../scripts/scratch-core.mjs";
 
 const manifest = '[package]\nname = "ember"\nversion = "1.0.0"\n';
 const local = '[[package]]\nname = "cinder"\nversion = "1.0.0"\n';
@@ -100,3 +100,101 @@ git(only, "commit", "-qm", "regular blob");
 assert.match(alone().reports.join(" "), /Cargo.lock.*2 locked rows/u);
 assert.match(alone().summary, /^0 packages checked/u);
 console.log("ok   Rust evidence stays visible with no npm list, and a link is unreadable");
+
+// A staged deletion, a dirty manifest and a change to what the index treats as the core
+// cannot remove a project row or bring back a row from the committed copy.
+const { CORE } = await import("../scripts/core-address.mjs");
+const { exact } = await import("../scripts/exact-versions.mjs");
+const { committedCargo } = await import("../scripts/cargo-committed.mjs");
+const { licenceUnread, readNothing } = await import("../scripts/read-nothing.mjs");
+const { ok, done } = tally();
+const sync = dir => readNothing(dir, "", () => null).find(r => r.script === "scripts/licences.mjs");
+const warns = r => /Cargo.*licences.*unchecked/u.test(r?.why);
+const rustOnly = sync(only), both = sync(root);
+ok(warns(rustOnly) && !rustOnly.partial, "sync warns about unchecked Rust licences alone", JSON.stringify(rustOnly));
+ok(warns(both) && both.partial === true, "sync warns of partial coverage even for malformed Cargo.lock beside npm", JSON.stringify(both));
+ok(/Cargo/u.test(licenceUnread(["Cargo.toml"])) && /Cargo/u.test(licenceUnread(["Cargo.lock", "package-lock.json"])), "the sync reader includes either list");
+ok(/yarn.lock/u.test(licenceUnread(["yarn.lock", "Cargo.lock"])) && /Cargo/u.test(licenceUnread(["yarn.lock", "Cargo.lock"])), "another coverage gap stays visible");
+const moved = fresh("moved");
+const files = f => join(moved, f);
+const coreLine = path => `Core: ${CORE} at ${"1".repeat(40)}, copied whole under ${path}/\n`;
+const cargo = () => check({ lockfiles: [], ships: [] }, moved).reports.join(" ");
+for (const dir of ["core", "kit"]) {
+  mkdirSync(files(dir));
+  writeFileSync(files(dir + "/Cargo.lock"), lock);
+}
+writeFileSync(files("core-manifest.md"), coreLine("kit"));
+git(moved, "add", ".");
+git(moved, "commit", "-qm", "copy in kit");
+writeFileSync(files("core-manifest.md"), coreLine("core"));
+const committed = cargo();
+ok(committed.includes("core/Cargo.lock: 2") && !committed.includes("kit/Cargo.lock"), "a dirty manifest hides no project-owned folder", committed);
+git(moved, "mv", "core", "renamed");
+ok(cargo() === committed, "a staged directory move cannot relocate committed evidence");
+git(moved, "update-index", "--force-remove", "kit/Cargo.lock", "renamed/Cargo.lock", "core-manifest.md");
+ok(cargo() === committed && warns(sync(moved)), "staging removal of every list and manifest changes no evidence");
+ok(committedCargo(moved).locks[0]?.lockPath === "core/Cargo.lock", "the shared reader also sees the original lock without a caller listing");
+const commit = git(moved, "rev-parse", "HEAD");
+git(moved, "update-index", "--add", "--cacheinfo", `160000,${commit},core`);
+ok(cargo() === committed, "a staged gitlink in place of a folder cannot hide the lists");
+git(moved, "add", "kit/Cargo.lock");
+const copyId = git(moved, "rev-parse", "HEAD:core-manifest.md");
+git(moved, "update-index", "--add", "--cacheinfo", `120000,${copyId},core-manifest.md`);
+git(moved, "update-index", "--add", "--cacheinfo", `160000,${commit},Cargo.toml`);
+git(moved, "commit", "-qm", "link and gitlinks");
+const linked = cargo();
+ok(/kit\/Cargo.lock: 2/u.test(linked) && /core-manifest.md/u.test(linked) && /Cargo.toml.*unreadable/u.test(linked), "links and gitlinks cannot set the copy or supply Cargo evidence", linked);
+git(moved, "update-index", "--force-remove", "core-manifest.md");
+writeFileSync(files("core-manifest.md"), coreLine("kit") + coreLine("core"));
+git(moved, "add", "core-manifest.md");
+git(moved, "commit", "-qm", "ambiguous copy");
+ok(/core-manifest.md/u.test(cargo()) && /kit\/Cargo.lock: 2/u.test(cargo()), "an ambiguous copy excludes nothing and is reported");
+for (const bad of ["", "Core: 4", coreLine("../kit"), coreLine("kit") + "\0", coreLine("kit") + "x".repeat(1048576)]) {
+  writeFileSync(files("core-manifest.md"), bad);
+  git(moved, "add", "core-manifest.md");
+  git(moved, "commit", "-qm", "invalid copy");
+  const said = cargo();
+  ok(/core-manifest.md/u.test(said) && /kit\/Cargo.lock: 2/u.test(said), "unreadable or invalid declarations cannot hide a row", said);
+}
+git(moved, "update-index", "--cacheinfo", `160000,${commit},core-manifest.md`);
+git(moved, "commit", "-qm", "gitlink as manifest");
+ok(/core-manifest.md/u.test(cargo()) && /kit\/Cargo.lock: 2/u.test(cargo()), "a gitlink cannot be a copy declaration");
+const first = fresh("first");
+const early = () => check({ lockfiles: [], ships: [] }, first).reports.join(" ");
+ok(!early() && !sync(first), "before the first commit an empty project gives no Cargo warning");
+writeFileSync(join(first, "Cargo.lock"), lock);
+git(first, "add", "Cargo.lock");
+ok(/Cargo evidence unavailable/u.test(early()) && warns(sync(first)), "staged lists before a first commit have no trusted evidence");
+for (const text of [lock, "unreadable", lock + mirror]) {
+  writeFileSync(join(first, "Cargo.lock"), text);
+  git(first, "add", "Cargo.lock");
+  git(first, "commit", "-qm", "variant");
+}
+git(first, "read-tree", "-m", "HEAD~2", "HEAD", "HEAD~1");
+ok(git(first, "ls-files", "-u").includes("Cargo.lock") && /3 locked rows/u.test(early()), "conflicting index stages never supply or hide rows");
+
+const justCopy = fresh("only-copy");
+mkdirSync(join(justCopy, "kit"));
+writeFileSync(join(justCopy, "kit", "Cargo.lock"), lock);
+writeFileSync(join(justCopy, "core-manifest.md"), coreLine("kit"));
+git(justCopy, "add", ".");
+git(justCopy, "commit", "-qm", "only the copy");
+writeFileSync(join(justCopy, "core-manifest.md"), coreLine("core"));
+ok(!sync(justCopy) && !check({ lockfiles: [], ships: [] }, justCopy).reports.length, "a relocated copy alone gives no project warning");
+
+git(justCopy, "update-index", "--add", "--cacheinfo", `100755,${git(justCopy, "rev-parse", "HEAD:kit/Cargo.lock")},scripts/core-path.mjs`);
+ok(!committedCargo(justCopy).locks.length, "an index-only marker cannot turn a project into the core");
+git(justCopy, "commit", "-qm", "core marker");
+ok(committedCargo(justCopy).locks[0]?.lockPath === "kit/Cargo.lock", "the core itself excludes no copy regardless of manifest");
+
+for (const version of ["1000000000000000.0.0", "1.0.0+app.tgz", "1.0.0+" + "a".repeat(2042)]) {
+  ok(!exact(version) && !fromLock(lock.replace("1.0.0", version)).unread.length, "npm-only limits stay separate from Cargo");
+}
+for (const version of ["1.0.0-01", "1.0.0+" + "a".repeat(2043), "01.0.0", "1.0.0+"]) {
+  ok(!exact(version) && fromLock(lock.replace("1.0.0", version)).unread.length, "both reject an invalid or overlong version");
+}
+const replacement = `cinder 1.0.0 (${registry})`;
+const replaced = fromLock(lock + `replace = "${replacement}"\n`);
+ok(replaced.locks[0].rows[1]?.replace === replacement && !cargoReports(replaced).join(" ").includes(replacement), "retain the replacement reference without printing it");
+for (const bad of ["4", '"../cinder"', '""']) ok(fromLock(lock + "replace = " + bad).unread.length, "reject an invalid replacement");
+done("committed Cargo scope, licence sync and raw references");

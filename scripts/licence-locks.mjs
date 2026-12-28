@@ -41,7 +41,7 @@ export function stoodAt(root, base, then) {
 
 // (where no file can be listed: a pull request fails, since what it adds cannot be told; anything else is reported)
 function unlisted(base) {
-  const said = "the project's lock files of npm's could not be listed, nor could Cargo lists (git lists no tracked file at its root), so none the licence config does not name is said, and one it does not name is held by the dependency review alone";
+  const said = "the project's lock files of npm's could not be listed (git lists no tracked file at its root), so none the licence config does not name is said, and one it does not name is held by the dependency review alone";
   return base ? { failures: [own`${said}. Mend: run the check in the project's git checkout, as the licence workflow does`], reports: [] } : { failures: [], reports: [own`${said}. Mend: run the check in the project's git checkout`] };
 }
 
