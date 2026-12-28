@@ -4,7 +4,7 @@
 // git and gh are the program's own and are not made here.
 //
 //   node tests/stand-in-record-test.mjs
-import { byAgent, entry, lacking, plain, print, tally, verdict } from "../scripts/stand-in-record.mjs";
+import { byAgent, entry, lacking, plain, print, recordOf, tally, verdict } from "../scripts/stand-in-record.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -64,6 +64,38 @@ ok(same(reports(`Updated:\r\n> ${match}.\r\n\r\n**The stand-in’s verdict MISSE
   `<!-- ${match}. -->\n${miss} this time.`, `Examples:\n> ${match}.\n> ${miss}.\n\n${miss}.`),
   { matched: {}, missed: { "no verdict seen": 3 } }),
   "keep a later report after a quotation or hidden text");
+
+// Both public routes must agree on each result, including after an unsure prediction.
+const prediction = "The stand-in's verdict: yes, unsure.";
+function checkReport(body, outcome) {
+  const summary = tally([c("1", 0, prediction), c("1", 1, body)]);
+  const report = recordOf("o/r", "o", false, (route, jq, keep) =>
+    [prediction, body].map((text, at) => keep(["1", at, "o", text])).filter(Boolean));
+  const expected = { matched: {}, missed: {} };
+  if (outcome) expected[outcome].unsure = 1;
+  ok(same(summary.answers, expected) && report === print(summary, "o/r"),
+    `both readers give ${outcome ?? "no answer"} for ${JSON.stringify(body)}`, JSON.stringify({ summary, report }));
+}
+for (const [open, close] of [["“", "”"], ['"', '"']]) {
+  const quote = `${open}The owner answered.\n${match}.${close}`;
+  checkReport(quote, null);
+  checkReport(`${quote}\n\n${miss}.`, "missed");
+}
+for (const body of [
+  `Answer: ${match}.`, `Answer:\n${match}.`, `${match}. ${match}.`, `12.  ${match}.`, `* ${match}.`,
+  `From a builder session, on #7: ${match}.`, `From the orchestrator: ${match}.`,
+  `${match}: the draft missed a detail.`, `Examples:\n${miss}.\n\n${match}.`,
+]) checkReport(body, "matched");
+for (const body of [
+  `~~~\nExample:\n~~~\n${miss}.`, `~~~\n~~~\n${miss}.`, `From a chat session with the owner: The stand-in’s verdict missed.`,
+  `${miss}: the owner's answer matched the original plan.`, `+ ${miss}.`, `Correction: ${miss}.`,
+  `Example:\n~~~\n${match}.\n~~~\n${miss}.`, `- First point\n2) ${miss}.`,
+]) checkReport(body, "missed");
+for (const body of [
+  `${match}. Correction: ${miss}.`, `${miss}, but ${match}.`, `${match} if the owner agrees.`,
+  `${match} or not.`, `**Examples:**\n- ${miss}.`, `An example: ${match}.`,
+  `Example:\n\n${match}.\n${match}.`, `${match} is the text to use.`, `-${miss}.`,
+]) checkReport(body, null);
 
 const i = (issue, owner = true) => ({ issue, title: issue, owner });
 const l = lacking([i("7"), i("8"), i("9"), i("11"), i("12", false)], [

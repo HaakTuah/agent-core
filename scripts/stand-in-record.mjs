@@ -17,7 +17,7 @@ import { readPages } from "./gh-pages.mjs";
 import { sinceIncluding, timeOf } from "./moment.mjs";
 import { REPO } from "./core-cost.mjs";
 import { parseBounded, seen } from "./guards.mjs";
-import { linesOf } from "./pr-head.mjs";
+import { DOUBLE_QUOTE, linesOf } from "./pr-head.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
@@ -29,36 +29,43 @@ export const VERDICT = /stand-in['’]s verdict(?:,? updated)?\**\s*(?:[:(]\s*)?
 
 // Reports can follow an attribution or another sentence. Read assertions in visible prose,
 // not a quoted example, a question or a choice of outcomes. Conflicting reports decide nothing.
-const ANSWER = /^(?:(?:[-*+]|\d+[.)])\s+)?[*_]{0,2}(?:the )?stand-in['’]s verdict (matched|missed)\b/iu;
+const INTRO = /^(?:answer|correction|from (?:[^:\n]+ session(?: with the owner)?|the orchestrator)(?:, on #\d+)?):\s*/iu;
+const ANSWER = /^[*_]{0,2}(?:the )?stand-in['’]s verdict (matched|missed)\b/iu;
 function reportIn(sentence) {
-  const mark = ANSWER.exec(sentence);
-  if (!mark || sentence.includes("?")) return null;
-  const after = sentence.slice(mark[0].length);
+  const assertion = sentence.replace(INTRO, "");
+  const mark = ANSWER.exec(assertion);
+  if (!mark || assertion.includes("?")) return null;
+  const after = assertion.slice(mark[0].length);
   if (/^[*_]{0,2}\s*(?:[/|]|\(?(?:or|if|is)\b)/iu.test(after)) return null;
   const result = mark[1].toLowerCase();
-  const opposite = result === "matched" ? /\bmissed\b/iu : /\bmatched\b/iu;
-  return opposite.test(after) ? null : result;
+  // A different subject in the explanation can also have matched or missed something.
+  for (const other of after.matchAll(/\b(?:stand-in['’]s verdict|and|or|but)\s+(matched|missed)\b/giu)) {
+    if (other[1].toLowerCase() !== result) return null;
+  }
+  return result;
 }
 
-// A label introduces one example paragraph. A quoted block (omitted by linesOf)
-// also consumes the label, so the real answer below it remains visible.
+// A label introduces one example paragraph. Skip code like a quoted block, leaving
+// a gap in line numbers so a label above it cannot suppress a real answer below.
 function reportText(body) {
   const lines = [];
   let example = null;
-  for (const { prose, text, at } of linesOf(body, null, { wrapped: true })) {
+  for (const { prose, text, at, item } of linesOf(body, null, { wrapped: true })) {
+    if (!prose && text.trim()) continue;
     if (at > lines.length + 1 || (example === "body" && !text.trim())) example = null;
     if (/\bexamples?:[*_]*$/iu.test(text.trimEnd())) example = "label";
     else if (example && text.trim()) example = "body";
-    lines[at - 1] = example ? "" : prose.trim();
+    lines[at - 1] = example ? "" : (item ? "\n" : "") + text.trim();
   }
-  return lines.join("\n").trim();
+  // Only a soft wrap can continue a quotation. Keep paragraph boundaries between reports.
+  return lines.join("\n").split(/\n{2,}/u).map(p => p.replace(DOUBLE_QUOTE, " ").trim()).join("\n\n");
 }
 
 function answerOf(body) {
   if (typeof body !== "string" || !/stand-in['’]s verdict/iu.test(body)) return null;
   let answer = null;
   // A soft wrap alone doesn't start a new assertion or end a choice of outcomes.
-  for (const sentence of reportText(body).split(/\n{2,}|(?<=:)\n|(?<=[.!?;])\s+/u)) {
+  for (const sentence of reportText(body).split(/\n{2,}|(?<=:)[ \t]*\n|(?<=[.!?;])\s+/u)) {
     const result = reportIn(sentence);
     if (!result) continue;
     if (answer && answer !== result) return null;
