@@ -85,7 +85,13 @@ const heads = text => [...text.matchAll(/^[ \t>*_]*Code review:([^\n]*)/gimu)].m
 // the original text for file names and the API_KEY constant.
 const credentials = text => text.replace(/\b(?:a |an |any )?(?:real |actual )?(?:hard-?coded |embedded |exposed |leaked |committed )?(?:api[ _-]?)?(?:keys?|secrets?|tokens?|credentials?)\b/gi, "key");
 function continuesList(refs, list) {
-  if (list && /^(?:or )?key(?: |$)/i.test(credentials(refs.join(" ")))) return true;
+  if (list) {
+    // "A key is exposed" starts a claim. "Key or secret was exposed"
+    // shares the predicate with the rest of the list, including its denial.
+    const item = credentials(refs.join(" "));
+    if (/^key (?:is|was|has)\b/i.test(item)) return false;
+    if (/^(?:or )?key(?: |$)/i.test(item)) return true;
+  }
   return refs.length === 2 && /^see$/i.test(refs[0]) && subject(refs[1]);
 }
 

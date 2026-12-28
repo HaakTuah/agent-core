@@ -48,6 +48,23 @@ for (const text of [
 
 // A file named in the claim overrides the attachment. A comparison or a denial names no culprit.
 const config = "src/config.mjs";
+// A new predicate reports its own finding. A shared predicate still describes the denied list.
+for (const [where, attached] of [["in src/config.mjs", null], ["here", config]]) {
+  for (const join of [", and ", ", but ", " and ", ", "]) {
+    for (const item of ["an API key", "a key", "API_KEY"]) {
+      const claim = `I found no token${join}${item}`;
+      assert.equal(reportsKey(`${claim} is exposed ${where}.`, attached), true, claim);
+      assert.equal(reportsKey(`${claim} is not exposed ${where}.`, attached), false, claim);
+      assert.equal(reportsKey(`${claim} was committed ${where}.`, attached), true, claim);
+      assert.equal(reportsKey(`${claim} has been exposed ${where}.`, attached), true, claim);
+    }
+  }
+  for (const list of ["token, API key or secret", "token, API key, or secret", "token and no API key"]) {
+    assert.equal(reportsKey(`I found no ${list} ${where}.`, attached), false, list);
+    assert.equal(reportsKey(`No ${list} was committed ${where}.`, attached), false, list);
+  }
+  assert.equal(reportsKey(`No token, API key and secret were exposed ${where}.`, attached), false);
+}
 assert.equal(reportsKey("The key is not here.", config), false);
 assert.equal(reportsKey("The key isn't in this file.", config), false);
 assert.equal(reportsKey("The key in config.mjs isn't in plain text."), true);
