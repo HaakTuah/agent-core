@@ -71,7 +71,7 @@ function destinationsOf(nodes, ids) {
   return edges;
 }
 
-function connected({ resolve, workspace_members: members }, ids, { workspace, local }) {
+function connected(resolve, members, ids, { workspace, local }) {
   if (!table(resolve)) return false;
   const edges = destinationsOf(resolve.nodes, ids);
   const reached = new Set(members);
@@ -84,11 +84,26 @@ function connected({ resolve, workspace_members: members }, ids, { workspace, lo
   return reached.size === ids.size;
 }
 
-function packagesOf(data, owner) {
-  if (!Array.isArray(data.packages) || !Array.isArray(data.workspace_members)) return badInput;
-  if (absolute(data.workspace_root) !== owner.workspace) return badOwner;
+function formatOne(raw) {
+  if (typeof raw !== "string" || Buffer.byteLength(raw) > LIMIT || raw.includes("\ufffd")) return null;
+  const data = uniqueJson(raw, DEEPEST);
+  if (data?.version !== 1) return null;
+  // A JSON fraction can round to 1. The wire version must be the integer token.
+  if (/"\s*:\s*\d+[.Ee]/u.test(raw)) {
+    try {
+      const checked = JSON.parse(raw, (k, v, context) => k === "version" && v === 1 && context.source !== "1" ? null : v);
+      if (checked.version !== 1) return null;
+    } catch { return null; }
+  }
+  return data;
+}
+
+function packagesOf(raw, owner) {
+  const { packages: crates, workspace_members, workspace_root, resolve } = formatOne(raw) ?? {};
+  if (!Array.isArray(crates) || !Array.isArray(workspace_members)) return badInput;
+  if (absolute(workspace_root) !== owner.workspace) return badOwner;
   const ids = new Map(), paths = new Set(), rows = new Map();
-  for (const [i, p] of data.packages.entries()) {
+  for (const [i, p] of crates.entries()) {
     if (!validPackage(p)) return badInput;
     const path = absolute(p.manifest_path);
     if (!path?.endsWith("/Cargo.toml")) return badInput;
@@ -101,7 +116,7 @@ function packagesOf(data, owner) {
     ids.set(p.id, p.source === null ? path : null);
     rows.set(key(p), i + 1);
   }
-  return connected(data, ids, owner) ? rows : badInput;
+  return connected(resolve, workspace_members, ids, owner) ? rows : badInput;
 }
 
 function comparison(rows, metadata) {
@@ -124,15 +139,7 @@ export function compareMetadata(inventory, args, raw) {
   if (!inventory.manifests.length && !inventory.locks.length) return own`FAIL: no Cargo lists in HEAD. Mend: check the project and commit before requesting a Cargo comparison.`;
   const owner = selection(args, inventory);
   if (!owner) return badOwner;
-  if (typeof raw !== "string" || Buffer.byteLength(raw) > LIMIT || raw.includes("\ufffd")) return badInput;
-  const data = uniqueJson(raw, DEEPEST);
-  if (data?.version !== 1) return badInput;
-  // A JSON fraction can round to 1. The wire version must be the integer token.
-  if (/"\s*:\s*\d+[.Ee]/u.test(raw)) {
-    const checked = JSON.parse(raw, (k, v, context) => k === "version" && v === 1 && context.source !== "1" ? null : v);
-    if (checked.version !== 1) return badInput;
-  }
-  const rows = packagesOf(data, owner);
+  const rows = packagesOf(raw, owner);
   return typeof rows === "string" ? rows : comparison(owner.lock.rows, rows);
 }
 

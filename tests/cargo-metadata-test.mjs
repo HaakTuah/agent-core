@@ -109,6 +109,21 @@ test("the format token is exact even with escaped keys and unrelated numeric met
   }
 });
 
+test("a format token reader failure refuses the report without disclosing the error", t => {
+  const raw = JSON.stringify({ ...data, metadata: { measure: 1.25 } });
+  const refused = compare(""), parse = JSON.parse;
+  let reached = false;
+  t.mock.method(JSON, "parse", (input, reviver) => {
+    if (input === raw && reviver) {
+      reached = true;
+      throw new SyntaxError("hidden format diagnostic");
+    }
+    return parse(input, reviver);
+  });
+  assert.equal(compare(raw), refused);
+  assert.ok(reached);
+});
+
 test("unusable, ambiguous or incomplete evidence never gives a match", () => {
   const base = inventory();
   const bad = (record, list = base, owner = args) => {
