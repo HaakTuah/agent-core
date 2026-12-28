@@ -405,6 +405,13 @@
      4,096 bytes per indexed link target, 1 MiB of the config, 256 MB of the compiler's report,
      180 s of its run, past which a copy is said not to be
      checked and the core fails; hostile tests: `tests/types-test.mjs`, `tests/kit-types-test.mjs`.
+   - Rust sources read for copies by `scripts/copies.mjs` and `scripts/copies-rust.mjs`.
+     limits: 1 MiB each for the starter template and the base's manifest.
+     `scripts/git-paths.mjs` checks the complete NUL-terminated UTF-8 listing before
+     counting paths. An uncertain list earns no Rust baseline. Git's candidate list is limited to 64 MiB
+     and tracked listings to 256 MiB. Both current and previous checks read at most
+     8 MiB per source and 256 MiB of code, counting aliases once. The sync reads the
+     verified check's counts. Hostile tests: `tests/copies-rust-test.mjs`.
    - the files an agent tool takes its instructions from (`GEMINI.md`, an entry file, each file of a tool's folders), as
      the work tree and a pull request's base hold them: read by the copies, pointer and entry-file checks
      (`scripts/copies.mjs`, `scripts/pointers.mjs`, through `scripts/rule-files.mjs`, and `scripts/entry-files.mjs`, an

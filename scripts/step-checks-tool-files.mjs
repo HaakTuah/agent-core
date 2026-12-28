@@ -11,6 +11,8 @@ import { FOLDERS, TOOL_FILES, linksIn, ruleFiles } from "./rule-files.mjs";
 import { Unread, copyAt } from "./workflow-calls.mjs";
 import { copiesConfig } from "./check-configs.mjs";
 import { NOTED } from "./copies-kit.mjs";
+import { RUST_NOTE, starterRust } from "./copies-rust.mjs";
+import { rustSource } from "./rust-files.mjs";
 import { shown } from "./step-checks.mjs";
 import { runCopy } from "./copy-runs.mjs";
 import { ownText } from "./own-read.mjs";
@@ -45,6 +47,21 @@ export function partsWindows(p) {
   return `In a pull request of its own, run \`node core/scripts/copies.mjs ${shown(config)} --write\`, which drops from the copies check's baseline each window that went with a tool's entry file the sync took out, and commit the baseline. Until then the check notes them, never fails.`;
 }
 
+// Read the verified check's own counts, including its size, alias and tracking
+// decisions. A selection alone cannot tell a sync which files it actually read.
+export function rustCopiesReading(p, tracked = []) {
+  const copy = copyAt(p);
+  // The sync's tracked list includes missing files that the work tree omits.
+  const source = f => rustSource(f) && !f.startsWith(copy);
+  if (!p.files.some(source) && !tracked.some(source)) return {};
+  const { config, key } = toolFilesState(p);
+  const { out } = copiesRun(p, config, key);
+  const count = /^note Rust copies read (\d+) of (\d+) \.rs paths as text/mu.exec(out);
+  if (!count) throw new Unread("the copies check could not verify its Rust coverage");
+  const gap = count[1] !== count[2] ? `Rust copies read ${count[1]} of ${count[2]} .rs paths as text. Run the copies check for the paths left out and check Git tracking and the config's "code"` : null;
+  return { gap, due: RUST_NOTE.test(out) ? config : null };
+}
+
 // The copies check of the project's own copy, run with no base, once for each state of the project (`key`; with none,
 // run anew). A run that never reached its verdict read nothing: reported as not read, never as done.
 function copiesRun(p, config, key = null) {
@@ -68,6 +85,8 @@ export function toolFilesState(p) {
   const read = filesRead(p, config, entries.map(at), git);
   // (a plain file the checks do not read counts by its name and mode alone; a link, a submodule, and a file they may read, by what it holds)
   const state = crypto.createHash("sha256").update(entries.map(e => !read || read.has(at(e)) || !/^100(644|755) /.test(e) ? e : `${e.slice(0, 6)}\t${at(e)}`).join("\0"));
+  // Untracked candidates affect the coverage count even though their text is never read.
+  for (const f of p.files.filter(rustSource)) state.update("\0" + f);
   const linked = new Set(entries.filter(e => e.startsWith("160000 ")).map(at)); // (a submodule's own changes, as the key held them before)
   const changed = git(["ls-files", "-m", "-z"]).split("\0").filter(f => f && (!read || read.has(f) || linked.has(f)));
   for (const f of [...changed, config, typeof baseline === "string" ? baseline : null]) if (f) state.update(`\0${f}\0${p.read(f) ?? ""}`);
@@ -97,8 +116,8 @@ function filesRead(p, config, tracked, git) {
     const rules = ruleFiles(Object.assign(f => p.read(f), linksIn(p.root)), dir => tracked.filter(f => (f === dir || f.startsWith(`${dir}/`)) && !leadsOut(p.root, path.join(p.root, f))), { tools: true });
     const tools = tracked.filter(f => TOOL_FILES.includes(f) || FOLDERS.some(dir => f === dir || f.startsWith(`${dir}/`)));
     const named = new Set([config, parsed.baseline, ...rules, ...tools, ...ls(names(parsed.code)), ...ls([...names(parsed.prose), ...(parsed.proseFromSecurity === true ? rules : [])])]);
-    const at = copyAt(p);
-    return new Set(tracked.filter(f => named.has(f) || f.startsWith(at) || /\.md$/iu.test(f) || /(^|\/)(core-manifest\.md|\.gitattributes|\.gitmodules)$/u.test(f)));
+    const at = copyAt(p), starter = starterRust(parsed, at);
+    return new Set(tracked.filter(f => named.has(f) || f.startsWith(at) || (starter && rustSource(f)) || /\.md$/iu.test(f) || /(^|\/)(core-manifest\.md|\.gitattributes|\.gitmodules)$/u.test(f)));
   } catch { return null; }
 }
 

@@ -130,7 +130,7 @@ function pending(p, steps, host) {
   out.unread = p.unread;
   out.hostUnread = hostUnread;
   out.copy = copy;
-  try { out.nothing = readNothing(p.root, p.manifest, p.read); } catch (e) { out.nothing = null; out.nothingWhy = plain(e.message, root); }
+  try { out.nothing = readNothing(p.root, p.manifest, p.read, p); } catch (e) { out.nothing = null; out.nothingWhy = plain(e.message, root); }
   return out;
 }
 
