@@ -72,37 +72,45 @@ Issue and PR citations refer to agent-core. Queue examples and `#n` use the proj
   the description check, which holds that the pull request reaching a milestone names it; the sitting itself, by none.
 - **Choose work before starting builders** (#2043, point 1). On each wake the orchestrator, or at its
   start a builder without one, runs `node core/scripts/queue.mjs`. Advance authorised work concurrently
-  when it finishes sooner at equal or better quality and no higher expected total cost for the same
-  result. Estimate from available evidence. As work finishes, check what extra workers, reviews,
-  reasoning effort, coordination, automation or rules actually add. Look for diminishing returns
-  in useful work completed, quality and time saved against total cost, including repeated context,
-  coordination, conflicts, verification, rework, maintenance and owner attention. Keep required safeguards.
-  A higher hourly rate alone says nothing about total cost. Where concurrency
-  costs more, weigh time saved against that cost under the owner's preferences. No benchmark is required.
-  - Before allocating workers, check the launcher's controls and documentation for capacity,
-    specialist modes and ways to observe the result. Verify suitability on ordinary assignments
-    or, where the decision warrants it, a bounded, permitted trial. Distinguish observed behaviour,
-    supported settings and inference. Check whether limits apply per parent, session or hierarchy,
-    which completed, idle, blocked or waiting workers still count, and how to release or reuse them.
-    Reuse this evidence until relevant tools, versions, settings or access change. Keep unknowns explicit.
-  - Return or reassign capacity promptly, preserving hand-offs and review independence. Reserve scarce
-    model slots for judgment. Run independent deterministic checks and computation concurrently where
-    supported, outside those slots where possible. Use supported settings and coordinate independent
-    environments under one orchestrator where authorised and economical. Respect isolation, permissions
-    and budgets. For a beneficial owner-only change, give the exact setting and location, recommended
-    value, expected benefit and trade-offs. With one worker or no delegation, do permitted work directly
-    and overlap independent operations. A required independent reading still needs another reader.
-  - Priorities allocate contested resources. Prefer the milestone's outcome and its dependencies.
+  when faster for the same result without reducing quality or raising expected total cost.
+  Estimate from evidence. As work ends, check what extra workers, reviews, reasoning effort,
+  coordination, automation or rules add. Check diminishing returns in useful work completed, quality
+  and time saved against total cost including repeated context, coordination, conflicts,
+  verification, rework, maintenance and owner attention. Keep required safeguards. Higher hourly
+  rates alone cannot show total cost. Weigh added cost against time saved per the owner's
+  preferences. No benchmark required.
+  - On a decision in hand or changed condition, check source, later decisions, holds and
+    proof per part. `--trace ISSUE[:COMMENT]` is optional for local numbered issues.
+    Check file pointers and unclear or unsupported records directly. A verdict may settle
+    assessment only. Never infer consent or delivery. For approved work due with no disposition,
+    give the queue writer a safe source reference, trigger, remainder and missing step or
+    proof on the issue per local rules. Protect confidentiality. Use only permitted access and channels.
+    Reconsider old waits without setting priority. Revisit settled points only on change.
+  - Before allocating workers, check launcher controls and docs for capacity, specialist
+    modes and how to observe results. Verify suitability on ordinary work or, where
+    warranted, a bounded permitted trial. Distinguish observations, supported settings and inference.
+    State unknowns. Check limits per parent, session or hierarchy, which completed,
+    idle, blocked or waiting workers count and how to release or reuse them. Reuse evidence
+    until relevant tools, versions, settings or access change.
+  - Return or reassign capacity promptly, preserving hand-offs and review independence. Reserve
+    scarce model slots for judgment. Run independent deterministic checks and computation
+    concurrently where supported, outside those slots if possible. Use supported settings and
+    coordinate independent environments under one orchestrator where authorised and economical.
+    Respect isolation, permissions and budgets. For beneficial owner-only changes give the exact
+    setting and location, recommended value, expected benefit and trade-offs. With one worker or
+    no delegation, do permitted work directly and overlap independent operations. Independent
+    reading still needs another reader.
+  - Priorities settle contention. Prefer the milestone's outcome and dependencies.
     Rank follow-ups with existing work. The one condition that changes it is an urgent incident
     (a secret or users' data leaked, a security alert, a failed check on `main`), which goes first.
-  - Keep approved later milestones and useful maintenance moving alongside it. Spend the cleaning
-    share (`tasks/cleaning.md`) where it clears the way or saves recurring costs such as a check's
-    wait or a review's rounds. Never displace critical work for a quota or repeatedly invalidate it.
+  - Advance approved later milestones and useful maintenance alongside it. Spend the cleaning
+    share (`tasks/cleaning.md`) to clear obstacles or cut recurring costs like a check's wait or
+    a review's rounds. Never displace critical work for a quota or repeatedly invalidate it.
     Ordinary audit findings, rules without checks and cleanups need value beyond a count.
-  - Leave uneconomic work queued without asking again. It counts as unavailable when deciding if
-    work remains. Where only file overlap would give it precedence, the file's writer moves chosen
-    work ahead. Neither filing nor automatic starts (bugs, syncs) need extra approval. No milestone
-    is required. Keep the owner's pace, outcomes and budgets. Raise reasons to change them while
+  - Keep uneconomic work queued without asking again. Count it unavailable when checking
+    remaining work. If file overlap alone gives it precedence, the file's writer moves chosen
+    work ahead. Filing and automatic starts (bugs, syncs) need no extra approval. No milestone
+    required. Keep the owner's pace, outcomes and budgets. Raise reasons to change them while
     work continues. Reason: counting work can obscure what users receive. Held by nothing yet.
 - **One at a time orders the merges, not the building**. Start a builder from `main` for each chosen
   free line without a lane. Build side by side and merge *one at a time* lines in *progress file*
@@ -131,17 +139,15 @@ Issue and PR citations refer to agent-core. Queue examples and `#n` use the proj
   a large change must be split into steps, nor that a project whose *releasable main* is not `yes`, as by default, is
   held to it. Reason: a release is cut from whatever commit its trial tried, and none should carry half a rewrite.
   Held by nothing yet: whether a step works by itself is the design check's reading.
-- **A pull request that completes its line's issue closes it**. By default the builder whose pull request
-  completes the issue its line of the *progress file* names, building the whole of it or its last step, writes GitHub's
-  closing words for it in the description ("Fixes #n"), so that the issue closes when the pull request merges; one that
-  builds an earlier part writes "Part of #n" (or "Step k of #n"), and the issue stays open. Nothing changes it. The
-  trigger is a ready pull request whose description names the issue of a line of the *progress file* on its base. It
-  does not mean that an issue left open before is closed for it, nor that a pull request that names no such issue,
-  changes the *progress file* alone, or opens by closing an issue no line names (a bug's fix outside the queue) is
-  asked anything of a line's issue it names after. Reason: "Builds #n" leaves a completed issue open for the owner
-  to close. Held, in part, by the description check (`scripts/pr-line.mjs`), which fails a ready pull request that
-  names such an issue and neither closes nor names an earlier part of any of them; whether it built the whole,
-  by the reviews.
+- **A pull request that completes its line's issue closes it**. When a ready PR's description
+  names an issue on a line of its base's *progress file*, the builder uses GitHub's closing
+  words there (e.g. "Fixes #n") for the whole or last step to close at merge. For earlier work
+  write "Part of #n" or "Step k of #n" (leave open). Nothing changes it. No retroactive
+  closure required. Exclude PRs naming none, changing only that file or opening by closing
+  an unlisted issue (a bug's fix outside the queue, with later mentions in passing).
+  Reason: "Builds #n" leaves closure to the owner.
+  Held in part by the description check (`scripts/pr-line.mjs`), which requires either form
+  for at least one such issue. Reviews judge completion.
 - **Finding out is a task of its own.** When nobody can name the approach to *hard work*
   before it starts (which of two ways will do, whether a tool can do the job, a number not
   yet measured), whoever queues it puts a trial first. The build waits for the *report* in

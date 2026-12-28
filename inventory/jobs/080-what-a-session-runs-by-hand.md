@@ -1,6 +1,7 @@
 - **What a session runs by hand** (`scripts/session-cost.mjs`, `scripts/usage.mjs`,
   `scripts/codex-exec-usage.mjs`, `tests/codex-exec-usage-test.mjs`, `tests/codex-exec-launcher.mjs`,
   `setup/reference-codex-exec-usage.md`, `setup/reference-claude-sdk-usage.md`,
+  `scripts/daily-cost.mjs`, `tests/daily-cost-test.mjs`, `setup/reference-daily-cost.md`,
   `scripts/current-usage.mjs`, `tests/current-usage-test.mjs`, `tests/usage-test.mjs`, `scripts/labels.mjs`, `tests/labels-window-test.mjs`, `scripts/reasons-said.mjs`, `scripts/labels.json`,
   `scripts/pruning-pages.mjs`, `tests/pruning-pages-test.mjs`,
   `scripts/pruning-note.mjs`, `tests/pruning-counts-test.mjs`, `scripts/pruning-history.mjs`,
@@ -44,6 +45,8 @@
   **Keep** the [Claude SDK result projection](../../setup/reference-claude-sdk-usage.md).
   An existing TypeScript SDK consumer already receives per-model usage. Reuse those cumulative counters
   and the launcher's independent identity. The projection uses the existing report path.
+  **Keep** the [daily tally](../../setup/reference-daily-cost.md) of supplied records.
+  Local usage tools cannot establish which work records share a session or its task.
   **Keep** the review opening generator. The host takes a comment body but does not
   format the revision and assignment lines the core's statuses read.
   Else for the labels, the host's CLI (`gh label create --force`), which writes a

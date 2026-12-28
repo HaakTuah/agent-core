@@ -18,6 +18,7 @@
 //   node core/scripts/licences.mjs <config>            the check
 //   node core/scripts/licences.mjs <config> --action   the dependency review's lists, as lines for $GITHUB_OUTPUT
 //
+// Cargo lists produce a report of committed evidence only (#764). Their rows stay outside the checked count.
 // The config, a JSON file the project keeps (its SECURITY.md names it under rule 10; protected like the check), names:
 // "lockfiles", the npm lockfiles whose every package is checked (one the project tracks and it does not name is said:
 // licence-locks.mjs, beside this file, says how; #1316); "ships", the package.json files (each beside one of
@@ -50,7 +51,10 @@ import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inProject, leadsOut, logged, noSignInWhole, opener, parseBounded, quotedAlone } from "./guards.mjs";
 import { PROSE_FILE, blobAt, covers, licenceJsonAt, scan } from "./licence-scan.mjs";
-import { stoodAt, trackedIn, unnamedLocks } from "./licence-locks.mjs";
+import { cargoConfig } from "./cargo-config.mjs";
+import { cargoReports } from "./cargo-inventory.mjs";
+import { committedCargo, licencePaths } from "./cargo-committed.mjs";
+import { stoodAt, unnamedLocks } from "./licence-locks.mjs";
 import { acceptedList, yesFaults } from "./licence-yes.mjs";
 import { modelFaults, runsForUsers } from "./licence-models.mjs";
 import { rawOf } from "./nit-fix.mjs";
@@ -612,7 +616,9 @@ export function check(config, root, base = null, baseConfig = undefined) {
   failures.push(...npmrcFailures(root));
   failures.push(...scriptsFaults(root, config.ignoreScriptsIn ?? []));
   const wait = waitFaults(root, base, config.ignoreScriptsIn ?? []);
-  const unnamed = unnamedLocks(root, trackedIn(root), config, base, stoodAt(root, base, ctx.then));
+  const paths = licencePaths(root);
+  const unnamed = unnamedLocks(root, paths.tracked, config, base, stoodAt(root, base, ctx.then));
+  ctx.reports.push(...cargoReports(committedCargo(root, paths)), ...cargoConfig(paths.cargo).reports);
   failures.push(...wait.failures, ...unnamed.failures);
   const all = [...new Set(failures)]; // (a package a lockfile holds twice fails once)
   ctx.reports = [...ctx.reports, ...wait.reports, ...unnamed.reports, ...(scanned?.reports ?? [])];

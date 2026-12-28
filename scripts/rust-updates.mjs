@@ -1,0 +1,45 @@
+// #278. Give Dependabot the actual directories, never a glob or an inferred workspace.
+// Its Cargo updater reads the dependency graph. The kit needs only the files' locations.
+import path from "node:path";
+import { ownText } from "./own-read.mjs";
+
+export const RUST_TEMPLATE = "dependabot-rust.yml.tmpl";
+const names = new Set(["Cargo.toml", "Cargo.lock", "rust-toolchain", "rust-toolchain.toml"]);
+const folder = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/u;
+
+// Input is the same Git list the kit and the sync use for other package systems.
+// Cap the rendered lists well under the YAML reader's 256 KiB, including both ecosystems.
+// A check of a commit supplies its tree's file type instead of probing the working copy.
+export function rustFiles(root, files, regular = file => ownText(path.join(root, file), { root, linked: false, head: 1 }) !== null) {
+  const cargo = new Set(), locks = new Set(), pins = new Map(), gaps = new Set();
+  const inputs = new Set(files.filter(f => names.has(path.posix.basename(f)) && !f.split("/").includes("node_modules")));
+  let count = 0;
+  for (const file of [...inputs].sort()) {
+    const parts = file.split("/"), name = parts.pop();
+    if (++count > 256) { gaps.add("more than 256 Rust inputs"); break; }
+    if (file.length > 256 || !parts.every(part => folder.test(part)) || !regular(file)) {
+      gaps.add("use plain Rust files and simple relative paths up to 256 characters");
+      continue;
+    }
+    const dir = "/" + parts.join("/");
+    if (name === "Cargo.toml") cargo.add(dir);
+    else if (name === "Cargo.lock") locks.add(dir);
+    else if (pins.has(dir)) {
+      gaps.add("both toolchain files in one folder, keep just rust-toolchain.toml");
+      pins.delete(dir);
+    } else pins.set(dir, file);
+  }
+  for (const dir of locks) if (!cargo.has(dir)) gaps.add("Cargo.lock without Cargo.toml beside it");
+  return { cargo, pins, gaps };
+}
+
+// A discovery gap needs review even with the exact kit file or a declared custom policy.
+export function rustAdvice(rust) {
+  return [...(rust?.gaps ?? [])].map(gap => `Rust updates incomplete: ${gap}`);
+}
+
+export function rustBlocks(rust, template, fill) {
+  const targets = { cargo: [...rust.cargo], "rust-toolchain": [...rust.pins.keys()] };
+  return Object.entries(targets).filter(([, dirs]) => dirs.length).map(([ecosystem, dirs]) =>
+    fill(template, { ecosystem, directories: JSON.stringify(dirs.sort()) }));
+}

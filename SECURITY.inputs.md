@@ -3,6 +3,10 @@
    shape and refuse where it fails, as floor topic 5 asks, its hostile tests trying each case. Each answers in 5 s at
    most, as its hostile tests time it (`scripts/hostile.mjs`), and each JSON it parses is nested 200 deep at most
    (`scripts/guards.mjs`); its limits name what it reads beyond that.
+   - Rust update targets, pins and Dependabot settings (`scripts/rust-updates.mjs`,
+     `scripts/rust-versions.mjs`). Limits: 256 Rust paths of up to 256 characters each, one
+     byte to check a regular file, 16 KiB per toolchain, three version numbers of up to
+     five digits each, 256 KiB for Dependabot YAML version 2. Hostile tests: `tests/rust-updates-test.mjs`.
    - Node's release schedule and the least major in `.node-least` (`scripts/node-support.mjs`).
      Limits: one fixed public request without credentials or redirects, 4.5 s, 1 MiB decoded.
      One regular file up to 1 MiB, one positive major of up to 9 digits. Check that line's start, LTS
@@ -171,8 +175,9 @@
      which it is refused unread; 64 MB of an answer (256 MB to the look) and 100 pages of 100 for the open issues (30
      for the closed), past which it stops; 100 individual issue reads per queue command, past which `--check`
      notes what it left unread and `--clear` writes nothing; 10 pages of an issue's events back from the newest and 100 closes a
-     reading, past which a close is unread; for the look, the search's first page and five authors' rights; hostile
-     tests: `tests/queue-test.mjs`, `tests/queue-form-test.mjs`, `tests/look-test.mjs`, `tests/look-order-test.mjs`, `tests/release-due-test.mjs`.
+     reading, past which a close is unread; for the local `--trace` a single issue number (9 digits) and
+     optional comment number (20 digits), 20 lines shown per list; for the look, the search's first page and five authors' rights; hostile
+     tests: `tests/queue-trace-test.mjs`, `tests/queue-test.mjs`, `tests/queue-form-test.mjs`, `tests/look-test.mjs`, `tests/look-order-test.mjs`, `tests/release-due-test.mjs`.
    - a project's issue templates in `.github/ISSUE_TEMPLATE/`, read at setup and sync by
      `scripts/issue-forms.mjs` and the headings step. Only regular files count for matching kit
      text or reading headings. The limits: 65,536 bytes each, no separate count beyond the project's
@@ -405,6 +410,13 @@
      4,096 bytes per indexed link target, 1 MiB of the config, 256 MB of the compiler's report,
      180 s of its run, past which a copy is said not to be
      checked and the core fails; hostile tests: `tests/types-test.mjs`, `tests/kit-types-test.mjs`.
+   - Rust sources read for copies by `scripts/copies.mjs` and `scripts/copies-rust.mjs`.
+     limits: 1 MiB each for the starter template and the base's manifest.
+     `scripts/git-paths.mjs` checks the complete NUL-terminated UTF-8 listing before
+     counting paths. An uncertain list earns no Rust baseline. Git's candidate list is limited to 64 MiB
+     and tracked listings to 256 MiB. Both current and previous checks read at most
+     8 MiB per source and 256 MiB of code, counting aliases once. The sync reads the
+     verified check's counts. Hostile tests: `tests/copies-rust-test.mjs`.
    - the files an agent tool takes its instructions from (`GEMINI.md`, an entry file, each file of a tool's folders), as
      the work tree and a pull request's base hold them: read by the copies, pointer and entry-file checks
      (`scripts/copies.mjs`, `scripts/pointers.mjs`, through `scripts/rule-files.mjs`, and `scripts/entry-files.mjs`, an
@@ -605,6 +617,25 @@
      characters for `owner/name`, 16 digits and a positive safe integer for the PR number, 255 UTF-8 bytes for the
      branch, 5 pages of up to 100 runs, 100 selected runs and 5 pages of up to 100 jobs per run, 4 MiB per response,
      200 JSON nesting levels, 30 seconds shared across all requests. hostile tests: `tests/ci-observations-test.mjs`.
+   - Cargo.toml and Cargo.lock files in HEAD, through `scripts/cargo-committed.mjs` for the licence and
+     sync reports. Read regular blobs only, including `core-manifest.md` to place the copy. Exclude
+     nothing on an invalid declaration. Treat source, dependency and replacement values as data only
+     in `scripts/cargo-inventory.mjs`. Never run Cargo, fetch packages or count a row as checked.
+     limits: index with HEAD 512 MiB, first 128 Cargo paths outside the copy, Git tree and each batch
+     16 MiB, 10 seconds per Cargo Git call, 1 MiB per file and 16 MiB of Cargo lists including repeats,
+     200 TOML levels, lock versions 3 and 4.
+     Names up to 64 characters, versions and sources 2048, references 4096, display paths up to 1024.
+     Summarise unread evidence beyond five messages. `scripts/cargo-origins.mjs` reports up to five
+     locations per concern and counts the rest. Only list paths, positions and fixed categories
+     are displayed. Never follow or print declared sources. A 64-digit lowercase hexadecimal
+     checksum remains unverified. hostile tests: `tests/cargo-inventory-test.mjs`, `tests/cargo-origins-test.mjs`.
+   - Cargo source settings (`scripts/cargo-config.mjs`). The same committed inventory supplies
+     candidate `.cargo/config` and `.cargo/config.toml` paths for licence and sync reports.
+     Follow no links or directives and report no setting values. Effective settings, actual
+     build inputs and registry authenticity remain unverified.
+     limits: index with HEAD 512 MiB, Git tree 16 MiB, 10 seconds per Git call, 128 settings
+     paths, 1 MiB per UTF-8 blob, 4 MiB per settings batch including headers, 200 TOML levels.
+     Unread inputs stay visible. hostile tests: `tests/cargo-config-test.mjs`.
    - a project's build, package and workflow files: read by the licence, exact-versions, NuGet, workflow and agent-tools
      checks and the reader of where the tests run (`scripts/licences.mjs`, `scripts/exact-versions.mjs`,
      `scripts/nuget.mjs`, `scripts/workflows.mjs`, `scripts/agent-tools.mjs`, `scripts/runners.mjs`), the reader of a
@@ -795,6 +826,12 @@
      each at most 10,000,000). Missing, repeated or invalid counts leave the answer intact and charge the request's
      bytes and output limit instead, so the cap is passed by one request's at most; hostile tests:
      `tests/model-check-test.mjs`.
+   - the optional daily export on stdin (`scripts/daily-cost.mjs`). Only supplied host records
+     and independent launcher evidence are compared. No fetch or storage. Only UTC day, fixed
+     terms and counts or ratios leave the reader. Limits: version 1, 4 MiB, 10 JSON levels,
+     10,000 repositories and rows combined, 140 characters per repository, 65,536 per body,
+     positive safe item and comment IDs and the launcher bounds below. No timed calls.
+     Hostile tests: `tests/daily-cost-test.mjs`.
    - one launcher report for `scripts/session-cost.mjs` (`scripts/current-usage.mjs`, `scripts/usage.mjs`).
      A native thread report or projected Claude SDK result matches the launcher's intended UUID.
      For SDK results, the projection reads only the result type, ID, model keys and token counters.
