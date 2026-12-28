@@ -248,6 +248,36 @@ ok(legacyCalls.length === 2 && legacyCalls.every(({ args, options }) =>
   && options.input.split(base + ":" + file + "\n").length === 2),
   "one bounded local lookup per route even on a Git without objectmode");
 
+// Keep the real directory entry but substitute a different blob in the file's info row.
+const otherBlob = git("rev-parse", old + ":" + file);
+let substitutions = 0;
+const mismatch = (args, options) => {
+  const reply = older(args, options), at = reply.indexOf(blob + " blob ");
+  if (at >= 0 && otherBlob !== blob) {
+    reply.write(otherBlob, at);
+    substitutions++;
+  }
+  return reply;
+};
+const mismatchedReview = reviewedBlobs(src, steps, [positions[0]], mismatch);
+const mismatchedRun = runBlobs(src, steps, [cases[0]], mismatch);
+ok(substitutions === 2 && !mismatchedReview.get(positions[0]) && !mismatchedRun.has(cases[0]),
+  "neither route accepts a directory entry contradicted by the blob lookup");
+
+// Each distinct commit needs two info lines and one contents line. At 256 bytes all fit exactly.
+for (const [letters, bytes, count] of [[72, 256, 4096], [73, 257, 4080]]) {
+  const path = ".github/workflows/" + "x".repeat(letters) + ".yml", batches = [];
+  const rows = Array.from({ length: 4096 }, (_, i) => ({ path, commit: (i + 1).toString(16).padStart(40, "0") }));
+  reviewedBlobs(src, { [path]: [] }, rows, (args, options) => {
+    if (!args.includes("--batch-command")) return older(args, options);
+    batches.push(options.input);
+    return Buffer.alloc(0);
+  });
+  ok(batches.length === 1 && Buffer.byteLength(batches[0]) === bytes * count
+    && batches[0].match(/^contents /gmu)?.length === count,
+    `the 1 MiB compatibility batch holds ${count} complete groups of ${bytes} bytes`);
+}
+
 const oldReader = await stepsAt(root, older);
 const historic = await report([...anchored, comment(3, nowLine), comment(4, { original_commit_id: "f".repeat(40) })], oldReader);
 ok(historic.checks[A]?.weak === 2 && historic.checks[B]?.weak === 1 && historic.unreadInline?.join() === "4",
