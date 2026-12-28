@@ -22,9 +22,17 @@ as untrusted and share only safe findings.
 prove the source used. Resolve a stale lock through the project's normal update review.
 
 `--all-targets` selects Cargo targets such as libraries and tests. A feature requirement
-can still exclude a test. Repeat the first two commands for supported platforms and
-feature sets with the project's `--target` and `--features` options. Record the host,
-target, features and gaps. Run and verify [unit, integration and documentation tests](reference-checks.md#tests-and-their-cost)
+can still exclude a test. Repeat `cargo check` and `cargo clippy` for each supported build,
+matching its packages, Cargo targets, platform (`--target`) and features. `--features`
+alone leaves defaults enabled. Use `--no-default-features` when the build disables them.
+
+Cargo can combine features across workspace members. If another member enables `std`,
+a workspace check can miss errors in code built only without it. Check such packages
+separately. For example, if `common` supports `alloc` without defaults, replace
+`--workspace` in both commands with `-p common --no-default-features --features alloc`.
+
+Record the host, selections and gaps. Run and verify
+[unit, integration and documentation tests](reference-checks.md#tests-and-their-cost)
 separately. None of these three commands runs them.
 
 Compare the base and change under the same conditions. Separate existing findings from
