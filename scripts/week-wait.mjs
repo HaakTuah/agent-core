@@ -138,12 +138,12 @@ function heldVersions(base, held = new Set()) {
 
 const coreEntries = (file, read) => npmEntries(noSignInWhole(file), read, { requireModern: true });
 
-export async function checkLocks(locks, { read, base, removed = {}, ask, now, send }) {
+export async function checkLocks(locks, { read, base = null, removed = {}, ask, now, send }) {
   // Validate all formats before even the first public name lookup.
   let maps;
   try {
     maps = locks.map(f => coreEntries(f, () => read(f)));
-    if (!base) ({ base, removed } = baseline(locks));
+    if (base === null) ({ base, removed } = baseline(locks));
   } catch (e) {
     return { failures: [`FAIL: ${e.message}`], evidence: [] };
   }
