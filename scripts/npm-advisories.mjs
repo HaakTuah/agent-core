@@ -51,8 +51,10 @@ function result(entry, reply) {
   if (!Object.hasOwn(reply, entry.name)) return { ...entry, advisories: [] };
   const rows = reply[entry.name];
   if (!Array.isArray(rows) || !rows.length) return unread;
-  const advisories = rows.map(a => advisory(a, entry.name));
-  return advisories.includes(null) ? unread : { ...entry, advisories };
+  // A damaged row requires a retry, even when another row requires immediate removal.
+  const advisories = rows.map(a => advisory(a, entry.name)).filter(a => a !== null);
+  if (!advisories.length) return unread;
+  return { ...(advisories.length === rows.length ? entry : unread), advisories };
 }
 
 /** One result per distinct verified {name, version} supplied by week-wait.mjs. */
@@ -72,11 +74,11 @@ export function auditFailures(results) {
   const failures = [];
   for (const result of results) {
     const at = `${result.name}@${result.version}`;
-    if (result.unread) failures.push(own`FAIL: ${at}: npm audit answer unread (floor rule 15). Mend: run the check again when npm answers. Leave this version out until it passes`);
-    else for (const a of result.advisories) {
+    for (const a of result.advisories ?? []) {
       if (a.malicious) failures.push(own`FAIL: ${at}: malicious code, npm advisory ${a.id} (floor rules 7 and 15). Mend: remove it at once or restore the last good version. Use another package and privately report any exposure to the owner`);
       else failures.push(own`FAIL: ${at}: known vulnerability, npm advisory ${a.id} (floor rule 15). Mend: take a fixed version through the lookup and the week's wait or replace the package. For an indirect dependency, change the package bringing it`);
     }
+    if (result.unread) failures.push(own`FAIL: ${at}: npm audit answer unread (floor rule 15). Mend: run the check again when npm answers. Leave this version out until it passes`);
   }
   return failures;
 }

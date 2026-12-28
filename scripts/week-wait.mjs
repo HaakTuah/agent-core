@@ -15,7 +15,8 @@
 //
 //   node scripts/week-wait.mjs
 import { fileURLToPath } from "node:url";
-import { noSignInWhole, parseBounded } from "./guards.mjs";
+import { noSignInWhole } from "./guards.mjs";
+import { timeOf } from "./moment.mjs";
 import { registryName, registryVersion } from "./licences.mjs";
 import { trackedIn } from "./licence-locks.mjs";
 import { LOCKFILE } from "./licence-scan.mjs";
@@ -100,9 +101,9 @@ function registryFault(name, version, e, doc, now, bundled) {
 }
 // (the week, by the registry's date of the version, or what kept it from being read)
 function dateFault(name, version, doc, now) {
-  const at = Date.parse(doc.json?.time?.[version] ?? "");
-  if (doc.status === 200 && now - at >= WEEK) return null;
-  return `${name}@${version}: ${doc.status === 200 ? (Number.isNaN(at) ? "the registry gives no date" : `published ${new Date(at).toISOString()}`) : `the registry answered ${doc.status}`}`;
+  const at = timeOf(doc.json?.time?.[version]);
+  if (doc.status === 200 && at !== null && now - at >= WEEK) return null;
+  return `${name}@${version}: ${doc.status === 200 ? (at === null ? "the registry gives no valid date" : `published ${new Date(at).toISOString()}`) : `the registry answered ${doc.status}`}`;
 }
 // (each entry that fails, with what is wrong; `ask(name)` gives the registry's document of a package, as fetched does;
 // `base` holds, at each key, the entry or entries the base held there)
@@ -135,7 +136,17 @@ function heldVersions(base, held = new Set()) {
   return held;
 }
 
-export async function checkLocks(locks, { json, base, removed = {}, ask, now, send }) {
+const coreEntries = (file, read) => npmEntries(noSignInWhole(file), read, { requireModern: true });
+
+export async function checkLocks(locks, { read, base, removed = {}, ask, now, send }) {
+  // Validate all formats before even the first public name lookup.
+  let maps;
+  try {
+    maps = locks.map(f => coreEntries(f, () => read(f)));
+    if (!base) ({ base, removed } = baseline(locks));
+  } catch (e) {
+    return { failures: [`FAIL: ${e.message}`], evidence: [] };
+  }
   const seen = heldVersions(removed, heldVersions(base)), fresh = [];
   const verified = (name, version) => {
     const key = `${name}@${version}`;
@@ -144,18 +155,13 @@ export async function checkLocks(locks, { json, base, removed = {}, ask, now, se
     fresh.push({ name, version });
   };
   const young = [];
-  for (const f of locks) {
-    const { packages } = json(f) ?? {};
-    // (a lock of an older form, with no "packages", would read as holding none: npm's version 2 or 3 alone is read)
-    if (!packages || typeof packages !== "object" || Array.isArray(packages)) { young.push(`${f}: no "packages" of npm's lock form, version 2 or 3, so none of its entries could be read`); continue; }
-    young.push(...await tooYoung(packages, base, ask, now, verified));
-  }
+  for (const packages of maps) young.push(...await tooYoung(packages, base, ask, now, verified));
   const evidence = await auditVersions(fresh, send);
   return { failures: [...(young.length ? [failure(young)] : []), ...auditFailures(evidence)], evidence };
 }
 
 // Include locks that disappeared when comparing versions, without changing the week's
-// existing comparison. Where the base is unreadable, grant no exemptions from it.
+// existing comparison. No base means no exemptions. A listed file must be readable.
 function baseline(locks) {
   const base = Object.create(null), removed = Object.create(null), current = new Set(locks);
   const revision = process.env.PACKAGES_BASE || "HEAD^1";
@@ -166,17 +172,15 @@ function baseline(locks) {
   } catch { return { base, removed }; }
   for (const f of paths.filter(path => LOCKFILE.test(path))) {
     const target = current.has(f) ? base : removed;
-    try {
-      const entries = npmEntries(f, () => gitExec(["show", `${revision}:${f}`],
-        { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }));
-      for (const [k, e] of Object.entries(entries ?? {})) (target[k] ??= []).push(e);
-    } catch { /* No verified entry to exempt. */ }
+    const entries = coreEntries(f, () => gitExec(["show", `${revision}:${f}`],
+      { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }));
+    for (const [k, e] of Object.entries(entries)) (target[k] ??= []).push(e);
   }
   return { base, removed };
 }
 
 if (guard(import.meta.url)) {
-  const json = f => parseBounded(coreText(f, { bound: 64 * MIB })); // (a lock file can pass a mebibyte)
+  const read = f => coreText(f, { bound: 64 * MIB }); // (a lock file can pass a mebibyte)
   // (every lock file of npm's that git tracks, each entry against what any lock at the base held, so a package moved
   // from one install to another at the same version is no new one, and one a lock brings or updates is held as the
   // first's: #719; none named here, so a lock file added later is read as it is: floor rule 7)
@@ -185,10 +189,9 @@ if (guard(import.meta.url)) {
     console.log(own`FAIL the core's lock files could not be listed, or git tracks none of npm's at its root, so the week's wait read none (floor rule 7). Mend: run the check in the core's git checkout, whose installs' lock files git tracks, as the tests workflow does`);
     process.exit(1);
   }
-  const { base, removed } = baseline(locks);
   // (the day the week is counted to, handed in: the run's own date, or PACKAGES_TODAY's; nothing else reads the clock)
   const today = Date.parse(process.env.PACKAGES_TODAY || new Date().toISOString());
-  const { failures, evidence } = await checkLocks(locks, { json, base, removed, now: today, send: fetch,
+  const { failures, evidence } = await checkLocks(locks, { read, now: today, send: fetch,
     ask: name => fetched(`https://registry.npmjs.org/${name.replaceAll("/", "%2f")}`) });
   if (failures.length) {
     for (const line of failures) console.log(line);

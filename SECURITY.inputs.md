@@ -645,11 +645,12 @@
      time of the same file with no break, and each file that holds one named at a sync; where a base's breaks, read so, leave
      it no YAML to the package for their sake alone (such as a break inside a single-quoted string whose next line is under-indented), what it held behind them cannot be told, and
      what the changed file then shows is noted, not failed (a base no YAML for another reason is read as it stands); in the core's own run each fails), and NuGet's lock file version 2 and npm's
-     lock file version 4 (`scripts/npm-lock.mjs` reads the effective graph for all project checks, refusing a newer version
+     lock file version 4 (`scripts/npm-lock.mjs` reads the effective graph for all project checks and
+     the core's entry check, which requires format 2 to 4 before lookup. The reader refuses a newer version
      or a patch, since the registry digest covers only the original package. npm 12 ignores shrinkwrap files, so version 4
      is refused there. The reader treats manifest extensions as data. The exact-versions
      check holds their new requests to one version. npm 12 checks their hashes during `npm ci`),
-     hostile tests: `tests/hostile-build-files-test.mjs`, `tests/npm-lock-test.mjs`,
+     hostile tests: `tests/hostile-build-files-test.mjs`, `tests/npm-lock-test.mjs`, `tests/npm-advisories-test.mjs`,
      `tests/agent-tools-copilot-antigravity-test.mjs` and `tests/agent-tools-source-test.mjs` for native
      Antigravity hooks, `tests/steps-write-tools-test.mjs` for the resulting licence config,
      `tests/licence-weight-digests-test.mjs` for tracked model blobs and the base licence config and audit, for the

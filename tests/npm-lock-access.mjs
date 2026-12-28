@@ -37,7 +37,6 @@ const approved = {
   "read-nothing": ["member JSON.parse(text)?.workspaces?.packages"],
   "shape-survey": ["ctx js.packages", ...["known", "localInput", "oneImport", "to"].map(k => `${k} ctx.packages`)],
   "steps-kit": ["roundTrip given.packages", "roundTrip o.packages"],
-  "week-wait": ["{ packages } = json(f) ?? {}", 'JSON.parse(gitExec(["show", `${process.env.PACKAGES_BASE || "HEAD^1"}:${f}`], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] })).packages'],
   "workflow-install": ["folders", "keepInstall", "takeInstall"].map(k => `${k} install.packages`),
 };
 
