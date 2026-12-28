@@ -1,17 +1,16 @@
 // The scan of a private project's code (#546; CHOICES.md, "Choice: a private project's code is scanned by Semgrep's
-// engine, with the core's own rules"): where the host's CodeQL does not scan the project, which it does only where a
-// workflow calls the core's codeql.yml, Semgrep's engine reads the files a pull request changes with the core's own
-// rules (code-scan.yml beside this file) and fails a finding the pull request's base did not hold, saying its mend: the
-// base's own versions of those files are scanned too, so input the change brings to a sink whose line it leaves as it
-// was counts as the change's. A finding the base held is reported and passes (the core's core-changes/projects.md, "Nothing locks a
-// project"). Whether a workflow calls codeql.yml is read from the base's workflows, parsed, so a change cannot switch
-// the scan off. A finding the pull request's description lists on a line "Scan false alarm: `<path>:<line>`, <why>"
+// engine, with the core's own rules"): where no workflow calls the core's codeql.yml,
+// Semgrep's engine reads the files a pull request changes with the core's own
+// rules (code-scan.yml). Scan the base versions too so new inputs to an unchanged sink count as new findings.
+// Report existing findings without failing ("Nothing locks a project", core-changes/projects.md).
+// Parse workflows at the base so a change cannot switch the scan off. A finding the pull request's
+// description lists on a line "Scan false alarm: `<path>:<line>`, <why>"
 // passes, said so, for its security review to confirm, as floor rule 9 says of CodeQL's false alarms. With no base, as
 // on a push to main, it reads every tracked file of the kinds it reads and reports what it finds.
 //   The engine is a tool that only runs, installed before the check and never while it runs (#534, point 5; #654):
 // `--install` runs `install.mjs pypi`, which installs Semgrep's wheel for this system, at the version named in the core's
 // `.packages/requirements.txt`, PyPI's own lock form, by its SHA-256, into the core's `.packages/pypi/` folder, with pip and no package
-// code run; it does so only where the host's CodeQL does not scan the project and, with a base, the change adds or
+// code run; it does so only where no workflow calls codeql.yml and, with a base, the change adds or
 // alters a file of the kinds the scan reads. The scan runs `semgrep-core` from there under the name `osemgrep`, by which
 // it runs as a whole command with no Python. Where the engine is not installed, a copy's scan installs it first, and
 // where it cannot, says so as a warning; in the core it fails, saying how to install it (packages.mjs).
@@ -24,6 +23,10 @@
 // most MOST_FILES files, and all its runs of the engine take MOST_TIME together; past either it fails, saying its mend. It
 // reads JavaScript and TypeScript, C# and Python; a file that is a link, or leads out of the
 // project, is not read, nor the core's copy, whose code the host's CodeQL scans in the core's own public repository.
+// Last line: yes
+// Done: With a base, reject unexcused new findings or unread targets on the local route,
+// no answer on changed files after retries, and scans over the file or time limit.
+// Rust coverage is advisory. A workflow call alone cannot prove host analysis.
 // Node's own modules, git, and the engine.
 //
 //   node core/scripts/code-scan.mjs --install [--base <commit>]     before the check, in its job: a step of core.yml
@@ -65,7 +68,7 @@ function engineEnv(home) {
 // A call to the core's own codeql.yml, at a full commit: a call to another's, or at a branch, is no scan the core vouches for.
 const CODEQL = new RegExp(`^${CORE.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}/\\.github/workflows/codeql\\.yml@[0-9a-f]{40}$`, "iu");
 
-/** Whether a workflow of the project calls the core's codeql.yml, so that the host's CodeQL scans it: read from `base`
+/** Whether a workflow calls the core's codeql.yml. This selects a route, without proving a job ran. Read from `base`
  *  where one is given, a commit the change cannot edit, else from the work tree; each workflow parsed, and only a
  *  job's `uses:` counted, so no text elsewhere in a workflow counts as a call. */
 export function hostScans(root, base = null) {
@@ -84,15 +87,35 @@ export function hostScans(root, base = null) {
   });
 }
 
-/** The files the scan reads: with a base, those the change adds or alters, a link made a file among them; else every
- *  tracked one; each of a kind it
- *  reads, a plain file inside the project, and none of the core's copy, which the core's own scan reads. */
-export function targets(root, base) {
-  const git = (...a) => gitExec(a, { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
+// Both routes report Rust separately. The engine's targets alone decide its install, bounds and findings.
+function scope(root, base, mode) {
+  const git = (...a) => gitExec(a, { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] }).split("\0").filter(Boolean);
   const listed = base ? git("diff", "--name-only", "-z", "--no-renames", "--diff-filter=AMT", base, "HEAD") : git("ls-files", "-z");
   const copy = copyAside(root); // (none in the core's own repository: core-path.mjs)
-  return listed.filter(f => KINDS.test(f) && !underCopy(f, copy) && !leadsOut(root, path.join(root, f)) && fs.lstatSync(path.join(root, f), { throwIfNoEntry: false })?.isFile());
+  const files = [];
+  let rust = 0, missing = 0, inaccessible = 0;
+  for (const f of listed) {
+    const isRust = mode !== "install" && f.slice(-3).toLowerCase() === ".rs";
+    if (!isRust && (mode === "host" || !KINDS.test(f))) continue;
+    const at = path.join(root, f);
+    if (underCopy(f, copy) || leadsOut(root, at)) continue;
+    let stat;
+    try { stat = fs.lstatSync(at, { throwIfNoEntry: false }); }
+    catch (e) {
+      if (!isRust) {
+        if (mode !== "sync") throw e;
+        inaccessible++;
+      }
+    }
+    if (isRust && !stat) missing++;
+    if (!stat?.isFile()) continue;
+    if (isRust) rust++;
+    else files.push(f);
+  }
+  return { files, rust, missing, inaccessible };
 }
+
+export const targets = (root, base) => scope(root, base, "install").files;
 
 /** The lines the change adds to each file, from git's diff of that file alone with no context, its name taken
  *  literally (no pattern), so that no name git would quote in a diff's header is read, and no other file's lines are
@@ -265,10 +288,11 @@ export function answer(dir, root, files, listed, run = runEngine, until = Infini
   return { got: read.length ? run(dir, root, read, until) : { findings: [], errors: [], scanned: new Set() }, held, read };
 }
 
-/** Why the engine is not installed for this change, or null where it is: the host's CodeQL scans the project, or the
- *  change adds or alters no file of the kinds the scan reads. */
+const HOST = "a workflow calls the core's codeql.yml";
+
+/** Why the engine is not installed for this change, or null where it is. */
 export function installNot(root, base = null) {
-  if (hostScans(root, base)) return "a workflow calls the core's codeql.yml, so the host's CodeQL scans this project";
+  if (hostScans(root, base)) return HOST;
   if (base && !targets(root, base).length) return "the change adds or alters no file of the kinds the scan reads";
   return null;
 }
@@ -302,8 +326,47 @@ function unanswered(got, base) {
 /** The scan: { lines, failed }, each line to print; `most` the most files it reads with a base and the time its runs
  *  have together then, in ms. */
 export function scan(root, { base = null, description = "", dir = null, most = { files: MOST_FILES, time: MOST_TIME } } = {}) {
-  if (hostScans(root, base)) return { lines: ["code scan: not run: a workflow calls the core's codeql.yml, so the host's CodeQL scans this project"], failed: false };
-  const files = targets(root, base), until = base ? Date.now() + most.time : Infinity;
+  const host = hostScans(root, base);
+  const skipped = { lines: [`code scan: not run: ${HOST}`], failed: false };
+  let selected;
+  try { selected = scope(root, base, host ? "host" : "local"); }
+  catch (e) {
+    // Only the host route can proceed without a file list. Never excuse a Git guard refusal.
+    if (!host || e.refused) throw e;
+    skipped.lines.push(own`${opener("warning")}File coverage unknown. Mend: check the Git checkout and rerun the scan`);
+    return skipped;
+  }
+  const result = host ? skipped : localScan(root, selected.files, base, description, dir, most);
+  for (const note of rustNotes(selected, host, base)) result.lines.push(opener("warning") + note);
+  return result;
+}
+
+function rustNotes({ rust, missing }, host, base) {
+  const notes = [];
+  const count = `${rust} ${base ? "changed" : "tracked"} .rs file(s)`;
+  if (rust) notes.push(host
+    ? own`Rust scan unverified for ${count}. Mend: where supported, check the CodeQL language list for rust and verify the Analyze (rust) result for this revision. Include any gaps in the security review`
+    : own`Rust scan unavailable for ${count}. The core's Semgrep configuration has no Rust rules. Mend: include these files in the security review`);
+  if (missing) notes.push(own`Rust coverage unknown for ${missing} .rs path(s) missing or inaccessible in the checkout. Mend: restore access to the files and rerun the scan`);
+  return notes;
+}
+
+// Sync lists targets without running the engine. A host call leaves no local targets.
+export function trackedScanGap(root) {
+  const host = hostScans(root);
+  let selected;
+  try { selected = scope(root, null, host ? "host" : "sync"); }
+  catch (cause) {
+    if (cause.refused) throw cause;
+    throw new Error("the code scan could not determine its tracked scope", { cause });
+  }
+  const notes = rustNotes(selected, host, null);
+  if (selected.inaccessible) notes.push(own`Local scan coverage unknown for ${selected.inaccessible} inaccessible tracked path(s). Mend: restore access and rerun the scan`);
+  return notes.length ? { why: notes.join(". "), partial: selected.files.length > 0 } : null;
+}
+
+function localScan(root, files, base, description, dir, most) {
+  const until = base ? Date.now() + most.time : Infinity;
   const none = readsNone(files, base, most);
   if (none) return none;
   dir ??= engineDir();
