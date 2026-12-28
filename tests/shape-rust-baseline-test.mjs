@@ -508,6 +508,45 @@ for (const [from, into] of [[src, "src/other.js"], ["src/other.js", dest]]) {
   assert.equal(repeat().functionPositions[id][0], 2);
 }
 
+// Match the two files independently, then remove one of two matches on
+// the same input. A rewrite must retire just the deleted declaration.
+{
+  const { save, record, expect, repeat } = fixture("same-input");
+  const use = (guard, n) => `match v { x if x == ${guard} => { ${branchy(n)} }, _ => {} }`;
+  const call = (...matches) => `fn caller(v: u8) { ${matches.join(" ")} }`;
+  save(src, call(use(0, 16)));
+  save(dest, call(use(1, 17)));
+  record();
+  save(src, call(use(2, 16)));
+  save(dest, call(use(3, 17)));
+  expect(0);
+  const a = `function: ${src}#work`, b = `function: ${dest}#work`;
+  const kept = repeat();
+  assert.equal(kept.listed[a].branches, 16);
+  assert.equal(kept.listed[b].branches, 17);
+  record();
+  save(src, call(use(0, 15), use(2, 16)));
+  save(dest, call(use(3, 17), use(2, 15)));
+  const pair = repeat();
+  assert.equal(pair.functionPositions[a][0], 2);
+  assert.equal(pair.functionPositions[b][0], 1);
+  record();
+  save(src, call(use(2, 16)));
+  save(dest, call(use(2, 17)));
+  assert.match(expect(1), /renamed\.rs#work .*17 branch points/);
+  save(dest, call(use(2, 15)));
+  const left = repeat();
+  assert.deepEqual(Object.keys(left.listed), [a]);
+  assert.equal(left.functionPositions[a][0], 1);
+  record();
+  env.SHAPE_BASE = "";
+  expect(0);
+  env.SHAPE_BASE = "HEAD";
+  expect(0);
+  save(dest, call(use(2, 16)));
+  expect(1);
+}
+
 // A first project with just Rust. No registry access, no build and no test command.
 const first = fresh("rust");
 for (const folder of ["checks", "src"]) fs.mkdirSync(path.join(first, folder));

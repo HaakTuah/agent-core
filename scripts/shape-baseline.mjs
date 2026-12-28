@@ -187,38 +187,31 @@ function rustMoves(prior, found, moves) {
   }
 }
 
-// A guard can change in place. Match unchanged selectors first, then
-// compare only unmatched selectors with the same surrounding arms.
+// Resolve each file's continuations before considering moves. At both
+// stages reserve exact selectors first. An edit needs a unique pair.
 function pairScopes(before, now, moves) {
-  const bySelector = row => JSON.stringify([row.name, row.exact]);
-  const byContext = row => JSON.stringify([row.name, row.edit]);
-  const old = Map.groupBy(before, bySelector), current = Map.groupBy(now, bySelector);
-  for (const [key, rows] of old) {
-    if (current.has(key)) pairRust(rows, current.get(key), moves);
+  for (const where of ["stem", "name"]) {
+    for (const how of ["exact", "edit"]) {
+      const identity = row => JSON.stringify([row[where], row[how]]);
+      const relevant = row => how === "exact" || row.exact !== row.edit;
+      const left = Map.groupBy(before.filter(relevant), identity);
+      const right = Map.groupBy(now.filter(relevant), identity);
+      for (const [key, rows] of left) {
+        const next = right.get(key);
+        if (!next) continue;
+        if (rows.length === 1 && next.length === 1) moves.set(rows[0].id, next[0].id);
+        else if (where === "stem" && how === "exact") {
+          // Indistinguishable declarations only keep their own slot.
+          const same = new Set(next.map(row => row.id));
+          for (const row of rows) if (same.has(row.id)) moves.set(row.id, row.id);
+        }
+      }
+      // A tie is unresolved. Neither declaration can be offered again
+      // under weaker evidence, even if only one unmatched row remains.
+      before = before.filter(row => !relevant(row) || !right.has(identity(row)));
+      now = now.filter(row => !relevant(row) || !left.has(identity(row)));
+    }
   }
-  const taken = new Set(moves.values());
-  const left = Map.groupBy(before.filter(row => row.exact !== row.edit && !moves.has(row.id)), byContext);
-  const right = Map.groupBy(now.filter(row => row.exact !== row.edit && !taken.has(row.id)), byContext);
-  for (const [key, rows] of left) {
-    const next = right.get(key);
-    if (rows.length === 1 && next?.length === 1) moves.set(rows[0].id, next[0].id);
-  }
-}
-
-// With multiple siblings in one file only the same ordinal is evidence.
-// Across files require a single vacancy and a single new declaration.
-function pairRust(before, now, moves) {
-  const old = Map.groupBy(before, row => row.stem), current = Map.groupBy(now, row => row.stem);
-  const same = new Set(now.map(row => row.id));
-  for (const [stem, rows] of old) {
-    const here = current.get(stem);
-    if (!here) continue;
-    if (rows.length === 1 && here.length === 1) moves.set(rows[0].id, here[0].id);
-    else for (const { id } of rows) if (same.has(id)) moves.set(id, id);
-  }
-  const gone = before.filter(row => !current.has(row.stem));
-  const added = now.filter(row => !old.has(row.stem));
-  if (gone.length === 1 && added.length === 1) moves.set(gone[0].id, added[0].id);
 }
 
 // The next run may have only the saved list. A move backed by the PR's

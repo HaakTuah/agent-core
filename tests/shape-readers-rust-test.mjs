@@ -241,6 +241,60 @@ for (const pattern of ["first", "_", "0 | 1", "item @ 1..=3"]) {
   checkLists(match(a(15), a(16)), match(a(), a(16)), true);
   checkLists(match(a(16), a(15)), match(a(), a(16)), false);
   checkLists(match(a(16), a(15)), match(a(16)), false);
+  // The same input may be matched again in the same caller. Sibling
+  // selectors still distinguish their owners across statements.
+  const statement = arm => `match v { ${arm}, _ => {} }`;
+  const series = (...arms) => at(`fn caller(v: Option<u8>) { ${arms.map(statement).join(" ")} }`);
+  const quiet = "None => {}";
+  for (const [left, right] of [[a, b], [a, c], [c, a]]) {
+    const before = series(left(15), right(16)), one = series(right(16));
+    for (const after of [one, series(left(), right(16)), series(right(16), left(15))]) {
+      checkLists(before, after, true);
+      checkLists(after, before, true);
+      checkLists(series(left(16), right(15)), after, false);
+      checkLists(after, series(left(16), right(15)), false);
+    }
+    for (const after of [series(quiet, right(16)), series(right(16), quiet)]) {
+      checkLists(one, after, true);
+      checkLists(after, one, true);
+      checkLists(series(right(15)), after, false);
+    }
+    checkLists(series(left(16), right()), series(left(), right(16)), false);
+  }
+  const two = (first, last) => ({ ...match(first), "src/b.rs": match(last)[file] });
+  for (const [from, to] of [[a, b], [a, c], [c, b]]) {
+    for (const n of [15, 16]) {
+      const before = two(from(n), from(17)), after = two(to(n), to(17));
+      checkLists(before, after, true);
+      checkLists(after, before, true);
+      checkLists(before, two(to(n + 1), to(17)), false);
+      checkLists(before, two(to(n), to(18)), false);
+    }
+  }
+  checkLists(two(a(16), c(17)), two(c(16), b(17)), true);
+  checkLists(two(a(16), c(17)), two(c(17), b(16)), false);
+  const binding = (v, n) => `let (x,) = ({ ${n ? branchy(n) : ""} ${v} },);`;
+  const local = (...items) => at(`fn caller() { ${items.join(" ")} }`);
+  for (const empty of ["let (x,) = (1,);", "#[cfg(test)] " + binding(0, 17), binding(1), binding(1, 15)]) {
+    const first = binding(0, 16);
+    for (const rest of [local(first, empty), local(empty, first)]) {
+      checkLists(local(first), rest, true);
+      checkLists(rest, local(first), true);
+      checkLists(rest, local(binding(0, 17)), false);
+    }
+  }
+  checkLists(local(binding(0, 16), binding(1, 15)), local(binding(1, 16)), false);
+  checkLists(local(binding(0, 15), binding(1, 16)), local(binding(1, 16)), true);
+  // Neither initializer changes when both local functions shrink.
+  checkLists(local(binding(0, 17), binding(1, 15)), local(binding(0, 16), binding(1, 14)), true);
+  // A last unmatched duplicate is not a unique move. A new declaration
+  // shifted the positions, leaving no proof for the third occurrence.
+  const blocks = (a, b) => `{ ${branchy(a)} } { ${branchy(b)} }`;
+  checkLists(local(blocks(16, 15)), local(implementation("Other", 15), blocks(15, 16)), false);
+  checkLists(local(blocks(16, 15)), {
+    ...local(implementation("Other", 15), `{ ${branchy(15)} }`),
+    "src/b.rs": local(`{ ${branchy(16)} }`)[file],
+  }, false);
   // A list from the earlier reader needs the base to recover the arm.
   const old = match(a(15), b(16)), raised = match(a(15), b(17));
   const saved = JSON.parse(record(raised)), id = `function: ${file}#work`;
@@ -257,6 +311,9 @@ for (const pattern of ["first", "_", "0 | 1", "item @ 1..=3"]) {
   } }`);
   checkLists(nested(16, 15), nested(0, 16), false);
   checkLists(nested(15, 16), nested(0, 16), true);
+  const survivor = at(`fn f(v: u8) { match v { x => { match x { y => { ${branchy(16)} } } } } }`);
+  checkLists(nested(15, 16), survivor, true);
+  checkLists(nested(16, 15), survivor, false);
   // A retained allowance covers its earlier ceiling, never a neighbour's.
   checkLists(match(a(17), b(16)), match(b(17)), false);
   checkLists(match(a(17), b(16)), match(a(17)), true);
@@ -325,6 +382,21 @@ const reviewed = explained("Borrows of raw are outside the grammar.");
   }
   saved.functionPositions[entry][0] = 3;
   assert.ok(compare(original, borrow, JSON.stringify(saved), prior).length);
+}
+// A retained slot in an unread file cannot stand in for a different
+// selector that moved into the same position.
+{
+  const statement = (v, n) => `match x { y if y == ${v} => { ${branchy(n)} }, _ => {} }`;
+  const source = (...statements) => at(`fn caller(x: u8) { ${statements.join(" ")} }`);
+  const before = source(statement(0, 16), statement(1, 15));
+  const held = JSON.parse(record(before));
+  held.listed[gap] = true;
+  held.grown = JSON.parse(reviewed).grown;
+  const restored = now => compare(now, borrow, record(now), JSON.stringify(held));
+  assert.deepEqual(restored(before), []);
+  assert.deepEqual(restored(source(statement(2, 16), statement(1, 15))), []);
+  assert.ok(restored(source(statement(1, 16))).length);
+  assert.ok(restored(source(statement(1, 16), statement(0, 15))).length);
 }
 assert.deepEqual(compare(borrow, {}, reviewed), []);
 assert.ok(compare(borrow, {}, explained(" ")).length);
