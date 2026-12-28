@@ -16,10 +16,16 @@ Each issue in a row gets its own PR.
 |#3193|rule builder, pair for publication safeguards||
 |#2965|rule builder, pair, reversible trial now, owner reviews the working implementation||
 |#3315|rule builder, pair||
-|#3352|rule builder, pair||
-|#3378|rule builder, pair||
 |#3379|rule builder, pair||
 |#3380|rule builder, pair||
+
+### Rust and Cargo
+
+|Issue|Who|Waits on|
+|---|---|---|
+|#764|rule builder, pair||
+|#278, points 1 to 4|rule builder, pair||
+|#3392|rule builder, pair||
 
 ### Release 10's remaining work (#2474)
 
@@ -139,6 +145,5 @@ They read and change no rule.
 | Issue | Who | Waits on |
 | --- | --- | --- |
 | #1490 | the owner | |
-| #278 | builder | a project's choice record first naming a Cargo dependency that ships |
 | #163, #187 | the owner | on hold |
 | #188, #189 | the owner | on hold, after #187 |
