@@ -11,9 +11,9 @@ guardProcess();
 
 const MAX = 16 << 20;
 const unavailable = "Git checkout unavailable or 16 MiB listing or batch limit exceeded";
-const runIn = root => (args, ids, maxBuffer = MAX) => {
+const runIn = (root, caught = false) => (args, ids, maxBuffer = MAX) => {
   const result = gitSync(["--no-replace-objects", ...args], {
-    cwd: root, timeout: 10000, maxBuffer, input: ids ? ids.join("\n") + "\n" : undefined,
+    cwd: root, caught, timeout: 10000, maxBuffer, input: ids ? ids.join("\n") + "\n" : undefined,
     stdio: [ids ? "pipe" : "ignore", "pipe", "pipe"],
     env: { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "" },
   });
@@ -49,9 +49,9 @@ function blobs(ids, run) {
   return text;
 }
 
-function tree(run) {
+function tree(run, revision) {
   const entries = new Map();
-  for (const line of listing(run(["ls-tree", "-rtz", "HEAD"]))) {
+  for (const line of listing(run(["ls-tree", "-rtz", revision]))) {
     const tab = line.indexOf("\t"), file = line.slice(tab + 1);
     if (tab < 0 || !file) throw new Error(unavailable);
     if (file !== MANIFEST && file !== OWN && !CARGO_FILE.test(file) && !SETTINGS.test(file)) continue;
@@ -63,12 +63,12 @@ function tree(run) {
   return entries;
 }
 
-function scope(run, fallback = null) {
+function scope(run, fallback = null, revision = "HEAD") {
   try {
     // An empty, newly initialized checkout can have no HEAD yet. A staged
     // Cargo list there still needs the unavailable-evidence report.
     if (fallback && !fallback.some(f => CARGO_FILE.test(f)) && !run(["rev-parse", "--revs-only", "HEAD"]).length) return null;
-    const entries = tree(run);
+    const entries = tree(run, revision);
     let files = [...entries.keys()].filter(f => CARGO_FILE.test(f));
     const unread = [];
     if (files.length && entries.has(MANIFEST) && !entries.get(OWN)) {
@@ -96,4 +96,18 @@ export function committedCargo(root, { cargo } = licencePaths(root)) {
     result.unread.unshift(...unread);
     return result;
   } catch { return { ...cargoInventory([]), unread: [...unread, unavailable] }; }
+}
+
+// For a private comparison, reject a subdirectory and take the tree and blob
+// IDs from the same commit even if HEAD moves. Report no paths or Git settings.
+export function pinnedCargo(root) {
+  const run = runIn(root, true);
+  try {
+    const head = run(["rev-parse", "--is-inside-work-tree", "--show-prefix", "--verify", "HEAD^{commit}"]);
+    const [inside, prefix, commit, ...end] = head.toString("utf8").split("\n");
+    if (inside !== "true" || prefix !== "" || !OID.test(commit) || end.length !== 1 || end[0] !== "") return null;
+    const cargo = scope(run, null, commit);
+    if (!cargo?.entries) return null;
+    return { commit, entries: cargo.entries, inventory: committedCargo(root, { cargo }) };
+  } catch { return null; }
 }
