@@ -85,6 +85,7 @@
 import { isObject, KIT, parseConfig, refuse, Refused, TEMPLATE, unchecked } from "./shape-config.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { auditRecord } from "./audit-record.mjs";
+import { cargoScope } from "./cargo-tests.mjs";
 import { spawnSync } from "node:child_process";
 import { logged, loggedAlone, opener, reportRules, withoutMark } from "./guards.mjs";
 import fs from "node:fs";
@@ -97,7 +98,6 @@ import { coreItself, manifestRead, manifestText } from "./core-path.mjs";
 import { andHidden } from "./hidden.mjs";
 import { CORE_ROOT, readOwn } from "./own-read.mjs";
 import { survey } from "./shape-survey.mjs";
-import { cargoScope } from "./cargo-tests.mjs";
 import { rustGap } from "./rust-source.mjs";
 import { REVISION, guardProcess } from "./revision.mjs";
 import { READERS, unreachedReaders } from "./shape-readers.mjs";

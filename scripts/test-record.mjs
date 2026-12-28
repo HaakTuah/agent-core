@@ -12,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { timeOf } from "./moment.mjs";
 import { rustPath } from "./rust-source.mjs";
+import { noteCargo } from "./cargo-tests.mjs";
 import { stepTargets } from "./test-step.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { RUNNER, jobResults } from "./test-job-log.mjs";
@@ -90,7 +91,7 @@ function stepRuns(test, step, stopped, results) {
 export function fromJobs(jobs, steps, results = new Map()) {
   const out = [];
   for (const job of jobs) {
-    const key = `${job.head_sha} ${job.name}`;
+    const key = typeof job.head_sha === "string" && typeof job.name === "string" ? `${job.head_sha} ${job.name}` : null;
     let stopped = false;
     for (const step of job.steps ?? []) {
       const at = [step.started_at, job.started_at].find(t => timeOf(t) !== null) ?? null;
@@ -241,7 +242,7 @@ export function alone(report, tests) {
 export function record({ tests, runs, alone: caught, named, claims = new Set(), proof, screens, clocks = new Set(), processes = new Set() }) {
   return [...new Set([...tests, ...runs.map(r => r.test)])].sort().map(test => {
     const all = runs.filter(r => r.test === test), mine = all.filter(r => r.passed !== null), fails = mine.filter(r => !r.passed);
-    const passedOn = new Set(mine.filter(r => r.passed).map(r => `${r.test}\n${r.key}`));
+    const passedOn = new Set(mine.filter(r => r.passed && r.key !== null).map(r => `${r.test}\n${r.key}`));
     const cases = Object.fromEntries(["passed", "failed", "notRun"].map(k => [k, all.reduce((n, r) => n + r.cases[k], 0)]));
     const flaky = fails.filter(r => passedOn.has(`${r.test}\n${r.key}`)), real = fails.filter(r => !passedOn.has(`${r.test}\n${r.key}`));
     const only = caught?.get(test) ?? null;
@@ -323,24 +324,56 @@ function reportCargo(cargo, steps, tests, warn) {
   }
 }
 
+// Broken ordering rules out log attribution. Keep known file failures and
+// negative Cargo conclusions without treating the surviving steps as a full job.
+function partialRuns(job, steps, cargo) {
+  const failures = [];
+  for (const step of job.steps) {
+    if (!isObject(step)) continue;
+    const scope = steps.cargo?.get(step.name);
+    if (scope && step.conclusion !== "success") noteCargo(cargo, scope, step.conclusion);
+    if (step.conclusion === "failure") failures.push(step);
+  }
+  return fromJobs([{ ...job, steps: failures }], steps);
+}
+
+// Refuse a malformed page without discarding evidence from independent runs.
+function records(text, field, limit, warn) {
+  let rows;
+  try { if (typeof text === "string") rows = parseBounded(text)?.[field]; }
+  catch (error) { if (!(error instanceof SyntaxError)) throw error; }
+  if (Array.isArray(rows)) return rows.slice(0, limit);
+  warn(`Incomplete test record: unreadable Actions ${field} list. Check the workflow and job records.`);
+  return [];
+}
+
+function workflowIds(base, wf, count, gh, warn) {
+  if (!Number.isSafeInteger(count) || count <= 0) {
+    warn("Incomplete test record: use a positive integer for the workflow run count.");
+    return [];
+  }
+  const limit = Math.min(100, count);
+  return records(gh(`${base}/workflows/${wf}/runs?status=completed&per_page=${limit}`), "workflow_runs", limit, warn);
+}
+
 // The audit reads each job once, including separate attempts of the same job on one commit.
 export function workflowRuns(repo, wf, count, steps, tests, gh = ghApi, warn = console.error) {
   const base = `repos/${repo}/actions`, seen = new Set(), runs = [];
   const cargo = new Map();
   let missing = 0;
-  const ids = parseBounded(gh(`${base}/workflows/${wf}/runs?status=completed&per_page=${Math.min(100, count)}`)).workflow_runs.slice(0, Math.min(100, count));
-  for (const run of ids) {
-    if (!Number.isSafeInteger(run.id) || run.id <= 0) continue;
-    const jobs = parseBounded(gh(`${base}/runs/${run.id}/jobs?filter=all&per_page=100`)).jobs;
-    for (const job of jobs.slice(0, 100)) {
+  for (const run of workflowIds(base, wf, count, gh, warn)) {
+    if (!Number.isSafeInteger(run?.id) || run.id <= 0) {
+      warn("Incomplete test record: unreadable Actions run ID. Check the workflow history.");
+      continue;
+    }
+    const jobs = records(gh(`${base}/runs/${run.id}/jobs?filter=all&per_page=100`), "jobs", 100, warn);
+    for (const job of jobs) {
       if (!Array.isArray(job?.steps)) { missing++; continue; }
       if (seen.has(job.id)) continue;
-      if (job.id !== undefined) seen.add(job.id);
+      if (Number.isSafeInteger(job.id) && job.id > 0) seen.add(job.id);
       if (!job.steps.every(isObject)) {
-        // Broken ordering prevents log attribution, not a known file's own failure.
         missing++;
-        const failures = job.steps.filter(s => isObject(s) && s.conclusion === "failure");
-        for (const result of fromJobs([{ ...job, steps: failures }], steps)) runs.push(result);
+        for (const result of partialRuns(job, steps, cargo)) runs.push(result);
         continue;
       }
       const { results, gaps } = jobResults(job, steps, tests, gh, repo, cargo);

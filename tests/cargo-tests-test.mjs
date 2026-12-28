@@ -6,6 +6,7 @@ import { write } from "../scripts/stage-helpers.mjs";
 import { stepsOf, workflowRuns } from "../scripts/test-record.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { LOG_MAX } from "../scripts/job-log.mjs";
+import { NOT_RUN } from "../scripts/not-run.mjs";
 
 const tests = new Set(["tests/client.mjs", "tests/api.rs"]);
 const wrapper = "node core/scripts/shape.mjs checks/shape.json --suite native -- ";
@@ -99,9 +100,25 @@ const { jobResults } = await import("../scripts/test-job-log.mjs");
 
 assert.equal(cargoScope(["C:\\tools\\Cargo.EXE", "test", "--doc", "--", "--ignored"]), "documentation only, ignored only");
 assert.equal(cargoScope(["not-cargo", "test"]), null);
+assert.equal(cargoScope(["cargo-nextest", "test"]), null);
 assert.equal(cargoScope(["cargo", "build", "--tests"]), null);
 assert.match(cargoScope(["cargo", "test", "--doc", "--", "--no-run"]), /^documentation only, possible filter/u);
 assert.equal(cargoScope(["cargo", "test", "--help", "--", "--ignored"]), "help");
+
+// A flag used as a filter is data. The harness has its own option terminator.
+const scopeOf = args => cargoScope(["cargo", "test", ...args.split(" ")]);
+assert.equal(scopeOf("--all --quiet --release --locked --offline --all-features"), "unit, integration and documentation");
+assert.equal(scopeOf("--workspace -q --test api --"), "integration only");
+for (const args of ["-p example", "--test", "--test --lib", "--test --all api"]) {
+  assert.equal(scopeOf(args), "unknown scope", args);
+}
+for (const args of ["-h --no-run", "--no-run --help", "-- --list --help"]) assert.equal(scopeOf(args), "help", args);
+assert.equal(scopeOf("-- --skip api --list"), "list only");
+assert.equal(scopeOf("-- --list --ignored"), "list only");
+assert.match(scopeOf("-- --show-output --test --ignored --exact ignored"), /ignored only/u);
+for (const args of ["-- --skip --list", "-- --skip --ignored", "-- -- --list", "-- -- --ignored", "-- --ignored --include-ignored"]) {
+  assert.match(scopeOf(args), /possible filter or harness options/u, args);
+}
 
 const hints = new Set();
 cargoHints(hints, summary.replace("1 passed", "1000000000 passed"));
@@ -116,11 +133,34 @@ assert.match(uncertain, /missing or ambiguous/u);
 assert.doesNotMatch(uncertain, /failed|ignored|filtered/u);
 for (const word of ["step failure", "failed", "filtered", "ignored"]) assert.ok(matched.includes(word), matched);
 
+// No invented warnings, including when counts coincide or multiple targets report in a different order.
+for (const [line, expected] of [
+  [summary, ["summary seen"]],
+  [summary.replace("0 ignored", "1 ignored"), ["summary seen", "ignored"]],
+  [summary.replace("0 filtered", "1 filtered"), ["summary seen", "filtered"]],
+  ["test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s", ["summary seen", "failed"]],
+  ["test result: FAILED. 0 passed; 10 failed; 20 ignored; 11 measured; 30 filtered out; finished in 15.20s",
+    ["summary seen", "failed", "ignored", "filtered"]],
+  ["echo " + summary, []], [summary + "!", []], [summary.replace("0 failed", "-1 failed"), []],
+]) {
+  const actual = new Set();
+  cargoHints(actual, line);
+  assert.deepEqual(actual, new Set(expected), line);
+}
+noteCargo(counts, "documentation only", "failure", { confirmed: true, hints: new Set([...hints].reverse()) });
+assert.equal(counts.get(matched), 3);
+
 const forwarded = "node core/scripts/printer.mjs " + wrapper;
 assert.deepEqual(stepTargets(forwarded + "cargo test --test tests/api.rs", tests), { test: null, scope: "integration only" });
 assert.deepEqual(stepTargets(forwarded + "node tests/client.mjs", tests), { test: "tests/client.mjs", scope: null });
 assert.deepEqual(stepTargets(forwarded.replace(" -- ", " - ") + unit, tests), { test: null, scope: null });
 assert.deepEqual(stepTargets('cargo test "$FILTER"', tests), { test: null, scope: "unknown scope" });
+assert.deepEqual(stepTargets("echo Rust tests\n# use the suite timer\n" + forwarded + "cargo test --doc", tests),
+  { test: null, scope: "documentation only" });
+for (const run of ["# cargo test", "cd app\necho running\ncargo test", "false || echo running\ncargo test",
+  "echo running && exit\ncargo test", "cargo test > log", "< input cargo test", "$TOOL test", "cargo test | cat"]) {
+  assert.deepEqual(stepTargets(run, tests), { test: null, scope: null }, run);
+}
 
 // A later cleanup can print the same summary without opening a new command group.
 // Time alone cannot separate the shared second, nor can a repeated launch identify its output.
@@ -139,6 +179,10 @@ const seen = observations([native, next], single);
 assert.match(seen[0][0], /summary seen/u);
 const absent = observations([native], "");
 assert.match(absent[0][0], /missing/u);
+const afterHeader = time => group(1, unit, []) + "\n" + time + " " + summary;
+assert.deepEqual(observations([native], afterHeader(stamp(2).replace(".000", ".999"))), seen);
+assert.deepEqual(observations([native], afterHeader(stamp(3))), absent);
+assert.deepEqual(observations([{ ...native, number: null }], single), absent);
 for (const second of [0, 2]) {
   assert.deepEqual(observations([native, next], group(1, unit, []) + "\n" + stamp(second) + " " + summary), absent);
 }
@@ -149,7 +193,107 @@ const limit = exact.padEnd(LOG_MAX, "x");
 assert.deepEqual(observations([native], limit), seen);
 assert.deepEqual(observations([native], limit + "x"), absent);
 
-const { fresh, run } = scratchRepositories("cargo-suite-");
+// One mixed job keeps the separate file's non-run. A Rust summary in that file's output stays there.
+const mixedSteps = stepsOf(JSON.stringify({ jobs: { check: { steps: [
+  { name: "native", run: unit }, { name: "client", run: "node tests/client.mjs" },
+] } } }), tests);
+const client = { ...next, name: "client", started_at: stamp(3) };
+const log = group(1, unit, []) + "\n" + group(3, "node tests/client.mjs", [summary, NOT_RUN + " tool unavailable"]);
+const evidence = new Map();
+const mixed = jobResults({ id: 2, steps: [native, client] }, mixedSteps, tests, () => log, "org/sample", evidence);
+assert.deepEqual([...evidence], absent);
+assert.equal(mixed.gaps, 0);
+assert.deepEqual([...mixed.results], [[client, [{ test: "tests/client.mjs", conclusion: "skipped", seconds: 0 }]]]);
+
+// Keep an explicit non-run separate from both the host conclusion and libtest output.
+const marker = NOT_RUN + " <private> ../tool";
+for (const conclusion of ["success", "failure"]) {
+  for (const lines of [[marker], [marker, summary], [summary, marker]]) {
+    const result = audit(unit, { conclusion, output: group(1, unit, lines) });
+    assert.ok(result.report.includes("step " + conclusion));
+    assert.match(result.report, /untrusted log hints .*not run/u);
+    assert.match(result.report, lines.length === 1 ? /missing or ambiguous summary/u : /summary seen/u);
+    assert.doesNotMatch(result.report, /private|tool|passed/u);
+    assert.deepEqual(result.runs, []);
+  }
+}
+assert.deepEqual(observations([native], group(1, unit, [summary, "echo " + marker])), seen);
+assert.deepEqual(observations([native], group(1, unit, [marker]) + "\n" + single), absent);
+assert.deepEqual(observations([native], single + "\n" + stamp(3) + " " + marker), absent);
+assert.deepEqual(observations([native, next], single + "\n" + stamp(2) + " " + marker), absent);
+
+// An unreadable neighbour rules out attribution by order, but the host still
+// identifies the failed and omitted steps. Don't download or infer any success.
+const failure = { ...native, conclusion: "failure" };
+const broken = { ...client, conclusion: "failure" };
+function partial(bad) {
+  const warnings = [], requests = [];
+  const jobs = [
+    { id: 4, steps: [failure, bad, client, broken, { ...native, conclusion: "cancelled" }] },
+    { id: 5, steps: [bad, { name: "native", conclusion: "skipped" }, { name: "<private>", conclusion: "failure" }] },
+    { id: 6, steps: [native] },
+  ];
+  const gh = route => {
+    if (route.includes("/workflows/")) return '{"workflow_runs":[{"id":1}]}';
+    if (route.includes("/runs/")) return JSON.stringify({ jobs });
+    requests.push(route);
+    return single;
+  };
+  const runs = workflowRuns("org/sample", "checks.yml", 1, mixedSteps, tests, gh, w => warnings.push(w));
+  assert.deepEqual(requests, ["repos/org/sample/actions/jobs/6/logs"]);
+  assert.deepEqual(runs.map(r => [r.test, r.passed]), [["tests/client.mjs", false]]);
+  const report = warnings.join("\n");
+  for (const status of ["failure", "skipped", "cancelled"]) {
+    assert.match(report, new RegExp("step " + status + ".*missing or ambiguous summary", "u"));
+  }
+  assert.match(report, /step success.*summary seen/u);
+  assert.match(report, /2 test step/u);
+  assert.doesNotMatch(report, /private|passed/u);
+}
+for (const bad of [null, [], "<private>", 1]) partial(bad);
+
+// Broken pages and identities must neither hide another result nor choose a log URL.
+const unreadable = { toString: "<private>" };
+for (const page of ["{", null, '{"jobs":"../file"}', '{"jobs":null}', [1]]) {
+  const warnings = [], requests = [];
+  const jobs = [{ id: null, steps: [] }, { id: null, name: unreadable, steps: [failure] }];
+  const gh = route => {
+    requests.push(route);
+    if (route.includes("/workflows/")) return '{"workflow_runs":[{"id":1},null,{"id":2},{"id":"../file"}]}';
+    return route.includes("/runs/1/") ? JSON.stringify({ jobs }) : page;
+  };
+  assert.deepEqual(workflowRuns("org/sample", "checks.yml", 30, commands, tests, gh, w => warnings.push(w)), []);
+  assert.equal(requests.length, 3);
+  assert.match(requests[2], /\/runs\/2\/jobs\?/u);
+  assert.match(warnings.join("\n"), /step failure.*missing or ambiguous summary/u);
+  assert.match(warnings.join("\n"), /unreadable.*jobs/u);
+  assert.doesNotMatch(warnings.join("\n"), /private|file|passed/u);
+}
+
+const { fromJobs, record } = await import("../scripts/test-record.mjs");
+for (const name of ["same", unreadable, null]) {
+  const jobs = [client, broken].map(step => ({ name, head_sha: "rev", steps: [step] }));
+  const runs = fromJobs(jobs, mixedSteps);
+  const [row] = record({ tests: new Set(), runs, proof: new Set(), named: new Set(), screens: new Set() });
+  assert.deepEqual([row.real, row.flaky], name === "same" ? [0, 1] : [1, 0]);
+}
+
+// One bounded page of runs and jobs, including with a bad count.
+for (const [count, expected] of [[-1, 0], [1, 1], [101, 100]]) {
+  let pages = 0;
+  const gh = route => {
+    if (route.includes("/workflows/")) return JSON.stringify({ workflow_runs: Array(101).fill({ id: 1 }) });
+    pages++;
+    return JSON.stringify({ jobs: [...Array(100).fill({ steps: [] }), { steps: [failure] }] });
+  };
+  const warnings = [];
+  workflowRuns("org/sample", "checks.yml", count, commands, tests, gh, w => warnings.push(w));
+  assert.equal(pages, expected);
+  assert.doesNotMatch(warnings.join("\n"), /step failure/u);
+}
+
+const { fresh, run, env } = scratchRepositories("cargo-suite-");
+env.SHAPE_BASE = ""; // This new project has no commits. The caller's base belongs to another repository.
 const dir = fresh("project");
 write(dir, "checks/shape.json", JSON.stringify({ baseline: "baseline.json", code: ["."], suites: { native: 30 } }));
 const suite = (...args) => run(dir, path.join(root, "scripts/shape.mjs"), "checks/shape.json", "--suite", "native", "--", ...args);

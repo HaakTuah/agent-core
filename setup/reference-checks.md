@@ -195,7 +195,8 @@ without `noise`, `target`, `mode` or `grown`.
   At audit, `test-record.mjs --repo <owner>/<name> --workflow <file>.yml` reports
   host step outcomes for identifiable direct Cargo test commands at the project root.
   Check the current workflow against each revision. Review log hints for empty,
-  ignored, filtered and failed cases. Any test can print a summary. No Cargo command
+  ignored, filtered and failed cases and explicit `not run:` lines. Any test can print
+  a summary or a non-run marker. No Cargo command
   or log adds a pass to the file table. Check each expected target separately,
   including when a step or summary is missing.
   The selector also runs `test-first.mjs` to
