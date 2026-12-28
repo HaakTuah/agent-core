@@ -35,7 +35,9 @@ const reportText = execFileSync(process.execPath, ["core/scripts/daily-cost.mjs"
 
 - Supply each `repo` once as `owner/name`. Set `owner` beside it if the posting login differs.
   For each issue include `number`, `created_at` and `closed_at` (null while open).
-  Leave PRs out of issues. Attach comments by item number in `issue`. Supply all issue comments
+  A host issue list may include PR copies with an object in `pull_request`. Their numbers
+  and repeated versions are checked before exclusion. Supplying both a PR and an ordinary
+  issue for one number is a conflict. Attach comments by item number in `issue`. Supply all issue comments
   for a PR and its host `comments` count for a review ratio. Use null for a missing body.
 - Only the owner's same-repository PR description and original owner comments supply usage.
   Report a session with its existing line at the end, before any signature.
@@ -66,8 +68,14 @@ Repeated identical pages count once. Conflicting versions require a consistent e
 
 Each role and work group shows record coverage. Missing lines, unverified selections,
 unbound public readings and uncertain evidence contribute no tokens. Compatible snapshots
-of one session count once at the latest post. Each record still counts toward coverage. A different day, item, role, source or
-decreasing or lost count leaves the group of snapshots unresolved.
+of one session count once at the latest post. Each record still counts toward coverage.
+A change of day, item, role, source or work category leaves the session unresolved.
+
+The reader compares each native group privately by model, effort and speed. Reordering
+groups is harmless. Later reports may add groups or reveal withheld counts. A missing
+group, a decreasing or lost measurement within one, or different measurements at the
+same instant leave the session unresolved even if the public totals agree. A withheld
+count in a new group leaves that subtotal unknown.
 
 Observed tokens, account estimates and historical reports are separate subtotals.
 Input includes cache, output includes reasoning. Null means unknown. Missing work,

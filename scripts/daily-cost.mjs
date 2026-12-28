@@ -131,11 +131,22 @@ function note(group, item, merge, row, owner) {
   return complete;
 }
 
+// Validate every host identity and compare repeated pages before excluding PR copies.
+function issuesOf(rows, invalid) {
+  const issues = indexed(rows, "number", invalid);
+  for (const [n, { pull_request: marker }] of issues) {
+    if (marker === undefined) continue;
+    requireValid(marker !== null && typeof marker === "object" && !Array.isArray(marker));
+    issues.delete(n);
+  }
+  return issues;
+}
+
 function repository(group, data, invalid) {
   const repo = data.repo.toLowerCase(), owner = data.owner ?? repo.split("/")[0];
   requireValid(login(owner));
   const pulls = indexed(data.pulls, "number", invalid);
-  const issues = indexed(data.issues.filter(i => !i.pull_request), "number", invalid);
+  const issues = issuesOf(data.issues, invalid);
   const comments = indexed(data.comments, "id", invalid);
   const notes = Map.groupBy(comments.values(), c => c.issue);
   for (const n of notes.keys()) requireValid(pulls.has(n) || issues.has(n));
@@ -185,18 +196,34 @@ function binding(row) {
   requireValid(proof.session === undefined && proof.line === undefined && typeof id === "string" && SESSION.test(id));
   const identity = report.source === CLAUDE_SDK_SOURCE ? { CLAUDE_CODE_SESSION_ID: id } : { CODEX_THREAD_ID: id };
   const found = currentUsage({ ...identity, AGENT_CORE_USAGE: proof.report });
-  return { id, matched: Boolean(found && observationLine(found) === line) };
+  if (!found || observationLine(found) !== line) return { id, matched: false };
+  // The same key as usage.mjs uses to enforce uniqueness. Never join by position or public subtotal.
+  const groups = new Map(found.groups.map(({ model, effort, speed, ...counts }) =>
+    [JSON.stringify([model, effort, speed]), counts]));
+  return { id, matched: true, groups };
 }
 
 const fields = ["input", "read", "written", "output", "reasoning", "total"];
+const cumulative = [...fields, "fresh", "thinking"];
+function continues(before, after) {
+  return cumulative.every(k => !tokenCount(before[k]) || tokenCount(after[k]) && before[k] <= after[k]);
+}
+
+function groupsContinue(before, after) {
+  for (const [key, counts] of before) {
+    if (!after.has(key) || !continues(counts, after.get(key))) return false;
+  }
+  return true;
+}
+
 function compatible(a, b) {
   if (a.source !== b.source || a.item !== b.item || a.role !== b.role || a.work !== b.work || a.date !== b.date) return false;
   if (dayOf(a.at) !== dayOf(b.at)) return false;
-  if (a.at === b.at || a.source === "codex-exec") return a.line === b.line;
+  if (a.at === b.at || a.source === "codex-exec") return a.line === b.line && isDeepStrictEqual(a.groups, b.groups);
+  if (a.groups) return groupsContinue(a.groups, b.groups);
   // Helper answers keep their input counts. A larger cache can conceal a loss of fresh input.
-  if (a.source === "historical" && (a.answers > b.answers || a.fresh > b.fresh ||
-    a.answers === b.answers && a.counts.input !== b.counts.input)) return false;
-  return fields.every(k => a.counts[k] === null || b.counts[k] !== null && a.counts[k] <= b.counts[k]);
+  if (a.answers > b.answers || a.fresh > b.fresh || a.answers === b.answers && a.counts.input !== b.counts.input) return false;
+  return continues(a.counts, b.counts);
 }
 
 function reconcile(records) {

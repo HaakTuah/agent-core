@@ -39,7 +39,7 @@ function run(text, success = true) {
   const out = [], errors = [];
   const result = main({ read: () => text, say: s => out.push(s), warn: s => errors.push(s) });
   const printed = out.concat(errors).join("");
-  for (const term of [id, other, id.slice(0, 9), repo, user.login, "private", "example", "Generated", "aaaaa", "fresh", "answers", CORE]) {
+  for (const term of [id, other, id.slice(0, 9), repo, user.login, "private", "example", "Generated", "aaaaa", "fresh", "answers", "thinking", "groups", CORE]) {
     assert.ok(!printed.toLowerCase().includes(term.toLowerCase()), "no names, addresses, paths, posts or private identifiers");
   }
   if (success) {
@@ -108,7 +108,56 @@ const failure = post(30, { body: usageLine(sdk), proof: { report: sdk, disjoint:
   role: "builder", outcome: "failed" });
 const abandoned = { ...post(31, { body: NO_COST, role: "builder", outcome: "abandoned" }), issue: 3 };
 const lease = { ...post(32, { body: "Hand-off\n" + one.body.split("\n")[1], proof: one.proof, outcome: "handoff" }), issue: 3 };
+// A public subtotal can rise even as a private model or component disappears.
+function native(n, value, when) {
+  const report = JSON.stringify(value), body = usageLine(report);
+  assert.ok(body);
+  return post(n, { role: "builder", outcome: "failed", body, proof: { ...failure.proof, report } }, when);
+}
+const result = (n, modelUsage, when = later) => native(n, claudeSdkReport(other, {
+  type: "result", session_id: other, modelUsage,
+}), when);
+const tokens = (inputTokens, cacheReadInputTokens, cacheCreationInputTokens, outputTokens) =>
+  ({ inputTokens, cacheReadInputTokens, cacheCreationInputTokens, outputTokens });
+const alpha = "private/model", beta = "private/other";
+const first = tokens(11, 5, 2, 3), grown = tokens(12, 12, 2, 3), extra = tokens(20, 10, 5, 5);
+const sdkStart = result(31, { [alpha]: first }, at);
+const sdkStep = (replacement, more = {}) => result(32, { [alpha]: replacement, ...more });
+unresolved(project(sdkStart, sdkStep(tokens(5, 12, 2, 3))), "fresh input fell while total rose");
+assert.equal(project(sdkStart, sdkStep(grown)).observed.total, 29);
+assert.equal(project(sdkStart, sdkStep(first, { [beta]: extra })).observed.total, 61);
+const models = result(31, { [alpha]: first, [beta]: extra }, at);
+const offset = tokens(90, 45, 10, 30);
+for (const change of [tokens(10, 5, 2, 3), tokens(11, 4, 2, 3), tokens(11, 5, 1, 3), tokens(11, 5, 2, 2)]) {
+  unresolved(project(models, sdkStep(change, { [beta]: offset })), "another model hides one falling component");
+}
+unresolved(project(models, sdkStep(offset)), "model disappeared");
+for (const when of [at, later]) {
+  unresolved(project(sdkStart, result(32, { [beta]: first }, when)), "same totals, different model");
+  const reordered = project(models, result(32, { [beta]: extra, [alpha]: first }, when));
+  assert.equal(reordered.superseded, 1);
+  assert.equal(reordered.observed.total, 61);
+}
+const thinking = result(31, { [alpha]: { ...first, thinkingTokens: 1 } }, at);
+unresolved(project(thinking, sdkStep(grown)), "reported thinking became unknown");
+unresolved(project(thinking, result(32, { [alpha]: { ...first, thinkingTokens: 2 } }, at)), "tied private snapshots disagree");
+assert.equal(project(thinking, sdkStep({ ...grown, thinkingTokens: 2 })).observed.reasoning, null);
+unresolved(project(sdkStart, changeProof(sdkStep(grown), { report: sdk })), "proof does not match the post");
+const wrongSession = sdk.replace('"session_id":"' + other, '"session_id":"' + id);
+unresolved(project(changeProof(sdkStart, { report: wrongSession }), sdkStep(grown)), "private session mismatch");
+assert.equal(project(sdkStart, sdkStep(grown), { ...sdkStep(first), id: 33 }).uncertain, 3);
+
 const issue = { number: 3, created_at: "2026-12-13T23:30:00-02:00", closed_at: later };
+// GitHub's issues list can include a PR, even when the separate pull list omits it.
+const fromIssues = (...issues) => json(data([], { issues }));
+const stub = { number: issue.number, pull_request: {} };
+const duplicates = run(fromIssues(stub, stub, { number: 1, pull_request: { url: "private" } })).projects;
+assert.deepEqual([duplicates.issuesOpened, duplicates.issuesClosed, duplicates.merged], [0, 0, 1]);
+for (const rows of [[issue, stub], [stub, issue], [stub, { ...stub, pull_request: { url: "private" } }],
+  [{ ...issue, number: 1 }], [{ pull_request: {} }], [{ ...stub, number: -1 }]]) run(fromIssues(...rows), false);
+run(fromIssues(stub).replace('"number":3', '"number":3.00000000000000001'), false);
+for (const pull_request of [true, false, "false", "", null, [], 0, 1]) run(fromIssues({ ...issue, pull_request }), false);
+
 const core = data([failure, lease, abandoned], { repo: CORE.toUpperCase(), owner: user.login,
   pulls: [{ ...pull, merged_at: null, updated_at: at, head: { repo: { full_name: CORE } } }],
   issues: [issue, issue, { number: 1, pull_request: {} }] });
@@ -199,6 +248,25 @@ assert.equal(reviewers(estimated, loss).uncertain, 2);
 const huge = estimate.replace('"totalTokens":15', '"totalTokens":9007199254740991').replaceAll(id, other);
 const max = post(46, { body: review + usageLine(huge), proof: { ...estimated.proof, report: huge } });
 assert.equal(reviewers(estimated, max).estimated.total, null);
+// An account's model, effort and speed together identify a group. Withheld numbers stay unknown.
+const account = (n, groups, when = later) => native(n, { source: "codex-account", expectedId: other,
+  snapshot: { threadUsage: { threadId: other, groups } } }, when);
+const low = { model: "private", reasoningEffort: "low", speed: "fast", netNewInputTokens: 5, totalTokens: 7 };
+const high = { ...low, reasoningEffort: "high", totalTokens: 8 };
+const begin = account(31, [low, high], at);
+assert.equal(project(begin, account(32, [{ ...high, totalTokens: 12 }, low])).estimated.total, 19);
+unresolved(project(begin, account(32, [{ ...high, totalTokens: 20 }])), "account group lost");
+unresolved(project(begin, account(32, [{ ...low, speed: "slow" }, high])), "group setting changed");
+for (const netNewInputTokens of [4, undefined]) {
+  unresolved(project(begin, account(32, [{ ...low, netNewInputTokens }, high])), "private account component lost");
+}
+const partialGroup = { model: "private-extra", outputTokens: 1, totalTokens: 2 };
+const fullerAccount = account(31, [{ ...low, outputTokens: 1 }], at);
+const added = project(fullerAccount, account(32, [{ ...low, outputTokens: 1 }, high]));
+assert.equal(added.estimated.output, null);
+assert.equal(added.estimated.total, 15);
+const masked = account(31, [partialGroup, high], at);
+unresolved(project(masked, account(32, [{ ...partialGroup, outputTokens: undefined }, high])), "loss masked by an unknown sum");
 const previous = "2026-12-13T14:00:00Z";
 const retry = { ...one, role: "builder", outcome: "retry", body: one.body.slice(review.length) };
 const earlier = { ...retry, id: 12, created_at: previous, updated_at: previous };
