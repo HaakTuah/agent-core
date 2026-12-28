@@ -403,7 +403,8 @@
      checked and the core fails; hostile tests: `tests/types-test.mjs`, `tests/kit-types-test.mjs`.
    - Rust sources read for copies by `scripts/copies.mjs` and `scripts/copies-rust.mjs`.
      limits: 1 MiB each for the starter template and the base's manifest.
-     Git's candidate list is limited to 64 MiB
+     `scripts/git-paths.mjs` checks the complete NUL-terminated UTF-8 listing before
+     counting paths. An uncertain list earns no Rust baseline. Git's candidate list is limited to 64 MiB
      and tracked listings to 256 MiB. Both current and previous checks read at most
      8 MiB per source and 256 MiB of code, counting aliases once. The sync reads the
      verified check's counts. Hostile tests: `tests/copies-rust-test.mjs`.

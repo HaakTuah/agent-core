@@ -162,6 +162,66 @@ ok(!sync(), "the sync reports no selection gap with every Rust source read");
 settings({});
 save({ windows: {}, values: {} });
 commit("old starter");
+const privateCall = file => put(".github/workflows/core.yml", "jobs:\n  core:\n    uses: " + CORE + "/.github/workflows/core.yml@" + "a".repeat(40) + "\n    with:\n      copies: " + file + "\n");
+privateCall(config);
+commit("the private starter's combined workflow");
+const moved = "checks/moved.json";
+const movedRun = (...flags) => { git(dir, "add", "-A"); return run(dir, check, moved, ...flags); };
+fs.renameSync(path.join(dir, config), path.join(dir, moved));
+privateCall(moved);
+r = movedRun();
+ok(r.status === 0 && /old copy in Rust/u.test(r.out), "a moved private config retains the old Rust allowance", r.out);
+put(moved, JSON.stringify({ ...starter, code: ["src/*.mjs"] }));
+r = movedRun();
+ok(rejected(r) && /fewer/u.test(r.out), "a moved private config cannot narrow coverage", r.out);
+fs.renameSync(path.join(dir, moved), path.join(dir, config));
+privateCall(config);
+settings({ code: ["src/", "tests/", "examples/"] });
+r = staged();
+ok(r.status === 0 && /old copy in Rust/u.test(r.out), "widening the starter keeps only old, proved Rust copies", r.out);
+put("src/unrelated.mjs", shipping);
+r = staged("--rust");
+ok(rejected(r) && !state().rust, "a new non-Rust occurrence defeats adoption", r.out);
+put(another, shared);
+r = staged("--rust");
+ok(rejected(r) && !state().rust, "a non-Rust occurrence cannot inherit a removed Rust place", r.out);
+put(another, shipping);
+fs.unlinkSync(path.join(dir, "src/unrelated.mjs"));
+env.COPIES_BASE = "";
+r = staged("--rust");
+env.COPIES_BASE = "HEAD";
+ok(r.status === 0 && state().rust && Object.values(state().windows).includes(2) && copies().status === 0,
+  "the widened project can adopt its old pair against the starter", r.out);
+save({ windows: {}, values: {} });
+commit("custom selection with no marker");
+r = copies("--rust");
+ok(rejected(r) && !state().rust, "a prior custom selection has no starter allowance", r.out);
+settings({});
+commit("restore the starter");
+if (process.platform === "linux") {
+  // These names decode to the same string with lossy UTF-8 conversion.
+  const bytes = Buffer.concat([Buffer.from(path.join(dir, "raw-")), Buffer.from([255]), Buffer.from(".rs")]);
+  const valid = "raw-\ufffd.rs";
+  put(valid, "fn placeholder() {}\n");
+  r = staged();
+  ok(r.status === 0 && /Rust.*5 of 5/u.test(r.out), "a genuine replacement character stays a valid name", r.out);
+  fs.writeFileSync(bytes, shipping);
+  r = copies("--rust");
+  ok(rejected(r) && !state().rust && !/5 of 5/u.test(r.out), "an unreadable candidate listing cannot grant a Rust baseline", r.out);
+  fs.unlinkSync(path.join(dir, baseline));
+  r = copies("--first");
+  ok(rejected(r) && !fs.existsSync(path.join(dir, baseline)), "an uncertain listing cannot supply a first baseline", r.out);
+  save({ windows: {}, values: {} });
+  r = staged("--rust");
+  ok(rejected(r) && !state().rust && !/5 of 5/u.test(r.out), "distinct tracked paths cannot collapse into one coverage claim", r.out);
+  commit("ambiguous base paths");
+  fs.unlinkSync(bytes);
+  fs.unlinkSync(path.join(dir, valid));
+  r = staged("--rust");
+  ok(rejected(r) && !state().rust, "a previous listing with ambiguous names grants no allowance", r.out);
+  save({ windows: {}, values: {} });
+  commit("restore unambiguous names");
+}
 ok(step.length === 1 && /--rust/u.test(notDone(dir, step)[0]?.mend), "the sync gives the exact adoption command");
 r = copies();
 ok(r.status === 0 && /old .*Rust/u.test(r.out) && /--rust/u.test(r.out), "old debt is named until adopted", r.out);
@@ -257,7 +317,7 @@ ok(!notDone(dir, step).length && state().rust === true, "the stage's mend comple
 stage.after(dir);
 ok(JSON.stringify(shape()) === JSON.stringify(before), "stage cleanup restores the original shape selection");
 
-const { rustAllowance, rustCoverage, rustPlace, starterRust } = await import("../scripts/copies-rust.mjs");
+const { rustAllowance, rustCoverage, rustFiles, rustPlace, starterRust } = await import("../scripts/copies-rust.mjs");
 const target = rustPlace(f => f === "alias.rs" ? source : "ignored.rs", [source, "alias.rs"]);
 ok(target("alias.rs") === source && target("other.rs") === null,
   "only a Rust alias whose physical target is selected can supply code");
@@ -280,4 +340,40 @@ const old = new Map([["old", [1, 2, 3]], ["listed", [1, 2, 3]], ["missing", [1, 
 const allows = rustAllowance({ listed: 2 }, new Set(["old", "listed", "new"]), () => old);
 ok(allows("old", 3) && !allows("old", 4) && !allows("listed", 3) && !allows("new", 2) && !allows("missing", 2),
   "adoption is bounded by both readings and cannot raise a listed count");
+// Exercise the real key merge and all the writers in order, including a
+// second pass and the PR's comparison with the original private starter.
+{
+  const { kitIn } = await import("../scripts/steps-kit.mjs");
+  const kit = kitIn(tmp)("private-starter", { private: true, packages: "." });
+  const previous = readJson(kit, config);
+  delete previous.code;
+  write(kit, config, JSON.stringify(previous));
+  for (const file of ["left.rs", "right.rs"]) write(kit, file, shipping);
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "starter without optional code key");
+  const beforeMerge = git(kit, "rev-parse", "HEAD");
+  env.COPIES_BASE = "";
+  const merge = () => run(kit, "core/scripts/steps.mjs", "--write");
+  const first = merge(), after = readJson(kit, baseline);
+  ok(first.status === 0 && readJson(kit, config).code?.length === 0 && after.rust && Object.values(after.windows).includes(2),
+    "one full write merges the missing key and adopts the old pair", first.out);
+  git(kit, "add", "-A");
+  git(kit, "commit", "-qm", "apply the upgrade");
+  const second = merge();
+  ok(second.status === 0 && !git(kit, "status", "--porcelain") && /No step left/u.test(second.out),
+    "the complete second write leaves the starter untouched", second.out);
+  env.COPIES_BASE = beforeMerge;
+  const proof = run(kit, check, config);
+  ok(proof.status === 0 && /Rust copies read 2 of 2/u.test(proof.out), "the adopting PR verifies both places", proof.out);
+}
+
+// With room for two files a link to the last cannot buy it an earlier turn.
+const budget = files => rustFiles(files, f => f === "a.rs" ? "z.rs" : f, () => 8, 8, 16);
+const physical = ["b.rs", "c.rs", "z.rs"];
+ok(budget(["a.rs", ...physical]).join() === "b.rs,c.rs" && budget(physical).join() === "b.rs,c.rs",
+  "both sides charge the aggregate budget after selecting physical paths");
+const { pathList } = await import("../scripts/git-paths.mjs");
+ok(pathList(Buffer.from("\ufeffvalid\0"))?.[0] === "\ufeffvalid" && pathList(Buffer.from([255, 0])) === null &&
+  ["name", "\0name\0", "name\0\0"].every(value => pathList(Buffer.from(value)) === null),
+  "the common listing reader preserves valid bytes and rejects lossy or incomplete paths");
 done("Rust copies");

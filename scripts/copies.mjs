@@ -44,21 +44,23 @@ import "./whole-output.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isUtf8 } from "node:buffer";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { RETRIED } from "./removal-retries.mjs";
-import { firstLink, inProject, leadsOut, linkedOut, logged, parseBounded, unrooted } from "./guards.mjs";
+import { firstLink, inProject, leadsOut, linkedOut, logged, parseBounded } from "./guards.mjs";
 import { placeAt, readAt, ruleFiles, toolFiles } from "./rule-files.mjs";
 import { whole } from "./core-owned.mjs";
 import { readBlobs } from "./blobs.mjs";
-import { MANIFEST, projectAt, readCore } from "./core-path.mjs";
+import { MANIFEST, projectAt, readCore, underCopy } from "./core-path.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { keysOf, shapeFaults } from "./schemas.mjs";
 import { didNotRun, installed } from "./packages.mjs";
 import { anchorsOf, markdownNow, pointersIn, sectionIn } from "./markdown.mjs";
 import { uncommented } from "./yaml-keys.mjs";
 import { listForm, listNow, valuesTwice } from "./copies-values.mjs";
-import { rustAllowance, rustCoverage, rustPlace, rustTracked, starterRust } from "./copies-rust.mjs";
+import { readPaths } from "./git-paths.mjs";
+import { rustAllowance, rustCoverage, rustFiles, rustTracked, starterRust, UNKNOWN_RUST } from "./copies-rust.mjs";
 import { rustSource } from "./rust-files.mjs";
 import { KIND as TEST_KIND, MEND as TEST_MEND, ofTest, standing, testFiles } from "./copies-tests.mjs";
 import { guard } from "./mend.mjs";
@@ -319,29 +321,51 @@ function once(files, placeOf) {
 // each run, each file counted once however many links lead to it; one that leads out of the project, to a folder, a
 // device or a pipe, or past a bound, is unread, and counted in `unread`, which the check notes.
 const CODE = 1 << 23, PROSE = 1 << 20, TOTAL = 1 << 28, unread = new Set();
+function workingFile(f) {
+  try {
+    if (!leadsOut(ROOT, f)) {
+      const bytes = fs.realpathSync.native(f, { encoding: "buffer" });
+      if (!isUtf8(bytes)) throw new Error("invalid target name");
+      const real = bytes.toString("utf8"), st = fs.statSync(real);
+      if (st.isFile()) return { at: path.relative(fs.realpathSync.native("."), real).split(path.sep).join("/"), size: st.size };
+    }
+  } catch { /* missing or inaccessible */ }
+  unread.add(f);
+  return null;
+}
 const placeHere = bound => {
   const counted = new Set();
   let readSoFar = 0;
   return f => {
-    let at = null;
-    try {
-      if (!leadsOut(ROOT, f)) {
-        const real = fs.realpathSync.native(f), st = fs.statSync(real);
-        if (st.isFile() && st.size <= bound && (counted.has(real) || readSoFar + st.size <= TOTAL)) {
-          if (!counted.has(real)) { counted.add(real); readSoFar += st.size; }
-          at = path.relative(fs.realpathSync.native("."), real).split(path.sep).join("/");
-        }
-      }
-    } catch { at = null; }
-    if (at === null) unread.add(f);
-    return at;
+    const file = workingFile(f);
+    if (!file) return null;
+    const { at, size } = file;
+    if (size <= bound && (counted.has(at) || readSoFar + size <= TOTAL)) {
+      if (!counted.has(at)) { counted.add(at); readSoFar += size; }
+      return at;
+    }
+    unread.add(f);
+    return null;
   };
 };
+function starterFiles(files) {
+  const sizes = new Map();
+  const place = f => {
+    const file = workingFile(f);
+    if (!file) return null;
+    sizes.set(file.at, file.size);
+    return file.at;
+  };
+  return rustFiles(files, place, f => sizes.get(f), CODE, TOTAL, unread);
+}
 // An empty list checks nothing: git ls-files would list every file. `env` can name a temporary index.
 const ls = (specs, env = process.env) => {
   if (!specs.length) return [];
-  try { return gitExec(["ls-files", "-z", "--", ...specs], { env, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] }).split("\0").filter(Boolean); }
-  catch (e) { return fail(own`git cannot read the pathspecs ${specs.join(" ")}: ${unrooted(String(e.stderr || e.message).trim().split(/\r?\n/u)[0], ROOT)}. Mend: write each as a plain git pathspec, a path or a glob, with ":!" before one to leave it out, where it stands: in the config's "code", "prose" or "tests", or, for a rule file, on SECURITY.md's "the rule files:" line`); }
+  try {
+    const { paths } = readPaths(["ls-files", "-z", "--", ...specs], ROOT, 1 << 28, { env });
+    if (paths) return paths;
+  } catch { /* Keep Git diagnostics and private paths out of the log. */ }
+  return fail(own`git cannot read a complete file list for the copies check. Mend: check access and pathspecs with git ls-files locally, use valid UTF-8 paths and rerun the check`);
 };
 // An index of its own, so Git applies the same pathspecs as it does in the work tree. Each writer runs with Git's
 // split index off, which would leave a shared index in the project's own Git folder.
@@ -447,10 +471,10 @@ function configAt(commit, at) {
   const windows = json(c.baseline)?.windows;
   return object(windows) ? c : null;
 }
-// The configs the workflows call this check with, at a commit or (null) as git holds them now: each `config:` value
+// The configs the workflows call this check with, at a commit or (null) as git holds them now: each `config:` or `copies:` value
 // and each word after `copies.mjs` on a line, comments left out, of each file git lists that is a file (no link
 // followed); what is no config of this check's is passed over where it is read (configAt).
-const CALLED = [/^[ \t-]*config:[ \t]*(["']?)([^\s"']+)\1[ \t]*$/u, /copies\.mjs["']?[ \t]+(["']?)([^\s"';&|]+)\1/gu];
+const CALLED = [/^[ \t-]*(?:config|copies):[ \t]*(["']?)([^\s"']+)\1[ \t]*$/u, /copies\.mjs["']?[ \t]+(["']?)([^\s"';&|]+)\1/gu];
 function called(commit) {
   const files = (commit ? lsBase : ls)([".github/workflows"]).filter(f => /\.ya?ml$/iu.test(f));
   const found = new Set();
@@ -501,7 +525,7 @@ function toolCopiesAt(commit) {
 // The starter's empty selection takes tracked Rust sources outside the copy.
 // Leave explicit Git choices alone. Name gaps against the larger discovery set.
 const selected = starter ? rustTracked(ls, CORE) : ls(CODE_SPECS);
-const CODE_FILES = once(selected, starter ? rustPlace(placeHere(CODE), selected) : placeHere(CODE));
+const CODE_FILES = starter ? starterFiles(selected) : once(selected, placeHere(CODE));
 const readSources = new Set();
 const readCode = f => {
   const text = ownText(f, { bound: CODE });
@@ -516,13 +540,14 @@ const inTest = c => ofTest(c.files, TESTS ??= testFiles(list(config.tests), new 
 const runs = [byCode(CODE_FILES, readCode), find(once(ls(proseSpecs), placeHere(PROSE)), proseUnits, WORDS, " ", 0)];
 const coverage = rustCoverage(ROOT, CORE, readSources);
 if (coverage) console.log(coverage);
+if (coverage === UNKNOWN_RUST && (RUST || process.argv.includes("--first"))) {
+  fail(own`the copies check could not verify the Rust path list. Mend: fix Git listing warnings and any invalid UTF-8 names, then rerun the baseline command`);
+}
 if (unread.size) console.log(`note ${unread.size} of the files the config names ${unread.size === 1 ? "is" : "are"} not read: a link that leads out of the project or to no regular file, a file of code past ${CODE >> 20} MiB or of prose past ${PROSE >> 20} MiB, or past the ${TOTAL >> 20} MiB a run reads (${logged([...unread].slice(0, 5).join(", "))}${unread.size > 5 ? ", and more" : ""})`);
 const found = runs.flatMap(r => r.copies);
 const places = new Map(runs.flatMap(r => [...r.dup].map(([h, list]) => [h, list.length])));
-// (the copies that stand in an agent tool's file, and their windows)
 const rustCopies = new Set(starter ? runs[0].copies : []);
 const inTools = c => !rustCopies.has(c) && c.files.some(f => TOOL_ONLY.has(f));
-const toolWindows = new Set(found.filter(inTools).flatMap(c => c.windows));
 // (the values written twice as the baseline's "values" lists them: copies-values.mjs)
 const RUN = { core: CORE, config, configPath, configAt: CONFIG_AT, ls, baseline: BASELINE, self: SELF };
 if (process.argv.includes("--first")) {
@@ -572,9 +597,9 @@ const counted = (w, where) => {
   return w;
 };
 counted(base.windows, BASELINE);
-const needsRust = starter && readSources.size > 0 && !base.rust;
+const pendingRust = coverage !== UNKNOWN_RUST && readSources.size > 0 && !base.rust;
+let needsRust = starter && pendingRust;
 if ("rust" in base && base.rust !== true) fail(own`${BASELINE} has an invalid "rust" marker. Mend: restore the baseline from main and run ${SELF} ${configPath} --rust to list old Rust copies`);
-if (needsRust) console.log(`note Rust copies need a first listing in ${logged(BASELINE)}. Run ${SELF} ${logged(configPath)} --rust and commit that baseline`);
 // A project may already have listed the same words. Preserve those counts for comparison
 // and lowering, without adding reference windows to a new baseline.
 for (const c of runs[1].references) {
@@ -597,7 +622,7 @@ let listedBase;
 // count it raises there fails, whoever wrote it.
 // On a local upgrade without a pull request base, use HEAD rather than letting
 // the writer absorb an uncommitted copy. A pull request always proves it anew.
-const from = process.env.COPIES_BASE || (needsRust && rustCopies.size ? "HEAD" : "");
+const from = process.env.COPIES_BASE || (pendingRust && runs[0].copies.length ? "HEAD" : "");
 const verifiedBase = () => {
   try { return git(["rev-parse", "--verify", `${from}^{commit}`]).trim(); }
   catch { console.error(own`FAIL: COPIES_BASE ${from} is not a commit here. Mend: fetch it (git fetch origin ${from}) before the check runs`); process.exit(1); }
@@ -607,14 +632,8 @@ const { list: lsBase, close: closeBase } = listingAt(baseCommit);
 // Apply the same file and run bounds, and count links to one place only once.
 function rustWindowsAt(commit, place, copy) {
   const read = readAt(commit, place, { bound: CODE });
-  const tracked = rustTracked(lsBase, copy), files = once(tracked, rustPlace(place, tracked));
-  let left = TOTAL;
-  return byCode(files, f => {
-    const size = place.size(place(f));
-    if (!(size <= CODE && size <= left)) return "";
-    left -= size;
-    return read(f) ?? "";
-  }).dup;
+  const files = rustFiles(rustTracked(lsBase, copy), place, place.size, CODE, TOTAL);
+  return byCode(files, f => read(f) ?? "").dup;
 }
 let stoodInRust = (_hash, _count) => false;
 let atBase = null;
@@ -662,16 +681,26 @@ if (from) {
   const old = there ? counted(atBaseline.windows, `${from}:${BASELINE}`) || null : null;
   listedBase = there ? valuesOf(atBaseline, `${from}:${BASELINE}`) : undefined;
   if (atBaseline?.rust === true && !base.rust) fail(own`${BASELINE} drops its "rust" marker against ${from}. Mend: restore the marker from ${from} and use --write to lower the baseline`);
-  if (old && starter && !("rust" in atBaseline) && held.length && starters.size === held.length) {
-    stoodInRust = rustAllowance(old, runs[0].dup, () => rustWindowsAt(baseCommit, place, wasCore));
+  if (old && coverage !== UNKNOWN_RUST && !("rust" in atBaseline) && held.length && starters.size === held.length) {
+    needsRust = pendingRust;
+    // Widening a starter can introduce other languages. Only all-Rust windows
+    // on actual selected targets outside the copy can inherit starter counts.
+    if (!starter) {
+      const eligible = f => rustSource(f) && !underCopy(f, CORE) && workingFile(f)?.at === f;
+      for (const c of runs[0].copies) if (c.files.every(eligible)) rustCopies.add(c);
+    }
+    const windows = new Set([...rustCopies].flatMap(c => c.windows));
+    stoodInRust = rustAllowance(old, windows, () => rustWindowsAt(baseCommit, place, wasCore));
   }
   // (save a window of a copy that stands in an agent tool's file and that the base held there in as many places:
   // listing what stood is what --tools does, and the base is the list until it is written; #405)
+  const toolWindows = new Set(found.filter(inTools).flatMap(c => c.windows));
   const raised = old ? Object.entries(base.windows).filter(([h, n]) => (!(h in old) || n > old[h])
     && !(base.rust && stoodInRust(h, n)) && !(toolWindows.has(h) && stood(h, n - (went.get(h) ?? 0)))) : [];
   if (raised.length) { console.error(own`FAIL: ${logged(BASELINE)} adds or raises ${raised.length} windows against ${logged(from)}, and the baseline only shrinks. Mend: take it back as ${logged(from)} holds it (git checkout ${logged(from)} -- ${logged(BASELINE)}), point the new copy to one place, and run --write`); process.exit(1); }
 }
 closeBase();
+if (needsRust) console.log(`note Rust copies need a first listing in ${logged(BASELINE)}. Run ${SELF} ${logged(configPath)} --rust and commit that baseline`);
 // Near-copies (tasks/code-shape.md, "Near-copies are reported"; #246): the runs of code that match once names and
 // numbers are set aside, and are no exact copy. Reported, never failed: code that only looks alike is no second copy
 // of a fact, and whether one function should serve both is a reader's call, the audit's.

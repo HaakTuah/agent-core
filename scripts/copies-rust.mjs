@@ -3,13 +3,12 @@
 import { atCopy, underCopy } from "./core-path.mjs";
 import { coreText, MIB } from "./own-read.mjs";
 import { rustListing, rustSource } from "./rust-files.mjs";
-import { defaultPathspecs, gitSync } from "./git-entry.mjs";
+import { readPaths } from "./git-paths.mjs";
 import { logged } from "./guards.mjs";
-import { guardProcess, SAFE } from "./revision.mjs";
-guardProcess();
 
 export function starterRust(config, copy) {
-  if (!copy || !Array.isArray(config?.code) || config.code.length !== 0) return false;
+  // The key merge supplies [] when this optional key is absent.
+  if (!copy || !config || (config.code !== undefined && (!Array.isArray(config.code) || config.code.length))) return false;
   if (config.proseFromSecurity !== true || !Array.isArray(config.prose)) return false;
   let prose;
   try { ({ prose } = JSON.parse(atCopy(coreText("setup/template/copies.json.tmpl", { bound: MIB }), copy))); }
@@ -26,7 +25,7 @@ export function starterRust(config, copy) {
 }
 
 export function rustTracked(list, copy) {
-  return list(["."]).filter(f => rustSource(f) && !underCopy(f, copy));
+  return [...new Set(list(["."]).filter(f => rustSource(f) && !underCopy(f, copy)))];
 }
 
 // A tracked alias can point into the core or to an ignored file. Check the
@@ -39,21 +38,37 @@ export function rustPlace(place, files) {
   };
 }
 
+// Count a physical file in its own position, never at an earlier alias.
+// Both trees charge the same per-source and aggregate budgets in that order.
+export function rustFiles(files, place, size, bound, total, unread = new Set()) {
+  const target = rustPlace(place, files);
+  let left = total;
+  return files.filter(file => {
+    if (target(file) !== file) return false;
+    const bytes = size(file);
+    if (!(bytes <= bound && bytes <= left)) {
+      unread.add(file);
+      return false;
+    }
+    left -= bytes;
+    return true;
+  });
+}
+
 // Git's candidates include untracked files outside ignored folders. Reject a
 // partial result or a warning without passing private diagnostic text through.
 function candidates(root, args) {
-  const result = gitSync([...SAFE, ...args], { cwd: root, maxBuffer: 64 * MIB, encoding: "utf8", caught: true,
-    stdio: ["ignore", "pipe", "pipe"], env: defaultPathspecs(process.env) });
-  const out = result.stdout;
-  if (result.error || result.status !== 0 || result.stderr || (out && (!out.endsWith("\0") || out.startsWith("\0") || out.includes("\0\0")))) throw new Error("incomplete Rust file listing");
-  return out.split("\0").slice(0, -1);
+  const { paths } = readPaths(args, root, 64 * MIB, { fixedPathspecs: true });
+  if (!paths) throw new Error("incomplete Rust file listing");
+  return paths;
 }
 
+export const UNKNOWN_RUST = "::warning::Rust copies coverage unknown. Check Git's tracked and untracked file listing for warnings and rerun.";
 const sample = files => logged(files.slice(0, 5).join(", ")) + (files.length > 5 ? " and more" : "");
 export function rustCoverage(root, copy, read) {
   let paths;
   try { paths = [...rustListing(args => candidates(root, args), copy)].filter(rustSource); }
-  catch { return "::warning::Rust copies coverage unknown. Check Git's tracked and untracked file listing for warnings and rerun."; }
+  catch { return UNKNOWN_RUST; }
   if (!paths.length) return null;
   const seen = [], left = [];
   for (const file of paths) (read.has(file) ? seen : left).push(file);

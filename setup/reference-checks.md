@@ -36,7 +36,7 @@ For the part each check plays, see [what each check leaves out](../README.md#wha
   an audit entry off its list that the owner wants anyway is named in the config's "accepted" with the owner's
   words (`licence-yes.mjs`; floor rule 10), and passes only as it was accepted: that version, that licence, a
   tool or what ships.
-- **Rust copies.** With the starter's empty `code` list and its rule-file selection,
+- **Rust copies.** With the starter's absent or empty `code` list and its rule-file selection,
   the copies check reads tracked `.rs` files outside the core, including tests.
   The starter counts a linked source once and only if its target is in that selection.
   It compares text in windows of eight significant lines and at least 240 characters.
@@ -51,6 +51,10 @@ For the part each check plays, see [what each check leaves out](../README.md#wha
   to see the path counts and examples of untracked, unselected or unread paths.
   After a sync, use `--rust` if requested to record pre-existing copies in
   the baseline. The pull request checks those counts against its base.
+  Adopt the starter's counts before switching to an explicit selection. If you
+  widen the selection during adoption, only copies entirely in Rust that the
+  starter already held can be added. Resolve any Git warnings or invalid UTF-8
+  names before listing them.
 - **With the copies check,** `manifest-reads.mjs`, the manifest check, which reports and never fails, `pointers.mjs`
   and `reading-size.mjs`, the pointer check and the reading-size check, the first reading Markdown's own links in the
   rule files, and the heading each names, with lychee, a maintained tool the job fetches at its pin in its set-up
