@@ -37,13 +37,14 @@ import { asText, loggedAlone } from "./guards.mjs";
 import { Late, hurry } from "./hurry.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
 import { notLinked, parseConfig, standing, where } from "./shape.mjs";
-import { selection } from "./select-reach.mjs";
+import { rustSelection, selection } from "./select-reach.mjs";
 import { pinMovesOnly } from "./select-copy.mjs";
 import { git, passedWhole } from "./select-passed.mjs";
 import { REVISION } from "./revision.mjs";
 import { guard } from "./mend.mjs";
 import { refuse, Refused } from "./shape-config.mjs";
 import { LARGE_LIST } from "./shape-files.mjs";
+import { rustPaths } from "./rust-source.mjs";
 import { HIDDEN, andHidden } from "./hidden.mjs";
 import { regular } from "./reading.mjs";
 
@@ -73,6 +74,7 @@ function readFailed(file) {
 }
 
 function said(s, total) {
+  if (s.rust) return [`The selection: the whole suite. ${s.why}.`];
   if (s.all) return [`The selection: the whole suite, ${total} tests: ${s.why}.`];
   if (s.none) return [`The selection: none of ${total} tests: ${s.why}.`];
   const lines = [`The selection: ${s.tests.length} of ${total} tests, those the change can reach.`];
@@ -150,6 +152,7 @@ function checkPullRequest(passed, missing) {
 async function selectOrRunAll({ config, at, base, passed, now, failed, unread, copy }) {
   if (base || process.env.GITHUB_EVENT_NAME?.startsWith("pull_request")) checkPullRequest(passed, now?.missing);
   if (now?.missing) return { all: true, why: `${now.missing} is listed by git but missing from the checkout` };
+  if (!unread && now && rustPaths(".", copy, LARGE_LIST).size) return rustSelection(now.tests);
   const select = from => selectedFrom(from, { now, config, failed, copy });
   try { return await chosen({ config, at, base, passed, select, unread }); }
   catch (e) {
