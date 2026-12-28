@@ -52,7 +52,7 @@ const SAID = new RegExp(`["'\`]${NOT_RUN}`, "u");
 // Git gives this check fragments, including where no parser is installed. In .rs files also recognise
 // the three macro delimiters and direct outer and inner ignore attributes. Allow Rust whitespace and
 // ordinary inline block comments between tokens. Nested comments, split marks and cfg_attr need review.
-const RUST_ASSERT = /(?<!\p{XID_Continue})(?:debug_)?assert(?:_eq|_ne|_matches)?\p{Pattern_White_Space}*!\p{Pattern_White_Space}*[(\[{]/u;
+const RUST_ASSERT = /(?<!\p{XID_Continue})(?:debug_)?assert(?:_eq|_ne|_matches)?\p{Pattern_White_Space}*!\p{Pattern_White_Space}*[([{]/u;
 const RUST_IGNORE = /#\p{Pattern_White_Space}*(?:!\p{Pattern_White_Space}*)?\[\p{Pattern_White_Space}*(?:r#)?ignore(?!\p{XID_Continue})/u;
 function rustMark(text, pattern) {
   // Try the original too: a string containing a comment opener must not hide a later mark.
