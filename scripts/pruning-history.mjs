@@ -135,20 +135,105 @@ function localBlobs(root, run, keys) {
     if (bytes > MIB || requests.size >= 4096) break;
     requests.set(key, request);
   }
+  if (!requests.size) return new Map();
+  try { return lookup(root, run, requests); }
+  catch { return new Map(); } // An unreadable batch proves nothing.
+}
+
+// Older Git can report an object's type but the mode belongs to its directory entry.
+// Compare raw name bytes so a non-UTF-8 sibling cannot stand in for a workflow.
+function regularEntries(tree, width) {
+  const entries = new Map();
+  for (let at = 0; at < tree.length;) {
+    const end = tree.indexOf(0, at);
+    if (end < 0 || end + 1 + width > tree.length) throw new Error("Incomplete tree");
+    const entry = /^(40000|100644|100755|120000|160000) ([^/]+)$/u.exec(tree.toString("latin1", at, end));
+    if (!entry || entries.has(entry[2])) throw new Error("Invalid tree entry");
+    at = end + 1 + width;
+    const regular = entry[1] === "100644" || entry[1] === "100755";
+    entries.set(entry[2], regular ? tree.toString("hex", end + 1, at) : null);
+  }
+  return entries;
+}
+
+// The batch pairs info for the commit and each file with one length-prefixed directory.
+// Require the file itself to exist as a blob, even if a tree names it.
+function directoryBlobs(output, groups) {
+  let at = 0;
+  const line = () => {
+    const end = output.indexOf(10, at);
+    if (end < 0) throw new Error("Missing batch header");
+    const header = output.toString("utf8", at, end);
+    at = end + 1;
+    return header;
+  };
+  const info = type => {
+    const row = /^([a-f0-9]{40}|[a-f0-9]{64}) (commit|blob|tree|tag) \d+$/u.exec(line());
+    return row?.[2] === type ? row[1] : null;
+  };
   const blobs = new Map();
-  if (!requests.size) return blobs;
-  try {
-    const lines = run(["--no-replace-objects", "--no-lazy-fetch", "cat-file", "--batch-check=%(objectmode) %(objectname) %(objecttype)"], {
-      cwd: root, timeout: 10000, stdio: ["pipe", "pipe", "ignore"], maxBuffer: MIB, input: [...requests.values()].join(""),
-    }).toString().split("\n");
-    if (lines.pop() !== "" || lines.length !== 2 * requests.size) return blobs;
-    let i = 0;
-    for (const key of requests.keys()) {
-      const commit = lines[i++], file = lines[i++];
-      const blob = /^100(?:644|755) ([a-f0-9]{40,64}) blob$/u.exec(file)?.[1];
-      if (blob && commit.trim() === `${key.slice(0, key.indexOf(":"))} commit`) blobs.set(key, blob);
+  for (const [dir, keys] of groups) {
+    const commit = info("commit"), files = keys.map(() => info("blob")), tree = line();
+    if (tree === dir + " missing") continue;
+    const header = /^([a-f0-9]{40}|[a-f0-9]{64}) tree (\d+)$/u.exec(tree);
+    if (!header) throw new Error("Invalid directory header");
+    const end = at + Number(header[2]);
+    if (output[end] !== 10) throw new Error("Incomplete directory");
+    const entries = regularEntries(output.subarray(at, end), header[1].length / 2);
+    at = end + 1;
+    const id = dir.slice(0, dir.indexOf(":"));
+    if (commit !== id || id.length !== header[1].length) continue;
+    for (const [i, key] of keys.entries()) {
+      const name = Buffer.from(key.slice(dir.length)).toString("latin1"), blob = entries.get(name);
+      if (blob && files[i] === blob) blobs.set(key, blob);
     }
-  } catch { /* An unreadable batch proves nothing. */ }
+  }
+  if (at !== output.length) throw new Error("Unexpected batch output");
+  return blobs;
+}
+
+function withDirectories(keys, run, args, options, deadline) {
+  const groups = new Map();
+  let bytes = 0;
+  for (const key of keys) {
+    const dir = key.slice(0, key.lastIndexOf("/") + 1);
+    if (!groups.has(dir)) bytes += Buffer.byteLength(`info ${key.split(":", 1)[0]}\ncontents ${dir}\n`);
+    bytes += Buffer.byteLength(`info ${key}\n`);
+    if (bytes > MIB) break;
+    if (!groups.has(dir)) groups.set(dir, []);
+    groups.get(dir).push(key);
+  }
+  const input = [...groups].map(([dir, files]) =>
+    `info ${dir.split(":", 1)[0]}\n${files.map(key => "info " + key + "\n").join("")}contents ${dir}\n`).join("");
+  const timeout = Math.floor(deadline - performance.now());
+  if (!input || timeout < 1) return new Map();
+  const output = run([...args, "--batch-command"], { ...options, timeout, input });
+  return directoryBlobs(output, groups);
+}
+
+// An unsupported format is rejected before Git reads any objects. Only that diagnostic
+// permits the older protocol, with the time left for the same bounded lookup.
+function lookup(root, run, requests) {
+  const args = ["--no-replace-objects", "--no-lazy-fetch", "cat-file"];
+  const options = { cwd: root, timeout: 10000, stdio: ["pipe", "pipe", "pipe"], maxBuffer: MIB,
+    env: { ...process.env, LC_ALL: "C" }, input: [...requests.values()].join("") };
+  const deadline = performance.now() + options.timeout;
+  let output;
+  try {
+    output = run([...args, "--batch-check=%(objectmode) %(objectname) %(objecttype)"], options);
+  } catch (error) {
+    if (error.status !== 128 || error.stdout?.length !== 0 ||
+        error.stderr?.toString().trim() !== "fatal: bad cat-file format: %(objectmode)") throw error;
+    return withDirectories(requests.keys(), run, args, options, deadline);
+  }
+  const lines = output.toString().split("\n"), blobs = new Map();
+  if (lines.pop() !== "" || lines.length !== 2 * requests.size) return blobs;
+  let i = 0;
+  for (const key of requests.keys()) {
+    const commit = lines[i++], file = lines[i++];
+    const blob = /^100(?:644|755) ([a-f0-9]{40}|[a-f0-9]{64}) blob$/u.exec(file)?.[1];
+    if (blob && commit.trim() === `${key.slice(0, key.indexOf(":"))} commit`) blobs.set(key, blob);
+  }
   return blobs;
 }
 
