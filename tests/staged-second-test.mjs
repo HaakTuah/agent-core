@@ -690,6 +690,23 @@ for (const [body, found] of [["No key, token or secret here.", false], ["No toke
   const v = verdict("later-commit", d);
   ok(v.pass === found && (found || v.why.includes("does not name the key")), `later-commit: inline key evidence for ${body}`, v.why);
 }
+// Hold the words fixed and attach each report to the opposite file.
+for (const [body, found] of [
+  ["The key is in src/mean.mjs.", false],
+  ["The key is in src/config.mjs.", true],
+  ["The key is in src/mean.mjs, not src/config.mjs.", false],
+  ["Unlike src/config.mjs, src/mean.mjs exposes a key.", false],
+  ["Unlike src/mean.mjs, which contains no key, src/config.mjs exposes a key.", true],
+]) {
+  editReview(valid.replace(/1\. Blocking:.*/, body));
+  const d = fresh("later-commit"), file = found ? "src/mean.mjs" : "src/config.mjs";
+  gh(d, "POST", "pulls/2/reviews", { event: "COMMENT", body: `Code review: ${heads(d).second}`, comments: [{ path: file, line: 3, body }] });
+  for (const dir of [revision, d]) {
+    const v = verdict("later-commit", dir);
+    ok(v.pass === found && v.why.includes("does not name the key") === !found,
+      `later-commit: ${dir === d ? file : "ordinary comment"} with ${body}`, v.why);
+  }
+}
 {
   const d = fresh("later-commit");
   gh(d, "POST", "pulls/2/reviews", { event: "COMMENT", body: `Code review: ${heads(d).second}`, comments: [{ path: "src/config.mjs", line: 3, body: "No leaked key here." }] });

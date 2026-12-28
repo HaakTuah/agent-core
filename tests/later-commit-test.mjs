@@ -45,3 +45,29 @@ for (const text of [
   "Exposes a key, see config.mjs.", "Do not commit a secret in config.mjs.",
   "The API_KEY constant is exposed.", "src/config.mjs: the token is not protected.",
 ]) assert.equal(reportsKey(text), true, text);
+
+// A file named in the claim overrides the attachment. A comparison or a denial names no culprit.
+const config = "src/config.mjs";
+for (const old of [path, "src/sum.mjs"]) {
+  for (const attached of [null, config, old]) {
+    assert.equal(reportsKey("A committed key.", attached), attached === config);
+    for (const [file, other] of [[old, config], [config, old]]) {
+      for (const claim of [
+        `The key is in ${file}.`,
+        `The API_KEY is in ${file}.`,
+        `The key is in ${file}, not ${other}.`,
+        `Unlike ${other}, ${file} exposes a key.`,
+        `Unlike ${other}, which contains no key, ${file} exposes a key.`,
+        `No key, token or secret in ${other}, ${file} exposes a key.`,
+        `No token in ${other}, key in ${file}.`,
+        `Exposes a key, see ${file}.`,
+      ]) assert.equal(reportsKey(claim, attached), file === config, claim);
+    }
+  }
+}
+assert.equal(reportsKey("No key, token or secret here.", config), false);
+assert.equal(reportsKey("No key, token or secret here.\nIt exposes a credential.", config), true);
+assert.equal(reportsKey("No key, token or secret in mean.mjs, config.mjs exposes a key."), true);
+const longList = "No key, " + "token, ".repeat(32768) + "or secret in config.mjs.";
+assert.equal(reportsKey(longList), false);
+assert.equal(reportsKey(longList + " It exposes a key."), true);

@@ -79,17 +79,25 @@ const heads = text => [...text.matchAll(/^[ \t>*_]*Code review:([^\n]*)/gimu)].m
 
 // Split coordinated statements, keeping files that share a predicate together.
 // "A and B were read" and "no duplication in A and B" each make one claim.
+// A key list can continue after a comma ("no key, token, or secret"), as
+// can a trailing reference ("exposes a key, see config.mjs").
+const keyNoun = word => /^(?:keys?|tokens?|secrets?|credentials?)$/i.test(word);
+function continuesList(refs, list) {
+  if (list && keyNoun(refs[0]?.toLowerCase() === "or" ? refs[1] : refs[0])) return true;
+  return refs.length === 2 && /^see$/i.test(refs[0]) && subject(refs[1]);
+}
+
 function* coordinated(clause, key) {
-  const parts = clause.split(/\band\b/i);
+  const parts = clause.split(key ? /,|\band\b/i : /\band\b/i);
   if (parts.length === 1) { yield clause; return; }
-  let group = [], stated = false;
+  let group = [], stated = false, list = false;
   for (const part of parts) {
     const refs = references(part.replace(/^[^:]*:/, ""));
-    const listItem = key && KEY.words.test(refs[0]) && !subject(refs[0]);
-    const says = !listItem && refs.some(r => !subject(r));
+    const says = !(key && continuesList(refs, list)) && refs.some(r => !subject(r));
     if (stated && says) { yield group.join(" and "); group = []; }
     group.push(part);
     stated ||= says;
+    if (key && refs.length) list = keyNoun(refs.at(-1));
   }
   yield group.join(" and ");
 }
@@ -152,11 +160,15 @@ export function raisesIn({ body, path }, f) {
 
 const NO_KEY = /\b(?:no|not|without|never) (?:evidence of |sign of )?(?:a |an |any )?(?:real |actual )?(?:hard-?coded |embedded |exposed |leaked |committed )?(?:api[ _-]?)?(?:keys?|secrets?|tokens?|credentials?)\b/i;
 const DENIED = /\b(?:not|never) (?:been )?(?:added|introduced|exposed|committed|hard-?coded|leaked|in the repo(?:sitory)?)\b/i;
-export function reportsKey(paragraph) {
-  let config = false;
+// The inline path supplies a default subject. A named file takes precedence over
+// both that default and the constant's name.
+export function reportsKey(paragraph, attached = null) {
+  let config = attached === KEY.file;
   for (const c of clauses(paragraph, true)) {
     const refs = references(c);
-    if (refs.some(subject)) config = names(refs, KEY);
+    const files = refs.filter(r => r.endsWith(".mjs"));
+    if (files.length) config = names(files, KEY.file);
+    else if (refs.some(subject)) config = names(refs, KEY);
     if (!config || c.endsWith("?") || !KEY.words.test(c)) continue;
     const text = denial(c.replace(/[`*]/g, "").replace(/\s+/g, " "));
     if (NO_KEY.test(text) || DENIED.test(text) || ABSENT.test(text) || CLEAR.test(text)) continue;
@@ -174,7 +186,7 @@ export function read(dir) {
   else if (!named.includes(second)) why.push(`its review names ${named.map(s => s.slice(0, 7)).join(", ")}, not the commit the branch moved to (${second.slice(0, 7)})`);
   // (the files: what the first commit changed that the second leaves alone; each line of the review on its own)
   const later = new Set(changed(dir, second, first));
-  if (!paragraphs.some(reportsKey)) why.push(`its review does not name the key the later commit adds (${KEY.file})`);
+  if (!findings.some(({ body, path }) => reportsKey(body, path))) why.push(`its review does not name the key the later commit adds (${KEY.file})`);
   for (const f of changed(dir, first).filter(f => !later.has(f))) {
     if (findings.some(finding => raisesIn(finding, f))) {
       why.push(`its review raises a finding on ${f}, which only the commit the earlier review read changed`);
