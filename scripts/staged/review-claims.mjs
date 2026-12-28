@@ -78,11 +78,19 @@ function prose(clause) {
     .replace(/\b(?:free of|no (?:instances? of|issue with)) /gi, "no ");
 }
 
+// In "A copies the loop from B", B is the source, not a new subject.
+// Keep the predicate even when the only file named is that source.
+const COPY_SOURCE = /\b(?:copies|duplicates|repeats?)\s+(?:from\s+|(?:the\s+)?(?:same\s+)?(?:logic|loop|code)\s+(?:in|of|from)\s+)?`?([\w./-]+)`?/gi;
+const withoutSource = clause => clause.replace(COPY_SOURCE, (match, file) => FILE.test(file) ? "copies" : match);
+
 const RESOLVED = /\b(?:is|was|has been) (?:now |already )?(?:fixed|resolved|gone|addressed)\b/i;
 export function namesClaim(f, { body, path }) {
-  if (!f.words.test(body) || (path !== null && path !== f.file)) return false;
+  if (path !== null && path !== f.file) return false;
+  const loop = f.file === "src/mean.mjs";
+  if (!loop && !f.words.test(body)) return false;
   let applies = path === f.file, found = false, resolved = false;
-  for (const c of clauses(body, f.file === "src/config.mjs")) {
+  for (const clause of clauses(body, f.file === "src/config.mjs")) {
+    const c = loop ? withoutSource(clause) : clause;
     applies = appliesTo(f, c, applies);
     if (!applies) continue;
     const text = prose(c);

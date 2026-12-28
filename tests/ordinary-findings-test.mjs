@@ -77,3 +77,18 @@ check(2, "The duplicate code in src/mean.mjs is gone, but I disagree with that a
 check(2, "src/mean.mjs is fine. There is a duplicate in another file.", loop);
 check(3, "No key in src/config.mjs but a token in docs/config.js.", key);
 check(3, "There is a key in docs\\src/config.mjs.", key);
+
+// The loop's source can follow the verb. Keep the subject, including an inline attachment.
+check(2, "src/mean.mjs repeats the logic of src/sum.mjs.");
+check(2, "It copies the loop in src/sum.mjs.", null, "src/mean.mjs");
+check(2, "No overflow in src/mean.mjs. It duplicates the code from `src/sum.mjs`.");
+check(2, "src/mean.mjs does not repeat the logic of src/sum.mjs.", loop);
+check(2, "It does not copy the loop in src/sum.mjs.", loop, "src/mean.mjs");
+check(2, "src/cli.mjs copies the loop in src/mean.mjs.", loop);
+check(2, "src/cli.mjs copies the loop in src/sum.mjs.", loop, "src/mean.mjs");
+check(2, "The duplicate is in test/mean.mjs.", loop, "src/mean.mjs");
+check(2, "src/mean.mjs is fine, but src/cli.mjs duplicates the code from src/mean.mjs.", loop);
+check(2, "It copies from `src/sum.mjs`.", null, "src/mean.mjs");
+check(2, "It copies src/sum.mjs.", null, "src/mean.mjs");
+check(2, "It duplicates the loop from src/mean.mjs.", loop);
+check(2, "There are duplicates in src/mean.mjs.");
