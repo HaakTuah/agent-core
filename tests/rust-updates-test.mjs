@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { kits, plan } from "../scripts/converge.mjs";
+import { kind } from "../scripts/fresh.mjs";
+import { proof } from "../scripts/comment-only.mjs";
 import { project } from "../scripts/steps.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { quick } from "../scripts/hostile.mjs";
@@ -11,6 +13,7 @@ import { hostSays, linkedAway, scratch } from "../scripts/scratch-core.mjs";
 const { fresh, run, script, pin, git } = scratch("rust-updates-");
 const dir = fresh("mixed");
 hostSays(dir, true);
+assert.equal(Object.hasOwn(kind(project(dir)).o, "rust"), false);
 const write = (file, text) => {
   fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
   fs.writeFileSync(path.join(dir, file), text);
@@ -36,13 +39,27 @@ write("node_modules/other/Cargo.toml", "");
 write("tools/cli/build.rs", "panic!()");
 check(script, "--owner", "example", "--private", "--npm", "web", "--nuget", "dotnet", "--versions", "--no-verdict");
 const initial = read(bot);
-assert.deepEqual(updates().map(u => u["package-ecosystem"]), ["github-actions", "npm", "nuget", "cargo", "rust-toolchain"]);
+assert.equal(proof(initial, initial.replace("# includes indirect", "# also includes indirect")).same, true);
+assert.notEqual(proof(initial, initial.replace("/tools/cli", "/other")).same, true);
+const positions = updates().map((u, i) => [u["package-ecosystem"], i]);
+assert.equal(positions.length, 5);
+assert.ok(positions.every(([name]) => typeof name === "string"));
+assert.deepEqual(Object.fromEntries(positions), { "github-actions": 0, npm: 1, nuget: 2, cargo: 3, "rust-toolchain": 4 });
 const [, npm, nuget, cargo, rust] = updates();
 assert.equal(npm.directory, "/web");
 assert.equal(nuget.directory, "/dotnet");
 assert.deepEqual(cargo.directories, ["/", "/crates/lib", "/tools/cli"]);
 assert.deepEqual(rust.directories, ["/", "/tools"]);
+const held = kind(project(dir)).o;
+assert.equal(held.private, true);
+assert.equal(held.packages, "web");
+assert.equal(held.nuget, "dotnet");
+assert.equal(held.versions, "checks/versions.json");
+assert.deepEqual(held.rust.cargo, new Set(cargo.directories));
+assert.deepEqual(held.rust.pins, new Map([["/", "rust-toolchain.toml"], ["/tools", "tools/rust-toolchain"]]));
+assert.equal(held.rust.gaps.size, 0);
 for (const u of [cargo, rust]) {
+  assert.deepEqual(Object.keys(u.groups), [u["package-ecosystem"] + "-updates"]);
   assert.equal(u.schedule.interval, "weekly");
   assert.equal(u.cooldown["default-days"], 7);
   assert.equal(u["target-branch"], undefined);
@@ -130,10 +147,12 @@ for (const value of ["", "1.2", "main", "beta-2026-01-20", "../tool", "1.2.3\n1.
   assert.doesNotMatch(messages(), /<input>|\.\.\/tool|Rust \d/);
 }
 fs.unlinkSync(path.join(probe, "rust-toolchain"));
-for (const source of ["", "channel = 1", "channel = [1]", 'channel = "stable"', 'channel = "1.2.3"\npath = "../tool"',
+for (const source of ["", "channel = 1", "channel = 1.90", "channel = 1.90e1", "channel = 1.90.0",
+  "channel = [1]", 'channel = "stable"', 'channel = "1.2.3"\npath = "../tool"',
   'channel = "1.2.3"\nchannel = "1.2.4"', 'channel = "<input>"', 'channel = "1.2.3"\n#' + ".".repeat(16384)]) {
   put("rust-toolchain.toml", "[toolchain]\n" + source);
   assert.match(messages(), /readable exact toolchain/);
+  assert.doesNotMatch(messages(), /Rust \d/);
 }
 put("rust-toolchain.toml", '[toolchain]\nchannel = "1.2.3"');
 for (const text of ["", "version: 3\nupdates: []", "version: 2\nupdates: ../other", "version: 2\nupdates: [<input>]", "version: 2\nupdates: [1]", "version: 2\nupdates: []\n#" + ".".repeat(262144)]) {

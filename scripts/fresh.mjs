@@ -103,7 +103,8 @@ export function kind(p, host = privateOf(p.root)) {
   // (npm and NuGet from what the project holds, a lock file or a project file of its own, as well as from its calls to
   // the core's checks: a project that lost such a call still shows as one that needs it)
   const own = ownFiles(p);
-  o.rust = rustFiles(p.root, own);
+  const rust = rustFiles(p.root, own);
+  if (rust.cargo.size || rust.pins.size || rust.gaps.size) o.rust = rust;
   const shallowest = re => own.filter(f => re.test(f)).sort((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b))[0];
   const lock = shallowest(/(^|\/)(?:package-lock|npm-shrinkwrap)\.json$/);
   const folder = signedIn(p, lock);

@@ -135,7 +135,7 @@ export function files(o, pin, moduleNames, read, core = null) {
     let text = fill(read(template), words);
     // (Dependabot's own part for each installer the project named, after the part every project has)
     if (to === ".github/dependabot.yml") {
-      text += packageUpdates(o, words, read);
+      text += packageUpdates(words, o.rust, read);
     }
     if (to === ".github/workflows/core.yml" && o.private) text = oneJob(text, o);
     if (READY_ONLY.includes(to) && o.private) text = readyOnly(text);
@@ -146,12 +146,12 @@ export function files(o, pin, moduleNames, read, core = null) {
   return [...written, ...skillFiles(onNeed(core.list, core.read, out, fail), o.tools ?? new Set())];
 }
 
-function packageUpdates(o, words, read) {
+function packageUpdates(words, rust, read) {
   let text = "";
   const folder = at => at === "." ? "" : at;
-  if (o.packages !== undefined) text += fill(read("dependabot-npm.yml.tmpl"), { ...words, npm: folder(o.packages) });
-  if (o.nuget !== undefined) text += fill(read("dependabot-nuget.yml.tmpl"), { ...words, nuget: folder(o.nuget) });
-  if (o.rust?.cargo.size || o.rust?.pins.size) text += rustBlocks(o.rust, read(RUST_TEMPLATE), fill).join("");
+  if (words.npm !== undefined) text += fill(read("dependabot-npm.yml.tmpl"), { ...words, npm: folder(words.npm) });
+  if (words.nuget !== undefined) text += fill(read("dependabot-nuget.yml.tmpl"), { ...words, nuget: folder(words.nuget) });
+  if (rust?.cargo.size || rust?.pins.size) text += rustBlocks(rust, read(RUST_TEMPLATE), fill).join("");
   return text;
 }
 
