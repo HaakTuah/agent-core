@@ -9,6 +9,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
 import { scratchDir, scratchRepositories, tally } from "../scripts/scratch-core.mjs";
@@ -176,6 +177,26 @@ ok([...falseAlarms("Scan false alarm: `src/a.js:12`, a fixed list\n- Scan false 
   const unknown = scan(root, { dir });
   ok(!unknown.failed && /::warning::.*coverage unknown.*Mend: .*Git/u.test(unknown.lines.join("\n")),
     "an unavailable project listing cannot establish host coverage or require a local engine", unknown.lines.join("\n"));
+}
+
+// A denied lookup in a partial checkout must not erase sync findings or weaken the local scan.
+{
+  const root = checkout(tmp, "partial", { "Cargo.toml": "", "library/module.js": "", "source.rs": "" });
+  const { lstatSync } = fs;
+  const denied = mock.method(fs, "lstatSync", (file, ...args) => {
+    if (file === path.join(root, "library/module.js")) throw new Error("lookup denied for module.js");
+    return lstatSync(file, ...args);
+  });
+  try {
+    ok([targets, scan].every(run => thrown(() => run(root)) === "FAIL: lookup denied for module.js"),
+      "local target selection and scanning still refuse an unreadable target");
+    const rows = readNothing(root, "| *shape check* | `none`: disabled |", () => null);
+    const gap = rows.find(row => row.script === "scripts/code-scan.mjs");
+    const text = saidOf(rows).join("\n");
+    ok(/shape\.mjs.*disabled/u.test(text) && /types\.mjs.*JavaScript/u.test(text)
+      && gap && !gap.partial && /Rust.*1 tracked.*no Rust rules.*coverage unknown.*1 .*Mend:/u.test(gap.why) && !text.includes("module.js"),
+      "sync keeps earlier findings and reports unknown local coverage separately from tracked Rust", gap?.why);
+  } finally { denied.mock.restore(); }
 }
 
 // --install hands the printer's mark on to install.mjs, the core's own, whose lines the printer above reads as marked;

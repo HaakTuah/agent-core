@@ -93,7 +93,7 @@ function scope(root, base, mode) {
   const listed = base ? git("diff", "--name-only", "-z", "--no-renames", "--diff-filter=AMT", base, "HEAD") : git("ls-files", "-z");
   const copy = copyAside(root); // (none in the core's own repository: core-path.mjs)
   const files = [];
-  let rust = 0, missing = 0;
+  let rust = 0, missing = 0, inaccessible = 0;
   for (const f of listed) {
     const isRust = mode !== "install" && f.slice(-3).toLowerCase() === ".rs";
     if (!isRust && (mode === "host" || !KINDS.test(f))) continue;
@@ -101,13 +101,18 @@ function scope(root, base, mode) {
     if (underCopy(f, copy) || leadsOut(root, at)) continue;
     let stat;
     try { stat = fs.lstatSync(at, { throwIfNoEntry: false }); }
-    catch (e) { if (!isRust) throw e; }
+    catch (e) {
+      if (!isRust) {
+        if (mode !== "sync") throw e;
+        inaccessible++;
+      }
+    }
     if (isRust && !stat) missing++;
     if (!stat?.isFile()) continue;
     if (isRust) rust++;
     else files.push(f);
   }
-  return { files, rust, missing };
+  return { files, rust, missing, inaccessible };
 }
 
 export const targets = (root, base) => scope(root, base, "install").files;
@@ -350,12 +355,13 @@ function rustNotes({ rust, missing }, host, base) {
 export function trackedScanGap(root) {
   const host = hostScans(root);
   let selected;
-  try { selected = scope(root, null, host ? "host" : "local"); }
+  try { selected = scope(root, null, host ? "host" : "sync"); }
   catch (cause) {
     if (cause.refused) throw cause;
     throw new Error("the code scan could not determine its tracked scope", { cause });
   }
   const notes = rustNotes(selected, host, null);
+  if (selected.inaccessible) notes.push(own`Local scan coverage unknown for ${selected.inaccessible} inaccessible tracked path(s). Mend: restore access and rerun the scan`);
   return notes.length ? { why: notes.join(". "), partial: selected.files.length > 0 } : null;
 }
 
