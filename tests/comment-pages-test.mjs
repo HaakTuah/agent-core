@@ -136,6 +136,17 @@ const quoted = records.recordOf(repo, owner, false, (route, jq, keep) => readPag
   ], keep));
 assert.equal(quoted, qualified);
 
+// A blank line can sit inside the quotation or between its label and its text.
+const mentions = ["Please record later:\n“The owner answered.\n\nThe stand-in's verdict matched.”",
+  "Example:\n\n“The stand-in's verdict missed.” Please record later whether\n- The stand-in's verdict matched.",
+  "The stand-in's verdict matched, if the owner agrees."].map(body => ["1", filed, "o", body]);
+const corrected = `Example:\n\n${correction}`;
+const paragraphs = records.recordOf(repo, owner, false, (route, jq, keep) => readPages(route, page =>
+  page.endsWith("page=1") ? [first[1], ...Array(33).fill(mentions).flat()] : [
+    ["1", at, "other", corrected], ["1", at, "O", corrected],
+  ], keep));
+assert.equal(paragraphs, qualified);
+
 const bot = { login: CODEX, type: "Bot" };
 const find = { user: bot, body: "<!-- codex-security-review-finding:v1 -->\n![P1 Badge]\nRule: core/tasks/x.md: One" };
 const review = { user: { login: "O" }, body: "Code review: read\nRule: tasks/x.md: Two" };

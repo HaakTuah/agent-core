@@ -61,12 +61,15 @@ function reportIn(sentence, following = "") {
   const mark = ANSWER.exec(assertion);
   if (!mark || assertion.includes("?")) return null;
   const after = assertion.slice(mark[0].length).replace(/^[*_]{0,2}/u, "").trimStart();
-  if (/^(?:[/|]|\(?(?:or|if|is)\b)/iu.test(after)) return null;
+  if (/^(?:[/|]|\(?(?:or|is)\b)/iu.test(after)) return null;
   const result = mark[1].toLowerCase();
   // Only an immediate continuation shares the subject. In the explanation,
   // another outcome must name the stand-in's verdict again to contradict it.
   // A bare outcome can have its alternative in the next sentence or list item.
-  const continuation = after.replace(/^[,.;!]?\s*\(?/u, "") || following;
+  const tail = after.replace(/^[,.;!:—–-]?\s*/u, "");
+  const continuation = (tail || following).replace(/^\(\s*/u, "");
+  // A condition qualifies the outcome only before the sentence ends.
+  if (!/^[.!]$/u.test(after) && /^if\b/iu.test(continuation)) return null;
   if (/^or\s+not\b/iu.test(continuation)) return null;
   const next = CONTINUATION.exec(continuation);
   if (next && next[1].toLowerCase() !== result) return null;
@@ -80,7 +83,7 @@ function reportIn(sentence, following = "") {
 // applies on one line: their text still precedes the apparent assertion.
 const endsInLabel = text => /:[*_]*$/u.test(text);
 function startsPrompt(text) {
-  const sentence = assertionOf(text.split(/(?<=[.!?;])\s+/u).at(-1));
+  const sentence = assertionOf(text);
   if (ANSWER.test(sentence) || /[.!?;]$/u.test(sentence)) return false;
   if (sentence.includes(":")) return endsInLabel(sentence);
   if (reportHeading(sentence)) return false;
@@ -88,19 +91,22 @@ function startsPrompt(text) {
     || /^(?:please|record|say|write|if|when|once)\b/iu.test(sentence);
 }
 
-// Keep soft wraps inside their paragraph. A new item starts a paragraph;
-// skipped code and block quotes break the connection to a previous prompt.
+// Mask quotations across visible lines before deciding which breaks separate
+// paragraphs. A label introduces its text the same way across either kind of break.
 function paragraphs(body) {
+  const rows = linesOf(body, null, { wrapped: true }).filter(({ prose, text }) => prose || !text.trim());
+  const masked = rows.map(row => row.text.trim()).join("\n")
+    .replace(DOUBLE_QUOTE, maskQuote).replace(SINGLE_QUOTE, maskQuote).split("\n");
   const parts = [];
   let part, last = 0, gap = false;
-  for (const { prose, text, at, item } of linesOf(body, null, { wrapped: true })) {
-    const line = text.trim();
-    if (!prose && line) continue;
+  for (const [i, { prose, at, item }] of rows.entries()) {
+    const line = masked[i];
     gap ||= at > last + 1;
     last = at;
     if (!line) { part = null; continue; }
-    if (!part || gap || item) {
-      part = { lines: [], item, gap, indented: /^[ \t]/u.test(prose) };
+    const wrapped = part && !gap && !item;
+    if (!wrapped || part.lines.at(-1).endsWith(":")) {
+      part = { lines: [], item, gap, continuation: wrapped || /^[ \t]/u.test(prose) };
       parts.push(part);
       gap = false;
     }
@@ -116,32 +122,25 @@ const SINGLE_QUOTE = /(?<!\w)'(?:[^']|(?<=\w)'(?=\w))*'(?!\w)|‘(?:[^‘’]|(?
 // a boundary only at the end of a quoted sentence. A quoted question does
 // not turn a surrounding report into a question.
 function maskQuote(quote) {
-  return /[.!?]$/u.test(quote.slice(1, -1).trimEnd()) ? '"".' : '""';
+  // Keep each placeholder on its own Markdown line, even across a blank line.
+  const end = /[.!?]$/u.test(quote.slice(1, -1).trimEnd()) ? '"".' : '""';
+  return '""\n'.repeat(quote.split("\n").length - 1) + end;
 }
 
 function sentencesOf(body) {
   const sentences = [];
   let prompt = null;
-  for (const { lines, item, gap, indented } of paragraphs(body)) {
+  for (const { lines, item, gap, continuation } of paragraphs(body)) {
     if (gap) prompt = null;
-    if (prompt === "list" && (item || indented)) continue;
-    if (prompt === "label") {
+    if (prompt === "list" && (item || continuation)) continue;
+    if (prompt === "label" && (item || !lines[0].startsWith('""'))) {
       // Nested labels still need a body, even with blank lines between them.
       prompt = item ? "list" : endsInLabel(lines.at(-1)) ? "label" : null;
       continue;
     }
-    prompt = null;
-    const masked = lines.join("\n").replace(DOUBLE_QUOTE, maskQuote).replace(SINGLE_QUOTE, maskQuote);
-    // A label followed by a quotation already has its example, even across a soft wrap.
-    const chunks = masked.split(/(?<=:)\n(?!"")/u);
-    for (const [i, chunk] of chunks.entries()) {
-      const visible = chunk.trim();
-      for (const s of visible.split(/(?<=[.!?;])\s+/u)) sentences.push(s.replace(/\s+/gu, " "));
-      // Only a prompt with no example here consumes the next paragraph or list.
-      if (!startsPrompt(chunk.replace(/\s+/gu, " "))) continue;
-      if (i === chunks.length - 1 || endsInLabel(chunks.at(-1))) prompt = "label";
-      break;
-    }
+    const visible = lines.join(" ").replace(/\s+/gu, " ");
+    for (const sentence of visible.split(/(?<=[.!?;]) /u)) sentences.push(sentence);
+    prompt = startsPrompt(sentences.at(-1)) ? "label" : null;
   }
   return sentences;
 }

@@ -84,6 +84,15 @@ for (const [open, close] of [["“", "”"], ['"', '"']]) {
 // A completed quotation can precede a new report. A quoted modifier
 // still qualifies the heading. Soft wraps change neither reading.
 for (const [open, close] of [["“", "”"], ['"', '"'], ["‘", "’"], ["'", "'"]]) {
+  const example = `Example:\n\n${open}${match}.${close}`;
+  const request = `${example} Please record later whether\n- ${match}.`;
+  const quotedRequest = `Please record later:\n${open}The owner answered.\n\n${match}.${close}`;
+  checkReport(`${example} Correction: ${miss}.`, "missed");
+  checkReport(`${match}.\n\n${example} Correction: ${miss}.`, null);
+  for (const body of [request, quotedRequest]) {
+    checkReport(body, null);
+    checkReport(`${body}\n\nCorrection: ${miss}.`, "missed");
+  }
   for (const gap of [" ", "\n"]) {
     const quoted = `${open}${match}.${close}`;
     checkReport(`${quoted}${gap}Correction: ${miss}.`, "missed");
@@ -100,6 +109,12 @@ checkReport(`“A sentence. Possible”\nanswer: ${match}.`, null);
 checkReport(`“Possible”\nanswer:\n${match}.\n\n${miss}.`, "missed");
 checkReport(`${match}. “A past example.” Correction: ${miss}.`, null);
 checkReport(`${match}: the owner asked “Really?”`, "matched");
+for (const separator of [", ", ",\n", "; ", " — ", " (", "; (", ":\n", "\n- ", ",\n- "]) {
+  const condition = `${match}${separator}if the owner agrees${separator.endsWith("(") ? ")" : ""}.`;
+  checkReport(condition, null);
+  checkReport(`${condition} ${miss}.`, "missed");
+}
+checkReport(`${miss}. If the owner later changes the answer, please record it.`, "missed");
 for (const gap of [" ", "\n"]) {
   checkReport(`Example:${gap}“${match}.” Correction: ${miss}.`, "missed");
   checkReport(`Example:${gap}“${match}.” Please report later:\n${miss}.`, null);
