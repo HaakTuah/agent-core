@@ -12,11 +12,12 @@ const { ok, done } = tally();
 const changes = (file, ...lines) => weakened([`diff --git a/${file} b/${file}`, "@@ -1 +1 @@", ...lines].join("\n"));
 const test = "tests/values.rs";
 for (const call of ["assert![true];", "assert_eq! [a, b];", "assert_ne! { a, b }", "std::debug_assert ! (a);",
+  "return/* result */assert/**/![false];",
   "core::debug_assert_eq!{a, b}", "debug_assert_ne![a, b];", "std::assert_matches!(x, None);", "std::debug_assert_matches![x, None];"]) {
   const [lost] = changes(test, `-${call}`);
   ok(lost?.weaker && lost.asserts[0] === call, `removing ${call} loses an assertion line`);
 }
-for (const mark of ["# [ignore]", "#[ ignore ]", '#\t[ r#ignore = "later" ]', "#![ignore]"]) {
+for (const mark of ["# [ignore]", "#[ ignore ]", '#\t[ r#ignore = "later" ]', "#![ignore]", "#! [ignore]", "#!/* later */[ignore]"]) {
   const [added] = changes(test, `+${mark}`);
   ok(added?.weaker && added.skips[0] === mark, `adding ${mark} asks why`);
 }
@@ -27,11 +28,17 @@ for (const [gap, name] of [["\u0085", "NEXT LINE"], ["\u200e", "LEFT-TO-RIGHT MA
   ok(both?.asserts.length === 1 && both.skips.length === 1, `${name} separates Rust tokens in both positions`);
 }
 ok(changes(test, '-let open = "/*"; std::r#assert_eq![1, 1];')[0]?.weaker, "a comment opener in a string cannot hide a later assertion");
+ok(!changes(test, "-let _ = 1 as/* type */sert![u8];").length, "a comment separates the cast from the type macro instead of making an assertion");
+ok(!changes(test, "-std::assert/**/!/* [false]", "+#!/**/[/* ignore]").length, "an unfinished comment cannot supply the rest of a mark");
 ok(!changes(test, "-assert_eq![a, b];", "+  assert_eq![a, b];", "+#[ ignore_me ]", "-my_assert!{true}", "-éassert![false];", "+# [ignoreé]").length,
   "indentation and longer names count as neither loss nor skip");
 ok(!changes(test, `-${" ".repeat(1000)}assert_eq![a, b];`, `+${" ".repeat(1000)}# [ignore]`,
   `-${"assert/* ".repeat(1000)}![true]`, `+${"#/* ".repeat(1000)}[ignore]`).length, "long and unfinished fragments keep the line bound");
 ok(!changes("tests/examples.py", "+# [ignore]", "-# assert![true]").length, "other languages keep their own matches");
+const odd = "tests/diff --git a/one b/t\\303\\251st.rs";
+const [unknown] = weakened([`diff --git "a/${odd}" "b/${odd}"`, "@@ -1 +0,0 @@", "-assert!(false);"].join("\n"));
+ok(unknown?.weaker && unknown.file === null && unknown.asserts[0] === "assert!(false);",
+  "without a literal name, header text inside a Git-quoted path cannot give an assertion the wrong file");
 
 const { tmp, env, fresh, git, run } = scratchRepositories("rust-guards-"), dir = fresh("project");
 const { env: offline, ghData } = ghStandIn(env, tmp, dir);
