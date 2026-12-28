@@ -167,8 +167,9 @@
      which it is refused unread; 64 MB of an answer (256 MB to the look) and 100 pages of 100 for the open issues (30
      for the closed), past which it stops; 100 individual issue reads per queue command, past which `--check`
      notes what it left unread and `--clear` writes nothing; 10 pages of an issue's events back from the newest and 100 closes a
-     reading, past which a close is unread; for the look, the search's first page and five authors' rights; hostile
-     tests: `tests/queue-test.mjs`, `tests/queue-form-test.mjs`, `tests/look-test.mjs`, `tests/look-order-test.mjs`, `tests/release-due-test.mjs`.
+     reading, past which a close is unread; for the local `--trace` a single issue number (9 digits) and
+     optional comment number (20 digits), 20 lines shown per list; for the look, the search's first page and five authors' rights; hostile
+     tests: `tests/queue-trace-test.mjs`, `tests/queue-test.mjs`, `tests/queue-form-test.mjs`, `tests/look-test.mjs`, `tests/look-order-test.mjs`, `tests/release-due-test.mjs`.
    - a project's issue templates in `.github/ISSUE_TEMPLATE/`, read at setup and sync by
      `scripts/issue-forms.mjs` and the headings step. Only regular files count for matching kit
      text or reading headings. The limits: 65,536 bytes each, no separate count beyond the project's

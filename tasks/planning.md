@@ -79,6 +79,12 @@ Issue and PR citations refer to agent-core. Queue examples and `#n` use the proj
   coordination, conflicts, verification, rework, maintenance and owner attention. Keep required safeguards.
   A higher hourly rate alone says nothing about total cost. Where concurrency
   costs more, weigh time saved against that cost under the owner's preferences. No benchmark is required.
+  - For a decision in hand or changed condition, compare the source, later decisions,
+    holds and proof for each part. Use the queue reader's `--trace ISSUE[:COMMENT]`
+    as needed. A verdict may settle assessment alone. If approved work due lacks a
+    disposition, give the queue writer the source link, trigger, remainder and missing
+    step or evidence on the issue under local rules. Never infer consent or delivery.
+    Reconsider old waits without setting priority. Revisit settled points only on change.
   - Before allocating workers, check the launcher's controls and documentation for capacity,
     specialist modes and ways to observe the result. Verify suitability on ordinary assignments
     or, where the decision warrants it, a bounded, permitted trial. Distinguish observed behaviour,
@@ -103,7 +109,7 @@ Issue and PR citations refer to agent-core. Queue examples and `#n` use the proj
     work remains. Where only file overlap would give it precedence, the file's writer moves chosen
     work ahead. Neither filing nor automatic starts (bugs, syncs) need extra approval. No milestone
     is required. Keep the owner's pace, outcomes and budgets. Raise reasons to change them while
-    work continues. Reason: counting work can obscure what users receive. Held by nothing yet.
+    work continues. Reason: counts can obscure what users receive. Held by nothing yet.
 - **One at a time orders the merges, not the building**. Start a builder from `main` for each chosen
   free line without a lane. Build side by side and merge *one at a time* lines in *progress file*
   order. Respect actual capacity, tool and repository limits and owner restrictions. No fixed cap.
@@ -131,17 +137,14 @@ Issue and PR citations refer to agent-core. Queue examples and `#n` use the proj
   a large change must be split into steps, nor that a project whose *releasable main* is not `yes`, as by default, is
   held to it. Reason: a release is cut from whatever commit its trial tried, and none should carry half a rewrite.
   Held by nothing yet: whether a step works by itself is the design check's reading.
-- **A pull request that completes its line's issue closes it**. By default the builder whose pull request
-  completes the issue its line of the *progress file* names, building the whole of it or its last step, writes GitHub's
-  closing words for it in the description ("Fixes #n"), so that the issue closes when the pull request merges; one that
-  builds an earlier part writes "Part of #n" (or "Step k of #n"), and the issue stays open. Nothing changes it. The
-  trigger is a ready pull request whose description names the issue of a line of the *progress file* on its base. It
-  does not mean that an issue left open before is closed for it, nor that a pull request that names no such issue,
-  changes the *progress file* alone, or opens by closing an issue no line names (a bug's fix outside the queue) is
-  asked anything of a line's issue it names after. Reason: "Builds #n" leaves a completed issue open for the owner
-  to close. Held, in part, by the description check (`scripts/pr-line.mjs`), which fails a ready pull request that
-  names such an issue and neither closes nor names an earlier part of any of them; whether it built the whole,
-  by the reviews.
+- **A pull request that completes its line's issue closes it**. In a ready PR naming a
+  *progress file* issue on its base, the builder writes "Fixes #n" in the description
+  for the whole or final step (close at merge), "Part of #n" or "Step k of #n" for
+  earlier work (leave open). Nothing changes it. This does not require closing earlier
+  omissions. Exclude PRs naming none, changing only that file or opening by closing
+  an unlisted issue. Reason: "Builds #n" leaves closure to the owner.
+  Held in part by `scripts/pr-line.mjs`, which requires either form for at least one
+  such issue. Reviews judge completion.
 - **Finding out is a task of its own.** When nobody can name the approach to *hard work*
   before it starts (which of two ways will do, whether a tool can do the job, a number not
   yet measured), whoever queues it puts a trial first. The build waits for the *report* in

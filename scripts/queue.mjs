@@ -15,6 +15,7 @@
 //
 //   node core/scripts/queue.mjs           the open lines in order, and every line free to start: each that waits on
 //                                         no open line whose code it needs, with the open lines it merges after
+//   node core/scripts/queue.mjs --trace ISSUE[:COMMENT]   locate a decision's possible lines locally, without gh
 //   node core/scripts/queue.mjs --clear   takes out the line of each closed issue, in the pull request that changes
 //                                         the file
 //   node core/scripts/queue.mjs --check   on a pull request that changes the file: fails where a line of a closed issue
@@ -31,6 +32,7 @@ import { CORE } from "./core-address.mjs";
 import { copyOf, manifestText, readCore } from "./core-path.mjs";
 import { progressOf } from "./done-when.mjs";
 import { aRepository, inProject, parseBounded } from "./guards.mjs";
+import { trace } from "./queue-trace.mjs";
 import { formFails } from "./queue-form.mjs";
 import { repoOf } from "./inbox.mjs";
 import { folded, ruleByName, ruleFiles } from "./rule-files.mjs";
@@ -179,10 +181,11 @@ export function closedAt(repo, n, gh = route => spawnSync("gh", ["api", route], 
 
 // What the command reads, or why it cannot: { text, closed } or { fail }, the failure with its mend.
 function readIn(flag, at, FILE) {
-  if (flag !== undefined && !["--clear", "--check"].includes(flag)) return { fail: own`FAIL: ${flag} is no option of this script. Mend: run node scripts/queue.mjs, with --clear or --check, or with nothing` };
+  if (flag !== undefined && !["--clear", "--check", "--trace"].includes(flag)) return { fail: own`FAIL: ${flag} is no option of this script. Mend: run node scripts/queue.mjs, with --trace ISSUE, --clear or --check, or with nothing` };
   const text = at.read();
   if (text === null) return { fail: own`FAIL: ${FILE} is not here. Mend: run it from the repository's root, where the progress file its manifest names stands (in the core, QUEUE.md)` };
   if (Buffer.byteLength(text) > LARGEST) return { fail: own`FAIL: ${FILE} is ${Buffer.byteLength(text)} bytes, past the ${LARGEST} the reader takes. Mend: take out the lines of finished work and any notes, which belong in the pull requests' descriptions` };
+  if (flag === "--trace") return { text };
   let closed;
   try { closed = at.closed(); } catch (e) { return flag === "--check" ? { text, unread: e.message } : { fail: own`FAIL: the issues the queue names could not be read: ${e.message}. Mend: run it again; where gh is not signed in, sign it in, or set GH_TOKEN` }; }
   const all = read(text, closed);
@@ -194,9 +197,11 @@ function readIn(flag, at, FILE) {
 // project (whether it runs in a project, from its copy of the core), read() the progress file's text or null,
 // write(text), closed() a reader of whether a number has closed, which throws where GitHub cannot answer, and
 // confirm(n), where given, which --clear and --check ask before removing or failing a line }.
-export function command(flag, at) {
+export function command(flag, at, args = []) {
+  if (args.includes("--trace")) return { status: 1, out: own`FAIL: mixed options. Mend: use --trace ISSUE alone` };
   const FILE = at.file ?? "QUEUE.md", got = readIn(flag, at, FILE);
   if (got.fail) return { status: 1, out: got.fail };
+  if (flag === "--trace") return trace(linesOf(got.text), args);
   if (flag === "--check") return checking(FILE, got, at);
   const { open, gone, free } = got.all;
   if (flag === "--clear") return clearing(FILE, got, at);
@@ -294,21 +299,22 @@ export function unplaced(copy, file) {
 // Where the command runs: { copy, file, repo } or { fail }, the failure with its mend; `copy`, the copy's path where it
 // runs from one, else "". The manifest is read where it is a file of the project's own (core-path.mjs's manifestText):
 // one a link leads out of the project to reads as empty.
-export function placed(copy = inCopy()) {
+export function placed(copy = inCopy(), local = false) {
   const manifest = !copy ? null : manifestText("core-manifest.md");
   // (never inside the copy, nor inside the library that carries it, whose files are its own repository's)
   const file = copy ? fileAt(manifest ?? "", ownRules(), readCore(manifest ?? "").library ?? copy) : FILE, fail = unplaced(copy, file);
   if (fail) return { fail };
+  if (local) return { copy, file };
   const origin = gitSync(["config", "--get", "remote.origin.url"], { encoding: "utf8" }).stdout;
   const repo = aRepository(process.env.GITHUB_REPOSITORY) ? process.env.GITHUB_REPOSITORY : repoOf(origin) ?? (copy ? null : CORE);
   if (repo === null) return { fail: own`FAIL: which repository on GitHub this is cannot be told: its origin is no address on github.com. Mend: set GITHUB_REPOSITORY to its owner/name, and run it again` };
   return { copy, file, repo };
 }
 
-function main([flag]) {
-  const at = placed();
+function main([flag, ...args]) {
+  const at = placed(inCopy(), flag === "--trace");
   if (at.fail) { console.error(at.fail); return 1; }
-  const { status, out } = command(flag, { file: at.file, project: at.copy, read: () => ownText(at.file, { bound: LARGEST }), write: text => fs.writeFileSync(at.file, text), closed: () => statesOf(at.repo), confirm: n => closedAt(at.repo, n) });
+  const { status, out } = command(flag, { file: at.file, project: at.copy, read: () => ownText(at.file, { bound: LARGEST }), write: text => fs.writeFileSync(at.file, text), closed: () => statesOf(at.repo), confirm: n => closedAt(at.repo, n) }, args);
   (status ? console.error : console.log)(out);
   return status;
 }
