@@ -2,12 +2,13 @@
 // check (shape.mjs), where the manifest turns it off (`none`, with the owner's reason; offBy), its config is missing or
 // its "code" and "tests" name no file of a language its readers know (shape-readers.mjs, LANGUAGES), listed by the shape
 // check's own lister (codeListed) so that the two cannot drift, or it leaves Rust unread even among other code;
+// the code scan, where tracked Rust has no local rules or host coverage is unverified;
 // and the strength of the tests (strength.mjs), where the
 // manifest names no mutation tool, or `none`, or Stryker from a folder that holds no lock file to install it from
 // (mutation-tools.mjs, folderOf), or the shape check's config, whose files it measures, is missing or names none it
 // measures (measuredCode, its own lister); and the licence check (licences.mjs), where packages stand in a package.json
 // with no lock file, a yarn.lock or a pnpm-lock.yaml, which it does not read (#1351), or in Cargo lists, whose rows
-// have no licence decision (#764); and the run of a bug's test on its
+// have no licence decision (#764) or verified build sources (#278); and the run of a bug's test on its
 // base (bug-fails-first.mjs), where package.json's test script names a runner other than node, whose tests it does not
 // run, or the shape check's config names under "tests" no file of those it runs (NODE_RUNS; #1807), or the manifest's
 // row *test system* names a system other than Linux, where its job runs (#2265, point 5); and the type check
@@ -24,8 +25,10 @@ import { LANGUAGES } from "./shape-readers.mjs";
 import { folderOf } from "./mutation-tools.mjs";
 import { codeListed, offBy, parseConfig, where } from "./shape.mjs";
 import { measuredCode, toolOf } from "./strength.mjs";
+import { cargoConfig } from "./cargo-config.mjs";
 import { CARGO_FILE } from "./cargo-inventory.mjs";
-import { licencePaths } from "./cargo-committed.mjs";
+import { originGap } from "./cargo-origins.mjs";
+import { committedCargo, licencePaths } from "./cargo-committed.mjs";
 import { trackedIn } from "./licence-locks.mjs";
 import { copyAmong } from "./core-path.mjs";
 import { shown } from "./reading.mjs";
@@ -35,7 +38,9 @@ import { ownText } from "./own-read.mjs";
 import { readsNone, runnable } from "./bug-fails-first.mjs";
 import { testsElsewhere } from "./tool-hooks.mjs";
 import { testsListed } from "./shape-files.mjs";
+import { trackedScanGap } from "./code-scan.mjs";
 import { rustGap } from "./rust-source.mjs";
+import { rustCopiesReading } from "./step-checks-tool-files.mjs";
 import { CODE, DEFAULT as TYPES, PYTHON, PYTHON_DEFAULT } from "./types.mjs";
 
 // The rules each of the core's scripts holds, by its path under scripts/, as scripts/holders/ names them: those of the
@@ -103,10 +108,13 @@ export function licenceUnread(tracked, root = ".", read = () => null, cargo = tr
 // Where an npm lock stands alongside a gap, report partial coverage.
 export const licenceReads = (tracked, root = ".") => { const copy = copyAmong(tracked, root); return tracked.some(f => LOCKFILE.test(f) && !f.split("/").includes("node_modules") && !(copy !== null && f.startsWith(copy))); };
 const licenceWhy = root => {
-  const { tracked, cargo } = licencePaths(root), read = f => ownText(join(root, f), { root });
-  if (tracked === null) return "package lists could not be read, so Cargo licences remain unchecked";
+  const paths = licencePaths(root), { tracked, cargo } = paths;
+  const read = f => ownText(join(root, f), { root });
   const present = Boolean(cargo && (cargo.files.length || cargo.unread.length));
-  return licenceUnread(tracked, root, read, present);
+  const lists = tracked === null ? "package lists could not be read, so Cargo licences remain unchecked"
+    : licenceUnread(tracked, root, read, present);
+  const origins = present ? originGap(committedCargo(root, paths)) : null;
+  return [lists, origins, cargoConfig(cargo).gap].filter(Boolean).join(". ") || null;
 };
 
 // The shape check's config as the checks here read it, of the manifest's text `manifest`: { at, text, config }, `text`
@@ -150,15 +158,26 @@ export const bugReadsNothing = (root, manifest, read) => bugWhy(root, manifest, 
 // Each check that read nothing in the project at `root` (its manifest's text `manifest`, a file read by `read`, null
 // where there is none): [{ script, check, holds, why }], `script` its path in the core (scripts/shape.mjs), `check` the
 // same as the project calls it (by its copy's path), `holds` the rules it holds.
-export function readNothing(root, manifest, read) {
+export function readNothing(root, manifest, read, project = null) {
   const seen = seenOf(manifest, read);
   const shape = shapeGap(manifest, root, seen);
+  const tracked = trackedIn(root);
   const found = [["scripts/strength.mjs", strengthWhy(manifest, root, read, seen)], ["scripts/licences.mjs", licenceWhy(root)], ["scripts/bug-fails-first.mjs", bugWhy(root, manifest, read, seen)], ["scripts/types.mjs", typesWhy(root, read)]]
     .filter(([, why]) => why !== null).map(([script, why]) => ({ script, why }));
   if (shape) found.unshift({ script: "scripts/shape.mjs", ...shape });
+  // Only a sync supplies the resolved workflows needed to locate and run the
+  // copies check. This gap is always partial, since the check still reads pins.
+  if (project) {
+    let why;
+    try { why = rustCopiesReading(project, tracked ?? []).gap; }
+    catch { why = "Rust copies coverage could not be verified. Run the project's copies check and inspect its file selection"; }
+    if (why) found.push({ script: "scripts/copies.mjs", why, partial: true });
+  }
+  const scan = trackedScanGap(root);
+  if (scan) found.push({ script: "scripts/code-scan.mjs", ...scan });
   if (!found.length) return [];
   const held = rulesHeldBy(manifest), copy = copyOf(root);
-  return found.map(f => ({ ...f, check: `${copy}${f.script}`, holds: held.get(f.script) ?? [], ...(f.script === "scripts/licences.mjs" && licenceReads(trackedIn(root) ?? [], root) ? { partial: true } : {}) })).filter(f => f.holds.length);
+  return found.map(f => ({ ...f, check: `${copy}${f.script}`, holds: held.get(f.script) ?? [], ...(f.script === "scripts/licences.mjs" && licenceReads(tracked ?? [], root) ? { partial: true } : {}) })).filter(f => f.holds.length);
 }
 
 // The lines a report gives of them, or none where every such check read something; `found` is null where which read

@@ -31,6 +31,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { KIT as CHOICES, where } from "./choices-records.mjs";
+import { rustAdvice, rustFiles } from "./rust-updates.mjs";
 import { BUILD, FILES, TEMPLATES, VERSIONS, files, licences, sizes } from "./kit-files.mjs";
 import { MANIFEST, hooksAt, readCore } from "./core-path.mjs";
 import { MODULES, leftOut, projectKinds } from "./reading.mjs";
@@ -93,6 +94,12 @@ function signedIn(p, lock) {
 // solution's or project file's folder (`built`).
 const nugetFolder = (named, built) => named ? named[1].replace(/(?<!\/)\/+$/, "") || "." : built ? path.posix.dirname(built) : ".";
 
+// As with the workflow options, leave the project's options alone where this does not apply.
+function rustKind(p, files) {
+  const rust = rustFiles(p.root, files, p.regular);
+  return rust.cargo.size || rust.pins.size || rust.gaps.size ? { rust } : {};
+}
+
 // The starter kit's options for a project set up as `p` is, its kind as its files, calls and host give it (steps.mjs reads it), and the pin its manifest names;
 // `unread`, with its mend, where the host could not say whether the repository is private (`host`, as privateOf gives
 // it), so no reader writes or compares a kind it guessed.
@@ -102,6 +109,7 @@ export function kind(p, host = privateOf(p.root)) {
   // (npm and NuGet from what the project holds, a lock file or a project file of its own, as well as from its calls to
   // the core's checks: a project that lost such a call still shows as one that needs it)
   const own = ownFiles(p);
+  Object.assign(o, rustKind(p, own));
   const shallowest = re => own.filter(f => re.test(f)).sort((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b))[0];
   const lock = shallowest(/(^|\/)(?:package-lock|npm-shrinkwrap)\.json$/);
   const folder = signedIn(p, lock);
@@ -255,6 +263,8 @@ function asHeld(p, to, text) {
   const core = readCore(p.manifest), copy = copyAt(p);
   if (to === ".claude/settings.json" && !core.wrong) return hooksAt(atCopy(text, copy), core);
   if (SKILLS.test(to)) return skillAt(text, copy);
+  // A project path such as /src/core/lib in a directory list never names the copy.
+  if (to === ".github/dependabot.yml") return text.replace(/^.*$/gmu, line => line.startsWith("    directories:") ? line : atCopy(line, copy));
   if (to !== "core-manifest.md") return atCopy(text, copy);
   const own = core.form === "carried" ? /^Core: .*(?:\nFloor copy: .*)?$/m.exec(p.manifest)?.[0] : null;
   const bare = text.replace(/^## Differences\r?\n+None\.[ \t]*$/m, "## Differences");
@@ -332,6 +342,7 @@ if (started(import.meta.url)) {
     else {
       const at = process.argv.indexOf("--older");
       const older = at < 0 ? [] : fs.readdirSync(process.argv[at + 1]).map(d => fresh(p, path.join(process.argv[at + 1], d, TEMPLATES), { k }));
+      for (const line of rustAdvice(k.o.rust)) console.log(line);
       console.log(report(differences(p, fresh(p, undefined, { k }), older)));
     }
   } catch (e) {

@@ -17,6 +17,9 @@ import { KEPT_KEYS } from "./tool-hooks.mjs";
 // "HEAD^1", "HEAD~2", a commit's name): never an option, a path given as "<rev>:<path>" or a space.
 export const REVISION = /^\w[\w./^~-]*$/u;
 
+// A whole object id of git's, as it prints one: 40 hex digits, or 64 in a repository of SHA-256.
+export const OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
+
 // The null device, by the name git reads as it on every system (Git for Windows maps it).
 export const NULL_DEVICE = "/dev/null";
 

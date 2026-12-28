@@ -9,10 +9,13 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
-import { scratchDir, tally } from "../scripts/scratch-core.mjs";
+import { scratchDir, scratchRepositories, tally } from "../scripts/scratch-core.mjs";
 import { checkout, copied, OWN_SCRIPT } from "../scripts/core-path-scratch.mjs";
+import { readNothing, saidOf } from "../scripts/read-nothing.mjs";
+import { thrown } from "../scripts/hostile.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { falseAlarms, hostScans, installNot, runEngine, scan, answer as engineAnswer, targets, verdicts, unreadLines, unreadListed, unreadOf } from "../scripts/code-scan.mjs";
 
@@ -91,6 +94,109 @@ ok([...falseAlarms("Scan false alarm: `src/a.js:12`, a fixed list\n- Scan false 
   const own = targets(checkout(tmp, "targets-own", { ...both, ...OWN_SCRIPT })), copy = targets(checkout(tmp, "targets-copy", both));
   ok(own.includes("lib/a.js") && own.includes("scripts/core-path.mjs") && !copy.includes("lib/a.js") && copy.includes("src/b.js"),
     "in the core's own repository a manifest at its root leaves no folder out of the scan; in a project its copy is left out", JSON.stringify([own, copy]));
+}
+
+// Rust is outside the core's rules. A workflow call cannot establish which files the host analyzed.
+{
+  const { fresh, git } = scratchRepositories("scan-coverage-"), root = fresh("project");
+  const put = (file, text) => fs.writeFileSync(path.join(root, file), text);
+  const commit = why => { git(root, "add", "-A"); git(root, "commit", "-qm", why); };
+  const base = "HEAD~1", dir = path.join(tmp, "no-engine-here");
+  const rust = result => result.lines.filter(line => line.includes("Rust")).join("\n");
+  fs.mkdirSync(path.join(root, "vendor"));
+  put("core-manifest.md", copied("vendor/"));
+  put("vendor/example.rs", "");
+  put("Cargo.toml", "");
+  put("guide.rs.md", "");
+  commit("no Rust source of the project's own");
+  put("untracked.rs", "");
+  ok(!rust(scan(root, { dir })), "a manifest, the copy and untracked files do not establish Rust source");
+  // The sync reads the whole checkout, independently of the shape reader and the PR diff.
+  const gap = (at = root) => readNothing(at, "| *shape check* | `none`: disabled |", () => null)
+    .find(row => row.script === "scripts/code-scan.mjs");
+  ok(!gap(), "the scan adds no sync notice for untracked, copied or non-source paths");
+  put("old.rs", "");
+  commit("two tracked sources");
+  fs.unlinkSync(path.join(root, "old.rs"));
+  put("lib.RS", "pub fn value() {}\n");
+  put("vendor/other.rs", "");
+  commit("one Rust source added, one deleted");
+  const only = scan(root, { base, dir, description: "Scan unread: `lib.RS`" });
+  ok(!only.failed && /::warning::.*Rust.*1 changed .*\.rs.*no Rust rules.*Mend: .*security review/u.test(rust(only))
+    && !/passed|not installed/u.test(only.lines.join("\n")) && installNot(root, base)?.includes("no file") && installNot(root) === null,
+    "only the changed Rust file is reported, without an engine install or an unread excuse", only.lines.join("\n"));
+  ok(/2 tracked .*\.rs/u.test(rust(scan(root, { dir }))), "without a base both tracked sources count");
+  const empty = gap();
+  ok(empty && !empty.partial && empty.holds.some(rule => rule.startsWith("floor/topics/input.md:"))
+    && /vendor\/scripts\/code-scan\.mjs.*Rust.*2 tracked.*no Rust rules/u.test(saidOf([empty]).join("\n")),
+    "sync names the local scan and its rules for all tracked Rust outside the copy", empty?.why);
+  put("lib.RS", "");
+  put("index.js", "export {};\n");
+  git(root, "add", "index.js");
+  const partial = gap();
+  ok(partial?.partial && /2 tracked/u.test(partial.why), "local scan targets keep the sync gap partial", partial?.why);
+  const host = ".github/workflows/scan.yml";
+  fs.mkdirSync(path.join(root, ".github", "workflows"), { recursive: true });
+  const call = languages => put(host, `jobs:\n  analyze:\n    uses: ${CORE}/.github/workflows/codeql.yml@${"1".repeat(40)}\n    with:\n      languages: '${JSON.stringify(languages)}'\n`);
+  call(["actions"]);
+  commit("mixed change adds a CodeQL call");
+  const mixed = scan(root, { base, dir, most: { files: 1, time: -1 } });
+  ok(mixed.failed && /ran past/u.test(mixed.lines.join("\n")) && mended(mixed.lines.join("\n")) && /no Rust rules/u.test(rust(mixed))
+    && targets(root, base).join(" ") === "index.js" && installNot(root, base) === null,
+    "the base still selects the engine, Rust takes no engine slot and the existing failure keeps its mend", mixed.lines.join("\n"));
+  const routed = gap();
+  ok(routed && !routed.partial && /unverified.*2 tracked.*CodeQL/u.test(routed.why),
+    "a CodeQL call establishes neither local scan targets nor host coverage at sync", routed?.why);
+  put("lib.RS", "pub fn value() {}\n");
+  call(["actions", "rust"]);
+  commit("request Rust analysis");
+  for (const from of [base, null]) {
+    const hosted = scan(root, { base: from, dir });
+    ok(!hosted.failed && installNot(root, from)?.includes("codeql.yml") && !/CodeQL scans this project/u.test(hosted.lines.join("\n"))
+      && rust(hosted).includes(from ? "1 changed" : "2 tracked") && /unverified.*Mend: .*Analyze \(rust\)/u.test(rust(hosted)),
+      "neither a pinned call nor an explicit Rust request proves the host's job ran", hosted.lines.join("\n"));
+  }
+  fs.unlinkSync(path.join(root, "lib.RS"));
+  const missing = scan(root, { base, dir });
+  ok(!missing.failed && /\.rs.*missing.*Mend:/u.test(rust(missing)) && !/1 changed/u.test(rust(missing)),
+    "a tracked path missing from the checkout is reported separately", missing.lines.join("\n"));
+
+  const incomplete = gap();
+  ok(/unverified.*1 tracked.*unknown.*1 .*missing/u.test(incomplete?.why ?? "") && !incomplete.why.includes("lib.RS"),
+    "sync distinguishes missing paths from present ones without disclosing names", incomplete?.why);
+  const linked = checkout(tmp, "linked", { "via/outside.rs": "", "folder.rs": "" });
+  const outside = path.join(tmp, "outside"), via = path.join(linked, "via");
+  fs.renameSync(via, outside);
+  fs.symlinkSync(outside, via, "junction");
+  fs.unlinkSync(path.join(linked, "folder.rs"));
+  fs.mkdirSync(path.join(linked, "folder.rs"));
+  ok(!rust(scan(linked, { dir })), "a folder and a path through a link out of the checkout count as no Rust source");
+  ok(!gap(linked), "the sync leaves the same folders and links out as the scan");
+  fs.renameSync(path.join(root, ".git"), path.join(tmp, "detached"));
+  ok(thrown(gap) === "FAIL: the code scan could not determine its tracked scope", "an unreadable checkout reaches the sync report as unknown");
+  const unknown = scan(root, { dir });
+  ok(!unknown.failed && /::warning::.*coverage unknown.*Mend: .*Git/u.test(unknown.lines.join("\n")),
+    "an unavailable project listing cannot establish host coverage or require a local engine", unknown.lines.join("\n"));
+}
+
+// A denied lookup in a partial checkout must not erase sync findings or weaken the local scan.
+{
+  const root = checkout(tmp, "partial", { "Cargo.toml": "", "library/module.js": "", "source.rs": "" });
+  const { lstatSync } = fs;
+  const denied = mock.method(fs, "lstatSync", (file, ...args) => {
+    if (file === path.join(root, "library/module.js")) throw new Error("lookup denied for module.js");
+    return lstatSync(file, ...args);
+  });
+  try {
+    ok([targets, scan].every(run => thrown(() => run(root)) === "FAIL: lookup denied for module.js"),
+      "local target selection and scanning still refuse an unreadable target");
+    const rows = readNothing(root, "| *shape check* | `none`: disabled |", () => null);
+    const gap = rows.find(row => row.script === "scripts/code-scan.mjs");
+    const text = saidOf(rows).join("\n");
+    ok(/shape\.mjs.*disabled/u.test(text) && /types\.mjs.*JavaScript/u.test(text)
+      && gap && !gap.partial && /Rust.*1 tracked.*no Rust rules.*coverage unknown.*1 .*Mend:/u.test(gap.why) && !text.includes("module.js"),
+      "sync keeps earlier findings and reports unknown local coverage separately from tracked Rust", gap?.why);
+  } finally { denied.mock.restore(); }
 }
 
 // --install hands the printer's mark on to install.mjs, the core's own, whose lines the printer above reads as marked;
