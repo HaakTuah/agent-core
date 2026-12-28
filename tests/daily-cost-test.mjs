@@ -4,7 +4,7 @@ import { CORE } from "../scripts/core-address.mjs";
 import { readings, priced } from "../scripts/core-cost.mjs";
 import { currentUsage } from "../scripts/current-usage.mjs";
 import { main } from "../scripts/daily-cost.mjs";
-import { line } from "../scripts/session-cost.mjs";
+import { cost, line } from "../scripts/session-cost.mjs";
 import { NO_COST } from "../scripts/pr-cost.mjs";
 import { claudeSdkReport, codexExecLine, observationLine, usageLine } from "../scripts/usage.mjs";
 
@@ -39,7 +39,7 @@ function run(text, success = true) {
   const out = [], errors = [];
   const result = main({ read: () => text, say: s => out.push(s), warn: s => errors.push(s) });
   const printed = out.concat(errors).join("");
-  for (const term of [id, other, repo, user.login, "private", "example", "Generated", "aaaaa", CORE]) {
+  for (const term of [id, other, id.slice(0, 9), repo, user.login, "private", "example", "Generated", "aaaaa", "fresh", "answers", CORE]) {
     assert.ok(!printed.toLowerCase().includes(term.toLowerCase()), "no names, addresses, paths, posts or private identifiers");
   }
   if (success) {
@@ -77,6 +77,31 @@ assert.equal(reviewers(one, post(12, launch(id, 200), "2026-12-13T23:59:59Z")).o
 assert.equal(reviewers(changeProof(one, { report: one.proof.report.replace('"inputTokens":1100', '"inputTokens":1100.00000000000001') })).uncertain, 1);
 assert.equal(row(project(changeProof(one, { dedicated: false })), "reviewer", "unallocated").observed.total, 1300);
 
+// Keep all other evidence compatible so a single change of scope is enough to withhold both records.
+function unresolved(tally, why) {
+  const { uncertain, superseded, observed, historical, estimated } = tally;
+  assert.deepEqual([uncertain, superseded, observed, historical, estimated], [2, 0, null, null, null], why);
+}
+const builder = { ...two, role: "builder", body: two.body.slice(review.length) };
+unresolved(project(one, builder), "reviewer to builder on the same pull");
+unresolved(project({ ...one, outcome: "failed" }, two), "failed work and merged work");
+const pulls = [1, 2].map(number => ({ ...pull, number, comments: 1 }));
+unresolved(run(json(data([one, { ...two, issue: 2 }], { pulls }))).projects, "same role on two pulls");
+unresolved(project({ ...one, created_at: later, updated_at: later }, two), "two different readings at the same instant");
+unresolved(project(post(11, launch(id, 100), "2026-12-13T23:59:59Z"), two), "separate posting days on one merge day");
+unresolved(project(changeProof(one, { disjoint: false }), two), "a later confirmation cannot repair earlier overlap");
+const separate = project(one, builder, { ...independent, id: 13 });
+assert.equal(separate.uncertain, 2);
+assert.equal(separate.observed.total, 2600, "a separate session remains usable");
+for (const when of [at, later]) {
+  const unchanged = reviewers(one, post(12, launch(id, 100), when));
+  assert.equal(unchanged.superseded, 1);
+  assert.equal(unchanged.observed.total, 1300);
+}
+const mixed = project(changeProof(one, { dedicated: false }), two);
+assert.equal(row(mixed, "reviewer", "merged").observed, null);
+assert.equal(row(mixed, "reviewer", "unallocated").observed.total, 2600);
+
 const sdk = JSON.stringify(claudeSdkReport(other, { type: "result", session_id: other, is_error: true,
   modelUsage: { "private/model": { inputTokens: 11, cacheReadInputTokens: 5, cacheCreationInputTokens: 2, outputTokens: 3 } } }));
 const failure = post(30, { body: usageLine(sdk), proof: { report: sdk, disjoint: true, dedicated: true },
@@ -89,6 +114,10 @@ const core = data([failure, lease, abandoned], { repo: CORE.toUpperCase(), owner
   issues: [issue, issue, { number: 1, pull_request: {} }] });
 const exec = codexExecLine({ input_tokens: 21, cached_input_tokens: 8, output_tokens: 10 });
 const built = { ...pull, body: exec, proof: { session: id.replace("abc", "000"), line: exec, disjoint: true, dedicated: true } };
+const turn = (n, text, when) => post(n, { role: "builder", body: text, proof: { ...built.proof, line: text } }, when);
+const nextExec = codexExecLine({ input_tokens: 22, cached_input_tokens: 9, output_tokens: 11 });
+unresolved(project(turn(11, exec, at), turn(12, nextExec, later)), "a fresh exec turn is not a cumulative snapshot");
+assert.equal(project(turn(11, exec, at), turn(12, exec, later)).observed.total, 31);
 const report = post(15, { body: review + "No blocking finding.\n\n---\n" + claude }, "2026-12-13T18:00:00Z");
 const merged = data([report, report, post(16, { body: review + "\n---\n" + claude })], { pulls: [built, built] });
 const both = run(json(core, merged));
@@ -100,12 +129,33 @@ const stopped = row(both.core, "builder", "unmerged");
 assert.equal(stopped.observed.total, 21);
 assert.equal(stopped.attempts.failed, 1);
 assert.equal(stopped.attempts.abandoned, 1);
+const sharedLease = changeProof(lease, { dedicated: false });
+const handoff = run(json({ ...core, comments: [sharedLease] })).core;
+assert.equal(row(handoff, "orchestrator", "coordination").observed.total, 1300);
+assert.equal(row(handoff, "orchestrator", "unallocated"), undefined);
 const coordination = row(both.core, "orchestrator", "coordination");
 assert.equal(coordination.observed.total, 1300);
 assert.equal(coordination.attempts.handoff, 1);
 assert.equal(both.core.observed.total, 1321);
 assert.equal(both.projects.observed.total, 31);
 assert.equal(run(json(core, data([one]))).projects.observed, null, "a session in two repositories is never added twice");
+
+// A helper counts distinct answers. Within one answer only output grows.
+function helper(n, when, ...answers) {
+  const records = answers.map(([input_tokens, cache_creation_input_tokens, cache_read_input_tokens, output_tokens], i) =>
+    JSON.stringify({ type: "assistant", message: { id: "private-" + i, model: "claude-opus-4",
+      usage: { input_tokens, cache_creation_input_tokens, cache_read_input_tokens, output_tokens } } }));
+  const text = line(cost(records));
+  assert.ok(text);
+  return post(n, { role: "helper", body: text, proof: { ...built.proof, line: text } }, when);
+}
+const firstAnswer = [6, 10, 30, 8], nextAnswer = [3, 5, 15, 4];
+const started = helper(51, at, firstAnswer), extended = helper(52, later, firstAnswer, nextAnswer);
+assert.equal(project(started, helper(52, later, [6, 10, 30, 9])).historical.total, 55);
+assert.equal(project(started, extended).historical.total, 81);
+unresolved(project(helper(51, at, nextAnswer, nextAnswer), helper(52, later, [7, 11, 31, 9])), "lost an answer");
+unresolved(project(started, helper(52, later, [2, 5, 15, 4], [3, 8, 17, 5])), "more cache conceals less raw input");
+unresolved(project(started, helper(52, later, [7, 10, 30, 9])), "unchanged answer count with different input");
 
 const historical = line({ answers: 3, families: ["Opus"], sum: { input_tokens: 1, cache_creation_input_tokens: 10,
   cache_read_input_tokens: 100, output_tokens: 984360 } });
@@ -136,6 +186,13 @@ assert.equal(reviewers(estimated).estimated.total, 15);
 assert.equal(reviewers(estimated).estimated.output, null);
 assert.equal(reviewers(estimated, one).estimated, null);
 assert.equal(reviewers(estimated, one).observed, null);
+unresolved(project(estimated, two), "a later thread snapshot cannot extend an account estimate");
+const zero = estimate.replace('"totalTokens":15', '"totalTokens":10,"cachedInputTokens":0');
+const known = post(43, { body: review + usageLine(zero), proof: { ...estimated.proof, report: zero } });
+unresolved(project(known, { ...estimated, created_at: later, updated_at: later }), "a measured zero became unknown");
+const newlyRead = zero.replace('"totalTokens":10', '"totalTokens":20');
+const fuller = post(47, { body: review + usageLine(newlyRead), proof: { ...estimated.proof, report: newlyRead } }, later);
+assert.equal(reviewers(estimated, fuller).estimated.read, 0, "a previously unknown counter can be reported later");
 const lost = estimate.replace('"totalTokens":15', '"outputTokens":3');
 const loss = post(45, { body: review + usageLine(lost), proof: { ...estimated.proof, report: lost } }, later);
 assert.equal(reviewers(estimated, loss).uncertain, 2);

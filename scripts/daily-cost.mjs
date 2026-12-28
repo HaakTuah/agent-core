@@ -90,10 +90,10 @@ function publication(text) {
   }
   const legacy = reading(body);
   if (!legacy?.answers || !tail?.startsWith("Session so far:")) return { tool };
-  const { into: input, out: output, written, read } = withInputTotal(legacy);
+  const { into: input, out: output, written, read, answers, input: fresh } = withInputTotal(legacy);
   const total = input + output;
   const partial = tail.includes(" This pull request:") && legacy.own?.answers !== legacy.answers;
-  return { tool, line: tail, source: "historical", partial, counts: { input, output, written, read, total, reasoning: null } };
+  return { tool, line: tail, source: "historical", partial, answers, fresh, counts: { input, output, written, read, total, reasoning: null } };
 }
 
 function record(group, item, row, at, merge, role, review = false) {
@@ -193,6 +193,9 @@ function compatible(a, b) {
   if (a.source !== b.source || a.item !== b.item || a.role !== b.role || a.work !== b.work || a.date !== b.date) return false;
   if (dayOf(a.at) !== dayOf(b.at)) return false;
   if (a.at === b.at || a.source === "codex-exec") return a.line === b.line;
+  // Helper answers keep their input counts. A larger cache can conceal a loss of fresh input.
+  if (a.source === "historical" && (a.answers > b.answers || a.fresh > b.fresh ||
+    a.answers === b.answers && a.counts.input !== b.counts.input)) return false;
   return fields.every(k => a.counts[k] === null || b.counts[k] !== null && a.counts[k] <= b.counts[k]);
 }
 
