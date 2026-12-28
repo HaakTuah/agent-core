@@ -601,6 +601,13 @@
      characters for `owner/name`, 16 digits and a positive safe integer for the PR number, 255 UTF-8 bytes for the
      branch, 5 pages of up to 100 runs, 100 selected runs and 5 pages of up to 100 jobs per run, 4 MiB per response,
      200 JSON nesting levels, 30 seconds shared across all requests. hostile tests: `tests/ci-observations-test.mjs`.
+   - tracked Cargo.toml and Cargo.lock files outside the core copy, through `scripts/cargo-committed.mjs`
+     and `scripts/cargo-inventory.mjs` for the licence report. Read regular blobs from HEAD. Treat source
+     and dependency values as data only. Never run Cargo, fetch packages or count a row as checked.
+     limits: tracked list 512 MiB, first 128 paths, Git tree and batch each 16 MiB, 10 seconds per additional
+     Git call, 1 MiB per file and 16 MiB total including repeats, 200 TOML levels, lock versions 3 and 4.
+     Names up to 64 characters, versions and sources 2048, references 4096, display paths up to 1024.
+     Summarise unread evidence beyond five messages. hostile tests: `tests/cargo-inventory-test.mjs`.
    - a project's build, package and workflow files: read by the licence, exact-versions, NuGet, workflow and agent-tools
      checks and the reader of where the tests run (`scripts/licences.mjs`, `scripts/exact-versions.mjs`,
      `scripts/nuget.mjs`, `scripts/workflows.mjs`, `scripts/agent-tools.mjs`, `scripts/runners.mjs`), the reader of a
