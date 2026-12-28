@@ -29,10 +29,10 @@ const spans = {
     ["## How changes are made here"]],
   "tools/codex.md": ["92cc39faaa2bc855", ["For direct sessions", "| Tier"], ["Use the existing task", "Asked for a review"],
     ["- Its skills", "- The starter kit"], ["  These command hooks", "  On Windows"]],
-  "tools/other-builders.md": ["7f3abd0850a6da69", ["- **The tests"]],
-  "roles/shared/how-to-work.md": ["791f654b7ac9a72f", ["Finish the most", "- **A choice"],
-    ["- **Read little", "- **A project's own rules"], ["- **The smallest setup", "- **Rule files"]],
-  "roles/builder.md": ["4962935b896d3db1", ["**Read by task", "**Points of one issue"], ["**Hands over"]],
+  // Both roles keep shared duties. Reviewers have no build and assigned builders do not pick work.
+  "tools/other-builders.md": ["a45187fed66c9b00", ["# Other tools"]],
+  "roles/builder.md": ["9d918aeb4790d078", ["# The builder", "**A session started"],
+    ["**Read by task", "**Starts the free"], ["**Hands over"]],
   "roles/shared/work-flow.md": ["c650c594df6f7a2f", ["**Sessions:", "- A builder no orchestrator"],
     ["## Git and GitHub", "- A PR's headings"]],
   "tasks/github-calls.md": ["b480002c987b9d2c", ["**One plain command", "## Cloud calls"]],
@@ -55,7 +55,7 @@ const reviewer = {
   "AGENTS.md": [projectSettings,
     ["- **Whose words", "- **Who builds"], ["  - To plan, delegate", "  - Favour blockers"],
     ["- **This repository uses direct", "- **Reports from projects"], ["## Review guidelines"]],
-  "tools/other-builders.md": [["- Report anything missing"]],
+  "tools/other-builders.md": [["# Other tools", "## Builders only"]],
   "tasks/tests.md": [testProof, testSelection, ["- **A test that reaches the network", "- **A test that guards"], testFailures],
 };
 
