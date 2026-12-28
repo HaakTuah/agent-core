@@ -127,6 +127,15 @@ const qualified = records.recordOf(repo, owner, false, (route, jq, keep) => read
 assert.equal(qualified, "The stand-in's record in o/r, from 102 comments:\n  verdicts on ideas: 1 (unsure yes 1)\n"
   + "  the owner's answers marked: 1, matched 0 (unsure: 0 of 1)");
 
+// A quote's punctuation, not the line break after it, separates reports.
+const possible = "“Possible”\nanswer: The stand-in's verdict matched.";
+const correction = "“The stand-in's verdict matched.” Correction: The stand-in's verdict missed.";
+const quoted = records.recordOf(repo, owner, false, (route, jq, keep) => readPages(route, page =>
+  page.endsWith("page=1") ? [first[1], ...Array(99).fill(["1", filed, "o", possible])] : [
+    ["1", at, "other", correction], ["1", at, "O", correction],
+  ], keep));
+assert.equal(quoted, qualified);
+
 const bot = { login: CODEX, type: "Bot" };
 const find = { user: bot, body: "<!-- codex-security-review-finding:v1 -->\n![P1 Badge]\nRule: core/tasks/x.md: One" };
 const review = { user: { login: "O" }, body: "Code review: read\nRule: tasks/x.md: Two" };

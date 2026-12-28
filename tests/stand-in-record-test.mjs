@@ -81,6 +81,29 @@ for (const [open, close] of [["“", "”"], ['"', '"']]) {
   checkReport(quote, null);
   checkReport(`${quote}\n\n${miss}.`, "missed");
 }
+// A completed quotation can precede a new report. A quoted modifier
+// still qualifies the heading. Soft wraps change neither reading.
+for (const [open, close] of [["“", "”"], ['"', '"'], ["‘", "’"], ["'", "'"]]) {
+  for (const gap of [" ", "\n"]) {
+    const quoted = `${open}${match}.${close}`;
+    checkReport(`${quoted}${gap}Correction: ${miss}.`, "missed");
+    checkReport(`${quoted}${gap}${miss}.`, "missed");
+    const proposed = `${open}Possible${close}${gap}answer: ${match}.`;
+    checkReport(proposed, null);
+    checkReport(`${proposed}\n\n${miss}.`, "missed");
+  }
+}
+checkReport(`“The owner answered.\n${miss}!” ${match}.`, "matched");
+checkReport(`‘The stand-in’s verdict missed?’\nAnswer: ${match}.`, "matched");
+checkReport(`Example: "${match}". ${miss}.`, "missed");
+checkReport(`“A sentence. Possible”\nanswer: ${match}.`, null);
+checkReport(`“Possible”\nanswer:\n${match}.\n\n${miss}.`, "missed");
+checkReport(`${match}. “A past example.” Correction: ${miss}.`, null);
+checkReport(`${match}: the owner asked “Really?”`, "matched");
+for (const gap of [" ", "\n"]) {
+  checkReport(`Example:${gap}“${match}.” Correction: ${miss}.`, "missed");
+  checkReport(`Example:${gap}“${match}.” Please report later:\n${miss}.`, null);
+}
 for (const wrap of [" ", "\n", "\n\n", "\n- "]) {
   const request = `If the owner agrees, record:${wrap}${match}.`;
   checkReport(request, null);

@@ -109,6 +109,16 @@ function paragraphs(body) {
   return parts;
 }
 
+// A single quote between letters, as in stand-in's, belongs to the word.
+const SINGLE_QUOTE = /(?<!\w)'(?:[^']|(?<=\w)'(?=\w))*'(?!\w)|‘(?:[^‘’]|(?<=\w)’(?=\w))*’/gu;
+
+// Mask the words and internal punctuation before splitting sentences. Retain
+// a boundary only at the end of a quoted sentence. A quoted question does
+// not turn a surrounding report into a question.
+function maskQuote(quote) {
+  return /[.!?]$/u.test(quote.slice(1, -1).trimEnd()) ? '"".' : '""';
+}
+
 function sentencesOf(body) {
   const sentences = [];
   let prompt = null;
@@ -121,12 +131,12 @@ function sentencesOf(body) {
       continue;
     }
     prompt = null;
-    // Mask quotes before a colon inside one can split it into two claims.
-    // Keep the empty quotes until we know whether a heading stands alone.
-    const chunks = lines.join("\n").replace(DOUBLE_QUOTE, '""').split(/(?<=:)\n/u);
+    const masked = lines.join("\n").replace(DOUBLE_QUOTE, maskQuote).replace(SINGLE_QUOTE, maskQuote);
+    // A label followed by a quotation already has its example, even across a soft wrap.
+    const chunks = masked.split(/(?<=:)\n(?!"")/u);
     for (const [i, chunk] of chunks.entries()) {
       const visible = chunk.trim();
-      for (const s of visible.split(/(?<="")\n|(?<=[.!?;])\s+/u)) sentences.push(s.replace(/\s+/gu, " "));
+      for (const s of visible.split(/(?<=[.!?;])\s+/u)) sentences.push(s.replace(/\s+/gu, " "));
       // Only a prompt with no example here consumes the next paragraph or list.
       if (!startsPrompt(chunk.replace(/\s+/gu, " "))) continue;
       if (i === chunks.length - 1 || endsInLabel(chunks.at(-1))) prompt = "label";
