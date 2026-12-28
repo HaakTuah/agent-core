@@ -161,9 +161,12 @@ function measured(group, claude) {
     input: group.input || null, output: group.output || null };
 }
 
+// Private identity for both report validation and the daily comparison.
+export const usageGroupKey = group => JSON.stringify([group.model, group.effort, group.speed]);
+
 // Each breakdown key is unique within this single report. A missing part leaves its sum unknown.
 function combine(groups) {
-  const keys = new Set(groups.map(g => JSON.stringify([g.model, g.effort, g.speed])));
+  const keys = new Set(groups.map(usageGroupKey));
   if (groups.length !== keys.size) return null;
   const counts = Object.fromEntries(fields.map(k => [k, groups.every(g => known(g[k])) ?
     groups.reduce((sum, g) => sum + g[k], 0) : null]));

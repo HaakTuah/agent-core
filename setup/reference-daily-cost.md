@@ -77,6 +77,11 @@ group, a decreasing or lost measurement within one, or different measurements at
 same instant leave the session unresolved even if the public totals agree. A withheld
 count in a new group leaves that subtotal unknown.
 
+Increases must also fit together. For example, seven more cache reads cannot fit in
+one more input token. Only counters present in both snapshots have a measurable
+increase. The reader uses these differences to check consistency and counts the
+latest supported snapshot once. It never assigns a difference to a task.
+
 Observed tokens, account estimates and historical reports are separate subtotals.
 Input includes cache, output includes reasoning. Null means unknown. Missing work,
 actual spend and remaining allowance cannot be derived from these subtotals.

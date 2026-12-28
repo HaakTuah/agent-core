@@ -16,7 +16,8 @@ import { named } from "./review-stands.mjs";
 import { asPosted } from "./review-writers.mjs";
 import { attributionAlone } from "./stand-in-record.mjs";
 import { started } from "./started.mjs";
-import { CLAUDE_SDK_SOURCE, observationLine, observedReading, parseWireCounts, SESSION, snapshotLine, tokenCount, usageJson } from "./usage.mjs";
+import { CLAUDE_SDK_SOURCE, observationLine, observedReading, parseWireCounts, SESSION, snapshotLine, tokenCount,
+  usageGroupKey, usageJson, validTokenCounts } from "./usage.mjs";
 
 const BYTES = 4 * MIB, ROWS = 10_000;
 const counters = new Set(["version", "number", "comments", "issue", "id"]);
@@ -197,16 +198,24 @@ function binding(row) {
   const identity = report.source === CLAUDE_SDK_SOURCE ? { CLAUDE_CODE_SESSION_ID: id } : { CODEX_THREAD_ID: id };
   const found = currentUsage({ ...identity, AGENT_CORE_USAGE: proof.report });
   if (!found || observationLine(found) !== line) return { id, matched: false };
-  // The same key as usage.mjs uses to enforce uniqueness. Never join by position or public subtotal.
-  const groups = new Map(found.groups.map(({ model, effort, speed, ...counts }) =>
-    [JSON.stringify([model, effort, speed]), counts]));
+  const groups = new Map(found.groups.map(group => [usageGroupKey(group), group]));
   return { id, matched: true, groups };
 }
 
 const fields = ["input", "read", "written", "output", "reasoning", "total"];
 const cumulative = [...fields, "fresh", "thinking"];
 function continues(before, after) {
-  return cumulative.every(k => !tokenCount(before[k]) || tokenCount(after[k]) && before[k] <= after[k]);
+  // Only compare measured increments. A newly revealed counter has no starting value.
+  const delta = {};
+  for (const k of cumulative) {
+    if (!tokenCount(before[k])) delta[k] = null;
+    else {
+      if (!tokenCount(after[k]) || after[k] < before[k]) return false;
+      delta[k] = after[k] - before[k];
+    }
+  }
+  // SDK thinking is a partial sample. Only an exact reasoning counter constrains output growth.
+  return validTokenCounts(delta);
 }
 
 function groupsContinue(before, after) {

@@ -114,6 +114,23 @@ function native(n, value, when) {
   assert.ok(body);
   return post(n, { role: "builder", outcome: "failed", body, proof: { ...failure.proof, report } }, when);
 }
+// Each snapshot is valid on its own. Only the increments reveal an impossible continuation.
+function thread(n, when, inputTokens, cachedInputTokens, outputTokens, reasoningOutputTokens, cacheWriteInputTokens) {
+  const total = { inputTokens, cachedInputTokens, cacheWriteInputTokens, outputTokens, reasoningOutputTokens,
+    totalTokens: inputTokens + outputTokens };
+  return native(n, { source: "codex-thread", expectedId: other,
+    snapshot: { threadId: other, turnId: "private-turn", tokenUsage: { total } } }, when);
+}
+const earlierThread = thread(31, at, 18, 5, 3, 1);
+unresolved(project(earlierThread, thread(32, later, 19, 12, 3, 1)), "cache reads grew faster than input");
+unresolved(project(earlierThread, thread(32, later, 18, 5, 3, 2)), "reasoning grew without output");
+assert.equal(project(earlierThread, thread(32, later, 26, 12, 3, 1)).observed.total, 29);
+assert.equal(project(earlierThread, thread(32, later, 18, 5, 4, 2)).observed.total, 22);
+const writes = thread(31, at, 18, 5, 3, 1, 2);
+unresolved(project(writes, thread(32, later, 20, 6, 3, 1, 4)), "combined cache growth exceeds input growth");
+assert.equal(project(writes, thread(32, later, 21, 6, 3, 1, 4)).observed.written, 4);
+assert.equal(project(earlierThread, thread(32, later, 18, 5, 3, 1, 9)).observed.written, 9);
+
 const result = (n, modelUsage, when = later) => native(n, claudeSdkReport(other, {
   type: "result", session_id: other, modelUsage,
 }), when);
@@ -260,6 +277,20 @@ unresolved(project(begin, account(32, [{ ...low, speed: "slow" }, high])), "grou
 for (const netNewInputTokens of [4, undefined]) {
   unresolved(project(begin, account(32, [{ ...low, netNewInputTokens }, high])), "private account component lost");
 }
+const slow = { ...low, speed: "slow" };
+assert.equal(project(account(31, [low, slow], at), account(32, [slow, low])).estimated.total, 14);
+unresolved(project(begin, account(32, [{ ...low, netNewInputTokens: 7, totalTokens: 8 }, { ...high, totalTokens: 9 }])),
+  "one group's total grew too little even though both totals together suffice");
+const partialStep = (before, after) => project(account(31, [before], at), account(32, [after]));
+unresolved(partialStep(low, { ...low, netNewInputTokens: 7, totalTokens: 8 }), "net input outgrew the only known total");
+const lower = { cachedInputTokens: 2, outputTokens: 1, totalTokens: 10 };
+const upper = { cachedInputTokens: 4, outputTokens: 3, totalTokens: 13 };
+unresolved(partialStep(lower, upper), "cache and output must both fit even with missing input");
+const fits = partialStep(lower, { ...upper, totalTokens: 14 }).estimated;
+assert.equal(fits.input, null);
+assert.equal(fits.total, 14);
+assert.equal(partialStep({ totalTokens: 14 }, { ...upper, totalTokens: 14 }).estimated.read, 4,
+  "a newly revealed measurement gives no increment");
 const partialGroup = { model: "private-extra", outputTokens: 1, totalTokens: 2 };
 const fullerAccount = account(31, [{ ...low, outputTokens: 1 }], at);
 const added = project(fullerAccount, account(32, [{ ...low, outputTokens: 1 }, high]));
