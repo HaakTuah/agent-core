@@ -3,7 +3,7 @@
 // shape-survey.mjs, shape-files.mjs and shape-verdict.mjs.
 
 import { isDeepStrictEqual } from "node:util";
-import { align, available, claims, fileOf, groupOf, NUMBERS, parseBaseline, readerOf, said, sourceFile, unclaimed, unclaimedOf, unmeasuredRust, within } from "./shape-baseline.mjs";
+import { align, available, claims, fileOf, groupOf, NUMBERS, parseBaseline, readerOf, restoreMeasured, rustNeedsRewrite, said, unclaimed, unclaimedOf, unmeasuredRust, within } from "./shape-baseline.mjs";
 import { LARGEST, MOST_NODES } from "./tree-walk.mjs";
 import { survey, unfollowed } from "./shape-survey.mjs";
 import { append } from "./code-shape.mjs";
@@ -193,6 +193,7 @@ export function thenOf(base, baseline, baselineText, config, found) {
   const then = base.baseline === null ? null : tolerant(() => parseBaseline(base.baseline, base.name, "", (old ?? config).marks));
   const own = old && !sameConfig(old, config) ? readAt({ standing: () => (base.own ?? base.standing)(old) }, old) : base;
   const wrote = asWritten(base.baseline) !== asWritten(baselineText);
+  const rewrite = !wrote && rustNeedsRewrite(baseline, found);
   if (then?.listed.size) align(then, own.found(), null, true);
   if (baseline.listed.size) align(baseline, wrote ? found : own.found(), null, !wrote);
   const under = then ? heldAt(then, own, (old ?? config).marks) : new Map(), read = new Set(under.values());
@@ -201,26 +202,7 @@ export function thenOf(base, baseline, baselineText, config, found) {
   const covers = wrote ? coverAt(baseline, base, config.marks, then, held, found) : new Map([...baseline.listed].filter(([id]) => active.has(id)));
   const allowed = available(covers, found, wrote ? null : own.found());
   if (then?.listed.size) restoreMeasured(allowed, then, own.found(), baseline, found);
-  return { then, old, held, read, wrote, covers: allowed };
-}
-
-// The base cannot remeasure a function hidden by a reviewed syntax gap.
-// Its retained limit covers only that declaration in that file and slot.
-function restoreMeasured(allowed, then, before, baseline, found) {
-  if (!before.read.rust?.syntax.size) return;
-  for (const { stem, ids, owners } of found.slots) {
-    const file = sourceFile(stem, before.readers);
-    if (!before.read.rust.syntax.has(file)) continue;
-    const loss = "lost: " + file, old = then.owners.get(stem)?.names;
-    if (!old || !then.listed.has(loss) || !said(then.grown, loss)) continue;
-    for (const [i, id] of ids.entries()) {
-      if (!found.entries.has(id) || owners[i] !== old.get(id)) continue;
-      const slot = then.positions.get(id);
-      if (!slot || !isDeepStrictEqual(slot, baseline.positions.get(id))) continue;
-      const limit = baseline.listed.get(id);
-      if (limit && then.listed.has(id) && within(limit, then.listed.get(id), {}, id)) allowed.set(id, limit);
-    }
-  }
+  return { then, old, held, read, wrote, rewrite, covers: allowed };
 }
 
 // Against the pull request's base: what joined the baseline that the base neither listed nor held, and each mark
@@ -312,7 +294,7 @@ export function verdict({ config, at, self, found, baselineText, base, previous 
   const news = unclaimed(new Map([...current].sort(([a], [b]) => unread(a) - unread(b))), told?.covers ?? available(baseline.listed, found), config.marks);
   const { fail, later, unfollowed, unresolved } = fresh({ config, at, self, found, current, base, news, unread, baseline, previous: told?.then?.grown });
   if (found.read.rust?.failure) fail.push([ownMend`FAIL: ${found.read.rust.failure}. Mend: restore readable UTF-8 Rust files, install the parser's packages and run node ${self} ${at} again`]);
-  const lowered = staleOf({ config, at, self, baseline, wrote: told?.wrote, gone, unresolved });
+  const lowered = staleOf({ config, at, self, baseline, wrote: told?.wrote, gone, unresolved, rewrite: !fail.length && told?.rewrite });
   fail.push(...lowered.fail);
   if (told) fail.push(...againstBase({ config, at, self, baseline, base, found, ...told }));
   const reread = [...baseline.listed.keys()].filter(id => !current.has(id) && unread(id) && !kept(id)).length;
@@ -320,10 +302,11 @@ export function verdict({ config, at, self, found, baselineText, base, previous 
   return { fail, warnings: lengthAdvice(found, base, config), notes: [...notesOf(found.read), ...lowered.notes, ...unfollowedNote({ config, at, self, base, unfollowed }), ...older], listed: baseline.listed.size, read: found.read, kept: [...baseline.listed.keys()].filter(kept).length };
 }
 
-// The entries a baseline lists that are gone or moved now (`gone`): { fail, notes }. One that only shrank passes as it
-// is listed, since --write lowers its numbers whenever it is run; one gone or moved fails only a change that writes the
-// baseline, which then writes it whole, and is said, never failed, where the change only improves on it (#750, point 5).
-function staleOf({ config, at, self, baseline, wrote, gone, unresolved }) {
+// A smaller breach can wait until the next rewrite (#750, point 5).
+// A move can wait too if the saved list still proves the allowance
+// without the earlier source. Any rewrite must remove stale rows.
+function staleOf({ config, at, self, baseline, wrote, gone, unresolved, rewrite }) {
+  if (rewrite) return { fail: [[ownMend`FAIL: ${config.baseline} cannot identify the moved Rust functions without the earlier source. Mend: set SHAPE_BASE to the pull request's base, run node ${self} ${at} --write and commit the updated positions`]], notes: [] };
   const stale = [...baseline.listed.keys()].filter(gone), n = stale.length, they = n === 1 ? ["is", "it"] : ["are", "them"];
   if (!n) return { fail: [], notes: [] };
   if (unresolved) return { fail: [], notes: [`Compare the earlier source before removing entries from ${config.baseline}.`, ...some(stale, baseline.listed)] };

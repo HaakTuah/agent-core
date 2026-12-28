@@ -169,6 +169,39 @@ assert.deepEqual(check(split, split, record(combined)).fail, []);
 assert.ok(check({ ...split, "src/second.rs": implementation("A", 15) }, combined).fail.length);
 assert.ok(check(split, { ...combined, "src/other.rs": moved }).fail.length);
 
+// The same name can occur in independent bindings inside one function.
+// Deleting one binding must not promote its quiet sibling.
+for (const binding of [
+  (name, n) => `${name}: [u8; { ${branchy(n)} 0 }]`,
+  (name, n) => `(${name},): ([u8; { ${branchy(n)} 0 }],)`,
+]) {
+  const declaration = (...params) => at(`fn caller(${params.join(", ")}) {}`);
+  const first = binding("first", 16), last = binding("last", 15);
+  const before = declaration(first, last), after = declaration(binding("last", 16));
+  assert.ok(check(after, before).fail.length);
+  assert.ok(compare(after, before, record(before)).length);
+  assert.ok(compare(after, before, record(after)).length);
+  assert.deepEqual(compare(declaration(last, first), before, record(before)), []);
+}
+const arm = (pattern, n, guard) => at(`fn caller(value: u8) { match value {
+  ${pattern} if ${guard} => { ${branchy(n)} }, _ => {}
+} }`);
+const earlier = arm("first", 16, "true");
+assert.ok(check(arm("last", 16, "true"), earlier).fail.length);
+assert.deepEqual(check(arm("first", 16, "false"), earlier).fail, []);
+
+// The saved list alone must distinguish a moved breach from a copy.
+const sparse = { ...at(branchy()), "src/b.rs": branchy(15) };
+const renamed = { "src/c.rs": branchy(), "src/b.rs": branchy(15) };
+const standalone = now => verdict({ config: cfg(), at: "checks/shape.json", self: "core/scripts/shape.mjs",
+  found: survey(now, cfg()), baselineText: record(sparse) }).fail;
+assert.ok(standalone(renamed).length);
+assert.ok(standalone({ "src/c.rs": branchy(15), "src/b.rs": branchy() }).length);
+assert.match(compare(renamed, sparse, record(sparse)).flat().join("\n"), /--write/);
+assert.deepEqual(compare(renamed, sparse, record(renamed)), []);
+assert.ok(standalone({ ...sparse, ...renamed }).length);
+assert.ok(standalone({ ...renamed, "src/copy.rs": branchy() }).length);
+
 const borrow = at("fn f(raw:u32){let _ = &raw;}");
 const gap = "lost: " + file;
 const explained = reason => JSON.stringify({ ...JSON.parse(record(borrow)), grown: { [gap]: reason } });

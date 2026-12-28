@@ -349,6 +349,86 @@ for (const [from, into] of [[src, "src/other.js"], ["src/other.js", dest]]) {
   assert.deepEqual(repeat().listed, { [after]: original.listed[before] });
 }
 
+// A committed restoration can still carry the reviewed gap. The push
+// and next PR must use the same owner and slot as the original verdict.
+{
+  const { save, read, record, expect, repeat } = fixture("restored-push");
+  const body = enclosed("A", 15) + enclosed("B", 16);
+  save(src, body);
+  record();
+  repeat();
+  record();
+  save(src, "fn f(raw:u32){let _ = &raw;}");
+  save(baseline, JSON.stringify({ ...read(), grown: { ["lost: " + src]: "Grammar cannot parse a borrow of raw." } }));
+  repeat();
+  record();
+  save(src, body);
+  expect(0);
+  record();
+  env.SHAPE_BASE = "";
+  expect(0);
+  env.SHAPE_BASE = "HEAD";
+  expect(0);
+}
+// The sparse list alone cannot distinguish a move from growth at the
+// quiet neighbour. Require a rewrite before the PR may pass, then check
+// the push with no base and the next PR with the new base.
+{
+  const { save, file, record, expect, repeat, git: change } = fixture("sparse");
+  const quiet = "src/other.rs";
+  save(src, branchy());
+  save(quiet, branchy(15));
+  record();
+  repeat();
+  record();
+  change("mv", src, dest);
+  assert.match(expect(1), /--write/);
+  assert.deepEqual(Object.keys(repeat().listed), [`function: ${dest}#work`]);
+  record();
+  for (const base of ["", "HEAD"]) {
+    env.SHAPE_BASE = base;
+    expect(0);
+    save(src, branchy());
+    assert.match(expect(1), /16 branch points/);
+    fs.unlinkSync(file(src));
+  }
+}
+// A proven improvement retires the allowance before a reviewed loss.
+// Both a renamed file and one left in place remain below the marks.
+{
+  const { save, read, record, expect, repeat, git: change } = fixture("quiet-gap");
+  const fixed = "src/fixed.rs";
+  const method = (owner, n) => `impl ${owner} { ${branchy(n)} }`;
+  save(src, method("A", 16));
+  save(fixed, method("B", 16));
+  record();
+  repeat();
+  record();
+  change("mv", src, dest);
+  save(dest, method("A", 15));
+  save(fixed, method("B", 15));
+  expect(0);
+  record();
+  const grown = {};
+  for (const name of [dest, fixed]) {
+    save(name, "fn f(raw:u32){let _ = &raw;}");
+    grown["lost: " + name] = "Grammar cannot parse this borrow of raw.";
+  }
+  save(baseline, JSON.stringify({ ...read(), grown }));
+  const gap = repeat();
+  assert.deepEqual(gap.listed, { ["lost: " + dest]: true, ["lost: " + fixed]: true });
+  assert.equal(gap.functionPositions, undefined);
+  record();
+  save(dest, method("A", 16));
+  save(fixed, method("B", 16));
+  const failed = expect(1);
+  for (const name of [dest, fixed]) assert.ok(failed.includes(name), failed);
+  save(dest, method("A", 15));
+  save(fixed, method("B", 15));
+  expect(0);
+  assert.deepEqual(repeat().listed, {});
+}
+
 // A first project with just Rust. No registry access, no build and no test command.
 const first = fresh("rust");
 for (const folder of ["checks", "src"]) fs.mkdirSync(path.join(first, folder));

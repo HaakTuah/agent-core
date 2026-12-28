@@ -50,12 +50,15 @@ const comment = node => node.type === "line_comment" || node.type === "block_com
 
 // Compare syntax tokens without comments or layout. Stop before the body,
 // which can change independently of its owner.
-function tokens(node, body = null) {
+function tokens(node, body = null, binding = false) {
   const stack = [node], parts = [];
   while (stack.length) {
     const next = stack.pop();
     if (next.id === body?.id || comment(next)) continue;
-    if (!next.childCount) parts.push(next.text);
+    // A const block in a pattern can itself contain declarations. Do
+    // not hash nested code again at each level of the enclosing pattern.
+    if (binding && next.type === "block") parts.push("{}");
+    else if (!next.childCount) parts.push(next.text);
     else for (const child of next.children.toReversed()) stack.push(child);
   }
   return parts;
@@ -73,11 +76,13 @@ function ownerOf(node, outer, conditions) {
   // The walk already carries a function's own name into its block.
   if (!["mod_item", "trait_item", "impl_item"].includes(node.type)) {
     if (node.type === "function_item") return outer;
-    if (node.type === "let_declaration") return key([outer, node.type, tokens(node.childForFieldName("pattern"))]);
     const field = node.type === "field_initializer" ? "field" : "name";
     const name = node.childForFieldName(field);
-    if (!name || !["identifier", "type_identifier", "field_identifier"].includes(name.type)) return outer;
-    return key([outer, node.type, name.text]);
+    if (name && ["identifier", "type_identifier", "field_identifier"].includes(name.type)) return key([outer, node.type, name.text]);
+    // Parameters, locals and other bindings share the grammar's pattern
+    // field. Include the binding itself, never an arm's guard or value.
+    const pattern = node.childForFieldName("pattern");
+    return pattern ? key([outer, node.type, tokens(pattern, pattern.childForFieldName("condition"), true)]) : outer;
   }
   const parts = tokens(node, node.childForFieldName("body"));
   if (!outer && parts.length === 2 && parts[0] === "impl" && parts[1].length <= 256 &&
