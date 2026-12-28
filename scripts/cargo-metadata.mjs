@@ -3,7 +3,7 @@
 import { fstatSync } from "node:fs";
 import { posix } from "node:path";
 import { parseArgs } from "node:util";
-import { committedCargo } from "./cargo-committed.mjs";
+import { cargoAtHead } from "./cargo-committed.mjs";
 import { originOf, table, versionOk } from "./cargo-origins.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { DEEPEST, inProject, reportRules } from "./guards.mjs";
@@ -17,7 +17,7 @@ guardProcess();
 const LIMIT = 4 * MIB;
 const badInput = own`FAIL: Cargo metadata unresolved. Mend: redirect one complete UTF-8 format 1 JSON file up to 4 MiB from a successful isolated frozen run. Check unique keys, packages, workspace members and resolution nodes.`;
 const duplicate = own`FAIL: ambiguous Cargo metadata. Mend: reconcile duplicate package IDs, name/version/source triples or manifest paths in the isolated workspace.`;
-const badOwner = own`FAIL: Cargo owner unresolved. Mend: give one committed project-relative Cargo.lock and the absolute isolated checkout root. Check workspace_root and local manifests against HEAD.`;
+const badOwner = own`FAIL: Cargo owner unresolved. Mend: give one committed project-relative Cargo.lock and the absolute isolated checkout root. Check workspace_root and each local package name and explicit version in HEAD. Missing or inherited versions need independent verification.`;
 const badInventory = own`FAIL: Cargo inventory unresolved. Mend: check the project root, local HEAD, locked TOML reader, committed lists and duplicate identities before comparing.`;
 const text = s => typeof s === "string" && s.length > 0 && s.length <= 4096 && !/[\p{Cc}\p{Cs}\ufffd<>]/u.test(s);
 const key = p => JSON.stringify([p.name, p.version, p.source]);
@@ -32,7 +32,7 @@ function absolute(path) {
   return drive ? path.slice(0, 2) + name : name;
 }
 
-function selection(args, { manifests, locks }) {
+function selection(args, { manifests, localPackages, locks }) {
   let pair;
   try { pair = parseArgs({ args, allowPositionals: true }).positionals; }
   catch { return null; }
@@ -41,7 +41,8 @@ function selection(args, { manifests, locks }) {
   const lock = locks.find(l => l.lockPath === file);
   const dir = posix.dirname(file), manifest = posix.join(dir, "Cargo.toml");
   if (!lock || !manifests.includes(manifest)) return null;
-  return { lock, workspace: dir === "." ? root : root + "/" + dir, local: new Set(manifests.map(f => root + "/" + f)) };
+  const local = new Map(manifests.map(f => [root + "/" + f, localPackages.get(f)]));
+  return { lock, workspace: dir === "." ? root : root + "/" + dir, local };
 }
 
 function validPackage(p) {
@@ -70,13 +71,15 @@ function destinationsOf(nodes, ids) {
   return edges;
 }
 
-function connected({ resolve, workspace_members: members }, ids, workspace) {
+function connected({ resolve, workspace_members: members }, ids, { workspace, local }) {
   if (!table(resolve)) return false;
   const edges = destinationsOf(resolve.nodes, ids);
   const reached = new Set(members);
   if (!edges || !reached.size || reached.size !== members.length) return false;
   for (const id of reached) if (!ids.get(id)?.startsWith(workspace + "/")) return false;
-  if (resolve.root !== null && (!reached.has(resolve.root) || ids.get(resolve.root) !== workspace + "/Cargo.toml")) return false;
+  const root = workspace + "/Cargo.toml";
+  if (local.get(root) && !members.some(id => ids.get(id) === root)) return false;
+  if (resolve.root !== null && (!reached.has(resolve.root) || ids.get(resolve.root) !== root)) return false;
   for (const id of reached) for (const next of edges.get(id)) reached.add(next);
   return reached.size === ids.size;
 }
@@ -90,12 +93,15 @@ function packagesOf(data, owner) {
     const path = absolute(p.manifest_path);
     if (!path?.endsWith("/Cargo.toml")) return badInput;
     if (paths.has(path) || ids.has(p.id) || rows.has(key(p))) return duplicate;
-    if (p.source === null && !owner.local.has(path)) return badOwner;
+    if (p.source === null) {
+      const declaration = owner.local.get(path);
+      if (declaration?.name !== p.name || declaration.version !== p.version) return badOwner;
+    }
     paths.add(path);
     ids.set(p.id, p.source === null ? path : null);
     rows.set(key(p), i + 1);
   }
-  return connected(data, ids, owner.workspace) ? rows : badInput;
+  return connected(data, ids, owner) ? rows : badInput;
 }
 
 function comparison(rows, metadata) {
@@ -147,7 +153,7 @@ export function cargoMetadata(args, from = 0) {
       env: { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "" },
     });
     if (here.status !== 0 || here.stderr || here.stdout !== "\n") return badInventory;
-    return compareMetadata(committedCargo(".", { cargo: undefined }), args, raw);
+    return compareMetadata(cargoAtHead("."), args, raw);
   } catch { return badInventory; }
   finally {
     if (prior === undefined) delete process.env.CORE_PACKAGES_UNREACHED;

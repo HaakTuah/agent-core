@@ -84,6 +84,31 @@ test("a lock superset leaves a gap, a different version, name or source also lea
   }
 });
 
+test("a local triple must also agree with the committed manifest at that path", () => {
+  const inspect = text => compare(data, cargoInventory([args[0], "hidden/Cargo.toml"], f => f === args[0] ? lock : text));
+  for (const declaration of [manifest.replace("hidden", "other"), manifest.replace("1.0.0", "2.0.0"),
+    '[package]\nname="hidden"', '[package]\nname="hidden"\nversion.workspace=true', "[workspace]"]) {
+    assert.match(inspect(declaration), /FAIL: Cargo owner unresolved/u);
+  }
+  const files = { [args[0]]: lock, "hidden/Cargo.toml": "[workspace]", "hidden/member/Cargo.toml": manifest };
+  const virtual = changed(m => {
+    m.resolve.root = null;
+    m.packages[0].manifest_path = "/private/hidden/member/Cargo.toml";
+  });
+  assert.match(compare(virtual, cargoInventory(Object.keys(files), f => files[f])), /2 of 2/u);
+  files["hidden/Cargo.toml"] = manifest.replace("hidden", "second");
+  assert.match(compare(virtual, cargoInventory(Object.keys(files), f => files[f])), /FAIL: Cargo metadata unresolved/u);
+});
+
+test("the format token is exact even with escaped keys and unrelated numeric metadata", () => {
+  const raw = JSON.stringify({ ...data, metadata: { version: 1.25 } });
+  assert.match(compare(raw), /2 of 2/u);
+  for (const token of ["1.0", "1e0", "0.999999999999999999", "10E-1", "1.00000000000000001"]) {
+    const altered = raw.replace('"version":1,', '"ver\\u0073ion" : ' + token + ',');
+    assert.match(compare(altered), /FAIL: Cargo metadata unresolved/u);
+  }
+});
+
 test("unusable, ambiguous or incomplete evidence never gives a match", () => {
   const base = inventory();
   const bad = (record, list = base, owner = args) => {

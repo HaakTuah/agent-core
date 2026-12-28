@@ -36,7 +36,9 @@ Use the file's actual private location in the redirection. The second argument i
 the producer's absolute **checkout** root. For a root workspace use `Cargo.lock`.
 Use Git spelling for the lock and canonical absolute paths in the supplied run
 (Unix or Windows drive paths, no trailing separators). The reader maps the selected
-lock's directory to `workspace_root` and requires committed local manifests.
+lock's directory to `workspace_root`. Each local package needs a committed manifest at
+its reported path with the same name and an explicit matching version. Missing or
+inherited versions remain unresolved. Verify those separately in the owning workspace.
 It never opens paths from metadata. Repeat separately for each lock.
 
 - Exit 1 means no comparison. Check the selection, the committed inventory and

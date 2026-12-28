@@ -74,6 +74,12 @@ function readList(file, data, result) {
   if (data.workspace !== undefined && !table(data.workspace)) return "invalid workspace table";
   if ((!data.workspace || data.package !== undefined) && !nameOk(data.package?.name)) return "no readable package name";
   manifestOrigins(data, result.origins, label(file));
+  // Preserve a direct declaration separately from a virtual workspace. An
+  // inherited or absent version needs evidence beyond this manifest.
+  if (data.package) {
+    const { name, version } = data.package;
+    result.localPackages.set(file, { name, version: versionOk(version) ? version : null });
+  }
   result.manifests.push(file);
   return null;
 }
@@ -81,7 +87,7 @@ function readList(file, data, result) {
 /** Project paths and a bounded reader of committed bytes decoded as text. A null package is an unread row.
  *  No path is bound to an owner until the effective workspace has been independently verified. */
 export function cargoInventory(tracked, read) {
-  const result = { manifests: [], locks: [], unread: [], origins: new Map() };
+  const result = { manifests: [], localPackages: new Map(), locks: [], unread: [], origins: new Map() };
   const files = tracked.filter(f => CARGO_FILE.test(f));
   if (files.length > FILES) result.unread.push(`${files.length - FILES} Cargo files beyond the ${FILES} file limit`);
   // A single blob can occur under several owners. Parse those bytes once,
