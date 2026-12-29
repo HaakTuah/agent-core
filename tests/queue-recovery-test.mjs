@@ -86,6 +86,10 @@ test("only a local reference selects a pull, comment, commit and its neighbour",
   assert.ok(bare.includes(sha(1) + " mention, " + sha(2) + " adjacent"));
   for (const ref of [repo + "#41", "(FIXTURE/Example#41),", "https://github.com/" + repo + "/issues/41"])
     assert.equal(select(ref), bare);
+  for (const ref of ["_Fixture/Example#41_", "__fixture/example#41__", "*fixture/example#41*", "#40/#41", "#39/#40/#41"])
+    assert.equal(select(ref), bare, ref);
+  for (const ref of ["_other/example-#41_", "_fixture/example-#41_", "_fixture/example_#41_", "path/#41", "&#40/#41"])
+    assert.equal(select(ref), select("none"), ref);
   for (const ref of ["fixture/else-#41", "other/example.#41", "other/example#41", repo + "#410", "other/" + repo + "#41",
     "https://github.com/other/example/issues/41"]) assert.equal(select(ref), select("none"));
 });
@@ -168,6 +172,50 @@ test("bounded records are data even when an example looks like a live instructio
 const locate = rows => recover([repo, "14"], () => JSON.stringify(rows), () => "- #14").out;
 const anchor = (n, id) => "https://github.com/" + repo + "/issues/" + n + "#issuecomment-" + id;
 const notes = Array.from({ length: 21 }, (_, i) => comment(83, i + 1, "private"));
+
+test("a direct mention survives neutral comments, behind exact links and ahead of incidental notes", () => {
+  const inbound = [issue(14), issue(83, 21), ...notes.slice(0, 20), comment(83, 21, "#14")];
+  assert.match(locate(inbound), /#83 issue closed, comments 21 of 21: 21 \(mention\), /);
+  assert.equal(locate(inbound), locate(inbound.toReversed()));
+  const rows = [issue(14, 0, anchor(83, 22)), issue(83, 22), ...notes.slice(0, 20),
+    comment(83, 21, "#13/#14"), comment(83, 22, "private")];
+  for (const page of [rows, rows.toReversed()]) {
+    const out = locate(page);
+    assert.match(out, /comments 22 of 22: 22, 21 \(mention\), .* and 2 more/);
+    assert.doesNotMatch(out, /#13|private/);
+  }
+});
+
+test("identify the exact linked comment even when all comments fit", () => {
+  for (const id of [1, 2]) {
+    const out = locate([issue(14, 0, anchor(83, id)), issue(83, 2), ...notes.slice(0, 2)]);
+    assert.match(out, new RegExp("^#83 .*linked: " + id + "$", "mu"));
+    assert.doesNotMatch(out, /not supplied/);
+  }
+});
+
+test("incoming and outgoing comment links keep balanced queries within their own destination", () => {
+  for (const inbound of [true, false]) {
+    const target = inbound ? "83" : "14";
+    const find = rows => recover([repo, target], () => JSON.stringify(rows), () => "- #" + target).out;
+    const link = anchor(83, 21).replace("#", "?view=(all)&release=v(2(3))#");
+    const body = inbound ? "<" + link + ">" : "[source](" + link + ")";
+    const source = inbound ? issue(14, 0, body) : { ...issue(14, 0, body), url: url + "/pulls/14" };
+    for (const order of [notes, notes.toReversed()]) {
+      const rows = [source, issue(83, 21), ...order];
+      const hit = find(rows);
+      assert.match(hit, /comments 21 of 21: 21, .*linked: 21/);
+      assert.doesNotMatch(hit, /not supplied/);
+      const missing = find(rows.map(r => r.id === 21 ? comment(83, 22, "") : r));
+      assert.match(missing, /comments 21 of 21/);
+      assert.match(missing, /Linked comments not supplied: #83:21/);
+    }
+    const adjacent = "[one](" + link.split("#")[0] + ")[two](" + link.replace(repo, "other/else-") + ")";
+    assert.doesNotMatch(find([issue(14, 0, adjacent)]), /#83:21/);
+    const second = "[one](" + link.split("#")[0].replace(repo, "other/else-") + ")[two](" + link + ")";
+    assert.match(find([issue(14, 0, second)]), /#83:21/);
+  }
+});
 
 test("a query before the fragment keeps a late comment visible or specifically missing", () => {
   const link = anchor(83, 21).replace("#", "?view=all#");

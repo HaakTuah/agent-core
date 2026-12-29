@@ -74,20 +74,45 @@ function records(raw, repo) {
 // Resolve the entire qualifier first. A foreign name ending in "-" or "." can
 // otherwise leave what looks like a bare #number. Keep PR wording rules unchanged.
 function localNumbers(content, repo) {
-  const local = content.replace(/(?<![\w./-])([\w./-]+\/[\w.-]+)#(?=\d)/gu,
-    (_, project) => project.toLowerCase() === repo ? "#" : " ");
-  return new Set(named(local));
+  const local = content.replace(/(?<![\w./-])([\w./-]+\/[\w.-]+)#(?=\d)/gu, (_, project) => {
+    // Markdown can put emphasis underscores before the owner. Keep the repository name intact.
+    const name = project.toLowerCase();
+    return name === repo || name.replace(/^_+/u, "") === repo ? "#" : " ";
+  });
+  // A slash between issue numbers in a shared row is a separator, not a path.
+  const shared = local.replace(/(?<![\w/&])#\d{1,9}(?:\/#\d{1,9})+/gu, group => group.replaceAll("/", " "));
+  return new Set(named(shared));
+}
+
+// Advance past the query in one pass. A closing parenthesis outside a balanced
+// pair ends a Markdown destination, so the next link cannot lend it a fragment.
+function* links(content) {
+  const link = /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/([1-9]\d{0,8})\b/giu;
+  const fragment = /#issuecomment-([1-9]\d{0,19})\b/iyu;
+  for (let match; (match = link.exec(content));) {
+    let depth = 0;
+    if (content[link.lastIndex] === "?") {
+      while (link.lastIndex < content.length) {
+        const ch = content[link.lastIndex];
+        if (/[#\s<>]/u.test(ch) || (ch === ")" && !depth)) break;
+        if (ch === "(") depth++;
+        if (ch === ")") depth--;
+        link.lastIndex++;
+      }
+    }
+    fragment.lastIndex = link.lastIndex;
+    yield [match[1], match[2], fragment.exec(content)?.[1]];
+  }
 }
 
 // One edge either way from the requested thread, including any of its older comments.
 // No transitive expansion: e.g. one queue PR may mention dozens of independent issues.
-const LINK = /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/([1-9]\d{0,8})\b(?:\?[^#\s<>()]*)?(?:#issuecomment-([1-9]\d{0,19})\b)?/giu;
 function leads(rows, repo, target) {
   const threads = new Set([target]), anchors = new Set(), mentions = new Set();
   for (const row of rows) {
     const content = row.title ? row.title + "\n" + row.body : row.body;
     const refs = localNumbers(content, repo);
-    for (const [, project, n, id] of content.matchAll(LINK)) {
+    for (const [project, n, id] of links(content)) {
       if (project.toLowerCase() !== repo) continue;
       refs.add(Number(n));
       if (id && (row.n === target || Number(n) === target)) anchors.add("#" + n + ":" + id);
@@ -104,13 +129,11 @@ function leads(rows, repo, target) {
   return { threads, anchors, mentions };
 }
 
-// Only when a list would be cut, put exact references before incidental matches.
-// Break ties between linked records by number so reversing pages cannot hide a different link.
-function linkedFirst(items, linked, number) {
+// When a list would be cut, put exact links before mentions and neutral records.
+// Break ties by number so reversing pages cannot hide a different lead.
+function ranked(items, rank, number) {
   if (items.length <= SHOWN) return items;
-  const direct = items.filter(item => linked.has(item));
-  direct.sort((a, b) => number(a) - number(b));
-  return direct.concat(items.filter(item => !linked.has(item)));
+  return items.sort((a, b) => rank(a) - rank(b) || number(a) - number(b));
 }
 
 function show(items) {
@@ -126,9 +149,17 @@ function pullMarkers(body, target) {
   return markers;
 }
 
+function showNotes(notes, mentions, linked) {
+  if (!notes.length) return "";
+  const label = note => note.id + (mentions.has(note) ? " (mention)" : "") + (note.body.includes(CURRENT) ? " (current text marker)" : "");
+  const exact = notes.filter(note => linked.has(note)).map(note => note.id);
+  return ": " + show(notes.map(label)) + (exact.length ? " | linked: " + show(exact) : "");
+}
+
 function discussion(rows, n, target, mentions, linked) {
   const head = rows.find(r => r.n === n && r.kind);
-  const notes = linkedFirst(rows.filter(r => r.n === n && r.id), linked, note => note.id);
+  const notes = ranked(rows.filter(r => r.n === n && r.id),
+    note => linked.has(note) ? 0 : mentions.has(note) ? 1 : 2, note => note.id);
   const flags = [head ? head.kind + " " + head.state : "record not supplied"];
   if (head && mentions.has(head)) flags.push("mention");
   if (head?.kind === "PR") flags.push(...pullMarkers(head.body, target));
@@ -137,8 +168,7 @@ function discussion(rows, n, target, mentions, linked) {
     const mismatch = expected !== undefined && expected !== notes.length;
     flags.push("comments " + notes.length + " of " + (expected ?? "unknown") + (mismatch ? " (count mismatch)" : ""));
   }
-  const label = note => note.id + (mentions.has(note) ? " (mention)" : "") + (note.body.includes(CURRENT) ? " (current text marker)" : "");
-  return "#" + n + " " + flags.join(", ") + (notes.length ? ": " + show(notes.map(label)) : "");
+  return "#" + n + " " + flags.join(", ") + showNotes(notes, mentions, linked);
 }
 
 // Only immediate neighbours, never across a merge or a known fork. Even a single
@@ -161,14 +191,14 @@ function report(rows, repo, target) {
   const { threads, anchors, mentions } = leads(rows, repo, target);
   const commits = rows.filter(r => r.sha), candidates = work(commits, mentions);
   const out = [`Input: ${rows.length} records (${commits.length} commits). Candidate links for #${target} only. Verify the checkout matches the supplied project.`];
-  const linked = new Set(), priority = new Set([target]);
+  const linked = new Set(), priority = new Set();
   for (const row of rows) {
     if (row.id && anchors.delete("#" + row.n + ":" + row.id)) {
       linked.add(row);
       priority.add(row.n);
     }
   }
-  const ordered = linkedFirst([...threads], priority, n => n === target ? 0 : n);
+  const ordered = ranked([...threads], n => n === target ? 0 : priority.has(n) ? 1 : 2, n => n);
   for (const n of ordered.slice(0, SHOWN)) out.push(discussion(rows, n, target, mentions, linked));
   if (threads.size > SHOWN) out.push((threads.size - SHOWN) + " more threads not shown.");
   if (anchors.size) out.push("Linked comments not supplied: " + show([...anchors]));
