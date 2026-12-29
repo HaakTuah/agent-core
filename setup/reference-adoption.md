@@ -15,7 +15,7 @@ Read the settings [only the owner gives](reference-settings.md).
 lists missing comparisons. `Read nothing here` shows what each check couldn't cover, even if it
 read other inputs. Neither gap counts toward the verdict.
 For projects already using Rust, see [compiler checks, Clippy and formatting](reference-rust.md)
-in the project's own test job.
+in the project's own test job. You can also [compare a frozen Cargo run with a committed lock](reference-cargo-metadata.md).
 
 For a fresh report after a sync, run `node core/scripts/attached.mjs` from the root of the repository
 you synced (the library if it carries the copy). In place of the default `core/`, use the path on
