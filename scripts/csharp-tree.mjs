@@ -144,15 +144,21 @@ function lambdaName(node, before) {
   return word && WORD.test(word.text) ? word.text.replace(/^@/u, "") : "(anonymous)";
 }
 
-// The leaf just before a node, comments passed over, by the leaves of the tree under `root`, listed the first time a
-// function's name asks for it (null at the file's start).
+// Index leaves only as far as a lambda needs, retaining earlier answers because a function's body
+// can be visited before its arguments. A lambda at the start of a long expression needs no suffix.
 function leafBefore(root) {
-  let index = null;
+  const index = new Map(), stream = leaves(root);
+  let previous = null;
   return node => {
-    if (!index) { const all = leaves(root); index = new Map(all.map((leaf, k) => [leaf.id, all[k - 1] ?? null])); }
     let first = node;
     while (first.childCount) first = first.child(0);
-    return index.get(first.id) ?? null;
+    while (!index.has(first.id)) {
+      const { value, done } = stream.next();
+      if (done) return null;
+      index.set(value.id, previous);
+      previous = value;
+    }
+    return index.get(first.id);
   };
 }
 
@@ -160,6 +166,9 @@ function leafBefore(root) {
 
 const DECLARES = new Set(["class_declaration", "struct_declaration", "interface_declaration", "enum_declaration", "record_declaration", "record_struct_declaration"]);
 const NAMESPACES = new Set(["namespace_declaration", "file_scoped_namespace_declaration"]);
+// A statement block or variable declarator cannot contain a using directive, namespace or type
+// declaration. Still follow the grammar's recovery wherever it reports an error.
+const LOCAL = new Set(["block", "variable_declarator"]);
 // (a dotted name as written, the spaces and comments between its parts left out, a type's arguments too: `N.T<int>` is N.T)
 function dotted(node) {
   if (!node) return "";
@@ -177,14 +186,15 @@ function declarations(root) {
   const stack = [{ node: root, within: "" }];
   while (stack.length) {
     const { node, within } = stack.pop();
-    if (node.isMissing) continue;
-    if (node.type === "using_directive") { const u = usingOf(node); if (u) usings.push(u); continue; }
+    const type = node.type;
+    if (node.isMissing || (LOCAL.has(type) && !node.hasError)) continue;
+    if (type === "using_directive") { const u = usingOf(node); if (u) usings.push(u); continue; }
     let scope = within; // (what the node's children lie in)
-    if (NAMESPACES.has(node.type)) {
+    if (NAMESPACES.has(type)) {
       const name = join(within, dotted(node.childForFieldName("name")));
       namespaces.add(name);
-      if (node.type === "namespace_declaration") scope = name;
-    } else if (DECLARES.has(node.type)) {
+      if (type === "namespace_declaration") scope = name;
+    } else if (DECLARES.has(type)) {
       const name = node.childForFieldName("name");
       if (name && !name.hasError) types.add(join(within, name.text.replace(/^@/u, "")));
     }
