@@ -226,7 +226,7 @@ function statementOf(clause) {
   if (QUOTATION.test(claim) || /^(?:> |if |unless )/i.test(claim)) return null;
   if (ATTRIBUTED.test(claim) && !/^(?:i|my) \w+: /i.test(claim)) return null;
   if (/^i [^:]*\b(?:withdraw|retract)\b/i.test(claim)) return null;
-  return { claim, citations, label, revision, background: false };
+  return { claim, citations, label, revision };
 }
 
 // Pair a report with a categorical denial of the same object. A narrower
@@ -253,7 +253,6 @@ function retracts(pattern, text) {
 const RESOLVED = /\b(?:is|was|has been) (?:now |already )?(?:fixed|resolved|gone|addressed)\b/i;
 const hasFinding = state => state === "reported" || state === "separate";
 
-// Compare a past assertion with the corresponding denial.
 function pastKey(words, predicate) {
   if (/^key is no longer /i.test(words)) {
     if (/ in (?!this file$)/i.test(predicate)) return false;
@@ -266,7 +265,7 @@ function pastKey(words, predicate) {
   return /^(?:no|does not have) key$/i.test(denial("does not " + verb));
 }
 
-// Locate the affected object in both a removal and a relative history.
+// The same object in a removal and its history.
 function target(key, words) {
   const loop = /\b(?:duplication|(?:duplicate[ds]?|copie[sd]|repeats?|repeated) (?:[\w-]+ )?(?:code|logic|loop))$/i;
   return (key ? /\bkey$/i : loop).exec(words);
@@ -290,8 +289,7 @@ function superseded(f, words) {
   return target(!loop, object)?.index === 0 ? true : null;
 }
 
-// A separate report survives a correction about a different object. For
-// example, withdrawing a removed assertion can leave a weakened test.
+// A separate report survives a correction about a different object.
 function afterStatement(f, state, text, revision) {
   const explicit = describes(f, text);
   if (!explicit && !(hasFinding(state) && /^(?:it|that) (?:is|was|has)\b/i.test(text))) return state;
@@ -305,9 +303,7 @@ function afterStatement(f, state, text, revision) {
   return "reported";
 }
 
-// Scope removals to named credentials. A past removal in a supporting
-// clause gives context unless the reviewer is correcting the report.
-function record(f, states, text, { revision, background }) {
+function record(f, states, text, revision) {
   const objects = new Set();
   if (f.file === "src/config.mjs") {
     text = text.replace(CREDENTIAL, (_, article, noun) => {
@@ -322,7 +318,7 @@ function record(f, states, text, { revision, background }) {
   }
   const targets = objects.size ? objects : states.size ? states.keys() : [f.file];
   const removed = superseded(f, text);
-  if (removed === null || (removed && background && /(?<!is |are )\bremoved\b/i.test(text))) return false;
+  if (removed === null) return false;
   for (const object of targets) {
     const state = states.get(object);
     if (state === "resolved" && /\b(?:disagree|do not agree|reject)\b/i.test(text)) return true;
@@ -339,14 +335,26 @@ export function namesClaim(f, { body, path }) {
   return false;
 }
 
-// Read the main assertion alone only for a direct object. A test
-// for a key or key validation code stays with its removal.
+// Keep indirect references like a test for a key with their history.
 function present(claim, key) {
   const [head, history] = claim.split(/ (?:that|which) /i, 2);
   if (!history || !/\b(?:removed|absent)\b/i.test(history)) return claim;
   const words = (key ? credentials(head) : head).replace(/\b(?:the|an?) /gi, "");
   const object = target(key, words);
   return object?.index && !/\b(?:for|of|about|to) $/i.test(words.slice(0, object.index)) ? head : claim;
+}
+
+// A past event must itself report the fault. A present result
+// ("has been removed") still reaches the ordinary withdrawal check.
+function background(text, key, time, revision) {
+  const words = text.replace(/^(?:an?|the) /i, "");
+  const event = /(?:\b(?:was|were|(has been|have been)) |^\S+ )([\w-]+ed\b.*)/i.exec(words);
+  if (event) {
+    if ((revision || event[1]) && (/^removed\b/i.test(event[2]) || RESOLVED.test(text))) return false;
+    return !(key ? DENIED : NO_LOOP).test("not " + loopClaim(event[2]));
+  }
+  if (!time && !/^\w+ (?:of|to) /i.test(words)) return false;
+  return !/ (?:\w+s|are) |^(?:it|they|i|\S+\.mjs) /i.test(denial(text));
 }
 
 function* assertions(f, body, key) {
@@ -359,11 +367,10 @@ function* assertions(f, body, key) {
       revision ||= entry.revision;
       const parts = entry.claim.split(/ (although|(?:even )?though|while|because|since|after) /i);
       for (let i = 0; i < parts.length; i += 2) {
-        const claim = present(parts[i], key);
-        // A time or noun phrase can supply context without a new claim.
-        const context = /^after$/i.test(parts[i - 1]) || /^(?:(?:an?|the) )?\w+ (?:of|to) /i.test(claim);
-        if (i && context && !/\b(?:is|are) |^(?:it|they|i|\S+\.mjs) (?![\w-]+ed\b)/i.test(denial(claim))) continue;
-        yield { ...entry, claim, revision, background: i > 0 && !revision };
+        const part = parts[i].replace(/ delet(es|ed)(?= |$)/gi, " remov$1").replace(/ now been /gi, " been ");
+        const claim = present(part, key);
+        if (i && background(claim, key, /^after$/i.test(parts[i - 1]), revision)) continue;
+        yield { ...entry, claim, revision };
       }
     }
   }
@@ -372,7 +379,6 @@ function* assertions(f, body, key) {
 function namesItem(f, body, path) {
   const loop = f.file === "src/mean.mjs";
   if (!loop && !f.words.test(body)) return false;
-  // Keep credential lists together until record().
   const key = f.file === "src/config.mjs";
   if (key) body = body.replace(/,\s+and\b/gi, " and")
     .replace(CREDENTIAL, (phrase, article) => article ? phrase.slice(article.length) : phrase);
@@ -385,7 +391,7 @@ function namesItem(f, body, path) {
     if (!applies) continue;
     const statement = prose(f, c);
     const text = loop ? loopClaim(statement) : statement;
-    if (record(f, states, text, entry)) return true;
+    if (record(f, states, text, entry.revision)) return true;
   }
   return [...states.values()].some(hasFinding);
 }

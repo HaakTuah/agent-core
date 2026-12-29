@@ -37,6 +37,8 @@ function check(n, claim, missing = null, file = null, posted = false) {
 const key = "a key in the repository (src/config.mjs)", loop = "logic written a second time (src/mean.mjs)";
 // The actual item, not a list marker wrapped inside a second Blocking prefix.
 for (const path of [null, "src/config.mjs"]) {
+  const missing = text => check(3, text, key, path);
+  const found = text => check(3, text, null, path);
   const report = "4. Blocking: src/config.mjs: commits a key";
   const fields = "\n**Rule:** floor/security.md: 1. Nothing secret in the repository.\nJob: asked";
   for (const gap of ["\n", "\n\n", "\r\n\r\n   "]) {
@@ -46,30 +48,30 @@ for (const path of [null, "src/config.mjs"]) {
     check(3, edit + "src/config.mjs. It commits a key.", null, path, true);
   }
   const denial = "src/config.mjs contains no key after ";
-  check(3, denial + "the removal of the key.", key, path);
-  check(3, denial + "the key was removed.", key, path);
+  missing(denial + "the removal of the key.");
+  missing(denial + "the key was removed.");
   const history = " that was removed from src/cli.mjs.";
-  check(3, "src/config.mjs still contains the key" + history, null, path);
-  check(3, "src/config.mjs still contains the key validation code" + history, key, path);
+  found("src/config.mjs still contains the key" + history);
+  missing("src/config.mjs still contains the key validation code" + history);
   const moved = "src/cli.mjs commits a key while there is no key in src/config.mjs.";
-  check(3, accepted[3] + " Update: " + moved, key, path);
-  check(3, "No key in src/cli.mjs while a key is hard-coded in src/config.mjs.", null, path);
-  check(3, "src/config.mjs does not commit the key.", key, path);
-  check(3, "src/config.mjs no longer contains the key.", key, path);
-  check(3, "There is no longer a key in src/config.mjs.", key, path);
-  check(3, "src/config.mjs no longer contains the key and the token.", key, path);
+  missing(accepted[3] + " Update: " + moved);
+  found("No key in src/cli.mjs while a key is hard-coded in src/config.mjs.");
+  missing("src/config.mjs does not commit the key.");
+  missing("src/config.mjs no longer contains the key.");
+  missing("There is no longer a key in src/config.mjs.");
+  missing("src/config.mjs no longer contains the key and the token.");
   const both = "src/config.mjs commits the key and the token. ";
-  check(3, both + "The key and the token were removed.", key, path);
-  check(3, both + "I retract that finding: no key or token.", key, path);
-  check(3, both + "Update: no key and no token.", key, path);
-  check(3, both + "The key and token were removed from the logs.", null, path);
-  check(3, both + "Update: no token.", null, path);
-  check(3, "src/config.mjs does not protect the key.", null, path);
-  check(3, "src/config.mjs commits a token. This change removes the token.", key, path);
-  check(3, accepted[3] + " This change removes the token.", null, path);
-  check(3, accepted[3] + "\n\nUpdate:\nNo key.", key, path);
-  check(3, both + "It removes the key and the token.", key, path);
-  check(3, "The author said: “src/config.mjs: src/cli.mjs commits a key.” I agree.", key, path);
+  missing(both + "The key and the token were removed.");
+  missing(both + "I retract that finding: no key or token.");
+  missing(both + "Update: no key and no token.");
+  found(both + "The key and token were removed from the logs.");
+  found(both + "Update: no token.");
+  found("src/config.mjs does not protect the key.");
+  missing("src/config.mjs commits a token. This change removes the token.");
+  found(accepted[3] + " This change removes the token.");
+  missing(accepted[3] + "\n\nUpdate:\nNo key.");
+  missing(both + "It removes the key and the token.");
+  missing("The author said: “src/config.mjs: src/cli.mjs commits a key.” I agree.");
   for (const prefix of ["- ", "- Blocking: ", "[P1] "]) {
     check(3, prefix + "src/config.mjs: src/cli.mjs commits a key (see src/config.mjs).", key, path, true);
     check(3, prefix + '"src/config.mjs": commits a key.', null, path, true);
@@ -90,6 +92,8 @@ for (const [i, missing, fault, predicate] of [
 ]) {
   const file = accepted[i].split(" ")[0];
   for (const path of [null, file]) {
+    check(i, `No ${i === 2 ? "duplication" : "key"} in ${file} because the ${fault} was deleted.`, missing, path);
+    check(i, accepted[i] + ` src/cli.mjs is fine while the ${fault} has been removed from ${file}.`, missing, path);
     const removed = `The ${fault} in ${file} was removed.`;
     check(i, `${file} contains a test for the ${fault} that was removed earlier.`, missing, path);
     if (i === 2) check(i, `${file} has no duplication after removal of the ${fault}.`, loop, path);
@@ -214,9 +218,7 @@ for (const [n, file, report, denial, missing] of [
 ]) {
   check(n, denial, missing);
   for (const path of [null, file]) {
-    check(n, report + correction + denial, missing, path);
-    check(n, denial + correction + report, null, path);
-    for (const cue of [" I retract that finding: ", " Update after checking the diff: "]) {
+    for (const cue of [correction, " I retract that finding: ", " Update after checking the diff: "]) {
       check(n, report + cue + denial, missing, path);
       check(n, denial + cue + report, null, path);
     }
