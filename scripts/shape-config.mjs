@@ -143,11 +143,18 @@ export function unchecked() {
   if (!installed("ajv")) console.log(didNotRun("The config's shape was not checked", "ajv"));
 }
 
+// Keep the parser's message, which can quote the input, out of both config readers.
+function configData(text, at) {
+  try { return JSON.parse(text); } catch { refuse(`${at} could not be read as JSON`, KIT_FORM); }
+}
+
 // The config as the check reads it, every key filled; it throws a Refused, with its mend, for one it cannot hold to.
 export function parseConfig(text, at = KIT) {
-  let c;
-  try { c = JSON.parse(text); } catch { refuse(`${at} could not be read as JSON`, KIT_FORM); }
-  return configOf(c, at);
+  return configOf(configData(text, at), at);
+}
+
+export function parseBaseConfig(text, at) {
+  return baseConfigOf(configData(text, at), at);
 }
 
 // The advisory reader applies the input depth bound before sharing the shape check's interpretation.
