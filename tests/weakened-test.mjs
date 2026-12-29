@@ -10,6 +10,7 @@ import path from "node:path";
 import { mended } from "../scripts/mend.mjs";
 import { ASSERT, LINE, SKIP, baseOf, changedMend, testFiles, testsChanged, weakened } from "../scripts/weakened.mjs";
 import { scratchDir } from "../scripts/scratch-core.mjs";
+import { gitSupportsAttrs } from "../scripts/reading-scratch.mjs";
 import { bugCheck } from "../scripts/pr-bugs.mjs";
 
 let failed = 0, count = 0;
@@ -130,6 +131,22 @@ put("test/sum.test.mjs", ""); git("commit", "-q", "-am", "a test emptied");
 ok(testsChanged(tmp, "HEAD^1") === null, "a base whose config names no tests reads as not read, never as nothing found", JSON.stringify(testsChanged(tmp, "HEAD^1")));
 git("checkout", "-q", "--orphan", "alone"); git("commit", "-q", "-m", "a commit with no parent");
 ok(testsChanged(tmp) === null && baseOf(tmp, "untested") === null && testsChanged(tmp, baseOf(tmp, "untested")) === null, "a commit with no base to read against reads as not read", String(testsChanged(tmp)));
+
+{
+  put("checks/shape.json", JSON.stringify({ baseline: "checks/shape-baseline.json", code: ["src/"], tests: [":(attr:unit)qa"] }));
+  put(".gitattributes", "qa/*.js unit\n");
+  put("qa/old.js", "old\n");
+  git("add", "-A"); git("commit", "-q", "-m", "a unit suite");
+  const base = git("rev-parse", "HEAD").trim();
+  put(".gitattributes", "qa/*.ts unit\n");
+  git("commit", "-q", "-am", "start a TypeScript suite");
+  git("rm", "-q", "qa/old.js");
+  put("qa/example.js", "example\n"); put("qa/example.ts", "example\n");
+  git("add", "-A"); git("commit", "-q", "-m", "refresh the examples");
+  const all = testFiles(tmp, base), kept = testFiles(tmp, base, { kept: true }), recent = testFiles(tmp);
+  ok(gitSupportsAttrs() ? all?.join() === "qa/example.js,qa/old.js" && kept?.join() === "qa/example.js" && recent?.join() === "qa/example.ts"
+    : all === null && kept === null && recent === null, "both test lists follow the suite at the requested revision, or report it unread on older Git");
+}
 
 console.log(`\n${count - failed} of ${count} passed`);
 if (failed) process.exit(1);

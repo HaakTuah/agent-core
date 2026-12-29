@@ -618,18 +618,24 @@
      characters for `owner/name`, 16 digits and a positive safe integer for the PR number, 255 UTF-8 bytes for the
      branch, 5 pages of up to 100 runs, 100 selected runs and 5 pages of up to 100 jobs per run, 4 MiB per response,
      200 JSON nesting levels, 30 seconds shared across all requests. hostile tests: `tests/ci-observations-test.mjs`.
-   - Cargo.toml and Cargo.lock files in HEAD, through `scripts/cargo-committed.mjs` for the licence and
-     sync reports. Read regular blobs only, including `core-manifest.md` to place the copy. Exclude
+   - Cargo.toml and Cargo.lock files in HEAD for licence and sync reports. To compare registry claims,
+     the licence check also reads the base. For each revision `scripts/cargo-committed.mjs` reads
+     regular blobs only, including `core-manifest.md` to place that revision's copy. Exclude
      nothing on an invalid declaration. Treat source, dependency and replacement values as data only
      in `scripts/cargo-inventory.mjs`. Never run Cargo, fetch packages or count a row as checked.
-     limits: index with HEAD 512 MiB, first 128 Cargo paths outside the copy, Git tree and each batch
+     limits: base revision up to 1024 characters, resolved to a whole commit ID without Git replacements.
+     The CLI takes LOOKUP_BASE only as HEAD^1 on a merge or a 40-digit lowercase hexadecimal commit ID.
+     Read the original HEAD commit (16 MiB) for merge parents even in a shallow checkout. A conflicting
+     or unavailable base gives no comparison. Index with HEAD 512 MiB. Per revision,
+     first 128 Cargo paths outside the copy, Git tree and each batch
      16 MiB, 10 seconds per Cargo Git call, 1 MiB per file and 16 MiB of Cargo lists including repeats,
      200 TOML levels, lock versions 3 and 4.
      Names up to 64 characters, versions and sources 2048, references 4096, display paths up to 1024.
      Summarise unread evidence beyond five messages. `scripts/cargo-origins.mjs` reports up to five
      locations per concern and counts the rest. Only list paths, positions and fixed categories
      are displayed. Never follow or print declared sources. A 64-digit lowercase hexadecimal
-     checksum remains unverified. hostile tests: `tests/cargo-inventory-test.mjs`, `tests/cargo-origins-test.mjs`.
+     checksum remains unverified. `scripts/cargo-digests.mjs` shows up to five pairs of locations per
+     concern. hostile tests: `tests/cargo-inventory-test.mjs`, `tests/cargo-origins-test.mjs`, `tests/cargo-digests-test.mjs`.
    - Cargo source settings (`scripts/cargo-config.mjs`). The same committed inventory supplies
      candidate `.cargo/config` and `.cargo/config.toml` paths for licence and sync reports.
      Follow no links or directives and report no setting values. Effective settings, actual
@@ -827,6 +833,12 @@
      each at most 10,000,000). Missing, repeated or invalid counts leave the answer intact and charge the request's
      bytes and output limit instead, so the cap is passed by one request's at most; hostile tests:
      `tests/model-check-test.mjs`.
+   - the optional daily export on stdin (`scripts/daily-cost.mjs`). Only supplied host records
+     and independent launcher evidence are compared. No fetch or storage. Only UTC day, fixed
+     terms and counts or ratios leave the reader. Limits: version 1, 4 MiB, 10 JSON levels,
+     10,000 repositories and rows combined, 140 characters per repository, 65,536 per body,
+     positive safe item and comment IDs and the launcher bounds below. No timed calls.
+     Hostile tests: `tests/daily-cost-test.mjs`.
    - one launcher report for `scripts/session-cost.mjs` (`scripts/current-usage.mjs`, `scripts/usage.mjs`).
      A native thread report or projected Claude SDK result matches the launcher's intended UUID.
      For SDK results, the projection reads only the result type, ID, model keys and token counters.

@@ -3,14 +3,14 @@
 // Only use sources and dependency strings as data. Never follow them or expose them in a report.
 import { posix } from "node:path";
 import { manifestOrigins, note, originOf, originReports, table, versionOk, visible } from "./cargo-origins.mjs";
-import { logged } from "./guards.mjs";
+import { logged, noSignInWhole, unmarkedEnd } from "./guards.mjs";
 import { own } from "./own-mend.mjs";
 import { typedToml, TomlUnreached } from "./toml.mjs";
 import { BLOB_MAX } from "./blobs.mjs";
 
 export const CARGO_FILE = /(^|\/)Cargo\.(toml|lock)[ .]*$/iu;
 export const FILES = 128;
-const label = f => f.length > 1024 ? "(Cargo path over 1024 characters)" : logged(f);
+export const label = f => f.length > 1024 ? "(Cargo path over 1024 characters)" : unmarkedEnd(logged(noSignInWhole(f)));
 export const nameOk = n => typeof n === "string" && /^[a-zA-Z0-9_-]{1,64}$/u.test(n);
 
 // Preserve each raw dependency reference without guessing which identity or role it denotes.
