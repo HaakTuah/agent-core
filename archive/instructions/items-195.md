@@ -140,6 +140,8 @@ The index, and how an item is written: `archive/instructions.md`.
      start from each of the last two releases, its private project's commits made under a listed name and its sync
      mended so; and in item 201, that description taken out, the one change to a dated record here, on the owner's word.
      Changes: 201.
+     **Clarification, 28 December 2026 (#3379).** The session put the policy choice to the owner. The owner first
+     asked whether the check would block the account, then chose blocking with a way to fix the failure.
 
 203. **14 November 2026** (the core, the same chat as item 202). Asked: while the fixes of item 202 were under way, why
      secondary security reviews are needed, and whether they only waste usage; then, once the session quoted a cheaper
@@ -154,6 +156,8 @@ The index, and how an item is written: `archive/instructions.md`.
      `scripts/comment-only.mjs`, run from the core's `main` on the head that merges, proves of the files it reads, the
      session saying of each other file changed why it runs neither by itself nor with credentials; `modules/reviews.md`,
      point 3, the "Security review:" comment giving what it printed and that word, which the code reviewer checks.
+     **Clarification, 28 December 2026 (#3379).** The session offered the cheaper option. The owner repeated it when
+     asking for advice. The session advised against it and recommended only the narrow exception above.
 
 204. **14 November 2026** (the core, design chat). Asked: whether a planned project, which is only ever added to, could
      be played from its first stage on, unlike Amarna, which was built toward its finished form; and whether the core
@@ -165,6 +169,8 @@ The index, and how an item is written: `archive/instructions.md`.
      problem is the UI in Amarna right now: it is a mess, and no one can play a game this complex when the screen does
      not show what is going on. Behind: "Every stage is a game" in `modules/game-design.md`, and the glance in its
      "Readable by every player"; a first playable slice of Amarna, and its screen, were taken up in Amarna.
+     **Clarification, 28 December 2026 (#3379).** The owner described a game with limited scope at its core and room
+     for additions, and wanted stages that already felt playable.
 
 205. **14 November 2026** (the core, design chat, the same as item 204). Asked: whether the rules about playability must
      apply equally to what a model seat sees in any game. The session had told the owner how a game's screen would be

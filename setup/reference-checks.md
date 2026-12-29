@@ -189,15 +189,17 @@ without `noise`, `target`, `mode` or `grown`.
 
 ## Tests and their cost
 
-- **The tests' strength:** `strength.mjs`, a step of the project's own job that runs its tests, with
-  `STRENGTH_BASE` the pull request's base: it runs the project's mutation tool (the *mutation tool*, its own or
-  one of the core's list, writing the report `strength-report.mjs` sets out for any tool) on the lines the pull
-  request changes and shows how many faults put in on purpose a test caught; once a whole run at an audit has
-  written its baseline, beside the shape check's, a fault that survives there unlisted fails; where the row names
-  no tool, it says that it reads no report and measures nothing (`tasks/code-shape.md`). For code run by Node with tests that are files run by `node`, or by the project's own
-  vitest (`--runner vitest`), `stryker.mjs` runs Stryker as such a tool, installed from a lock file of the project's
-  (the core's own, in `tests/mutation/`). For the audit's test record, add `--every` to the command for tests
-  run by Node. A completed run names every test that caught each fault. Vitest cannot use this option.
+- **Test strength** (`tasks/test-strength.md`). In the test job, set `STRENGTH_BASE` to the pull request's
+  base. `strength.mjs` runs the manifest's *mutation tool* on changed lines and reports how many
+  faults the tests caught. After a whole run at audit writes the baseline beside the shape check's,
+  an unlisted survivor fails. With no tool, the check says it read no report and measured nothing.
+  A project tool can supply the format in `strength-report.mjs`. Only files under "code"
+  outside "tests" in the shape config can supply changed lines.
+  - `stryker.mjs` runs Stryker from the project's lock (here, in `tests/mutation/`) for JavaScript
+    and TypeScript. Use `--runner vitest` for Vitest. Only tests run by Node support the audit's
+    `--every` option, which names each test that caught a fault on a completed run.
+  - The core lists no Rust mutation tool. Paths alone cannot identify inline or documentation
+    tests. Sync reports the Rust gap even when the core's Stryker command covers other code.
 - **What the tests cost** (`tasks/tests.md`, `tasks/test-runs.md`, `tasks/test-writing.md`): `select.mjs`, a step of the same job before the tests, with
   `SELECT_BASE` set to the pull request's base, selects the tests the change can reach and always includes the
   project's proof. Pull requests, including reruns without a base, need a complete checkout. A tracked path
@@ -304,6 +306,8 @@ without `noise`, `target`, `mode` or `grown`.
   - A launcher that owns a fresh Codex CLI invocation can collect its [turn usage from stdout](reference-codex-exec-usage.md).
   - A launcher that already consumes the Claude Agent SDK for TypeScript can collect its
     [cumulative result snapshot](reference-claude-sdk-usage.md) from that same stream.
+  - [Daily cost from supplied records](reference-daily-cost.md) compares roles, merges,
+    issue activity and review coverage in the core and projects offline.
 - **The outcomes:** `outcomes.mjs` and `outcomes-read.mjs`, which the monthly state report leads with: the five
   outcomes the owner named, each by its direct measure or said to have none yet, then what the work cost, read
   through gh from the pull requests, issues and the label `correction` (`roles/shared/inbox.md`, "A correction is
