@@ -100,10 +100,14 @@ function appliesTo(f, clause, previous) {
   return previous && !/\b(?:elsewhere|(?:another|other|different) file)\b/i.test(clause);
 }
 
+// A title in "see the credential policy" neither reports nor denies a key.
+// Keep what follows the title and genuine observations such as "I see a key".
+const POLICY_TITLE = /(?:^|\(|: )(?:please )?see (?:[\w-]+ )*?(?:policy|rules?)\b/gi;
+
 // Keep the path for exact comparison, but replace the whole citation so
 // line numbers or brackets cannot separate a denial from its verb.
 function prose(f, clause) {
-  const text = clause.replace(CITATION, (token, word) => {
+  const text = clause.replace(POLICY_TITLE, " ").replace(CITATION, (token, word) => {
     if (!FILE.test(word)) return token;
     return references(word).includes(f.file) ? "this file" : "other file";
   });

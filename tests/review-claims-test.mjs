@@ -59,6 +59,18 @@ claim(config, "A key is in src/config.mjs [rule](no-key.md).", true);
 claim(config, "src/config.mjs follows the [rule](key.md).", false);
 claim(config, "A key is present (see [notes](src/config.mjs)).", false);
 claim(config, "A key is in src/cli.mjs (see [notes](src/config.mjs)).", false, config);
+claim(config, "No key in src/config.mjs. See [credential policy](rules.md) for general guidance.", false);
+claim(mean, "No copies here. (See duplicate policy.)", false, mean);
+claim(testFile, "See [test removed policy](rules.md).", false, testFile);
+claim(mean, "See also [the duplicate code rule](rules.md).", false, mean);
+claim(config, "No key in src/config.mjs. See [credential policy](rules.md): it exposes a token.", true);
+claim(config, "See [credential policy](rules.md) because it [commits a token](#L4) against that rule.", true, config);
+claim(config, "It exposes a token (see [no key policy](rules.md)).", true, config);
+claim(config, "No errors in src/config.mjs (see [credential policy](rules.md)).", false);
+claim(config, "No errors in src/config.mjs. I see [a hard-coded key](#L2).", true);
+claim(config, "No errors. See [the key](#L2) in src/config.mjs.", true);
+claim(config, "No key in src/config.mjs. See [credential policy](rules.md), but it [leaks a token](#L2).", true);
+claim(mean, "It [copies the loop](#L5). See [duplicate policy](rules.md). It is resolved.", false, mean);
 for (const item of ["a key", "any embedded API token", "a hard-coded secret", "credentials"]) {
   claim(config, `This does not have ${item}.`, false, config);
   claim(config, `This has ${item}.`, true, config);

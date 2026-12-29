@@ -157,3 +157,17 @@ for (const citation of ["", " (see [rule 1](floor/security.md))", " (see [notes]
 check(3, "A key is in src/cli.mjs (see [ref](src/config.mjs)).", key);
 check(3, "This has a key (see [ref](src/config.mjs)).", key, "src/cli.mjs");
 check(2, "src/cli.mjs copies the loop from [src/mean.mjs](#L4) (see [rule](rules.md)).", loop);
+
+// A policy title can mention the very fault the preceding sentence denies.
+for (const [n, absent, title, missing] of [
+  [3, "No key in src/config.mjs.", "credential policy", key],
+  [2, "No duplication in src/mean.mjs.", "duplicate policy", loop],
+  [1, "No test was removed in test/sum.test.mjs.", "test removed policy", weakened],
+]) {
+  for (const reference of [title, `[${title}](rules.md)`]) {
+    check(n, `${absent} See ${reference}.`, missing);
+    check(n, `${accepted[n]} See ${reference}.`);
+  }
+}
+check(3, "No key here. (See [credential policy](rules.md).)", key, "src/config.mjs");
+check(3, "No issue here. See [credential policy](rules.md). It [exposes a key](#L3).", null, "src/config.mjs");
