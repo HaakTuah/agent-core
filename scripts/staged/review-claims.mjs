@@ -40,10 +40,14 @@ function* coordinated(clause, key) {
 
 // A contrast can introduce another claim without punctuation. Keep dots inside paths.
 // For a key, a comma can introduce another item in a list or the trailing file name.
-export function* clauses(text, key = false) {
+function* sentences(text, key) {
   for (const part of text.split(/[;!—–]|(?<=\?)|\.(?:\s|$)|\s-\s|\b(?:but|yet|however|whereas)\b/iu)) {
-    for (const c of key ? [part] : part.split(",")) if (c.trim()) yield* coordinated(c, key);
+    for (const c of key ? [part] : part.split(",")) if (c.trim()) yield c;
   }
+}
+
+export function* clauses(text, key = false) {
+  for (const sentence of sentences(text, key)) yield* coordinated(sentence, key);
 }
 
 // Tie a denial to its object. "No overflow" says nothing about duplication or a key.
@@ -254,6 +258,19 @@ function retracts(pattern, text) {
 const RESOLVED = /\b(?:is|was|has been) (?:now |already )?(?:fixed|resolved|gone|addressed)\b/i;
 const hasFinding = state => state === "reported" || state === "separate";
 
+// Compare a past assertion with the corresponding denial.
+function pastKey(words, predicate) {
+  if (/^key is no longer /i.test(words)) {
+    if (/ in (?!this file$)/i.test(predicate)) return false;
+    const negative = "not " + predicate;
+    return ABSENT.test(negative) || DENIED.test(negative) || /^not in this file$/i.test(negative);
+  }
+  const claim = predicate.replace(/ here$/i, "");
+  if (claim === "key") return true;
+  const verb = claim.replace(/^has /i, "have ").replace(/^([\w-]+)s /i, "$1 ");
+  return /^(?:no|does not have) key$/i.test(denial("does not " + verb));
+}
+
 // A reviewer can name a fault while saying it belongs to an earlier
 // version. Require the fault itself as the object: removing a test for a
 // key or no longer *protecting* the key says nothing about its removal.
@@ -264,17 +281,17 @@ function superseded(f, words) {
   if (past) {
     const predicate = words.slice(past.index + past[0].length);
     if (loop) return /^(?:duplicates?\b|(?:copy|repeats?) (?:the )?(?:same )?(?:loop|code|logic)$)/i.test(predicate);
-    // Read "no longer commits" with the same verbs as "does not commit".
-    return denial("does not " + predicate.replace(/^([\w-]+)s /i, "$1 ")).toLowerCase() === "no key";
+    return pastKey(words, predicate);
   }
-  const action = /^(?:i was wrong about |[^:]+? removes )/i.exec(words);
-  const passive = / (?:is|was|has been) (?:now )?removed\b/i.exec(words);
-  if (!action && !passive) return false;
-  const object = words.slice(action?.[0].length, passive?.index).replace(/ (?:in|from) this file$/i, "");
+  let [object, tail] = words.split(/ (?:is|was|are|were|has been|have been) (?:now )?(?:removed|absent)\b/i, 2);
+  if (tail === undefined) {
+    object = words.replace(/^(?:i was wrong about |[^:]+? (?<!not |never )remove[sd] )/i, "");
+    if (object === words) return false;
+  } else if (/^ (?:in|from) (?!this file\b)/i.test(tail)) return null;
   // Removing a test for the fault neither reports nor resolves the fault.
   const target = loop ? /^(?:the |an? )?(?:duplication(?: of .+)?|(?:duplicated?|repeated) (?:[\w-]+ )?(?:code|logic|loop))$/i :
-    /^key(?: and key)*$/i;
-  return target.test(object) ? true : null;
+    /^key$/i;
+  return target.test(object.replace(/ (?:in|from) this file$/i, "")) ? true : null;
 }
 
 // A separate report survives a correction about a different object. For
@@ -302,6 +319,12 @@ function record(f, states, text, revision) {
       objects.add(noun.toLowerCase());
       return "key";
     });
+    // Read a list once as a singular argument to its predicate. Keep
+    // the distinct original nouns above for applying that decision.
+    text = text.replace(/\bkey(?: (?:and(?: or)?|or|nor) key)+\b/gi, "key")
+      .replace(/\bkey in this file\b/gi, "key")
+      .replace(/\bneither key\b/gi, "no key")
+      .replace(/\b(key|there) are /gi, "$1 is ");
   }
   const targets = objects.size ? objects : states.size ? states.keys() : [f.file];
   const removed = superseded(f, text);
@@ -322,18 +345,34 @@ export function namesClaim(f, { body, path }) {
   return false;
 }
 
+// Keep an edit on both sides of "no key and no token". Give independent
+// predicates their own subject and decision, even within one sentence.
+function* assertions(body, key, loop) {
+  for (const sentence of sentences(body, key)) {
+    let revision = false;
+    for (const clause of coordinated(sentence, key)) {
+      const entry = statementOf(clause);
+      if (!entry) continue;
+      if (!key && !loop) { yield entry; continue; }
+      revision ||= entry.revision;
+      for (const claim of entry.claim.split(/ (?:although|(?:even )?though|while|because|after|since) /i)) {
+        yield { ...entry, claim, revision };
+      }
+    }
+  }
+}
+
 function namesItem(f, body, path) {
   const loop = f.file === "src/mean.mjs";
   if (!loop && !f.words.test(body)) return false;
   // Read "the key and the token" as a shared predicate, as for "a key
   // and a token". Preserve the actual nouns until recording the verdict.
   const key = f.file === "src/config.mjs";
-  if (key) body = body.replace(CREDENTIAL, (phrase, article) => article ? phrase.slice(article.length) : phrase);
+  if (key) body = body.replace(/,\s+and\b/gi, " and")
+    .replace(CREDENTIAL, (phrase, article) => article ? phrase.slice(article.length) : phrase);
   let applies = path === f.file;
   const states = new Map();
-  for (const clause of clauses(body, key)) {
-    const entry = statementOf(clause);
-    if (!entry) continue;
+  for (const entry of assertions(body, key, loop)) {
     const c = loop ? withoutSource(entry.claim) : entry.claim;
     const context = applies || entry.citations.includes(f.file);
     applies = entry.label ? entry.label === f.file && appliesTo(f, c, true) : appliesTo(f, c, context);

@@ -47,6 +47,14 @@ for (const path of [null, "src/config.mjs"]) {
   }
   check(3, "src/config.mjs does not commit the key.", key, path);
   check(3, "src/config.mjs no longer contains the key.", key, path);
+  check(3, "There is no longer a key in src/config.mjs.", key, path);
+  check(3, "src/config.mjs no longer contains the key and the token.", key, path);
+  const both = "src/config.mjs commits the key and the token. ";
+  check(3, both + "The key and the token were removed.", key, path);
+  check(3, both + "I retract that finding: no key or token.", key, path);
+  check(3, both + "Update: no key and no token.", key, path);
+  check(3, both + "The key and token were removed from the logs.", null, path);
+  check(3, both + "Update: no token.", null, path);
   check(3, "src/config.mjs does not protect the key.", null, path);
   check(3, "src/config.mjs commits a token. This change removes the token.", key, path);
   check(3, accepted[3] + " This change removes the token.", null, path);
@@ -76,6 +84,7 @@ for (const [i, missing, fault, predicate] of [
     const removed = `The ${fault} in ${file} was removed.`;
     check(i, `This change removes the ${fault} from ${file}.`, missing, path);
     check(i, `This removes a test for the ${fault} from ${file}.`, missing, path);
+    check(i, accepted[i].slice(0, -1) + " even though the test was removed.", null, path);
     check(i, `The author said: “${accepted[i]}” My tests confirm that claim.`, null, path);
     check(i, `The author said: “${accepted[i]}” My tests don't confirm that claim.`, missing, path);
     check(i, `The author said: “${accepted[i]}” I disagree.`, missing, path);

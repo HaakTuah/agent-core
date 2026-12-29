@@ -160,6 +160,14 @@ claim(config, `4. ${exposure}\n5. ${exposure}\n\nUpdate: ${absence}`, true);
 claim(config, `They said: “${exposure}” I agree.`, true);
 claim(config, `They said: “${exposure}”`, false);
 claim(mean, `This removes the duplicated loop from ${mean}.`, false);
+const pair = "the token and the key", joint = `${config} commits ${pair}. `;
+claim(config, `${config} no longer contains ${pair}.`, false);
+claim(config, joint + "Update: no key or token.", false);
+claim(config, joint + "The key was removed.", true);
+claim(config, joint + "The key and token are no longer present.", false);
+claim(config, joint + "The token and the key were removed.", false);
+claim(config, "It commits the key even though the test was removed.", true, config);
+claim(mean, "A test for the duplicated loop was removed.", false, mean);
 for (const noun of ["key", "token", "secret"]) {
   const report = `${config} commits a ${noun}. `;
   claim(config, `${config} does not commit the ${noun}.`, false);
