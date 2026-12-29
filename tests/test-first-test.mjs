@@ -13,6 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
+import { run } from "../scripts/mutation-run.mjs";
 import { bare, verdict } from "../scripts/bug-fails-first.mjs";
 import { aPackage, shown, unimported } from "../scripts/test-first.mjs";
 import { scratchDir, projectOf } from "../scripts/scratch-core.mjs";
@@ -48,9 +49,13 @@ const select = fileURLToPath(new URL("../scripts/select.mjs", import.meta.url));
 const tmp = scratchDir("test-first-test-");
 const genv = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid", GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" };
 delete genv.GITHUB_STEP_SUMMARY; delete genv.GITHUB_ENV;
+delete genv.SELECT_BASE; // Only the scratch runs that name a base should have one.
 const git = (...a) => execFileSync("git", a, { cwd: tmp, env: genv, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 const put = (f, t) => { fs.mkdirSync(path.dirname(path.join(tmp, f)), { recursive: true }); fs.writeFileSync(path.join(tmp, f), t); };
-const runIt = (args = [], extra = {}) => { const r = spawnSync(process.execPath, [select, ...args], { cwd: tmp, env: { ...genv, SELECT_BASE: "HEAD^1", ...extra }, encoding: "utf8" }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
+const runIt = (args = [], extra = {}, timeout = 0) => {
+  const r = spawnSync(process.execPath, [select, ...args], { cwd: tmp, env: { ...genv, SELECT_BASE: "HEAD^1", ...extra }, encoding: "utf8", timeout, killSignal: "SIGKILL" });
+  return { status: r.status, out: `${r.stdout}${r.stderr}${r.error ?? ""}` };
+};
 // (a pull request's branch merged into the base, as GitHub checks one out: HEAD^1 the base, HEAD^2 its head)
 const merged = (branch, change) => {
   git("checkout", "-q", "main"); git("checkout", "-q", "-b", branch); change(); git("add", "-A"); git("commit", "-q", "-m", branch);
@@ -166,16 +171,56 @@ merged("a-package", () => put("test/pad.test.mjs", "import pad from \"left-pad\"
 r = runIt();
 ok(r.status === 0 && /test\/pad\.test\.mjs cannot be imported on the base/u.test(r.out) && mended((r.out.split("\n").find(l => l.startsWith("note nothing the project installed")) ?? "").replace(/^note /u, "FAIL "), { from: projectOf() }), "where nothing installed was linked and a package could not be imported, a note says the selection runs before the install, with its mend", r.out);
 
-// (a test that fails on the base and leaves behind a process that holds its errors open, which marks a file if it lives
-// on a second: stopped as the run ends, so the step neither waits for it nor leaves it running, the file looked for
-// once its second has passed)
-const alive = path.join(tmp, "alive");
-// (the file it marks given by a variable, so that no code is built from a path)
-const leftover = "setTimeout(() => require(\"fs\").writeFileSync(process.env.TEST_FIRST_ALIVE, \"alive\"), 1000)";
-merged("a-leftover", () => put("test/leftover.test.mjs", `import { spawn } from "node:child_process";\nspawn(process.execPath, ["-e", ${JSON.stringify(leftover)}], { stdio: "inherit" });\nprocess.exit(1);\n`));
-r = runIt([], { TEST_FIRST_ALIVE: alive });
-Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
-ok(r.status === 0 && /test\/leftover\.test\.mjs fails on the base/u.test(r.out) && !fs.existsSync(alive), "a test that leaves a process holding its errors open is stopped with it as its run ends, so the step neither waits for it nor leaves it running", r.out);
+// #3432: the child's clock can start before the parent exits. Observe the process itself.
+// Have it hold stderr open until killed. The watch and watchdog clean up a real leak.
+const control = scratchDir("test-first-child-");
+const ready = path.join(control, "ready"), release = path.join(control, "release");
+fs.writeFileSync(release, "");
+const leftover = `
+  const fs = require("node:fs");
+  fs.writeSync(2, "still open");
+  const release = process.env.TEST_FIRST_RELEASE;
+  fs.watch(release, () => { if (!fs.existsSync(release)) process.exit(); });
+  setTimeout(() => {
+    fs.writeFileSync(process.env.TEST_FIRST_READY, "expired");
+    process.exit(1);
+  }, 15000);
+  process.send(process.pid);
+`;
+merged("a-leftover", () => put("test/leftover.test.mjs", `
+  import { spawn } from "node:child_process";
+  import fs from "node:fs";
+  const child = spawn(process.execPath, ["-e", ${JSON.stringify(leftover)}], { stdio: ["ignore", "ignore", "inherit", "ipc"] });
+  child.once("message", pid => {
+    if (pid === child.pid) fs.writeFileSync(process.env.TEST_FIRST_READY, String(pid));
+    process.exit(1);
+  });
+`));
+
+// An orphan may be dead but still waiting to be reaped on Linux.
+function stopped(pid) {
+  try {
+    process.kill(pid, 0);
+    return process.platform === "linux" && /^\d+ \(.*\) [ZX]/u.test(fs.readFileSync(`/proc/${pid}/stat`, "utf8"));
+  } catch (e) { return e.code === "ESRCH"; }
+}
+try {
+  r = runIt([], { TEST_FIRST_READY: ready, TEST_FIRST_RELEASE: release }, 10000);
+  ok(r.status === 0 && /test\/leftover\.test\.mjs fails on the base/u.test(r.out),
+    "the caller finishes with the expected failure even with stderr held open", r.out);
+  const pid = fs.existsSync(ready) ? Number(fs.readFileSync(ready, "utf8")) : NaN;
+  const started = Number.isSafeInteger(pid) && pid > 0;
+  // Allow signal delivery only while the process still runs.
+  const wait = new Int32Array(new SharedArrayBuffer(4));
+  for (let i = 0; i < 200 && started && !stopped(pid); i++) Atomics.wait(wait, 0, 0, 10);
+  ok(started && stopped(pid) && fs.readFileSync(ready, "utf8") === String(pid),
+    "the descendant that held stderr open was stopped before its watchdog expired", started ? "still running or expired" : "no ready child");
+} finally {
+  fs.unlinkSync(release);
+}
+
+const ordinary = await run(["-e", 'process.stderr.write("ordinary error"); process.exitCode = 1'], tmp, 10, genv, undefined, 100);
+ok(ordinary.result === "failed" && ordinary.err === "ordinary error", "the runner preserves ordinary error output");
 
 merged("ruby", () => put("test/sum_test.rb", "exit 0\n"));
 r = runIt();
