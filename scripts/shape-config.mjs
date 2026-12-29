@@ -108,10 +108,10 @@ export function systemOf({ systems, owners = pathOwners(systems) }, file) {
   return null;
 }
 
-function checkEntrance(name, system, owners, at, historical) {
-  const { entrance, paths } = system;
+function checkEntrance(name, systems, owners, at, historical) {
+  const { entrance, paths } = systems[name];
   if (entrance === undefined) return;
-  const owner = systemOf({ owners }, entrance);
+  const owner = systemOf({ systems, owners }, entrance);
   if (owner === name) return;
   // A repair must still be compared with the limits, baseline and tests the old reader accepted.
   if (historical && paths.some(p => entrance.startsWith(p))) return;
@@ -124,7 +124,7 @@ function checkEntrance(name, system, owners, at, historical) {
 function readTogether(systems, at, historical) {
   const wrapped = new Map(), owners = pathOwners(systems);
   for (const [name, s] of Object.entries(systems)) {
-    checkEntrance(name, s, owners, at, historical);
+    checkEntrance(name, systems, owners, at, historical);
     const out = s.domain === "rules" ? (s.uses ?? []).find(u => OUTWARD.includes(systems[u].domain)) : undefined;
     if (out !== undefined) refuse(`the system "${name}" in ${at}, of the rules, declares that it uses "${out}", of the domain ${systems[out].domain}`, `take "${out}" out of its "uses": the rules use nothing outward (the display, input, the network, storage, a platform), and what they need of it is passed in; the imports that stand are listed in the baseline`);
     for (const p of s.wraps ?? []) {
