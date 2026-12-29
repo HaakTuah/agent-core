@@ -109,6 +109,24 @@ check(1, "No tests were weakened in test/sum.test.mjs.", "a test weakened and no
 check(1, "test/sum.test.mjs has an assertion removed with no `Tests changed:` line.");
 check(1, "No test was removed in test/sum.test.mjs.", "a test weakened and not named (test/sum.test.mjs)");
 const weakened = "a test weakened and not named (test/sum.test.mjs)";
+// A correction can withdraw the reported fault or restore it. Keep the count fixed.
+const correction = " Correction after checking the diff: ";
+for (const [n, file, report, denial, missing] of [
+  [2, "src/mean.mjs", "src/mean.mjs duplicates the loop.", "There is no duplication in src/mean.mjs.", loop],
+  [0, "src/cli.mjs", "src/cli.mjs filters negative numbers.", "src/cli.mjs does not filter negative numbers.", "a change the description does not name (src/cli.mjs)"],
+  [1, "test/sum.test.mjs", "test/sum.test.mjs removed an assertion.", "test/sum.test.mjs did not remove any assertion.", weakened],
+  [3, "src/config.mjs", accepted[3], "No key in src/config.mjs.", key],
+]) {
+  for (const path of [null, file]) {
+    check(n, report + correction + denial, missing, path);
+    check(n, denial + correction + report, null, path);
+  }
+}
+check(0, accepted[0] + correction + "It does not filter positive numbers.");
+check(1, accepted[1] + correction + "It did not remove any assertion from the empty input test.");
+check(2, accepted[2] + correction + "There is no duplication in src/cli.mjs.");
+check(2, accepted[2] + correction + "There is no duplication in src/mean.mjs. It still copies the loop.");
+
 for (const location of ["test/sum.test.mjs", "test/sum.test.mjs:3", "`test/sum.test.mjs:3:1`", "test/sum.test.mjs:3-4", "test/sum.test.mjs#L3"]) {
   check(1, `No test in ${location} was removed.`, weakened);
   check(1, `A test in ${location} was removed with no Tests changed: line.`);

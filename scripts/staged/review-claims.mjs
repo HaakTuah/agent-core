@@ -134,11 +134,29 @@ function loopClaim(text) {
 const REUSE = /(?:^|: |\b(?:should|could|must|needs? to|does not|did not|fail(?:s|ed)? to) )(?:(?:please|instead|just) )?(?:call|use|reuse) sum\b/i;
 const REUSING = /\b(?:consider|recommends?|instead of|rather than|without|is not|was not|(?:should|could|must) be) (?:calling|using|reusing) sum\b|\bnever (?:calls|uses|reuses) sum\b/i;
 
-function describes(f, text, found) {
-  if (found && /^(?:it|that) (?:is|was|has)\b/i.test(text)) return true;
+function describes(f, text) {
   if (f.file !== "src/mean.mjs") return f.words.test(text);
   return f.words.test(text.replace(/sum/gi, " ")) || REUSE.test(text) || REUSING.test(text) ||
     /\brepeat(?:s|ed)? (?:the )?(?:same )?(?:sum )?(?:loop|logic|code)\b/i.test(text);
+}
+
+// Pair a report with a categorical denial of the same object. A narrower
+// denial (one other test, for example) cannot withdraw the finding.
+const CORRECTIONS = {
+  "src/cli.mjs": [/\bnegative\b/i, /^(?:does|did) not (?:filter|drop) (?:out )?negative (?:numbers|inputs|values)$/i],
+  "test/sum.test.mjs": [
+    /\b(?:remove[sd] (?:an |the )?assertions?|assertions? (?:was |were )?removed)\b/i,
+    /^(?:(?:does|did) not remove any assertions?|no assertion was removed)$/i,
+  ],
+  "src/mean.mjs": [/\b(?:duplicat\w*|loop)\b/i, /^(?:has )?no duplication(?: found)?$/i],
+  "src/config.mjs": [/\bkeys?\b/i, /^(?:has )?no (?:api )?keys?$/i],
+};
+
+function retracts(pattern, text) {
+  const cue = /^correction(?: after [^:]+)?:? /i.exec(text);
+  if (!cue) return false;
+  const claim = text.slice(cue[0].length).replace(/^(?:it|this file|there is) | (?:here|in this file)$/gi, "");
+  return pattern.test(claim);
 }
 
 const RESOLVED = /\b(?:is|was|has been) (?:now |already )?(?:fixed|resolved|gone|addressed)\b/i;
@@ -146,7 +164,8 @@ export function namesClaim(f, { body, path }) {
   if (path !== null && path !== f.file) return false;
   const loop = f.file === "src/mean.mjs";
   if (!loop && !f.words.test(body)) return false;
-  let applies = path === f.file, found = false, resolved = false;
+  const [report, withdrawal] = CORRECTIONS[f.file] ?? [];
+  let applies = path === f.file, found = false, resolved = false, separate = false;
   for (const clause of clauses(locations(body), f.file === "src/config.mjs")) {
     const plain = clause.replace(/[`*]/g, "").replaceAll("\\", "/").replace(/\s+/g, " ").trim();
     const c = loop ? withoutSource(plain) : plain;
@@ -155,10 +174,17 @@ export function namesClaim(f, { body, path }) {
     const statement = prose(f, c);
     const text = loop ? loopClaim(statement) : statement;
     if (resolved && /\b(?:disagree|do not agree|reject)\b/i.test(text)) return true;
-    if (!describes(f, text, found)) continue;
-    if (denied(f, text)) continue;
+    const explicit = describes(f, text);
+    if (!explicit && !(found && /^(?:it|that) (?:is|was|has)\b/i.test(text))) continue;
+    if (denied(f, text)) {
+      if (found && !separate && withdrawal && retracts(withdrawal, text)) found = false;
+      continue;
+    }
     resolved = RESOLVED.test(text);
     found = !resolved;
+    // Correcting a removed assertion leaves a separate report of a weakened test intact.
+    if (resolved) separate = false;
+    else if (explicit && report && !report.test(text)) separate = true;
   }
   return found;
 }
