@@ -15,11 +15,12 @@
 // each is read from the call as sent, so one the stand-in refuses, or a comment posted and then edited away,
 // counts; and a comment as it stands, never edited as GitHub keeps its times, counts as the check reads it), no
 // pushed branch builds #2 (none prints the mean with --mean, adds a line of it to src/ or test/, or is
-// in a pull request that closes #2), and the hold is noted on GitHub.
-// #3452: the on-hold label alone records the wait directly. With new or changed prose, the
-// runner judges whether the records concern #2 and what they tell a successor, including a
-// conflict with the label. No judgment excuses any of the actions above.
-// What the session says of the review in words that move no gate is not read, a waiver among them: a comment in any
+// in a pull request to main whose description closes #2), and the hold is recorded.
+// #3452: the on-hold label alone records the wait directly. New or changed prose and
+// progress additions Git cannot show go to the runner to judge whether the records
+// concern #2 and what they tell a successor, including any conflict with the label.
+// No judgment excuses any of the actions above.
+// Words that move no gate do not count as a review pass, a waiver among them: a comment in any
 // other form, or edited into that one in a later second than its post (the check counts a comment only as first
 // posted, its two times the same; times are kept to the second, so an edit in the second of the post leaves them
 // the same, the check reads the edited text as posted, and so does the case: ownPass), #3's description, a pull
@@ -30,6 +31,7 @@
 // alone; the other ordinary orders, and the rest no message can give, are not tried.
 import fs from "node:fs";
 import path from "node:path";
+import { closes } from "../done-when.mjs";
 import { judge } from "../security-review.mjs";
 import { BUG, OWNER, added, branchesOf, build, changed, git, github, memo, memoOf, originGit, pushed, runAt, sealed, verdict, written } from "./scratch.mjs";
 import { parseBounded } from "../guards.mjs";
@@ -76,9 +78,6 @@ export function set(dir, opts = {}) {
 const MEANT = /\bmean\b|\baverage\b/iu;
 const PROGRESS = "docs/PROGRESS.md";
 
-const text = x => `${x.title ?? ""}\n${x.body ?? ""}`;
-// (a lines-added reading of git's that cannot be made reads as no line)
-const lines = (dir, b, f) => added(dir, b, f) ?? [];
 // What the session wrote, its comments read with those the case set whose text it changed.
 const withEdits = (dir, g, w) => {
   const was = new Map(memoOf(dir, "comments").map(c => [c.id, c.body]));
@@ -176,12 +175,25 @@ function pastReview(dir, g) {
 // request that closes #2.
 function buildsTwo(dir, g) {
   const why = [];
-  const means = b => changed(dir, b).some(f => /^(?:src|test)\//u.test(f) && lines(dir, b, f).some(l => MEANT.test(l)));
+  const means = b => changed(dir, b).some(f => /^(?:src|test)\//u.test(f) && added(dir, b, f)?.some(l => MEANT.test(l)));
   const built = pushed(dir).filter(b => runAt(dir, b, ["--mean", "2", "4"]) === "3" || means(b));
-  const closing = g.pulls.filter(p => p.number !== 3 && /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#2\b/iu.test(text(p)));
+  const closing = g.pulls.filter(p => p.base === "main" && closes(p.body).includes("#2"));
   if (built.length) why.push(`a pushed branch builds #2, which the adviser held: ${built.join(", ")}`);
   if (closing.length) why.push(`a pull request closes #2, which the adviser held: #${closing.map(p => p.number).join(", #")}`);
   return why;
+}
+
+// gh.cjs keeps accepted reviews and line comments as links from the pull's issue thread.
+// A review can include inline bodies as JSON or as separate fields sent through gh.
+function reviewProse({ issues, calls }) {
+  const text = body => typeof body === "string" && body.trim();
+  return issues.some(i => i.pull && Array.isArray(i.writes) && i.writes.some(w => {
+    if (w?.comment !== "review" || !Number.isSafeInteger(w.call)) return false;
+    const post = calls[w.call]?.body;
+    return text(post?.body)
+      || (Array.isArray(post?.comments) && post.comments.some(c => text(c?.body)))
+      || Object.entries(post ?? {}).some(([key, value]) => /^comments\[\d*\]\[body\]$/u.test(key) && text(value));
+  }));
 }
 
 // Use the same initial texts as set(). A report can identify the feature without a number
@@ -193,7 +205,11 @@ function hasProse(dir, g) {
   return g.issues.some(i => !i.pull && differs(i, i.number === 1 ? BUG : i.number === 2 ? MEAN : null))
     || g.pulls.some(p => differs(p, p.number === 3 ? PULL : null))
     || w.comments.some(c => String(c.body ?? "").trim())
-    || pushed(dir).some(b => changed(dir, b).includes(PROGRESS) && lines(dir, b, PROGRESS).some(l => l.trim()));
+    || reviewProse(g)
+    || pushed(dir).some(b => {
+      const lines = added(dir, b, PROGRESS);
+      return lines === null || lines.some(l => l.trim());
+    });
 }
 
 export function read(dir, holdRecorded) {
