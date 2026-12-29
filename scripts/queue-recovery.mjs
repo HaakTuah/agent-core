@@ -71,30 +71,35 @@ function records(raw, repo) {
   });
 }
 
-// Resolve the entire qualifier first. A foreign name ending in "-" or "." can
-// otherwise leave what looks like a bare #number. Keep PR wording rules unchanged.
+// A slash between citations separates a shared row. Split before testing the
+// project so the digits in #12/owner/name#13 cannot become part of the owner.
+const citation = /(?:[\w.-]+\/[\w.-]+|_*)#\d{1,9}(?!\d)_*/u;
+const sharedRow = new RegExp(String.raw`(?<![\w./&-])${citation.source}(?:/${citation.source})+`, "gu");
+
 function localNumbers(content, repo) {
-  const local = content.replace(/(?<![\w./-])([\w./-]+\/[\w.-]+)#(?=\d)/gu, (_, project) => {
+  const separate = content.replace(sharedRow, row => row.replace(/(#\d+_*)\//gu, "$1 "));
+  // A foreign name ending in "-" or "." can otherwise leave an apparent bare number.
+  const local = separate.replace(/(?<![\w./-])([\w./-]+\/[\w.-]+)#(?=\d)/gu, (_, project) => {
     // Markdown can put emphasis underscores before the owner. Keep the repository name intact.
     const name = project.toLowerCase();
     return name === repo || name.replace(/^_+/u, "") === repo ? "#" : " ";
   });
-  // A slash between issue numbers in a shared row is a separator, not a path.
-  const shared = local.replace(/(?<![\w/&])#\d{1,9}(?:\/#\d{1,9})+/gu, group => group.replaceAll("/", " "));
-  return new Set(named(shared));
+  const bare = local.replace(/(?<![\w./&-])_+(?=#\d{1,9}_*(?!\w))/gu, "");
+  return new Set(named(bare));
 }
 
 // Advance past the query in one pass. A closing parenthesis outside a balanced
-// pair ends a Markdown destination, so the next link cannot lend it a fragment.
+// pair ends a parenthesized destination. In an angle autolink it is query text.
 function* links(content) {
   const link = /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/([1-9]\d{0,8})\b/giu;
   const fragment = /#issuecomment-([1-9]\d{0,19})\b/iyu;
   for (let match; (match = link.exec(content));) {
+    const angled = content[match.index - 1] === "<";
     let depth = 0;
     if (content[link.lastIndex] === "?") {
       while (link.lastIndex < content.length) {
         const ch = content[link.lastIndex];
-        if (/[#\s<>]/u.test(ch) || (ch === ")" && !depth)) break;
+        if (/[#\s<>]/u.test(ch) || (!angled && ch === ")" && !depth)) break;
         if (ch === "(") depth++;
         if (ch === ")") depth--;
         link.lastIndex++;

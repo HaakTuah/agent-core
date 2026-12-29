@@ -88,10 +88,26 @@ test("only a local reference selects a pull, comment, commit and its neighbour",
     assert.equal(select(ref), bare);
   for (const ref of ["_Fixture/Example#41_", "__fixture/example#41__", "*fixture/example#41*", "#40/#41", "#39/#40/#41"])
     assert.equal(select(ref), bare, ref);
+  for (const ref of ["_#41_", "__#41__", "_#40/#41_", "#40/fixture/example#41", "#41/other/example#40"])
+    assert.equal(select(ref), bare, ref);
+  for (const ref of ["word_#41_", "_#41_word", "build-_#41_", "path/_#41_", "&#41;",
+    "#40/other/example#41", "#40/fixture/example_#41"])
+    assert.equal(select(ref), select("none"), ref);
   for (const ref of ["_other/example-#41_", "_fixture/example-#41_", "_fixture/example_#41_", "path/#41", "&#40/#41"])
     assert.equal(select(ref), select("none"), ref);
   for (const ref of ["fixture/else-#41", "other/example.#41", "other/example#41", repo + "#410", "other/" + repo + "#41",
     "https://github.com/other/example/issues/41"]) assert.equal(select(ref), select("none"));
+});
+
+test("shared rows keep the leading local number and resolve each later project independently", () => {
+  for (const ref of ["#28/fixture/example#29", "_#28/#29_", "fixture/example#28/#29", "_#28_/_#29_"]) {
+    const rows = [issue(41, 0, ref), issue(28), issue(29)];
+    assert.match(run(rows).out, /#28 issue closed\n#29 issue closed/, ref);
+  }
+  const { out } = run([issue(41, 0, "#28/other/example#29/fixture/example#30"), issue(28), issue(29), issue(30)]);
+  assert.match(out, /#28 issue closed/);
+  assert.doesNotMatch(out, /#29/);
+  assert.match(out, /#30 issue closed/);
 });
 
 test("qualified links from the target retain the project and PR markers refer to the requested issue", () => {
@@ -194,6 +210,18 @@ test("identify the exact linked comment even when all comments fit", () => {
   }
 });
 
+function checkExactComment(find, source) {
+  for (const order of [notes, notes.toReversed()]) {
+    const rows = [source, issue(83, 21), ...order];
+    const hit = find(rows);
+    assert.match(hit, /comments 21 of 21: 21, .*linked: 21/);
+    assert.doesNotMatch(hit, /not supplied/);
+    const missing = find(rows.map(r => r.id === 21 ? comment(83, 22, "") : r));
+    assert.match(missing, /comments 21 of 21/);
+    assert.match(missing, /Linked comments not supplied: #83:21/);
+  }
+}
+
 test("incoming and outgoing comment links keep balanced queries within their own destination", () => {
   for (const inbound of [true, false]) {
     const target = inbound ? "83" : "14";
@@ -201,20 +229,19 @@ test("incoming and outgoing comment links keep balanced queries within their own
     const link = anchor(83, 21).replace("#", "?view=(all)&release=v(2(3))#");
     const body = inbound ? "<" + link + ">" : "[source](" + link + ")";
     const source = inbound ? issue(14, 0, body) : { ...issue(14, 0, body), url: url + "/pulls/14" };
-    for (const order of [notes, notes.toReversed()]) {
-      const rows = [source, issue(83, 21), ...order];
-      const hit = find(rows);
-      assert.match(hit, /comments 21 of 21: 21, .*linked: 21/);
-      assert.doesNotMatch(hit, /not supplied/);
-      const missing = find(rows.map(r => r.id === 21 ? comment(83, 22, "") : r));
-      assert.match(missing, /comments 21 of 21/);
-      assert.match(missing, /Linked comments not supplied: #83:21/);
-    }
+    checkExactComment(find, source);
     const adjacent = "[one](" + link.split("#")[0] + ")[two](" + link.replace(repo, "other/else-") + ")";
     assert.doesNotMatch(find([issue(14, 0, adjacent)]), /#83:21/);
     const second = "[one](" + link.split("#")[0].replace(repo, "other/else-") + ")[two](" + link + ")";
     assert.match(find([issue(14, 0, second)]), /#83:21/);
   }
+});
+
+test("angle brackets let a query contain a literal closing parenthesis before the exact comment", () => {
+  const link = anchor(83, 21).replace("#", "?q=review+item+2)#");
+  checkExactComment(locate, issue(14, 0, "<" + link + ">"));
+  const pair = "<" + link.split("#")[0] + "><" + link.replace(repo, "other/example") + ">";
+  assert.doesNotMatch(locate([issue(14, 0, pair)]), /#83:21/);
 });
 
 test("a query before the fragment keeps a late comment visible or specifically missing", () => {
@@ -256,7 +283,7 @@ test("a supplied direct comment link survives the display limit in either order"
 });
 
 test("a linked comment's thread remains visible among incidental mentions", () => {
-  const incidental = Array.from({ length: 20 }, (_, i) => issue(i + 100, 0, "#14"));
+  const incidental = Array.from({ length: 20 }, (_, i) => issue(i + 20, 0, "#14"));
   const records = [...incidental, issue(14, 0, anchor(83, 21)), issue(83, 1), comment(83, 21, anchor(75, 22))];
   for (const order of [records, records.toReversed()]) {
     const out = locate(order);
