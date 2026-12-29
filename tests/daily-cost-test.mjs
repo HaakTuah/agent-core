@@ -165,6 +165,19 @@ unresolved(project(changeProof(sdkStart, { report: wrongSession }), sdkStep(grow
 assert.equal(project(sdkStart, sdkStep(grown), { ...sdkStep(first), id: 33 }).uncertain, 3);
 
 const issue = { number: 3, created_at: "2026-12-13T23:30:00-02:00", closed_at: later };
+// A failed session can have no post, one post seen twice, or two posts of the same snapshot.
+function failures(...comments) {
+  const { basis, projects } = run(json(data(comments, { pulls: [], issues: [{ ...issue, number: 1 }] })));
+  assert.match(basis, /attempts.*records by outcome.*[Zz]ero means no record/u);
+  assert.match(basis, /distinct attempts.*coverage.*unknown/u);
+  const { records, missing, attempts, superseded, observed } = projects;
+  return [records, missing, attempts.failed, superseded, observed && [observed.sessions, observed.total]];
+}
+assert.deepEqual(failures(), [0, 0, 0, 0, null]);
+assert.deepEqual(failures({ ...failure, body: null, proof: undefined }), [1, 1, 1, 0, null]);
+assert.deepEqual(failures(failure, failure), [1, 0, 1, 0, [1, 21]]);
+assert.deepEqual(failures(failure, { ...failure, id: 31 }), [2, 0, 2, 1, [1, 21]]);
+
 // GitHub's issues list can include a PR, even when the separate pull list omits it.
 const fromIssues = (...issues) => json(data([], { issues }));
 const stub = { number: issue.number, pull_request: {} };

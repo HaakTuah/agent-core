@@ -44,7 +44,7 @@ const reportText = execFileSync(process.execPath, ["core/scripts/daily-cost.mjs"
   Builder descriptions and review openers identify the usual roles. On other comments or
   a PR description add a known `role` (builder, helper, reviewer, orchestrator or unknown).
   For an attempt or transition add `outcome` (retry, failed, abandoned, stopped or handoff).
-  A handoff defaults to orchestrator. Keep missing records in the input where known.
+  A handoff defaults to orchestrator. Keep known records even when they lack a cost line.
 - Add `proof` only from independent launcher evidence, never from a post.
   Use the unchanged JSON text for a Codex thread, thread estimate or projected Claude SDK result.
   For a fresh [exec turn](reference-codex-exec-usage.md) or a historical helper use
@@ -65,6 +65,13 @@ Compare core and projects separately. Claude reports are original code, security
 design comments with the usual closing separator and Claude Code signature on merged PRs. Missing threads,
 edits or unclear attribution leave the ratio unknown. Counts describe only supplied records.
 Repeated identical pages count once. Conflicting versions require a consistent export.
+
+In totals and in each group, `attempts` counts records by their `outcome` label.
+Two comments with different IDs reporting the same failed session add two to
+`attempts.failed` even when its tokens count once. Zero means no matching label.
+`missing` counts records with neither a recognized cost line nor proof. Work absent
+from the export adds nothing to either count. The number of distinct attempts
+and overall coverage remain unknown.
 
 Each role and work group shows record coverage. Missing lines, unverified selections,
 unbound public readings and uncertain evidence contribute no tokens. Compatible snapshots

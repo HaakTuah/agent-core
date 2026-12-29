@@ -284,7 +284,9 @@ function daily(text) {
     repository(data.repo.toLowerCase() === CORE.toLowerCase() ? core : projects, data, invalid);
   }
   reconcile([...core.records, ...projects.records]);
-  return { day, basis: "Supplied work in UTC. Token subtotals only.", core: summary(core), projects: summary(projects) };
+  const basis = "Supplied work in UTC. Token subtotals only. The attempts field counts supplied records by outcome. "
+    + "Zero means no record for that outcome. The number of distinct attempts and overall coverage are unknown.";
+  return { day, basis, core: summary(core), projects: summary(projects) };
 }
 
 export function main({ read = () => inputText({ bound: BYTES }), say = console.log, warn = console.error } = {}) {
