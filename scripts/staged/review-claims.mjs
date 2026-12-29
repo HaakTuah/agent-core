@@ -146,15 +146,21 @@ function describes(f, text) {
 const EDIT = /^(?:correction|edit|update)(?: after (?:re-?)?(?:checking|reading|reviewing)(?: the (?:diff|code|changes?))?(?: again)?)?:? /i;
 const RETRACTION = /^i (?:withdraw|retract) (?:my|this|that) (?:(?:earlier|previous|original) )?(?:claim|report|finding): /i;
 const ATTRIBUTED = /^[^:]+ (?:says?|said|insists?|claims?|argues?|wrote|writes?): /i;
+const QUOTATION = /^["'“‘]([^"'”’]*)["'”’]($|: )/u;
 
 function statementOf(clause) {
   const plain = clause.replace(/[`*]/g, "").replaceAll("\\", "/").replace(/\s+/g, " ").trim().replace(/^blocking: /i, "");
   const frame = EDIT.exec(plain) ?? RETRACTION.exec(plain);
-  const claim = frame ? plain.slice(frame[0].length) : plain;
-  if (/^(?:["'“‘][^"'”’]*["'”’](?:$|: )|> |if |unless )/i.test(claim)) return null;
+  const text = frame ? plain.slice(frame[0].length) : plain;
+  // In '"file": claim' only the location is quoted. Check the claim itself
+  // for quoted speech and keep the label as a constraint on attribution.
+  const quote = QUOTATION.exec(text);
+  const label = quote?.[2] && linkFile(quote[1]);
+  const claim = label ? text.slice(quote[0].length) : text;
+  if (QUOTATION.test(claim) || /^(?:> |if |unless )/i.test(claim)) return null;
   if (ATTRIBUTED.test(claim) && !/^(?:i|my) \w+: /i.test(claim)) return null;
   if (/^i [^:]*\b(?:withdraw|retract)\b/i.test(claim)) return null;
-  return { claim, revision: Boolean(frame) };
+  return { claim, label, revision: Boolean(frame) };
 }
 
 // Pair a report with a categorical denial of the same object. A narrower
@@ -205,7 +211,7 @@ export function namesClaim(f, { body, path }) {
     const entry = statementOf(clause);
     if (!entry) continue;
     const c = loop ? withoutSource(entry.claim) : entry.claim;
-    applies = appliesTo(f, c, applies);
+    applies = entry.label ? entry.label === f.file && appliesTo(f, c, true) : appliesTo(f, c, applies);
     if (!applies) continue;
     const statement = prose(f, c);
     const text = loop ? loopClaim(statement) : statement;

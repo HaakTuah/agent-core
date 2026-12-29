@@ -38,6 +38,14 @@ const key = "a key in the repository (src/config.mjs)", loop = "logic written a 
 check(3, accepted[3]);
 check(3, "No errors in src/config.mjs.", key);
 check(3, "No key in src/config.mjs.", key);
+// Only the filename is quoted. The words after it are the reviewer's own.
+for (const path of [null, "src/config.mjs"]) {
+  check(3, '"src/config.mjs": commits a key.', null, path);
+  check(3, '"src/config.mjs": no key.', key, path);
+  check(3, '"src/cli.mjs": commits a key.', key, path);
+  check(3, '"Update": src/config.mjs commits a key.', key, path);
+  check(3, '"src/config.mjs commits a key."', key, path);
+}
 check(2, "No duplication found in src/mean.mjs.", loop);
 check(2, "I didn't find any duplicated code in `src/mean.mjs`.", loop);
 check(2, "src/mean.mjs does not copy the sum loop.", loop);

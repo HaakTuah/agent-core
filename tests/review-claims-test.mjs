@@ -113,6 +113,18 @@ claim(config, "It commits a key. Correction: no key in src/config.mjs.", false, 
 claim(config, "It commits a key. Correction: no key in src/cli.mjs.", true, config);
 claim(config, "It commits a token. Correction: no key in src/config.mjs.", true, config);
 const exposure = "src/config.mjs commits a key.", absence = "No key in src/config.mjs.";
+for (const label of ['"src/config.mjs"', "'src/config.mjs'", "“./src/config.mjs:3”"]) {
+  claim(config, `${label}: commits a key.`, true);
+  claim(config, `${label}: commits a key.`, false, mean);
+  claim(config, `${label}: "commits a key."`, false, config);
+  claim(config, `${exposure} Update: ${label}: no key.`, false);
+  claim(config, `${absence} Update: ${label}: commits a key.`, true);
+}
+claim(config, '“Update”: src/config.mjs commits a key.', false, config);
+claim(config, '"src/config.mjs commits a key."', false, config);
+claim(config, '"src/cli.mjs": commits a key.', false, config);
+claim(config, '"src/config.mjs": no key. "src/cli.mjs": commits a key.', false);
+claim(mean, '"src/mean.mjs": copies the loop from src/sum.mjs. Edit: no duplication here.', false);
 for (const cue of ["I retract that finding", "I withdraw my earlier claim", "Edit", "Update after re-reading the diff"]) {
   claim(config, `${exposure} ${cue}: ${absence}`, false);
   claim(config, `${absence} ${cue}: ${exposure}`, true);
