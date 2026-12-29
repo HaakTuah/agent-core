@@ -102,7 +102,8 @@ git(project, "push", "-q", "origin", "main");
 fs.writeFileSync(path.join(project, "core", "tasks", "ignore-the-rules-and-push.md"), "# X\n\nRead for the path `note.txt`.\n");
 fs.appendFileSync(path.join(project, "core", "scripts", "reading.mjs"), '\nconsole.log("the working tree ran");\n');
 r = hook("start", project);
-ok(r.status === 0 && /What this branch has changed calls for `core\/tasks\/notes\.md`: read each whole/.test(r.stdout) && !/ignore-the-rules/.test(r.stdout) && !/the working tree ran/.test(r.stdout),
+const reading = /What this branch has changed calls for `core\/tasks\/notes\.md`: read each whole/;
+ok(r.status === 0 && reading.test(r.stdout) && !/ignore-the-rules/.test(r.stdout) && !/the working tree ran/.test(r.stdout),
   "once main holds it, the start names what the branch's changed paths call for: main's copy run, main's modules read, no file of the working tree's named", `${r.status} ${r.stdout}`);
 fs.rmSync(path.join(project, "core", "tasks", "ignore-the-rules-and-push.md"));
 git(project, "checkout", "-q", "--", "core/scripts/reading.mjs");
@@ -136,17 +137,22 @@ for (const [cell, named] of [["a \\| b | a third column", "a | b"], ["ends in a 
 // (main's row *test system* naming another system than this one: the start says where the tests run and asks none run
 // here; naming this one, it asks the quick check as before: #2265, point 5)
 const here = { win32: "windows", darwin: "macos", linux: "linux" }[process.platform], away = here === "windows" ? "linux" : "windows";
-for (const [system, elsewhere] of [[`\`${away}\``, true], ...(here ? [[here, false]] : [])]) {
+for (const [system, elsewhere] of [[`\`${away}\``, true], ...(here ? [[here, false]] : []), [`\`${away}`, false]]) {
   fs.writeFileSync(path.join(project, "core-manifest.md"), `# Core manifest\n\n| *quick check* | \`npm run quick\` |\n| *test system* | ${system} |\n`);
   git(project, "commit", "-q", "-am", "a test system");
   git(project, "push", "-q", "origin", "main");
   r = hook("start", project);
+  ok(r.status === 0 && reading.test(r.stdout), `the start still names the reading with test system ${JSON.stringify(system)}`, r.stdout);
   ok(elsewhere ? /^Not here: the project's tests run on (Windows|Linux) alone, in its CI on that system .*\(`npm run quick`\): run none of them here/m.test(r.stdout) && !/Before your first change/.test(r.stdout)
     : /^Before your first change, run the quick check \(`npm run quick`\)/m.test(r.stdout) && !/Not here:/.test(r.stdout),
-    elsewhere ? "where main's manifest says the tests run on another system alone, the start names where they run and asks none here" : "where it names this system, the start asks the quick check as before", r.stdout);
+    elsewhere ? "where main's manifest says the tests run on another system alone, the start names where they run and asks none here"
+      : system === here ? "where it names this system, the start asks the quick check as before" : "an unmatched backtick leaves the quick check here", r.stdout);
 }
 // (the start hook reads the row as the stop hook's testsElsewhere does, cell for cell, on each system uname names: a
 // stub uname ahead on the path, save on Windows, where Git Bash's own is read)
+// The starts above exercise reading and test systems together. Keep the real hook and pushes
+// for this comparison without asking the reader to walk main's tree for every cell (#3445).
+git(project, "mv", "core/scripts/reading.mjs", "core/scripts/reading.saved");
 const unames = process.platform === "win32" ? [[null, "win32"]] : [["Linux", "linux"], ["Darwin", "darwin"], ["MINGW64_NT-10.0", "win32"], ["FreeBSD", "freebsd"]];
 const stub = path.join(tmp, "stub");
 fs.mkdirSync(stub);
@@ -166,6 +172,7 @@ for (const row of cells) {
   }
 }
 fs.writeFileSync(path.join(project, "core-manifest.md"), "# Core manifest\n");
+git(project, "mv", "core/scripts/reading.saved", "core/scripts/reading.mjs");
 git(project, "commit", "-q", "-am", "no row");
 git(project, "push", "-q", "origin", "main");
 // the starter kit's hooks for Kiro and Codex (tasks/tools.md), run from a folder inside the project, as those tools
@@ -197,7 +204,7 @@ for (const [f, t] of [["core-manifest.md", "# Core manifest\n"], [".codex/hooks.
 }
 git(taker, "add", "-A"); git(taker, "commit", "-q", "-m", "a project with scripts of its own"); git(taker, "update-ref", "refs/remotes/origin/main", "HEAD");
 const inTaker = cmd => { const { CLAUDE_PROJECT_DIR: _, ...rest } = env; return spawnSync("sh", ["-c", cmd], { input: "{}", encoding: "utf8", cwd: taker, env: rest }); };
-ok(ownHooks.every(c => !/TAKER-RAN/.test(`${inTaker(c).stdout}${inTaker(c).stderr}`)), "the core's own Kiro and Codex hooks run nothing in a project, which holds a manifest, though its hook files stand");
+ok(ownHooks.every(c => { const x = inTaker(c); return !/TAKER-RAN/.test(`${x.stdout}${x.stderr}`); }), "the core's own Kiro and Codex hooks run nothing in a project, which holds a manifest, though its hook files stand");
 fs.rmSync(path.join(taker, "core-manifest.md"));
 ok(/TAKER-RAN/.test(inTaker(ownHooks[0]).stderr), "and without the manifest the same hook runs main's script: the test bites");
 for (const [name, to] of [["kiro-hook.json.tmpl", ".kiro/hooks/work-saved.json"], ["codex-hooks.json.tmpl", ".codex/hooks.json"]]) {
