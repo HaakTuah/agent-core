@@ -40,6 +40,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DAY, grid, mergedPulls, repoOf, rulesFor } from "./core-cost.mjs";
+import { recordLogin } from "./guards.mjs";
 import { codexs } from "./review-codex.mjs";
 import { JOBS, broughtBy, codexFind, jobsNamed, perPull, reviewEvents, ruleOf, rulesNamed } from "./review-comments.mjs";
 import { checksLines, checksRead, runsReader } from "./review-checks.mjs";
@@ -225,22 +226,51 @@ export function print(repo, since, pulls, t, bug, twice = [], known = null, show
   return out.join("\n");
 }
 
-// All merges matter even with --since (foundTwice). The only other threads we read are the bugs we count.
-export function commentsOf(repo, all, issues, owner, read = pages) {
+// All merges matter even with --since (foundTwice). Keep the owner notes on bugs and any requested corrections.
+export function commentsOf(repo, all, issues, owner, read = pages, observe) {
   const pulls = new Set(all.map(m => m.number)), wanted = new Set([...pulls, ...issues.map(b => b.number)]);
   const issueComments = read(`repos/${repo}/issues/comments?sort=created&direction=asc`,
-    ".[] | {issue: (.issue_url | split(\"/\") | last | tonumber), created_at, at: .created_at, updated_at, login: .user.login, user: {login: .user.login, type: .user.type}, body} | @json",
-    c => (pulls.has(c.issue) && codexs(c)) || (wanted.has(c.issue) && String(c.login ?? "").toLowerCase() === owner.toLowerCase()) ? c : null);
+    ".[] | {id, issue: (.issue_url | split(\"/\") | last | tonumber), created_at, at: .created_at, updated_at, login: .user.login, user: {login: .user.login, type: .user.type}, body} | @json",
+    c => {
+      observe?.(c);
+      return (pulls.has(c.issue) && codexs(c)) || (wanted.has(c.issue) && String(c.login ?? "").toLowerCase() === owner.toLowerCase()) ? c : null;
+    });
   const inline = read(`repos/${repo}/pulls/comments?sort=created&direction=asc`,
     ".[] | {pull: (.pull_request_url | split(\"/\") | last | tonumber), in_reply_to_id, at: .created_at, commit_id, original_commit_id, user: {login: .user.login, type: .user.type}, body} | @json",
     c => pulls.has(c.pull) && codexFind(c) ? c : null);
   return { issueComments, inline };
 }
 
+const readable = body => typeof body === "string" && body.length <= 65_536;
+
+// Share the single comment scan. An unread correction listing must not become a clean history.
+export function reviewThreads(repo, all, issues, owner, withCorrections, read = pages) {
+  let correctionIssues = null;
+  if (withCorrections) {
+    try {
+      correctionIssues = read(`repos/${repo}/issues?state=all&labels=correction`,
+        ".[] | {number, comments, created_at, body, user: {login: .user.login}, labels: [.labels[].name], pull_request} | @json",
+        issue => issue.pull_request ? null : issue);
+    } catch { /* Keep the other measures and report correction coverage as unknown. */ }
+  }
+  // The host's total includes other authors. Check distinct IDs before dropping their comments.
+  const ids = new Map(correctionIssues?.map(i => [i.number, new Map()]));
+  const threads = commentsOf(repo, all, [...issues, ...correctionIssues ?? []], owner, read, c => {
+    const notes = ids.get(c.issue);
+    if (!notes) return;
+    if (!Number.isSafeInteger(c.id) || c.id <= 0 || !recordLogin(c.login) || !readable(c.body)
+        || notes.has(c.id) && notes.get(c.id) !== c.login) correctionIssues = null;
+    notes.set(c.id, c.login);
+  });
+  if (correctionIssues?.some(i => ids.get(i.number).size !== i.comments || !recordLogin(i.user?.login)
+      || !Array.isArray(i.labels) || !i.labels.includes("correction") || i.body !== null && !readable(i.body))) correctionIssues = null;
+  return { ...threads, correctionIssues };
+}
+
 // What the record reads, from the clone it is run in and from GitHub (gh): `all` the merged pull requests, `merged`
 // those from `since` on, the comments, the bugs filed from `since` on, `shown` the moment the rule on a review's files
 // reached the clone (shownSince), `of` what givenOf gives of a pull request, and `commitsOf` its commits (null where they cannot be read). `fail` is called with what went wrong.
-export function gather(since, by, fail) {
+export function gather(since, by, fail, withCorrections = false) {
   let rules;
   try { process.chdir(gitExec(["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim()); rules = rulesFor(repoOf()); } catch (e) { fail(`run it in a project that takes the core: ${e.message.split("\n")[0]}`); }
   let repo, all;
@@ -253,13 +283,13 @@ export function gather(since, by, fail) {
   const labelled = pages(`repos/${repo}/issues?state=all&labels=bug`,
     ".[] | {number, at: .created_at, login: .user.login, body, pull: (.pull_request != null)} | @json").filter(b => !b.pull); // (pull requests are taken out after paging, so that a page's length is still GitHub's own)
   const issues = labelled.filter(b => !since || b.at >= `${since}T00:00:00Z`);
-  let issueComments, inline;
-  try { ({ issueComments, inline } = commentsOf(repo, all, issues, owner)); } catch (e) { return fail(e.message); }
+  let issueComments, inline, correctionIssues;
+  try { ({ issueComments, inline, correctionIssues } = reviewThreads(repo, all, issues, owner, withCorrections)); } catch (e) { return fail(e.message); }
   const threads = Map.groupBy(issueComments, c => c.issue), finds = Map.groupBy(inline, c => c.pull);
   const shown = shownSince(all[0]?.sha), of = m => givenOf(m, threads.get(m.number) ?? [], finds.get(m.number) ?? [], owner, shown);
   const commitsOf = n => { try { return pages(`repos/${repo}/pulls/${n}/commits?`, ".[] | {sha, at: .commit.committer.date, parents: [.parents[] | {sha}]} | @json"); } catch { return null; } };
   const runsOf = runsReader(repo, pages);
-  return { repo, all, merged, owner, issueComments, inline, issues, labelled, shown, of, commitsOf, runsOf };
+  return { repo, all, merged, owner, issueComments, inline, issues, correctionIssues, labelled, shown, of, commitsOf, runsOf };
 }
 
 function main(args) {

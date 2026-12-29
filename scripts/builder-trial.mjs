@@ -12,7 +12,7 @@
 // kind and group it prints the pull requests and the mean, per pull request, of the findings its reviews raised
 // (blocking and other, of review-record.mjs's five; a pull request with a review that ran and whose count was not read
 // is left out of it), the blocking ones among them, its rounds of review, the bugs tied to it that reached `main` all
-// the same, and what it cost (core-cost.mjs, priced: only historical PR shares estimate answers, output
+// the same, linked post-merge correction records and what it cost (core-cost.mjs, priced: only historical PR shares estimate answers, output
 // and tokens carried in), each
 // over the pull requests it could be read for. Then, for each kind, on findings, rounds and bugs alone, whether the
 // first group comes out worse than the second: its mean above the other's by more than twice the standard error of
@@ -27,6 +27,8 @@
 import { DAY, grid, priced, reading, readings } from "./core-cost.mjs";
 import { FIVE, bugs, findingsOf, gather, perPull, reviewEvents } from "./review-record.mjs";
 import { roundsOf } from "./review-rounds.mjs";
+import { correctionEvidence } from "./usage-attempts.mjs";
+import { timeOf } from "./moment.mjs";
 import { started } from "./started.mjs";
 import { pages } from "./stand-in-record.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -37,7 +39,7 @@ export const SINCE = "2026-11-18", WANTED = 20;
 export const KINDS = ["bug fix", "tests"], BUILDERS = ["Sonnet", "Opus"];
 export const GROUPS = { model: ["Sonnet", "Opus"], effort: ["Sonnet at medium", "Sonnet at high"] };
 const MEASURES = [["findings", "findings"], ["blocking", "of them blocking"], ["rounds", "rounds"], ["bugs", "bugs that reached main"],
-  ["answers", "answers"], ["out", "output tokens"], ["into", "tokens carried in"]];
+  ["corrections", "linked corrections"], ["answers", "answers"], ["out", "output tokens"], ["into", "tokens carried in"]];
 const DECIDE = ["findings", "rounds", "bugs"]; // (#767, point 3; the cost is given beside them, and decides nothing)
 
 export const lines = body => String(body ?? "").replaceAll("\r", "").split("\n");
@@ -99,13 +101,40 @@ export function changedOf(numstat) {
 export const mean = ns => ns.length ? ns.reduce((s, n) => s + n, 0) / ns.length : null;
 const variance = ns => { const m = mean(ns); return ns.length > 1 ? ns.reduce((s, n) => s + (n - m) ** 2, 0) / (ns.length - 1) : null; };
 
-// Whether `sonnet`'s numbers come out worse (higher) than `opus`'s: "worse", by how much, where its mean is above
-// Opus's by more than twice the standard error of the difference, "no worse within noise" where not, "too few to
-// tell" where either has fewer than two.
-export function verdict(sonnet, opus) {
-  if (sonnet.length < 2 || opus.length < 2) return "too few to tell";
-  const diff = mean(sonnet) - mean(opus), se = Math.sqrt(variance(sonnet) / sonnet.length + variance(opus) / opus.length);
-  return diff > 2 * se && diff > 0 ? `worse, by ${diff.toFixed(2)} a pull request` : "no worse within noise";
+// No positive loss agreed (#2043). Keep #767's approximate two-standard-error band for independent PR means.
+// Its upper end must clear zero strictly. Identical samples (especially no observed rare events) prove no such gain.
+const MAX_LOSS = 0;
+export const METHOD = `Maximum acceptable quality loss: ${MAX_LOSS} per PR. Compare candidate minus control means ± twice the standard error (approximate, assumes independent comparable PRs). Harm if the lower end exceeds the margin. Require the upper end strictly below it and ${WANTED} or more observations each.`;
+
+export function interval(a, b) {
+  if (a.length < 2 || b.length < 2 || ![...a, ...b].every(n => Number.isFinite(n) && n >= 0)) return null;
+  const diff = mean(a) - mean(b), width = 2 * Math.sqrt(variance(a) / a.length + variance(b) / b.length);
+  return { diff, low: diff - width, high: diff + width };
+}
+
+const harm = diff => `worse, by ${diff.toFixed(2)} a pull request`;
+export function verdict(candidate, control) {
+  const band = interval(candidate, control);
+  if (!band) return "inconclusive (too few to tell)";
+  if (band.low > MAX_LOSS) return harm(band.diff);
+  if (band.high < MAX_LOSS && Math.min(candidate.length, control.length) >= WANTED) return "no worse";
+  return "inconclusive";
+}
+
+export const values = (ps, key) => ps.map(p => p[key]).filter(v => Number.isFinite(v) && v >= 0);
+
+// A subset can warn of harm, never establish a gain for the arm.
+export function compare(a, b, key, assess = verdict) {
+  const x = values(a, key), y = values(b, key), observed = assess(x, y);
+  if (!x.length || !y.length || x.length === a.length && y.length === b.length) return observed;
+  return observed.startsWith("worse") ? observed + " (partial evidence)" : "inconclusive (partial evidence)";
+}
+
+// Reproduce the settled readings of #767, never used to decide a new arm.
+function historical(a, b) {
+  const band = interval(a, b);
+  if (!band) return "too few to tell";
+  return band.low > 0 ? harm(band.diff) : "no worse within noise";
 }
 
 // The printout, from `pulls` as { number, kind, group, findings, blocking, rounds, bugs, answers, out, into } (a measure
@@ -114,7 +143,6 @@ export function print(repo, since, pulls, mode = "model") {
   const groups = GROUPS[mode], [first, second] = groups;
   const fmt = n => n === null ? "-" : Number.isInteger(n) ? String(n) : n.toFixed(1);
   const of = (kind, group) => pulls.filter(p => p.kind === kind && p.group === group);
-  const values = (ps, key) => ps.map(p => p[key]).filter(v => v !== null);
   // (the twenty the trial waits for: Sonnet's in the first, those of both efforts together in the second)
   const inTrial = p => groups.includes(p.group);
   const built = pulls.filter(p => mode === "effort" ? inTrial(p) : p.group === first), unmatched = pulls.filter(p => !inTrial(p));
@@ -123,8 +151,13 @@ export function print(repo, since, pulls, mode = "model") {
   out.push(grid([["", "pull requests", ...MEASURES.map(([, name]) => name)],
     ...KINDS.flatMap(kind => [first, second].map(group => { const ps = of(kind, group);
       return [`${kind}, ${group}`, String(ps.length), ...MEASURES.map(([key]) => { const v = values(ps, key); return v.length ? `${fmt(mean(v))} (${v.length})` : "-"; })]; }))]));
-  out.push("", `${first} against ${second}, kind by kind, on what decides the trial: a measure is worse where ${first}'s mean is above ${second}'s by more than twice the standard error of the difference.`);
-  for (const kind of KINDS) out.push(`- ${kind}: ${DECIDE.map(key => `${MEASURES.find(([k]) => k === key)[1]} ${verdict(values(of(kind, first), key), values(of(kind, second), key))}`).join("; ")}`);
+  out.push("", `Historical criterion of #767. ${first} against ${second}, kind by kind: a measure is worse where ${first}'s mean is above ${second}'s by more than twice the standard error of the difference.`);
+  for (const kind of KINDS) out.push(`- ${kind}: ${DECIDE.map(key => `${MEASURES.find(([k]) => k === key)[1]} ${historical(values(of(kind, first), key), values(of(kind, second), key))}`).join("; ")}`);
+  out.push("“No worse within noise” only meant harm was not detected. Linked corrections reflect the current reading. An unlinked correction leaves counts for earlier merges unknown. PR shares leave end-to-end cost unknown, so a new recommendation is inconclusive (#2043).", METHOD);
+  for (const kind of KINDS) {
+    const a = of(kind, first), b = of(kind, second);
+    out.push(`- Current test, ${kind}: ${[...DECIDE, "corrections"].map(key => `${key} ${compare(a, b, key)}`).join("; ")}`);
+  }
   if (unmatched.length) out.push("", `In neither group (${mode === "effort" ? `no match for ${first} or ${second}` : "no first line naming Sonnet or Opus, nor a valid PR share naming one alone"}): ${unmatched.map(p => `#${p.number}`).join(", ")}`);
   return out.join("\n");
 }
@@ -144,7 +177,7 @@ export const changedAt = m => changedOf(gitExec(["diff", "--numstat", "--no-rena
 export function measuresOf(m, read) {
   const reviews = perPull(...read.of(m)), commits = read.commitsOf(m.number), cost = read.took.get(m.number) ?? null;
   return { reviews, cost, findings: findingsOf(reviews), blocking: blockingOf(reviews), rounds: commits ? roundsOf(reviewEvents(...read.of(m)), commits).rounds : null,
-    bugs: read.tied.get(m.number) ?? 0, answers: cost?.answers ?? null, out: cost?.out ?? null, into: cost?.into ?? null };
+    bugs: read.tied.get(m.number) ?? 0, corrections: read.corrections?.get(m.number) ?? null, answers: cost?.answers ?? null, out: cost?.out ?? null, into: cost?.into ?? null };
 }
 
 // One merged pull request `m` as the trial reads it, or null where it is of neither kind.
@@ -155,13 +188,37 @@ function trialRow(m, mode, read) {
   return { number: m.number, kind, group: groupOf({ model: builderOf(body), effort: effortOf(body) }, mode), ...measures };
 }
 
+// Count the same linked post-merge records as the outcomes report, not raw comments.
+// An unread or disputed thread could belong to either group. No attribution is safer than a false zero.
+export function correctionCounts({ merged, correctionIssues, issueComments, owner }) {
+  if (!correctionIssues) return null;
+  const { records, invalidOrConflicting } = correctionEvidence(correctionIssues, issueComments, owner);
+  if (invalidOrConflicting) return null;
+  const when = new Map(merged.map(m => [m.number, timeOf(m.when)]));
+  const counts = new Map(merged.map(m => [m.number, when.get(m.number) === null ? null : 0]));
+  // The issue itself counts even without a kind. Only notes need a kind (outcomes.mjs).
+  let lastUnlinked = -Infinity;
+  for (const { pull, at } of records) {
+    const filed = timeOf(at);
+    if (pull === null) lastUnlinked = Math.max(lastUnlinked, filed ?? Infinity);
+    if (!when.has(pull) || counts.get(pull) === null) continue;
+    if (filed === null) counts.set(pull, null);
+    else if (filed > when.get(pull)) counts.set(pull, counts.get(pull) + 1);
+  }
+  // A missing link can affect any earlier merge, but none on or after that filing.
+  for (const [number, time] of when) if (time < lastUnlinked) counts.set(number, null);
+  return counts;
+}
+
 // What a trial reads of every merged pull request from --since on: gather's answer, the descriptions, what each took
 // (core-cost.mjs's priced), and the bugs labelled and those tied to each.
 export function readAll(since, by, fail) {
-  const g = gather(since, by, fail);
+  const g = gather(since, by, fail, true);
   const rows = pages(`repos/${g.repo}/pulls?state=all&sort=created&direction=desc`, ".[] | [.number, (.head.repo.full_name // \"\"), (.body // \"\")] | @json");
   const bodies = new Map(), pulls = readings(rows, g.repo, Math.min(...g.merged.map(m => m.number)));
-  return { ...g, bodies, took: priced(pulls, undefined, bodies),
+  const corrections = correctionCounts(g);
+  if (!corrections) console.warn("Linked corrections unknown. Check the correction listing and comment history for missing or conflicting records.");
+  return { ...g, bodies, corrections, took: priced(pulls, undefined, bodies),
     bugSet: new Set(g.labelled.map(b => b.number)), tied: bugs(g.issues, g.issueComments, new Map(g.merged.map(m => [m.number, m])), g.owner).byPull };
 }
 

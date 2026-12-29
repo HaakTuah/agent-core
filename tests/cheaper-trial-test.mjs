@@ -6,7 +6,7 @@
 //
 //   node tests/cheaper-trial-test.mjs
 import { setOf } from "../scripts/power.mjs";
-import { ARMS, EARLY, KEPT, REVIEWER_ARM, armGroupOf, armsPrint, boundOf, cheaperKind, dollarsOf, lowerOf, missedOf, plain, powerOf, reviewerOf, reviewsOf } from "../scripts/cheaper-trial.mjs";
+import { ARMS, EARLY, KEPT, REVIEWER_ARM, armCosts, armGroupOf, armsPrint, boundOf, builderRow, cheaperKind, dollarsOf, lowerOf, missedOf, plain, powerOf, reviewerOf, reviewerRow, reviewsOf as readReviews } from "../scripts/cheaper-trial.mjs";
 import { NO_COST } from "../scripts/pr-cost.mjs";
 import { reading } from "../scripts/core-cost.mjs";
 import { WANTED, builderOf, effortOf, familiesOf } from "../scripts/builder-trial.mjs";
@@ -82,7 +82,9 @@ ok(builderGroup("Sonnet at medium.\n\nFixes #5.", ARMS.tests) === "Sonnet at med
   "an explicit tuple can group a PR sharing no usage, and missing or conflicting declarations cannot");
 
 // the reviewer, and what the reviews cost
-const OWNER = "some-owner", by = (login, body) => ({ user: { login }, body });
+const OWNER = "some-owner", before = "2026-12-10T00:00:00Z", merged = "2026-12-11T00:00:00Z", later = "2026-12-12T00:00:00Z";
+const by = (login, body) => ({ user: { login }, body, created_at: before, updated_at: before });
+const reviewsOf = (comments, owner) => readReviews(comments, owner, merged);
 const line = n => `Session so far: ${n} answers (Sonnet); tokens in 1, cache written 2, cache read 3, out 4.`;
 const A = "a".repeat(40), B = "b".repeat(40);
 ok(reviewerOf("Code review: x\n\nReviewer: Sonnet at high.\nNo blocking finding.") === "Sonnet at high" && reviewerOf("**Reviewer: Opus at high.**") === "Opus at high"
@@ -94,6 +96,19 @@ const two = [by(OWNER, `Code review: of ${A}.\nReviewer: Sonnet at high.\nNo blo
 const isolated = reviewsOf([two[0], two[1], ...two.slice(4)], OWNER);
 ok(isolated.group === "Sonnet at high" && same(isolated.cost, { answers: 10, input: 1, written: 2, read: 3, out: 4, into: 6, families: "Sonnet" }),
   "one review session on one head gives an estimate, excluding design checks and other accounts");
+for (const [created_at, updated_at] of [[before, later], [before, merged], [later, later], [null, null], ["invalid", "invalid"]]) {
+  const uncertain = { ...two[1], created_at, updated_at };
+  const observation = reviewsOf([two[0], uncertain], OWNER);
+  ok(observation.group === isolated.group && observation.cost === null,
+    "edited, late or undated reviews cannot supply a price, even if the model remains legible");
+  ok(reviewsOf([uncertain], OWNER).group === null
+    && reviewsOf([two[0], { ...uncertain, body: uncertain.body.replace("Sonnet", "Opus") }], OWNER).group === isolated.group,
+    "an unverified review cannot create a cohort or displace a confirmed reviewer");
+}
+ok(readReviews([two[1]], OWNER, null).cost === null && readReviews([two[1]], OWNER).cost === null
+  && readReviews([two[1]], OWNER, before).cost?.answers === 10
+  && reviewsOf([{ ...two[0], updated_at: merged }, two[1]], OWNER).cost === null,
+  "review pricing requires a known merge cutoff and every relevant review as posted no later than that cutoff");
 const withHead = head => by(OWNER, two[1].body.replace(A, head));
 const formatted = by(OWNER, `\r\n  \r\n${withHead(A.toUpperCase()).body.replaceAll("\n", "\r\n")}\r\nBase: ${B}`);
 ok(same(reviewsOf([two[0], formatted], OWNER), isolated),
@@ -148,6 +163,27 @@ ok(reviewsOf([pricedPrimary, direct("other-reader", "Effects")], OWNER).cost ===
 
 ok(dollarsOf(took, "Mythos, Sonnet", prices, "high") === null, "an unpriced family cannot disappear from a mixed share");
 const stated = line(10) + line(3).replace("Session so far:", " This pull request:");
+// Exercise the CLI's rows with the merge and change evidence supplied locally.
+const merge = { number: 41, when: merged };
+function trialRows(comment) {
+  const share = stated.replaceAll("tokens in 1,", "tokens in 10,");
+  const read = { of: () => [[comment], [], OWNER], commitsOf: () => null, tied: new Map(),
+    bodies: new Map([[41, "Sonnet at medium.\n" + share]]), bugSet: new Set(),
+    corrections: new Map([[41, 2]]), took: new Map([[41, reading(share).own]]) };
+  return [builderRow(merge, read, prices, () => ({ tests: 1, all: 1 })), reviewerRow(merge, read, prices, () => true)];
+}
+const [build, review] = trialRows(two[1]);
+ok(build.group === "Sonnet at medium" && review.group === "Sonnet at high"
+  && build.corrections === 2 && review.corrections === 2 && build.bugs === 0 && review.bugs === 0
+  && build.dollars > review.dollars && build.dollars === review.counterpart && review.dollars > 0 && review.dollars === build.counterpart,
+  "both trial readers carry the same corrections and distinct role estimates through to the rows");
+const edited = trialRows({ ...two[1], updated_at: later });
+const after = trialRows({ ...two[1], created_at: later, updated_at: later });
+for (const [b, r] of [edited, after]) {
+  ok(r.group === null && r.dollars === null && r.unverified && r.counterpart === build.dollars
+    && b.counterpart === null && b.group === build.group && b.dollars === build.dollars,
+    "neither reader prices an edited or late review and it cannot assign the reviewer arm");
+}
 ok(builderGroup("Built at Medium.\n" + stated, ARMS.tests) === "Sonnet at medium"
   && builderGroup("Built this.\n" + stated, ARMS.tests) === null,
   "a validated historical PR share can still supply a model, never an unstated effort");
@@ -174,9 +210,13 @@ ok(missedOf({ codexCode: r(true, "yes", 2), codexSecurity: r(true, "no", 0) }) =
   "the blockers missed are Codex's blocking points; unread where Codex ran unread, or did not run");
 
 // whether the cost is lower, and the printout
-ok(lowerOf([1, 1.2, 0.9], [5, 5.5, 4.8]).startsWith("lower, by ") && lowerOf([5, 5.1], [5, 5.2]) === "not lower within noise"
-  && lowerOf([1], [5, 6]) === "too few to tell" && lowerOf([], []).startsWith("not priced"),
+ok(lowerOf([1, 1.2, 0.9], [5, 5.5, 4.8]).startsWith("lower, by ") && lowerOf([5, 5.1], [5, 5.2]) === "inconclusive"
+  && lowerOf([1], [5, 6]).startsWith("inconclusive") && lowerOf([], []).startsWith("not priced"),
   "a cost is lower where the cheaper's mean is below the dearer's by more than twice the standard error");
+ok([0.1, 0.3, 0.9].every(price => lowerOf(Array(20).fill(price), Array(40).fill(price)).startsWith("inconclusive"))
+  && lowerOf([0.1, 0.1], [0.1, 0.1]) === "inconclusive (equal observed means)"
+  && lowerOf([1, 1], [1.001, 1.001]) === "lower, by 0.0010 a pull request",
+  "roundoff cannot establish savings or a higher price and genuine sub-cent differences remain visible");
 const row = (n, kind, group, v) => ({ number: n, kind, group, missed: v, rounds: 1, bugs: 0, dollars: group.startsWith("Sonnet") ? 1 + n % 3 / 10 : 5 + n % 3 / 10 });
 const measures = [["missed", "blocking findings missed"], ["rounds", "rounds"], ["bugs", "bugs"], ["dollars", "dollars"]];
 const run = rows => armsPrint("Title.", rows, REVIEWER_ARM, measures, ["missed", "rounds", "bugs"], "missed");
@@ -185,32 +225,92 @@ ok(run([...many(3, "Sonnet at high", () => 0), ...many(3, "Opus at high", () => 
   "an arm with fewer than its twenty on either model runs on");
 ok(run([...many(EARLY, "Sonnet at high", i => i % 2 + 2), ...many(EARLY, "Opus at high", i => i % 2)]).includes("Stops early: its blocking findings missed read worse after 10"),
   "an arm whose cheaper model misses more after ten stops early");
-ok(run([...many(WANTED, "Sonnet at high", i => i % 2), ...many(WANTED, "Opus at high", i => i % 2)]).includes("Done: moves to Sonnet at high (#2463, point 4)."),
-  "an arm no worse within noise and lower in cost moves to the cheaper model");
+const tied = [...many(WANTED, "Sonnet at high", i => i % 2), ...many(WANTED, "Opus at high", i => i % 2)];
+const held = text => text.includes("Inconclusive:") && !text.includes("moves to") && !text.includes("Done:");
+ok(held(run(tied)) && run(tied).includes("blocking findings missed inconclusive"),
+  "a cheaper model with the same noisy observations has not shown quality");
+ok(held(run(tied.map(p => ({ ...p, missed: 0 })))), "even all-zero counts cannot rule out rare losses");
 const dear = rows => rows.map(p => ({ ...p, dollars: 5 + p.number % 3 / 10 }));
-ok(run(dear([...many(WANTED, "Sonnet at high", i => i % 2), ...many(WANTED, "Opus at high", i => i % 2)])).includes("Done: stays on Opus at high, its cost not lower."),
-  "an arm whose cost is not lower stays on the dearer model");
+ok(held(run(dear(tied))) && run(dear(tied)).includes("cost inconclusive"),
+  "unproven savings do not establish a cost tie or inferiority");
 const bounded = rows => dear(rows).map(p => ({ ...p, bound: p.number === 3 }));
-ok(run(bounded([...many(WANTED, "Sonnet at high", i => i % 2), ...many(WANTED, "Opus at high", i => i % 2)])).includes("Undecided: its cost not lower on the bounds of lines naming two families")
+ok(held(run(bounded(tied))) && run(bounded(tied)).includes("price bounds")
   && boundOf("Opus, Sonnet") && !boundOf("Sonnet") && !boundOf(""),
   "an arm whose cost reads not lower where a line of two families was priced at a bound is undecided, never said to stay");
 const crossed = (cheap, dearer) => run([
   ...many(WANTED, "Sonnet at high", () => 0).map(p => ({ ...p, dollars: cheap, bound: cheap === mixedPrice("high") })),
   ...many(WANTED, "Opus at high", () => 0).map(p => ({ ...p, dollars: dearer, bound: dearer === mixedPrice("low") })),
 ]);
-ok(crossed(mixedPrice("high"), 5.5).includes("Undecided: its cost not lower")
-  && crossed(3.5, mixedPrice("low")).includes("Undecided: its cost not lower"),
+ok(held(crossed(mixedPrice("high"), 5.5))
+  && held(crossed(3.5, mixedPrice("low"))),
   "crossing rates cannot decide a switch where the cheaper group's upper or dearer group's lower bound overlaps the other price");
-ok(run([...many(WANTED, "Sonnet at high", () => null), ...many(WANTED, "Opus at high", () => null)]).includes("Undecided: blocking findings missed too few to tell"),
+ok(run([...many(WANTED, "Sonnet at high", () => null), ...many(WANTED, "Opus at high", () => null)]).includes("blocking findings missed inconclusive (too few to tell)"),
   "an arm with a measure too few to tell never moves, whatever its cost");
 const unpriced = rows => rows.map(p => ({ ...p, dollars: null }));
 const noPrices = run(unpriced([...many(WANTED, "Sonnet at high", i => i % 2), ...many(WANTED, "Opus at high", i => i % 2)]));
-ok(noPrices.includes("blocking findings missed no worse within noise") && noPrices.includes("Undecided: its cost not priced"),
+ok(noPrices.includes("blocking findings missed inconclusive") && held(noPrices) && noPrices.includes("cost not priced"),
   "quality evidence remains available when missing cost leaves the switch undecided");
 ok(run(unpriced([...many(EARLY, "Sonnet at high", () => 2), ...many(EARLY, "Opus at high", () => 0)]))
   .includes("Stops early: its blocking findings missed read worse after 10"), "a quality regression still stops an unpriced arm early");
 ok(run([row(7, "reviews", "Sonnet at high", 0), { ...row(8, "reviews", "Sonnet at high", 0), group: null }]).includes("In neither group (no unambiguous model and effort match): #8"),
   "a pull request in neither group is named");
+
+// Every arm must clear every measure on the same merged PRs. Include old callers that know only role costs.
+for (const [kind, arm] of Object.entries({ ...ARMS, ...REVIEWER_ARM })) {
+  const review = kind === "reviews", early = review ? "missed" : "blocking";
+  const quality = review ? ["missed", "rounds", "bugs"] : ["findings", "blocking", "rounds", "bugs"];
+  const report = (pulls, proof = new Map()) => armsPrint("Trial", pulls, { [kind]: arm },
+    [...quality, "dollars"].map(key => [key, key]), quality, early, proof);
+  const rows = arm.flatMap((group, side) => Array.from({ length: WANTED }, (_, i) => {
+    const loss = Number(side && i < 8);
+    return { number: side * 100 + i + 1, kind, group, findings: loss, blocking: loss, missed: loss, rounds: 1 + loss,
+      bugs: loss, corrections: loss, ...armCosts({ ...mixed, out: 0, families: group },
+        { ...mixed, out: 0, families: "Haiku" }, prices), total: 8 + 2 * side };
+  }));
+  const reconciled = (pulls, override = {}) => report(pulls, new Map(pulls.map(p => [p.number, { complete: true, disjoint: true,
+    additionalDollars: p.total == null ? null : p.total - p.dollars - p.counterpart, ...override }])));
+  const change = (key, edit) => reconciled(rows.map((p, i) => ({ ...p, [key]: edit(i % WANTED, p.group === arm[0], p[key]) })));
+  ok(held(reconciled([...rows, rows[0]])) && held(change("bound", () => true)),
+    `${kind} rejects repeated PRs and ambiguous price bounds even with otherwise favourable evidence`);
+  ok(held(report(rows)), `${kind} does not take a reported total as proof of complete, disjoint costs`);
+  ok(held(reconciled(rows, { complete: false })) && held(reconciled(rows, { disjoint: false }))
+    && held(reconciled(rows, { additionalDollars: -1 })) && held(change("counterpart", () => null)),
+    `${kind} rejects incomplete, overlapping or invalid expense evidence`);
+  ok(reconciled(rows).includes(`Done: moves to ${arm[0]} (#2463, point 4).`), `${kind} can move on affirmative quality and cost evidence`);
+  if (review) {
+    ok(held(reconciled([...rows, edited[1]])) && held(reconciled([...rows, after[1]])),
+      "leaving an unverified reviewer out of both groups cannot turn incomplete coverage into a switch");
+    ok(reconciled([...rows.map(p => ({ ...p, missed: Number(p.group === arm[0]) })), after[1]]).includes("Stops early:"),
+      "an unverified reviewer cannot suppress an early stop on confirmed misses");
+  }
+  for (const key of [...quality, "corrections", "dollars", "total"]) {
+    ok(held(change(key, (i, cheap, value) => i === 0 && cheap ? null : value))
+      && held(change(key, (i, cheap, value) => i === 1 && !cheap ? null : value)),
+      `${kind} cannot move with missing ${key} on either side`);
+    ok(held(change(key, () => key === "total" ? 7 : 1)), `${kind} needs affirmative evidence on ${key}, even with a constant tie`);
+  }
+  const partial = rows.map((p, i) => {
+    const pair = Math.floor(i % WANTED / 2);
+    const measured = Object.fromEntries([...quality, "corrections"].map((key, j) => [key, pair === j ? p[key] : null]));
+    return { ...p, ...measured, dollars: pair === 5 ? p.dollars : null, total: pair === 5 ? p.total : null };
+  });
+  ok(held(reconciled(partial)) && reconciled(partial).includes("end-to-end cost inconclusive (partial evidence)"), `${kind} cannot switch on disjoint pairs of observations`);
+  ok(held(change(early, (i, cheap) => cheap && i === 0 ? 8 : 0)) &&
+    change(early, (i, cheap) => Number(cheap && i < 8)).includes("Stops early:"),
+    `${kind} distinguishes concentrated and distributed harm of the same size`);
+  const warning = observed => change(early, (i, cheap) => i < observed ? Number(cheap) : null);
+  ok(held(warning(EARLY - 1)) && warning(EARLY - 1).includes("worse, by 1.00 a pull request (partial evidence)")
+    && warning(EARLY).includes("Stops early:"), `${kind} keeps early harm warnings distinct from a stop after ten observations`);
+  ok(change("corrections", (_, cheap) => Number(cheap)).includes(`stays on ${arm[1]}, worse on corrections`),
+    `${kind} counts post-merge corrections independently of bugs`);
+  for (const key of ["dollars", "total"]) {
+    ok(held(change(key, (i, cheap) => (key === "total" ? 7 : 3) + Number(!cheap && !i)))
+      && change(key, (_, cheap) => (key === "total" ? 7 : 3) + Number(cheap)).includes(`stays on ${arm[1]}`),
+      `${kind} separates ambiguous from higher ${key} costs`);
+  }
+  ok(held(reconciled(rows.map(p => ({ ...p, total: undefined, corrections: undefined })))),
+    `${kind} refuses a switch on older observations alone`);
+}
 
 console.log(`\n${count - failed} of ${count} passed`);
 if (failed) process.exit(1);
