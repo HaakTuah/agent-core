@@ -108,23 +108,25 @@ export function systemOf({ systems, owners = pathOwners(systems) }, file) {
   return null;
 }
 
-function checkEntrance(name, systems, owners, at, historical) {
+export const ENTRANCE_MEND = 'name a file owned by this system as its "entrance" or correct the "paths". Use exact files or folders ending in /. The longest match wins, the first system on a tie';
+
+function checkEntrance(name, systems, owners, at, conflicts) {
   const { entrance, paths } = systems[name];
   if (entrance === undefined) return;
   const owner = systemOf({ systems, owners }, entrance);
   if (owner === name) return;
-  // A repair must still be compared with the limits, baseline and tests the old reader accepted.
-  if (historical && paths.some(p => entrance.startsWith(p))) return;
   const why = owner === null ? "outside all system paths" : `owned by "${owner}"`;
-  refuse(`the system "${name}" in ${at} names an "entrance" ${why}`,
-    'name a file owned by this system as its "entrance" or correct the "paths". Use exact files or folders ending in /. The longest match wins, the first system on a tie');
+  const what = `the system "${name}" names an "entrance" ${entrance} ${why}`;
+  // Only the old prefix test can leave debt. No other invalid declaration ever counted.
+  if (!conflicts || !paths.some(p => entrance.startsWith(p))) refuse(`${at}: ${what}`, ENTRANCE_MEND);
+  conflicts.set(`entrance: ${entrance} -> ${JSON.stringify([name, owner])}`, what);
 }
 
 // Check relationships only after every system's own paths have been validated.
 function readTogether(systems, at, historical) {
-  const wrapped = new Map(), owners = pathOwners(systems);
+  const wrapped = new Map(), owners = pathOwners(systems), conflicts = new Map();
   for (const [name, s] of Object.entries(systems)) {
-    checkEntrance(name, systems, owners, at, historical);
+    checkEntrance(name, systems, owners, at, historical ? conflicts : null);
     const out = s.domain === "rules" ? (s.uses ?? []).find(u => OUTWARD.includes(systems[u].domain)) : undefined;
     if (out !== undefined) refuse(`the system "${name}" in ${at}, of the rules, declares that it uses "${out}", of the domain ${systems[out].domain}`, `take "${out}" out of its "uses": the rules use nothing outward (the display, input, the network, storage, a platform), and what they need of it is passed in; the imports that stand are listed in the baseline`);
     for (const p of s.wraps ?? []) {
@@ -134,7 +136,7 @@ function readTogether(systems, at, historical) {
   }
   const round = cycles(new Map(Object.entries(systems).map(([n, s]) => [n, new Set(s.uses ?? [])])))[0];
   if (round) refuse(`the systems ${round.map(n => `"${n}"`).join(", ")} in ${at} declare that they use one another in a circle`, "take one direction out of their \"uses\": dependencies point one way, and the imports that stand the other way are listed in the baseline");
-  return { wrapped, owners };
+  return { wrapped, owners, conflicts };
 }
 
 // Where ajv is not installed the config's shape went unchecked, as readShape says: said as a warning, and the check
@@ -153,13 +155,16 @@ export function parseConfig(text, at = KIT) {
   return configOf(configData(text, at), at);
 }
 
-export function parseBaseConfig(text, at) {
+// Readers of marks, file lists and other independent fields must also work during an upgrade.
+// The shape command checks every recorded conflict against the project's own earlier declaration.
+export function parseFields(text, at = KIT) {
   return baseConfigOf(configData(text, at), at);
 }
+export { parseFields as parseBaseConfig };
 
 // The advisory reader applies the input depth bound before sharing the shape check's interpretation.
 export const configOf = (c, at = KIT) => readConfig(c, at, false);
-export const baseConfigOf = (c, at) => readConfig(c, at, true);
+export const baseConfigOf = (c, at = KIT) => readConfig(c, at, true);
 
 function readConfig(c, at, historical) {
   if (!isObject(c)) refuse(`${at} is not a JSON object`, KIT_FORM);

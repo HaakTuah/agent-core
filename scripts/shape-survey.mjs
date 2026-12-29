@@ -6,7 +6,7 @@ import { append, CODE, cycles, lyingUnder, nameTree, resolve } from "./code-shap
 import path from "node:path";
 import { BUILTIN, isObject, systemOf } from "./shape-config.mjs";
 import { index, isCode, linked, REACH, reachRuns, reading, shared } from "./shape-readers.mjs";
-import { fileOf, pastLimit } from "./shape-baseline.mjs";
+import { fileOf, groupOf, pastLimit } from "./shape-baseline.mjs";
 import { skipOf } from "./weakened.mjs";
 import { NOT_RUN } from "./not-run.mjs";
 
@@ -376,6 +376,7 @@ export function survey(texts, config, tests = new Set(), watch = null) {
   const idx = index(readings, texts), js = manifests(texts);
   const ctx = { config, tests, texts, unsure: new Set(), files: new Set(Object.keys(texts)), idx, packages: js.packages, ships: new Set([...js.ships, ...idx.ships]), declared: new Set([...js.declared, ...idx.declared]),
     quiet: new Set(), slots: [], long: new Map(), entries: new Map(), graph: new Map(), reach: new Map(), usedBy: new Map(), unnamed: [], read, readers: new Map(), scripts: new Map(), reached: new Map() };
+  for (const id of config.conflicts?.keys() ?? []) ctx.entries.set(id, { ...groupOf(id), n: true });
   for (const [file, r] of readings) timed(file, () => oneFile(ctx, file, r, watch));
   reachEntries(ctx);
   sharedSpace(ctx);

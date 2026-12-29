@@ -12,7 +12,7 @@ import { ownText, readOwn } from "./own-read.mjs";
 import { leadsOut } from "./guards.mjs";
 import { andHidden } from "./hidden.mjs";
 import { links, reached } from "./select-reach.mjs";
-import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
+import { notLinked, parseFields, standing, survey, where } from "./shape.mjs";
 import { BOUND, gitPaths } from "./shape-files.mjs";
 import { refuse } from "./strength-report.mjs";
 import { addWorktree, removeOwnedScratch, removeWorktree } from "./remove-worktree.mjs";
@@ -235,7 +235,7 @@ export function projectOf() {
   const rules = ownText(path.join(".", "core-manifest.md")) ?? andHidden(".", "AGENTS.md", ownText(path.join(".", "AGENTS.md")), ownText);
   const configAt = where(rules);
   try { notLinked(configAt); } catch (e) { refuse(String(e.message).split(". Mend: ")[0], "make the shape check's config a plain file of the project's own"); }
-  const config = parseConfig(readOwn(configAt), configAt);
+  const config = parseFields(readOwn(configAt), configAt);
   const { texts, tests } = standing(config);
   const code = Object.keys(texts).filter(f => !tests.has(f) && !f.endsWith("package.json"));
   return { config, texts, tests, code, testTexts: Object.fromEntries([...tests].filter(t => t in texts).map(t => [t, texts[t]])) };

@@ -7,7 +7,7 @@ import { align, available, claims, fileOf, groupOf, NUMBERS, parseBaseline, read
 import { LARGEST, MOST_NODES } from "./tree-walk.mjs";
 import { survey, unfollowed } from "./shape-survey.mjs";
 import { append } from "./code-shape.mjs";
-import { isObject, MARKS, parseBaseConfig } from "./shape-config.mjs";
+import { ENTRANCE_MEND, isObject, MARKS, parseBaseConfig } from "./shape-config.mjs";
 import { tolerant } from "./shape-files.mjs";
 import { applicableReaders, READERS, unreachedReaders, WHOLE_ON_PARSER } from "./shape-readers.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -22,11 +22,14 @@ const some = (ids, entries) => ids.slice(0, 20).map(id => `  ${show(id, entries.
 // What a new breach of each kind is, and its mend, in words a session acts on with no rule file open.
 const matches = (n, what, total = "") => `${plural(n, "test file")}${total} ${n === 1 ? "matches" : "match"} a ${what} name or import`;
 const SAID = {
+  entrance: () => ["a system names an entrance it does not own", ENTRANCE_MEND],
   function: (n, c) => [`${plural(n, "function passes", "functions pass")} a mark (${c.marks.depth} blocks deep, ${c.marks.branches} branch points) that stood under it before, or ${n === 1 ? "grows" : "grow"} past what the baseline lists`,
     "split each by what it does into functions within the depth and branching limits, its tests proving that it behaves as before"],
   crossing: n => [`${plural(n, "import crosses", "imports cross")} from one system into another that it does not declare it uses`,
     "take what is needed through a system this one may use, or have it passed in; where the dependency is meant, name the other system under this one's \"uses\" in the config (the rules use nothing outward, and no two systems use each other)"],
-  inside: n => [`${plural(n, "import reaches", "imports reach")} inside a system, past its entrance`, "import from the system's entrance, the file its \"entrance\" names in the config, and add there what the system is to offer"],
+  inside: (n, c) => [`${plural(n, "import reaches", "imports reach")} inside a system, past its entrance`, c.conflicts?.size
+    ? "correct the conflicting entrance declaration first, then import through the entrance owned by the system"
+    : "import from the system's entrance, the file its \"entrance\" names in the config, and add there what the system is to offer"],
   cycle: n => [`${plural(n, "import lies", "imports lie")} on a cycle between files that did not stand before`, "turn one import of the cycle round: move what both files need into a file that imports neither, or pass it in"],
   platform: n => [`${plural(n, "import binds", "imports bind")} code to one platform outside the system declared for that`, "move the code that needs it into the system of the domain \"platform\", and have the rest call what that system offers, so that the rest builds and tests wherever the project's checks run"],
   package: n => [`${plural(n, "import takes", "imports take")} a package the project ships with outside the one system that wraps it`, "import it in one system alone, named under that system's \"wraps\" in the config, and have the others use what that system offers"],
@@ -44,8 +47,9 @@ const SAID = {
     "call the code the process would run from the test itself, beneath the process; only where starting it is what the test guards (a command's own line, its exit code, what it prints), list the entry in the baseline with that reason under \"grown\", by its id, and in the pull request"],
   "not run": n => [`${plural(n, "test skips", "tests skip")} a case or ${n === 1 ? "says" : "say"} "not run:", so ${n === 1 ? "it" : "they"} may not run, where no test of ${n === 1 ? "its" : "their"} file did before`,
     "make the test run, or fail where it cannot find what it needs (what tasks/test-writing.md, \"A test that did not run is counted as not run\", lists), never pass; only where it cannot run everywhere, list the entry in the baseline with that reason under \"grown\" (what it needs), by its id, and in the pull request"],
-  input: () => ["code reads raw input outside the system's entrance",
-    "move each read and the check of its result to the entrance shown, then pass the checked data in"],
+  input: (_n, c) => ["code reads raw input outside the system's entrance", c.conflicts?.size
+    ? "correct the conflicting entrance declaration first, then move each read and its validation to the entrance owned by its system"
+    : "move each read and the check of its result to the entrance shown, then pass the checked data in"],
   clock: n => [`${plural(n, "file", "files")} of the rules ${n === 1 ? "reads" : "read"} the clock or ${n === 1 ? "makes" : "make"} randomness of ${n === 1 ? "its" : "their"} own`, "pass the time and the source of randomness in as arguments, so that the same input gives the same result"],
 };
 
@@ -270,8 +274,13 @@ export function verdict({ config, at, self, found, baselineText, base, previous 
   // parser, the imports, cycles and clock of JavaScript, and a file new to the baseline, are held as ever; of a file the
   // parser reads whole (C#'s and Python's), each entry is so: #654, point 4; #530, item 6)
   const reads = new Set(baseline.reads), skipped = unreachedReaders();
-  const wholly = id => { const r = found.readers.get(fileOf(id)); return skipped.includes(r) && (WHOLE_ON_PARSER.includes(r) || groupOf(id).kind === "input"); };
-  const unread = id => { const r = readerOf(id, found.readers); return r !== null && (!reads.has(r) || (skipped.includes(r) && groupOf(id).kind === "function") || wholly(id)); };
+  const wholly = id => { const r = found.readers.get(fileOf(id)); return !id.startsWith("entrance: ") && skipped.includes(r) && (WHOLE_ON_PARSER.includes(r) || groupOf(id).kind === "input"); };
+  const unread = id => {
+    // The command has already compared the declaration itself. Until its first listing the base counts.
+    if (id.startsWith("entrance: ")) return !baseline.listed.has(id) && !told?.then?.listed.has(id);
+    const r = readerOf(id, found.readers);
+    return r !== null && (!reads.has(r) || (skipped.includes(r) && groupOf(id).kind === "function") || wholly(id));
+  };
   const kept = id => !current.has(id) && ((skipped.includes(readerOf(id, found.readers)) && ["function", "lost"].includes(groupOf(id).kind)) || wholly(id));
   const gone = id => !current.has(id) && !unread(id) && !kept(id);
   // (against the base, a listed entry covers what the base's code still holds of it, wherever it stands now: #750, point 5)

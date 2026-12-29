@@ -14,7 +14,7 @@ import { leadsOut } from "./guards.mjs";
 import { leadsAlone, splitReferences } from "./leads-alone.mjs";
 import { OWN as OWN_HOLDERS } from "./holders-own.mjs";
 import { READ_MOST } from "./own-files.mjs";
-import { parseConfig, where as shapeAt } from "./shape.mjs";
+import { parseFields, where as shapeAt } from "./shape.mjs";
 import { copiesConfig, marksConfig } from "./check-configs.mjs";
 import { NOTED } from "./copies-kit.mjs";
 import { atCopy } from "./core-path.mjs";
@@ -156,7 +156,7 @@ export function writeShape(p, busy) {
     text = coreText("setup/template/shape.json.tmpl");
   }
   let config;
-  try { config = parseConfig(text, at); } catch (e) { throw new Unwritten(`the shape check cannot read \`${shown(at)}\` (${plain(String(e.message).split(". Mend: ")[0], p.root)})`); }
+  try { config = parseFields(text, at); } catch (e) { throw new Unwritten(`the shape check cannot read \`${shown(at)}\` (${plain(String(e.message).split(". Mend: ")[0], p.root)})`); }
   writable(p, config.baseline, busy);
   if (p.read(at) === null) { put(p, at, text); wrote.push(at); }
   try {

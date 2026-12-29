@@ -4,7 +4,7 @@
 // (.github/workflows/tests.yml).
 //
 //   node tests/shape-config-test.mjs
-import { LONG, MARKS, parseConfig, survey, verdict, where } from "../scripts/shape.mjs";
+import { LONG, MARKS, parseConfig, parseFields, survey, verdict, where } from "../scripts/shape.mjs";
 import { hurry } from "../scripts/hurry.mjs";
 import { systemOf } from "../scripts/shape-survey.mjs";
 import { testConfig } from "../scripts/weakened.mjs";
@@ -76,6 +76,12 @@ for (const paths of [[api, detail], ["src/rules/"]]) {
   ]), `imports through ${api} pass, internal and undeclared imports still fail for ${paths}`, ids(found));
   ok(mended(reason) && reason.includes('"rules"') && reason.includes('"entrance"') && reason.includes('"other"'),
     `the config refuses the other system's file as the rules entrance for ${paths}`, reason);
+  const old = shape(extra), legacy = parseFields(old);
+  const conflicts = survey(files, legacy, new Set(), hurry({ files: new Set(Object.keys(files)), now: () => 0 }));
+  const base = { name: "main", config: old, baseline: lostBaseline, standing: () => ({ texts: {} }) };
+  const { fail } = verdict({ config: legacy, found: conflicts, baselineText: lostBaseline, base });
+  ok(fail.some(f => f.kind === "crossing") && fail.some(f => f.kind === "inside" && f[0].includes("correct the conflicting entrance")) &&
+    !fail.some(f => f.kind === "entrance"), `existing debt never hides an import or directs it to the other owner for ${paths}`, fail.flat());
 }
 for (const entrance of [extra, api + "/index.js", "src/rules/../index.js"]) {
   ok(mended(refused(config(two({ paths: [api], entrance }, {})))), `a file owns only its exact name, rejecting ${entrance}`);
