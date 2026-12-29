@@ -101,16 +101,20 @@ function show(items) {
   return items.slice(0, SHOWN).join(", ") + (extra > 0 ? " and " + extra + " more" : "");
 }
 
+function pullMarkers(body, target) {
+  const markers = [];
+  if (parts(body).has(target)) markers.push("partial words");
+  if (closes(body).includes("#" + target)) markers.push("closing words");
+  if (handedOff(body)) markers.push("hand-off marker");
+  return markers;
+}
+
 function discussion(rows, n, target, mentions) {
   const head = rows.find(r => r.n === n && r.kind);
   const notes = rows.filter(r => r.n === n && r.id);
   const flags = [head ? head.kind + " " + head.state : "record not supplied"];
   if (head && mentions.has(head)) flags.push("mention");
-  if (head?.kind === "PR") {
-    if (parts(head.body).has(target)) flags.push("partial words");
-    if (closes(head.body).includes("#" + target)) flags.push("closing words");
-    if (handedOff(head.body)) flags.push("hand-off marker");
-  }
+  if (head?.kind === "PR") flags.push(...pullMarkers(head.body, target));
   const expected = head?.comments;
   if (notes.length || expected !== 0) {
     const mismatch = expected !== undefined && expected !== notes.length;
