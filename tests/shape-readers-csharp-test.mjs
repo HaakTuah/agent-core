@@ -357,7 +357,8 @@ const heldOutByHand = [
   "(anonymous):183:3:0:1",
   "Dispose:216:1:0:0",
 ];
-ok(same(shown(readCsharp(heldOutCs).functions), heldOutByHand), "C#, held out: each function as a fresh session counted it by hand (22 functions, 153 lines, 26 branches)", shown(readCsharp(heldOutCs).functions));
+const heldFns = shown(readCsharp(heldOutCs).functions);
+ok(same(heldFns, heldOutByHand), "C#, held out: each function as a fresh session counted it by hand (22 functions, 153 lines, 26 branches)", heldFns);
 // What the lexer misread, by its own definition, and the parser reads as the definition says: a choice with no spaces,
 // a goto case (no case), a lambda in a switch expression's arm (no arm), the operator >>>, a property pattern (no
 // function), a choice in a raw string's hole.
@@ -387,16 +388,23 @@ const misread = String.raw`class Q {
   }
 }
 `;
-ok(same(shown(readCsharp(misread).functions), ["A:2:4:0:1", "B:6:3:1:2", "C:9:3:1:1", "D:12:3:0:2", "operator:15:1:0:0", "E:16:3:0:0", "F:19:3:0:1", "G:22:3:1:2"]),
-  "C#: what the lexer misread is read as the definition says", shown(readCsharp(misread).functions));
+const misreadFns = shown(readCsharp(misread).functions);
+ok(same(misreadFns, ["A:2:4:0:1", "B:6:3:1:2", "C:9:3:1:1", "D:12:3:0:2", "operator:15:1:0:0", "E:16:3:0:0", "F:19:3:0:1", "G:22:3:1:2"]),
+  "C#: what the lexer misread is read as the definition says", misreadFns);
 // C# 14's extension blocks: no function themselves, their members read; the generic form too.
 const extension = "static class P\n{\n    extension<T>(IEnumerable<T> s) where T : class\n    {\n        public static int X { get { return 1; } }\n        public int Y() { if (a) { } return 2; }\n    }\n    extension(char c)\n    {\n        public bool Z(int n) { return n > 0 && c != 'x'; }\n    }\n}\n";
-ok(same(shown(readCsharp(extension).functions), ["get:5:1:0:0", "Y:6:1:1:1", "Z:10:1:0:1"]), "C#: an extension block of C# 14 is no function, and its members are read", shown(readCsharp(extension).functions));
+const extensionFns = shown(readCsharp(extension).functions);
+ok(same(extensionFns, ["get:5:1:0:0", "Y:6:1:1:1", "Z:10:1:0:1"]), "C#: an extension block of C# 14 is no function, and its members are read", extensionFns);
 // What stands outside a function's body is read where the function stands, as the lexer read it: a lambda passed to
 // : this(...) is a function of its own, opening before the constructor's body; a default's choice counts for the
 // function around the local function.
 const outside = "class C {\n  public C() : this(() => {\n    if (a) { if (b) {} }\n  }) {}\n  void L() { int F(int x = a ? 1 : 2) { return x; } }\n}\n";
-ok(same(shown(readCsharp(outside).functions), ["(anonymous):2:3:2:2", "C:4:1:0:0", "L:5:1:0:1", "F:5:1:0:0"]), "C#: a lambda in a constructor's initializer is a function, and what stands outside a body counts where its function stands", shown(readCsharp(outside).functions));
+const outsideFns = shown(readCsharp(outside).functions);
+ok(same(outsideFns, ["(anonymous):2:3:2:2", "C:4:1:0:0", "L:5:1:0:1", "F:5:1:0:0"]), "C#: a lambda in a constructor's initializer is a function, and what stands outside a body counts where its function stands", outsideFns);
+// The walk visits the constructor body before its initializer. Both lambdas still see their own assignment.
+const lambdas = readCsharp("class C { C() : this(first = /* before */ async x => { }) { var second = () => { }; } }");
+ok(same(shown(lambdas.functions), ["first:1:1:0:0", "C:1:1:0:0", "second:1:1:0:0"]),
+  "C#: a lambda visited out of order still takes its name across comments and async", shown(lambdas.functions));
 // A file the grammar cannot read whole has no functions told: a method that holds a statement the grammar cannot read
 // (here one cut short, which no grammar reads; C# newer than the grammar fails the same way, as C# 14's null-conditional
 // assignment did before 0.24.0), reads as no method at all, so the file is lost, counted and said
@@ -417,22 +425,36 @@ ok(csRejected && same(csBelow, ["M:1:1:0:0"]),
   "C#: a file within the largest size whose tree holds more nodes than the most a reader walks is lost unread, and one under it is read whole", csRejected ? JSON.stringify(csBelow) : "the larger tree did not meet the rejection check");
 // A reader of the test's own, run in the parser's thread as any reader is (inParser): the thread's id, a fault of the
 // parser's WebAssembly thrown as the parser's own would be, and the text csharp-text.mjs gives the parser for a file.
-const own = `data:text/javascript,${encodeURIComponent(`import { threadId } from "node:worker_threads"; import { asIdentifiers } from ${JSON.stringify(new URL("../scripts/csharp-text.mjs", import.meta.url).href)};
+const own = `data:text/javascript,${encodeURIComponent(`import { threadId } from "node:worker_threads"; import { asIdentifiers, preprocessor } from ${JSON.stringify(new URL("../scripts/csharp-text.mjs", import.meta.url).href)};
 export const thread = () => threadId;
+export function directives(parse, src) {
+  const tree = parse("csharp", src);
+  let walks = 0;
+  try {
+    const lines = preprocessor(src, { walk() { walks++; return tree.rootNode.walk(); } });
+    return [walks, ...lines];
+  } finally { tree.delete(); }
+}
 export const fault = () => { throw new WebAssembly.RuntimeError("a fault the test drives"); };
 export const kept = (parse, src) => { const tree = parse("csharp", src); try { return asIdentifiers(src, tree.rootNode); } finally { tree.delete(); } };`)}`;
+// Look up strings and comments only where the first non-space on a line could be a directive.
+const directives = ["class C {}", 'class C { string s = "#"; }', '/*\n#hidden\n*/\n  #if A\n#endif']
+  .map(src => inParser(own, "directives", src));
+ok(same(directives, [[0], [0], [1, 3, 4]]), "C#: only a possible directive needs the walk over strings and comments, once for all its lines", JSON.stringify(directives));
 // The parser's thread: a call that fails there is told as the file's ("read"), the thread kept, and the next call gets
 // its own answer, never an earlier one's.
 const firstThread = inParser(own, "thread");
 let failedAs = null;
 try { inParser(new URL("../scripts/csharp-tree.mjs", import.meta.url).href, "no such reader", "class A { }"); } catch (e) { failedAs = e instanceof ParserFailed ? e.kind : String(e); }
-ok(failedAs === "read" && inParser(own, "thread") === firstThread && same(shown(readCsharp("class A { void M() { if (a) { } } }").functions), ["M:1:1:1:1"]), "C#: a call that fails in the parser's thread is a failure to read the file, the thread kept, and the next call gets its own answer", failedAs);
+const keptThread = inParser(own, "thread"), afterError = shown(readCsharp("class A { void M() { if (a) { } } }").functions);
+ok(failedAs === "read" && keptThread === firstThread && same(afterError, ["M:1:1:1:1"]), "C#: a call that fails in the parser's thread is a failure to read the file, the thread kept, and the next call gets its own answer", JSON.stringify({ failedAs, firstThread, keptThread, afterError }));
 // A fault of the parser's WebAssembly, driven by the test's own reader: told as the file's, and the next call answered
 // by a thread started again, which reads (the fallback reviewer's finding on #1753; #1763, point 1).
 let faulted = null;
 try { inParser(own, "fault"); } catch (e) { faulted = e instanceof ParserFailed ? e.kind : String(e); }
-const nextThread = inParser(own, "thread");
-ok(faulted === "read" && nextThread !== firstThread && same(shown(readCsharp("class A { void M() { if (a) { } } }").functions), ["M:1:1:1:1"]), "C#: a fault of the parser's WebAssembly fails its call as the file's, and the next call is answered by a thread started again", JSON.stringify([faulted, firstThread, nextThread]));
+// A different method forces a parse and distinguishes the answer from the cached pre-fault one.
+const nextThread = inParser(own, "thread"), afterFault = shown(readCsharp("class A { void AfterFault() { if (a) { } } }").functions);
+ok(faulted === "read" && nextThread !== firstThread && same(afterFault, ["AfterFault:1:1:1:1"]), "C#: a fault of the parser's WebAssembly fails its call as the file's, and the next call is answered by a thread started again", JSON.stringify({ faulted, firstThread, nextThread, afterFault }));
 // A file that aborts the parser's WebAssembly (grammar 0.24.0 on many `extension<`): lost, its thread started again,
 // the next file read, and no bare `Aborted()` written to stderr, which would name no file (#1763, point 2). Read in a
 // thread of the test's own, whose stderr the test reads. Where a later grammar no longer faults on it, the thread is
@@ -455,7 +477,10 @@ parentPort.postMessage({ before, after, functions, next: readCsharp("class A { v
 }
 // A type named extension: its constructor `extension() { }` is read as a constructor, never as an extension block's
 // header (Codex's finding on #605).
-ok(same(shown(readCsharp("class extension\n{\n    extension() { int x = 0; }\n}\nstatic class P\n{\n    extension(char c) { public int Y() { return 1; } }\n}\n").functions), ["extension:3:1:0:0", "Y:7:1:0:0"]), "C#: a type named extension keeps its constructor, and an extension block beside it is still read as one", shown(readCsharp("class extension\n{\n    extension() { int x = 0; }\n}\n").functions));
+const alone = shown(readCsharp("class extension\n{\n    extension() { int x = 0; }\n}\n").functions);
+ok(same(alone, ["extension:3:1:0:0"]), "C#: a type named extension keeps its constructor by itself", alone);
+const constructors = shown(readCsharp("class extension\n{\n    extension() { int x = 0; }\n}\nstatic class P\n{\n    extension(char c) { public int Y() { return 1; } }\n}\n").functions);
+ok(same(constructors, ["extension:3:1:0:0", "Y:7:1:0:0"]), "C#: a type named extension keeps its constructor, and an extension block beside it is still read as one", constructors);
 // A member whose type is named extension, which the grammar reads as the keyword of a block it cannot make: read as the
 // word it is, so that the file is not lost; a method named extension too.
 const members = "class A\n{\n    extension e;\n    extension<int> g;\n    extension[] a;\n    extension? n;\n    extension P { get; set; }\n    extension Make() { return null; }\n    void extension(int x) { }\n}\n";
@@ -469,10 +494,12 @@ const blockErrors = ["static class P\n{\n    extension(int x)\n    {\n        pu
 // #1763, point 3)
 const commented = "static class P { extension<T /* > */>(T x = 1) { public void D() { } } }\n";
 const nameAndLine = f => `${f.name}:${f.line}`;
-const memberFns = readCsharp(members).functions;
-ok(same(shown(memberFns, nameAndLine), ["Make:8", "extension:9"]) && same(shown(readCsharp(attributed).functions), ["D:3:1:0:0"])
-  && blockErrors.every(src => readCsharp(src).functions === null) && readCsharp(commented).functions === null && inParser(own, "kept", commented) === commented,
-  "C#: a member whose type is named extension is read, and its file is not lost; an extension block behind an attribute stays one, and one with an error in it is lost", JSON.stringify([shown(memberFns), ...blockErrors.map(src => readCsharp(src).functions)]));
+const memberFns = readCsharp(members).functions, attributedFns = shown(readCsharp(attributed).functions);
+const errors = blockErrors.map(src => readCsharp(src).functions), commentedFns = readCsharp(commented).functions;
+const kept = inParser(own, "kept", commented);
+ok(same(shown(memberFns, nameAndLine), ["Make:8", "extension:9"]) && same(attributedFns, ["D:3:1:0:0"])
+  && errors.every(fns => fns === null) && commentedFns === null && kept === commented,
+  "C#: a member whose type is named extension is read, and its file is not lost; an extension block behind an attribute stays one, and one with an error in it is lost", JSON.stringify({ members: shown(memberFns), attributedFns, errors, commentedFns, kept }));
 // Types named extension inside one another, beside one another and many in a file: each one's constructor is read as
 // one, and an extension block between them as a block, its member read.
 const kin = "class extension\n{\n    class extension\n    {\n        extension(int x) { }\n    }\n    extension(int y) { }\n}\nstatic class P\n{\n    extension(char c) { public int Y() { return 1; } }\n}\nclass extension\n{\n    extension() { }\n}\n";
@@ -483,7 +510,8 @@ ok(same(shown(kinFns, nameAndLine), ["extension:5", "extension:7", "Y:11", "exte
   "C#: types named extension, nested, side by side or many, each keep their constructor, and a block between them is read as one", JSON.stringify({ kin: shown(kinFns), many: manyKin?.length ?? "functions unavailable" }));
 // Both sides of an #if read as code, as the lexer read them: an if on each side, one block after.
 const sides = "class S\n{\n    void M()\n    {\n#if WINDOWS\n        if (a)\n#else\n        if (b)\n#endif\n        {\n            Go();\n        }\n    }\n}\n";
-ok(same(shown(readCsharp(sides).functions), ["M:4:10:1:2"]), "C#: both sides of an #if are read as code, the block after them the second if's", shown(readCsharp(sides).functions));
+const sidesFns = shown(readCsharp(sides).functions);
+ok(same(sidesFns, ["M:4:10:1:2"]), "C#: both sides of an #if are read as code, the block after them the second if's", sidesFns);
 
 // ---- what no file can do to the readers: overflow their stack, or take time past its length ----
 const deepCs = `class A { string s = ${"$\"{".repeat(5000)}x${"}\"".repeat(5000)}; void B() { } }\n`;
@@ -495,15 +523,22 @@ readCsharp(`${"#".repeat(400000)}\n`);
 readCsharp(`${"using A = B<".repeat(40000)}\n`);
 csharpPackages({ "x.csproj": "<PackageReference Include=\"a\" ".repeat(100000) });
 ok(Date.now() - started < 5000, `a line of #, aliases that never close and references that never close are read in time linear in their length (${Date.now() - started} ms)`);
-// (the parser's walk: blocks and ifs nested twenty thousand deep, and a word or a lambda at the left end of a chain
-// forty thousand long, each read in time linear in its length; #605's fallback review. Timed apart from the headers
-// below, each with room under its mark: together they took 4.3 s of 5 on the tests' runner; #1763)
+// The parser walks 20,000 nested ifs, 40,000 blocks and a word or lambda at the left end of a chain
+// forty thousand long. Check every answer within the original shared limit (#1763, #3435).
 const walked = Date.now();
-const deepIfs = readCsharp(`class A { void M() {${"if (a) {".repeat(20000)}${"}".repeat(20000)}} }`).functions?.[0];
-readCsharp(`class A { void M() {${"{".repeat(40000)}${"}".repeat(40000)}} }`);
-readCsharp(`class A { int x = extension ${"+ a ".repeat(40000)}; }`);
-readCsharp(`class A { void M() { var f = (() => { })${" + a".repeat(40000)}; } }`);
-ok(deepIfs?.depth === 20000 && deepIfs.branches === 20000 && Date.now() - walked < 5000, `C#: code nested twenty thousand deep and the left ends of long chains are read on the parser in time linear in their length (${Date.now() - walked} ms)`, JSON.stringify(deepIfs));
+const walks = [
+  `class A { void M() {${"if (a) {".repeat(20000)}${"}".repeat(20000)}} }`,
+  `class A { void M() {${"{".repeat(40000)}${"}".repeat(40000)}} }`,
+  `class A { int x = extension ${"+ a ".repeat(40000)}; }`,
+  `class A { void M() { var f = (() => { })${" + a".repeat(40000)}; } }`,
+].map(src => {
+  const start = Date.now(), functions = shown(readCsharp(src).functions, f => [f.name, f.line, f.lines, f.depth, f.branches]);
+  return { functions, ms: Date.now() - start };
+});
+const elapsed = Date.now() - walked;
+ok(elapsed < 5000 && same(walks.map(w => w.functions), [
+  [["M", 1, 1, 20000, 20000]], [["M", 1, 1, 0, 0]], [], [["M", 1, 1, 0, 0], ["(anonymous)", 1, 1, 0, 0]],
+]), `C#: code nested twenty thousand deep and the left ends of long chains are read on the parser in time linear in their length (${elapsed} ms)`, JSON.stringify(walks));
 // (a text of keywords of C# 14's extension blocks that never end or that comments follow, each written anew where the
 // grammar misread it (csharp-text.mjs), read in time linear in its length)
 const headed = Date.now();

@@ -2,6 +2,7 @@
 // checks/speed.json and that file on SPEED_BASE. See setup/reference-checks.md.
 // Last line: yes
 // Done: Refuse invalid or mismatched runs, silent baseline increases and binding regressions.
+import tty from "node:tty";
 import { gitExec } from "./git-entry.mjs";
 import { firstLink, parseBounded } from "./guards.mjs";
 import { duplicateKeys } from "./json-keys.mjs";
@@ -127,7 +128,8 @@ function previousBudget(base) {
 }
 const baseError = () => new Error(own`FAIL: no readable speed budget base. Mend: fetch the PR base and set SPEED_BASE to that commit. Where it holds ${file}, use a regular JSON file up to 1 MiB.`);
 
-export function speedBudget(base, from = 0) {
+// Opening process.stdin to check for a terminal can make a pipe nonblocking before the synchronous read.
+export function speedBudget(base, from = tty.isatty(0) ? -1 : 0) {
   const previous = base ? previousBudget(base) : null;
   let budget;
   try {
@@ -146,7 +148,7 @@ export function speedBudget(base, from = 0) {
 
 if (guard(import.meta.url)) {
   if (process.argv.length !== 2) throw new Error(own`FAIL: unexpected speed budget arguments. Mend: pass the report on standard input and the base revision in SPEED_BASE.`);
-  const { notes, failures } = speedBudget(process.env.SPEED_BASE, process.stdin.isTTY ? -1 : 0);
+  const { notes, failures } = speedBudget(process.env.SPEED_BASE);
   for (const note of notes) console.log(note);
   for (const failure of failures) console.error(failure);
   if (failures.length) process.exitCode = 1;

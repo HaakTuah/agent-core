@@ -85,16 +85,15 @@ function typesNamedExtension(text, root) {
 
 // The leaves of the tree under `root` in the order the text holds them, comments passed over: walked once with a
 // stack of its own, so that no chain of nodes, however long or deep, is climbed again for each leaf.
-export function leaves(root) {
-  const out = [], stack = [root];
+export function* leaves(root) {
+  const stack = [root];
   while (stack.length) {
     const node = stack.pop();
     if (node.type === "comment") continue;
+    if (!node.childCount) { yield node; continue; }
     const children = node.children;
-    if (!children.length) { out.push(node); continue; }
     for (let k = children.length - 1; k >= 0; k--) stack.push(children[k]);
   }
-  return out;
 }
 
 // ---- the preprocessor's lines ----
@@ -105,13 +104,13 @@ const TEXTS = new Set(["string_literal", "verbatim_string_literal", "raw_string_
 // string or comment of the tree read as it stands. The strings and comments are found in one walk, and each # is looked
 // up among them, so the work grows with the file, never with its lines times its depth.
 export function preprocessor(src, root) {
-  const found = new Set(), texts = textSpans(root);
-  let line = 0;
+  const found = new Set();
+  let line = 0, texts;
   for (let at = 0; at <= src.length; line++) {
     const end = src.indexOf("\n", at), stop = end < 0 ? src.length : end;
     let k = at;
     while (k < stop && (src[k] === " " || src[k] === "\t" || src[k] === "\r" || src[k] === "\f" || src[k] === "\v" || src[k] === "\uFEFF")) k++;
-    if (src[k] === "#" && !within(texts, k)) found.add(line);
+    if (src[k] === "#" && !within(texts ??= textSpans(root), k)) found.add(line);
     if (end < 0) break;
     at = end + 1;
   }

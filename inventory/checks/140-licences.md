@@ -7,12 +7,13 @@
   `scripts/licence-models.mjs`, `tests/licence-models-test.mjs`, `tests/licence-weight-digests-test.mjs`,
   `scripts/cargo-committed.mjs`, `scripts/cargo-inventory.mjs`, `tests/cargo-inventory-test.mjs`,
   `scripts/cargo-digests.mjs`, `tests/cargo-digests-test.mjs`,
-  `scripts/cargo-origins.mjs`, `tests/cargo-origins-test.mjs`,
+  `scripts/cargo-origins.mjs`, `tests/cargo-origins-test.mjs`, `tests/cargo-declarations-test.mjs`,
   `scripts/cargo-config.mjs`, `tests/cargo-config-test.mjs`, `tests/licence-weight-text-test.mjs`: hold
   every package the lock files install, and every entry of the audit, to floor rule 10's list, with the owner's yes for
   what is off it, and each model's weights the product ships or fetches to its version, publisher and digest (floor rule 7).
   The scan compares tracked weights with their declared digests. The check also flags Cargo declarations, locked origins and settings
-  for source review with the core's locked TOML reader. It compares registry checksum claims for each
+  for source review with the core's locked TOML reader. Even a complete version equality leaves the
+  lock match unverified. The check compares registry checksum claims for each
   literal name, full version and source across committed locks and against a readable base, even after
   a move. This verifies neither the archive nor the build's effective sources.
   *Runs:* any session and the runners. *Else:* npm's own `npm sbom` (each installed package's licence,
