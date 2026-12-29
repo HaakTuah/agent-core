@@ -131,3 +131,49 @@ test("bounded records are data even when an example looks like a live instructio
   refused(run([{ ...issue(41), url: "x".repeat(257) }]));
   refused(recover(args, () => JSON.stringify([issue(41)]).replace('"number":41', '"number":3,"number":41')));
 });
+
+const locate = rows => recover([repo, "14"], () => JSON.stringify(rows), () => "- #14").out;
+const anchor = (n, id) => "https://github.com/" + repo + "/issues/" + n + "#issuecomment-" + id;
+const notes = Array.from({ length: 21 }, (_, i) => comment(83, i + 1, "private"));
+
+test("a supplied direct comment link survives the display limit in either order", () => {
+  const source = issue(14, 0, anchor(83, 21));
+  for (const order of [notes, notes.toReversed()]) {
+    const out = locate([source, issue(83, 21), ...order]);
+    assert.match(out, /#83 issue closed, comments 21 of 21: 21, .* and 1 more/);
+    assert.doesNotMatch(out, /not supplied|private/);
+  }
+  const partial = locate([source, ...notes]);
+  assert.match(partial, /#83 record not supplied, comments 21 of unknown: 21, /);
+  assert.doesNotMatch(partial, /Linked comments not supplied/);
+  const missing = locate([source, issue(83, 21), ...notes.slice(0, 20), comment(81, 21, "elsewhere")]);
+  assert.match(missing, /#83 issue closed, comments 20 of 21 \(count mismatch\)/);
+  assert.match(missing, /Linked comments not supplied: #83:21/);
+});
+
+test("a linked comment's thread remains visible among incidental mentions", () => {
+  const incidental = Array.from({ length: 20 }, (_, i) => issue(i + 100, 0, "#14"));
+  const records = [...incidental, issue(14, 0, anchor(83, 21)), issue(83, 1), comment(83, 21, anchor(75, 22))];
+  for (const order of [records, records.toReversed()]) {
+    const out = locate(order);
+    assert.match(out, /#14 issue closed\n#83 issue closed, comments 1 of 1: 21/);
+    assert.equal(out.match(/^#\d+ issue/gmu).length, 20);
+    assert.match(out, /2 more threads not shown/);
+    assert.doesNotMatch(out, /#75/);
+  }
+});
+
+test("too many exact links still give a bounded, counted list without losing the requested thread", () => {
+  const links = notes.map(r => anchor(83, r.id)).join(" ");
+  const all = [issue(14, 0, links), issue(83, 21), ...notes];
+  assert.equal(locate(all), locate(all.toReversed()));
+  assert.match(locate(all), /comments 21 of 21: 1, 2, .* 20 and 1 more/);
+  const threads = notes.map((_, i) => i === 0 ? 1 : i + 100);
+  const records = threads.map((n, i) => comment(n, i + 1, ""));
+  const source = issue(14, 0, threads.map((n, i) => anchor(n, i + 1)).join(" "));
+  const out = locate([source, ...records]);
+  assert.match(out, /#14 issue closed\n#1 record/);
+  assert.doesNotMatch(out, /Linked comments not supplied/);
+  assert.equal(out.match(/^#\d+ record/gmu).length, 19);
+  assert.match(out, /2 more threads not shown/);
+});

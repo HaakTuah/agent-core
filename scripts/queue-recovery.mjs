@@ -92,8 +92,16 @@ function leads(rows, repo, target) {
     }
     check(threads.size <= MOST && anchors.size <= MOST);
   }
-  for (const row of rows) if (row.id) anchors.delete("#" + row.n + ":" + row.id);
   return { threads, anchors, mentions };
+}
+
+// Only when a list would be cut, put exact references before incidental matches.
+// Break ties between linked records by number so reversing pages cannot hide a different link.
+function linkedFirst(items, linked, number) {
+  if (items.length <= SHOWN) return items;
+  const direct = items.filter(item => linked.has(item));
+  direct.sort((a, b) => number(a) - number(b));
+  return direct.concat(items.filter(item => !linked.has(item)));
 }
 
 function show(items) {
@@ -109,9 +117,9 @@ function pullMarkers(body, target) {
   return markers;
 }
 
-function discussion(rows, n, target, mentions) {
+function discussion(rows, n, target, mentions, linked) {
   const head = rows.find(r => r.n === n && r.kind);
-  const notes = rows.filter(r => r.n === n && r.id);
+  const notes = linkedFirst(rows.filter(r => r.n === n && r.id), linked, note => note.id);
   const flags = [head ? head.kind + " " + head.state : "record not supplied"];
   if (head && mentions.has(head)) flags.push("mention");
   if (head?.kind === "PR") flags.push(...pullMarkers(head.body, target));
@@ -144,7 +152,15 @@ function report(rows, repo, target) {
   const { threads, anchors, mentions } = leads(rows, repo, target);
   const commits = rows.filter(r => r.sha), candidates = work(commits, mentions);
   const out = [`Input: ${rows.length} records (${commits.length} commits). Candidate links for #${target} only. Verify the checkout matches the supplied project.`];
-  for (const n of [...threads].slice(0, SHOWN)) out.push(discussion(rows, n, target, mentions));
+  const linked = new Set(), priority = new Set([target]);
+  for (const row of rows) {
+    if (row.id && anchors.delete("#" + row.n + ":" + row.id)) {
+      linked.add(row);
+      priority.add(row.n);
+    }
+  }
+  const ordered = linkedFirst([...threads], priority, n => n === target ? 0 : n);
+  for (const n of ordered.slice(0, SHOWN)) out.push(discussion(rows, n, target, mentions, linked));
   if (threads.size > SHOWN) out.push((threads.size - SHOWN) + " more threads not shown.");
   if (anchors.size) out.push("Linked comments not supplied: " + show([...anchors]));
   out.push("Commit candidates: " + (show(candidates) || "none found in supplied messages") + ".");
