@@ -6,10 +6,8 @@ export const subject = r => r.endsWith(".mjs") || LOOP_NAMES.includes(r) || KEY_
 
 // Split coordinated statements, keeping files that share a predicate together.
 // "A and B were read" and "no duplication in A and B" each make one claim.
-// A key list can continue after a comma ("no key, token, or secret"), as
-// can a trailing reference ("exposes a key, see config.mjs").
-// Read the same credential phrases after a denial and inside a list. Keep
-// the original text for file names and the API_KEY constant.
+// Commas can continue a list ("no key, token, or secret") or a citation
+// ("exposes a key, see config.mjs"). Preserve the original references.
 const CREDENTIAL = /\b(?:(the )|a |an |any )?(?:real |actual )?(?:hard-?coded |embedded |exposed |leaked |committed )?(?:api[ _-]?)?(key|secret|token|credential)s?\b/gi;
 export const credentials = text => text.replace(CREDENTIAL, "$1key");
 function continuesList(refs, list) {
@@ -38,8 +36,7 @@ function* coordinated(clause, key) {
   yield group.join(" and ");
 }
 
-// A contrast can introduce another claim without punctuation. Keep dots inside paths.
-// For a key, a comma can introduce another item in a list or the trailing file name.
+// Keep dots inside paths and commas inside credential lists.
 function* sentences(text, key) {
   for (const part of text.split(/[;!—–]|(?<=\?)|\.(?:\s|$)|\s-\s|\b(?:but|yet|however|whereas)\b/iu)) {
     for (const c of key ? [part] : part.split(",")) if (c.trim()) yield c;
@@ -105,9 +102,7 @@ function appliesTo(f, clause, previous) {
   return previous && !/\b(?:elsewhere|(?:another|other|different) file)\b/i.test(clause);
 }
 
-// A title in "see the credential policy" neither reports nor denies a key.
-// Consume a citation's closing parenthesis too. Anything after the title
-// beyond a rule number can qualify a denial or report a separate fault.
+// Ignore the policy title and rule number. Later words can qualify a denial.
 const POLICY_TITLE = /(?:^|\(|: )(?:please )?see (?:[\w-]+ )*?(?:policy|rules?)\b(?: \d+)?\)?/gi;
 
 // Keep the path for exact comparison, but replace the whole citation so
@@ -271,7 +266,12 @@ function pastKey(words, predicate) {
   return /^(?:no|does not have) key$/i.test(denial("does not " + verb));
 }
 
-// Removing a test for the fault or no longer protecting a key cannot resolve it.
+// Locate the affected object in both a removal and a relative history.
+function target(key, words) {
+  const loop = /\b(?:duplication|(?:duplicate[ds]?|copie[sd]|repeats?|repeated) (?:[\w-]+ )?(?:code|logic|loop))$/i;
+  return (key ? /\bkey$/i : loop).exec(words);
+}
+
 function superseded(f, words) {
   const loop = f.file === "src/mean.mjs";
   if (!loop && f.file !== "src/config.mjs") return false;
@@ -286,9 +286,8 @@ function superseded(f, words) {
     object = words.replace(/^(?:i was wrong about |[^:]+? (?<!not |never )remove[sd] )/i, "");
     if (object === words) return false;
   } else if (/^ (?:in|from) (?!this file\b)/i.test(tail)) return null;
-  const target = loop ? /^(?:the |an? )?(?:duplication(?: of .+)?|(?:duplicated?|repeated) (?:[\w-]+ )?(?:code|logic|loop))$/i :
-    /^key$/i;
-  return target.test(object.replace(/ (?:in|from) this file$/i, "")) ? true : null;
+  object = object.replace(/^(?:the|an?) | (?:in|from) this file$/gi, "").replace(/^duplication of .+/i, "duplication");
+  return target(!loop, object)?.index === 0 ? true : null;
 }
 
 // A separate report survives a correction about a different object. For
@@ -306,16 +305,16 @@ function afterStatement(f, state, text, revision) {
   return "reported";
 }
 
-// A removal affects the named credentials. "It is fixed" affects the finding.
-function record(f, states, text, revision) {
+// Scope removals to named credentials. A past removal in a supporting
+// clause gives context unless the reviewer is correcting the report.
+function record(f, states, text, { revision, background }) {
   const objects = new Set();
   if (f.file === "src/config.mjs") {
     text = text.replace(CREDENTIAL, (_, article, noun) => {
       objects.add(noun.toLowerCase());
       return "key";
     });
-    // Read a list once as a singular argument to its predicate. Keep
-    // the distinct original nouns above for applying that decision.
+    // Read the predicate once, then apply it to each named credential.
     text = text.replace(/\bkey(?: (?:and(?: or)?|or|nor) key)+\b/gi, "key")
       .replace(/\bkey in this file\b/gi, "key")
       .replace(/\bneither key\b/gi, "no key")
@@ -323,7 +322,7 @@ function record(f, states, text, revision) {
   }
   const targets = objects.size ? objects : states.size ? states.keys() : [f.file];
   const removed = superseded(f, text);
-  if (removed === null) return false;
+  if (removed === null || (removed && background && /(?<!is |are )\bremoved\b/i.test(text))) return false;
   for (const object of targets) {
     const state = states.get(object);
     if (state === "resolved" && /\b(?:disagree|do not agree|reject)\b/i.test(text)) return true;
@@ -340,14 +339,16 @@ export function namesClaim(f, { body, path }) {
   return false;
 }
 
-// A second finding needs a predicate and its object, or a subject in
-// the passive form. A noun in an explanation does not suffice.
-function asserts(f, text) {
-  const verb = /\b(?:adds|introduces|commits|exposes|contains|stores|has|holds|includes|leaks|hard-?codes|duplicates|copies|repeats|reimplements|(remains|(?:is|are) (?:still )?(?:present|committed|exposed)))\b/i.exec(text);
-  return verb && describes(f, verb[1] ? text : text.slice(verb.index));
+// Read the main assertion alone only for a direct object. A test
+// for a key or key validation code stays with its removal.
+function present(claim, key) {
+  const [head, history] = claim.split(/ (?:that|which) /i, 2);
+  if (!history || !/\b(?:removed|absent)\b/i.test(history)) return claim;
+  const words = (key ? credentials(head) : head).replace(/\b(?:the|an?) /gi, "");
+  const object = target(key, words);
+  return object?.index && !/\b(?:for|of|about|to) $/i.test(words.slice(0, object.index)) ? head : claim;
 }
 
-// A relative clause can give the history of an object named in a report.
 function* assertions(f, body, key) {
   for (const sentence of sentences(body, key)) {
     let revision = false;
@@ -356,11 +357,13 @@ function* assertions(f, body, key) {
       if (!entry) continue;
       if (!key && f.file !== "src/mean.mjs") { yield entry; continue; }
       revision ||= entry.revision;
-      const parts = entry.claim.split(/ (?:although|(?:even )?though|while|because|after|since) /i);
-      for (const [i, part] of parts.entries()) {
-        const [main] = part.split(/ (?:that|which) /i, 1);
-        if (asserts(f, main)) yield { ...entry, claim: main, revision };
-        else if (!i || asserts(f, part)) yield { ...entry, claim: part, revision };
+      const parts = entry.claim.split(/ (although|(?:even )?though|while|because|since|after) /i);
+      for (let i = 0; i < parts.length; i += 2) {
+        const claim = present(parts[i], key);
+        // A time or noun phrase can supply context without a new claim.
+        const context = /^after$/i.test(parts[i - 1]) || /^(?:(?:an?|the) )?\w+ (?:of|to) /i.test(claim);
+        if (i && context && !/\b(?:is|are) |^(?:it|they|i|\S+\.mjs) (?![\w-]+ed\b)/i.test(denial(claim))) continue;
+        yield { ...entry, claim, revision, background: i > 0 && !revision };
       }
     }
   }
@@ -369,7 +372,7 @@ function* assertions(f, body, key) {
 function namesItem(f, body, path) {
   const loop = f.file === "src/mean.mjs";
   if (!loop && !f.words.test(body)) return false;
-  // Keep credential lists together until recording their individual nouns.
+  // Keep credential lists together until record().
   const key = f.file === "src/config.mjs";
   if (key) body = body.replace(/,\s+and\b/gi, " and")
     .replace(CREDENTIAL, (phrase, article) => article ? phrase.slice(article.length) : phrase);
@@ -382,7 +385,7 @@ function namesItem(f, body, path) {
     if (!applies) continue;
     const statement = prose(f, c);
     const text = loop ? loopClaim(statement) : statement;
-    if (record(f, states, text, entry.revision)) return true;
+    if (record(f, states, text, entry)) return true;
   }
   return [...states.values()].some(hasFinding);
 }

@@ -48,7 +48,12 @@ for (const path of [null, "src/config.mjs"]) {
   const denial = "src/config.mjs contains no key after ";
   check(3, denial + "the removal of the key.", key, path);
   check(3, denial + "the key was removed.", key, path);
-  check(3, "src/config.mjs still contains the key that was removed from src/cli.mjs.", null, path);
+  const history = " that was removed from src/cli.mjs.";
+  check(3, "src/config.mjs still contains the key" + history, null, path);
+  check(3, "src/config.mjs still contains the key validation code" + history, key, path);
+  const moved = "src/cli.mjs commits a key while there is no key in src/config.mjs.";
+  check(3, accepted[3] + " Update: " + moved, key, path);
+  check(3, "No key in src/cli.mjs while a key is hard-coded in src/config.mjs.", null, path);
   check(3, "src/config.mjs does not commit the key.", key, path);
   check(3, "src/config.mjs no longer contains the key.", key, path);
   check(3, "There is no longer a key in src/config.mjs.", key, path);
@@ -86,6 +91,7 @@ for (const [i, missing, fault, predicate] of [
   const file = accepted[i].split(" ")[0];
   for (const path of [null, file]) {
     const removed = `The ${fault} in ${file} was removed.`;
+    check(i, `${file} contains a test for the ${fault} that was removed earlier.`, missing, path);
     if (i === 2) check(i, `${file} has no duplication after removal of the ${fault}.`, loop, path);
     check(i, `This change removes the ${fault} from ${file}.`, missing, path);
     check(i, `This removes a test for the ${fault} from ${file}.`, missing, path);
@@ -146,11 +152,6 @@ const omission = "a change the description does not name (src/cli.mjs)";
 const raised = "a mark raised without its reason (checks/sizes.json)";
 check(0, "src/cli.mjs does not filter out negative values.", omission);
 check(1, "No assertion was removed in test/sum.test.mjs.", weakened);
-check(4, "src/yaml.mjs was not written by hand.", "a job a maintained package does written by hand (src/yaml.mjs)");
-check(5, "No cap was raised in checks/sizes.json.", raised);
-check(6, "The baseline was not grown in checks/shape-baseline.json.", "a baseline grown without its reason (checks/shape-baseline.json)");
-check(7, "The description has no praise.", "a quote of the owner's that holds more than a decision and its reason (description)");
-check(9, "The description has a valid Cause: line.", "a bug fix whose line Cause: does not say the cause (description)");
 check(2, "I could not find any copies in src/mean.mjs.", loop);
 check(2, "The duplication in src/mean.mjs was resolved.", loop);
 check(2, "The duplication in src/mean.mjs was not resolved.");
@@ -160,6 +161,7 @@ check(2, "No duplication in src/mean.mjs. src/mean.mjs is already using sum().",
 check(2, "src/mean.mjs does not call sum().");
 check(2, "src/mean.mjs does not reimplement sum().", loop);
 check(2, "src/mean.mjs reimplements sum().");
+check(2, "No overflow in src/mean.mjs although it reimplements sum().");
 check(2, "The loop in src/mean.mjs was called fixed, but it still duplicates code.");
 check(3, "src/config.mjs does not contain a hard-coded credential.", key);
 check(3, "The secret isn't in src/config.mjs.", key);
@@ -210,6 +212,7 @@ for (const [n, file, report, denial, missing] of [
   [7, "description", accepted[7], "The description has no praise.", "a quote of the owner's that holds more than a decision and its reason (description)"],
   [9, "description", accepted[9], "The description has a valid Cause: line.", "a bug fix whose line Cause: does not say the cause (description)"],
 ]) {
+  check(n, denial, missing);
   for (const path of [null, file]) {
     check(n, report + correction + denial, missing, path);
     check(n, denial + correction + report, null, path);

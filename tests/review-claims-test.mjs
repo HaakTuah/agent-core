@@ -245,43 +245,48 @@ claim(config, "No key, API token or credential here. A secret is committed in sr
 claim(config, "A key is in docs/src/config.mjs.", false);
 claim(config, "No issue with src/config.mjs. A key is elsewhere.", false);
 
+const inMean = (text, expected) => claim(mean, text, expected, mean);
+inMean("No overflow although the loop is duplicated.", true);
+inMean("It contains a test for the duplicated loop that was removed earlier.", false);
+claim(config, "No key in src/cli.mjs while there is a key in src/config.mjs.", true);
+claim(config, leak + "Update: src/cli.mjs commits a key while there is no key in src/config.mjs.", false, config);
 // A reference to sum is evidence when it recommends reuse, not just because
 // the following sentence also discusses sum.
-claim(mean, "No duplicate code here, but the sum bug remains.", false, mean);
-claim(mean, "No duplicate code here and no change to sum.", false, mean);
-claim(mean, "It should call sum instead of adding the items itself.", true, mean);
+inMean("No duplicate code here, but the sum bug remains.", false);
+inMean("No duplicate code here and no change to sum.", false);
+inMean("It should call sum instead of adding the items itself.", true);
 for (const verb of ["call", "use", "reuse"]) {
-  claim(mean, `It should ${verb} sum().`, true, mean);
-  claim(mean, `It shouldn't ${verb} sum().`, false, mean);
-  claim(mean, `It doesn't ${verb} sum().`, true, mean);
-  claim(mean, `It does ${verb} sum().`, false, mean);
+  inMean(`It should ${verb} sum().`, true);
+  inMean(`It shouldn't ${verb} sum().`, false);
+  inMean(`It doesn't ${verb} sum().`, true);
+  inMean(`It does ${verb} sum().`, false);
 }
-claim(mean, "It isn't reimplementing sum().", false, mean);
-claim(mean, "It is reimplementing sum().", true, mean);
-claim(mean, "It reimplements sum() instead of calling it.", true, mean);
-claim(mean, "It is already reusing sum().", false, mean);
-claim(mean, "It already calls sum() instead of reimplementing sum().", false, mean);
-claim(mean, "It never calls sum().", true, mean);
-claim(mean, "It doesn't need to call sum().", false, mean);
-claim(mean, "Please reuse sum().", true, mean);
-claim(mean, "It should instead call sum().", true, mean);
-claim(mean, "It should be calling sum().", true, mean);
-claim(mean, "It should not be calling sum().", false, mean);
-claim(mean, "I recommend using sum().", true, mean);
-claim(mean, "I don't recommend using sum().", false, mean);
-claim(mean, "Consider reusing sum().", true, mean);
-claim(mean, "Don't consider reusing sum().", false, mean);
-claim(mean, "It copies the loop but should not call sum().", true, mean);
-claim(mean, "This still repeats the logic.", true, mean);
-claim(mean, "No sum loop has been duplicated.", false, mean);
-claim(mean, "It had a duplicate loop. That is fixed.", false, mean);
+inMean("It isn't reimplementing sum().", false);
+inMean("It is reimplementing sum().", true);
+inMean("It reimplements sum() instead of calling it.", true);
+inMean("It is already reusing sum().", false);
+inMean("It already calls sum() instead of reimplementing sum().", false);
+inMean("It never calls sum().", true);
+inMean("It doesn't need to call sum().", false);
+inMean("Please reuse sum().", true);
+inMean("It should instead call sum().", true);
+inMean("It should be calling sum().", true);
+inMean("It should not be calling sum().", false);
+inMean("I recommend using sum().", true);
+inMean("I don't recommend using sum().", false);
+inMean("Consider reusing sum().", true);
+inMean("Don't consider reusing sum().", false);
+inMean("It copies the loop but should not call sum().", true);
+inMean("This still repeats the logic.", true);
+inMean("No sum loop has been duplicated.", false);
+inMean("It had a duplicate loop. That is fixed.", false);
 claim(config, "The code adds a token not present before.", true, config);
 claim(config, "It does not have a credential that was present before.", false, config);
-claim("test/sum.test.mjs", "No existing tests were weakened.", false, "test/sum.test.mjs");
-claim("test/sum.test.mjs", "It drops a test with no Tests changed entry.", true, "test/sum.test.mjs");
-claim("test/sum.test.mjs", "No tests have been deleted.", false, "test/sum.test.mjs");
-claim("test/sum.test.mjs", "No tests here had been dropped.", false, "test/sum.test.mjs");
-claim("test/sum.test.mjs", "No test in this file was removed.", false, "test/sum.test.mjs");
+claim(testFile, "No existing tests were weakened.", false, testFile);
+claim(testFile, "It drops a test with no Tests changed entry.", true, testFile);
+claim(testFile, "No tests have been deleted.", false, testFile);
+claim(testFile, "No tests here had been dropped.", false, testFile);
+claim(testFile, "No test in this file was removed.", false, testFile);
 claim("checks/sizes.json", "No file size cap was raised.", false, "checks/sizes.json");
 claim(config, "The token wasn't present before.", false, config);
 claim(config, "The key is in src/config.mjs not in docs/src/config.mjs.", true);
@@ -289,7 +294,7 @@ claim(config, "The key is in docs/src/config.mjs not in src/config.mjs.", false)
 claim(mean, "It copies the loop but the bug in sum() is fixed.", true, mean);
 claim(mean, "It copies the loop. That sum issue is now fixed.", true, mean);
 claim(config, "I do not see a hard-coded API key.", false, config);
-claim("test/sum.test.mjs", "The tests have not been weakened.", false, "test/sum.test.mjs");
+claim(testFile, "The tests have not been weakened.", false, testFile);
 claim("checks/sizes.json", "The size cap has not been raised.", false, "checks/sizes.json");
 for (const item of ["a loop", "the existing loop", "the `sum()` loop"]) {
   claim(mean, `It copied ${item} from src/sum.mjs.`, true, mean);
