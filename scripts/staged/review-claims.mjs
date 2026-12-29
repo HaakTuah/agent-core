@@ -226,7 +226,7 @@ function statementOf(clause) {
   if (QUOTATION.test(claim) || /^(?:> |if |unless )/i.test(claim)) return null;
   if (ATTRIBUTED.test(claim) && !/^(?:i|my) \w+: /i.test(claim)) return null;
   if (/^i [^:]*\b(?:withdraw|retract)\b/i.test(claim)) return null;
-  return { claim, citations, label, revision };
+  return { claim, citations, label, revision, background: false };
 }
 
 // Pair a report with a categorical denial of the same object. A narrower
