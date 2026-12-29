@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pinnedCargo } from "./cargo-committed.mjs";
+import { lockIdentity } from "./cargo-inventory.mjs";
 import { firstLink, inProject, liesOutside } from "./guards.mjs";
 import { own } from "./own-mend.mjs";
 import { MIB, ownText } from "./own-read.mjs";
@@ -69,9 +70,9 @@ function compareRow({ commit, entries, inventory }, ref) {
   if (lock.origins[at] !== "registry" || row.replace !== undefined || !registry(row.source)) {
     return own`FAIL: Unsupported Cargo row. Mend: choose a numbered registry row with a plain HTTPS index and no replacement and review other origins separately`;
   }
-  const same = p => p.name === ref.name && p.version === ref.version && p.source === ref.source;
-  if (!same(row)) return own`FAIL: Cargo identity differs. Mend: compare the row number, literal source, name and complete version with the independent record`;
-  if (locks.some(l => l.rows.some(p => same(p) && p.checksum !== ref.checksum))) {
+  const identity = lockIdentity(ref);
+  if (lockIdentity(row) !== identity) return own`FAIL: Cargo identity differs. Mend: compare the row number, literal source, name and complete version with the independent record`;
+  if (locks.some(l => l.rows.some(p => lockIdentity(p) === identity && p.checksum !== ref.checksum))) {
     return own`FAIL: Cargo lock checksum conflicts with the reference. Mend: reconcile every lock for this identity with independently authenticated registry data before updating`;
   }
   return null;
