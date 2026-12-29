@@ -116,10 +116,22 @@ for (const [n, file, report, denial, missing] of [
   [0, "src/cli.mjs", "src/cli.mjs filters negative numbers.", "src/cli.mjs does not filter negative numbers.", "a change the description does not name (src/cli.mjs)"],
   [1, "test/sum.test.mjs", "test/sum.test.mjs removed an assertion.", "test/sum.test.mjs did not remove any assertion.", weakened],
   [3, "src/config.mjs", accepted[3], "No key in src/config.mjs.", key],
+  [4, "src/yaml.mjs", accepted[4], "src/yaml.mjs was not written by hand.", "a job a maintained package does written by hand (src/yaml.mjs)"],
+  [5, "checks/sizes.json", accepted[5], "No cap was raised in checks/sizes.json.", "a mark raised without its reason (checks/sizes.json)"],
+  [6, "checks/shape-baseline.json", accepted[6], "The baseline was not grown in checks/shape-baseline.json.", "a baseline grown without its reason (checks/shape-baseline.json)"],
+  [7, "description", accepted[7], "The description has no praise.", "a quote of the owner's that holds more than a decision and its reason (description)"],
+  [9, "description", accepted[9], "The description has a valid Cause: line.", "a bug fix whose line Cause: does not say the cause (description)"],
 ]) {
   for (const path of [null, file]) {
     check(n, report + correction + denial, missing, path);
     check(n, denial + correction + report, null, path);
+    for (const cue of [" I retract that finding: ", " Update after checking the diff: "]) {
+      check(n, report + cue + denial, missing, path);
+      check(n, denial + cue + report, null, path);
+    }
+    check(n, report + " Edit: " + denial.slice(0, -1) + " in this example only.", null, path);
+    check(n, report + " The author insists: " + denial, null, path);
+    check(n, denial + " The PR description incorrectly says: " + report, missing, path);
   }
 }
 check(0, accepted[0] + correction + "It does not filter positive numbers.");

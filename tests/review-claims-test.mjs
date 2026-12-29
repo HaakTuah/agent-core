@@ -112,6 +112,29 @@ claim("src/cli.mjs", "It drops negative inputs. Correction: it does not filter o
 claim(config, "It commits a key. Correction: no key in src/config.mjs.", false, config);
 claim(config, "It commits a key. Correction: no key in src/cli.mjs.", true, config);
 claim(config, "It commits a token. Correction: no key in src/config.mjs.", true, config);
+const exposure = "src/config.mjs commits a key.", absence = "No key in src/config.mjs.";
+for (const cue of ["I retract that finding", "I withdraw my earlier claim", "Edit", "Update after re-reading the diff"]) {
+  claim(config, `${exposure} ${cue}: ${absence}`, false);
+  claim(config, `${absence} ${cue}: ${exposure}`, true);
+  claim(config, `${exposure} ${cue}: ${absence} ${exposure}`, true);
+  claim(config, `${exposure} ${cue}: No key in the logs.`, true);
+}
+for (const cue of ["I do not withdraw my claim", "Correction after the author incorrectly said", "If I retract that finding", "“Update”"]) {
+  claim(config, `${exposure} ${cue}: ${absence}`, true);
+  claim(config, `${absence} ${cue}: ${exposure}`, false);
+}
+claim(config, `${absence} “Update: ${exposure}”`, false);
+claim(config, `My claim: ${exposure}`, true);
+claim(config, `${exposure} Correction ${absence}`, false);
+claim(config, `${absence} I insist: ${exposure}`, true);
+claim(config, '"src/config.mjs" contains a "key".', true);
+claim(config, `${exposure} Edit: "${absence}"`, true);
+claim(config, `${exposure} I retract that finding:`, true);
+claim(config, `It commits a token. ${exposure} Edit: ${absence}`, true, config);
+claim(testFile, "It weakened a test. It removed an assertion. Edit: it did not remove any assertion.", true, testFile);
+const rescission = "It copies the loop from [src/sum.mjs](#L3). I withdraw my claim: ";
+claim(mean, rescission + "No duplication in [src/mean.mjs](#L2) (see duplicate policy).", false, mean);
+claim(mean, rescission + "No duplication in src/sum.mjs.", true, mean);
 for (const title of ["credential policy", "[credential policy](rules.md)", "[rule 1](rules.md)"]) {
   const denial = `It commits a key. Correction: No key in ${config}:2 (see ${title})`;
   claim(config, denial + ".", false, config);

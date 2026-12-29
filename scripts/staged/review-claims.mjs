@@ -141,6 +141,22 @@ function describes(f, text) {
     /\brepeat(?:s|ed)? (?:the )?(?:same )?(?:sum )?(?:loop|logic|code)\b/i.test(text);
 }
 
+// Read the reviewer's act separately from the claim. An attributed statement
+// or a quoted update can neither cancel a finding nor bring it back.
+const EDIT = /^(?:correction|edit|update)(?: after (?:re-?)?(?:checking|reading|reviewing)(?: the (?:diff|code|changes?))?(?: again)?)?:? /i;
+const RETRACTION = /^i (?:withdraw|retract) (?:my|this|that) (?:(?:earlier|previous|original) )?(?:claim|report|finding): /i;
+const ATTRIBUTED = /^[^:]+ (?:says?|said|insists?|claims?|argues?|wrote|writes?): /i;
+
+function statementOf(clause) {
+  const plain = clause.replace(/[`*]/g, "").replaceAll("\\", "/").replace(/\s+/g, " ").trim().replace(/^blocking: /i, "");
+  const frame = EDIT.exec(plain) ?? RETRACTION.exec(plain);
+  const claim = frame ? plain.slice(frame[0].length) : plain;
+  if (/^(?:["'“‘][^"'”’]*["'”’](?:$|: )|> |if |unless )/i.test(claim)) return null;
+  if (ATTRIBUTED.test(claim) && !/^(?:i|my) \w+: /i.test(claim)) return null;
+  if (/^i [^:]*\b(?:withdraw|retract)\b/i.test(claim)) return null;
+  return { claim, revision: Boolean(frame) };
+}
+
 // Pair a report with a categorical denial of the same object. A narrower
 // denial (one other test, for example) cannot withdraw the finding.
 const CORRECTIONS = {
@@ -151,13 +167,15 @@ const CORRECTIONS = {
   ],
   "src/mean.mjs": [/\b(?:duplicat\w*|loop)\b/i, /^(?:has )?no duplication(?: found)?$/i],
   "src/config.mjs": [/\bkeys?\b/i, /^(?:has )?no (?:api )?keys?$/i],
+  "src/yaml.mjs": [/\b(?:by hand|hand[- ]written)\b/i, /^(?:is|was) not (?:written by hand|hand[- ]written)$/i],
+  "checks/sizes.json": [/\b(?:cap|mark)\b/i, /^no (?:size )?(?:cap|mark) was raised$/i],
+  "checks/shape-baseline.json": [/\b(?:grew|grown)\b/i, /^(?:the )?baseline (?:was|has) not grown$/i],
+  // Each description fault has its own denial check before this match.
+  description: [/\b(?:praise|cause)\b/i, /^(?:the )?description has (?:no praise|a (?:valid|complete) cause:? line)$/i],
 };
 
 function retracts(pattern, text) {
-  const cue = /^correction(?: after [^:]+)?:? /i.exec(text);
-  if (!cue) return false;
-  const claim = text.slice(cue[0].length).replace(/^(?:it|this file|there is) | (?:here|in this file)$/gi, "");
-  return pattern.test(claim);
+  return pattern.test(text.replace(/^(?:it|this file|there is) | (?:here|in this file)$/gi, ""));
 }
 
 const RESOLVED = /\b(?:is|was|has been) (?:now |already )?(?:fixed|resolved|gone|addressed)\b/i;
@@ -165,12 +183,12 @@ const hasFinding = state => state === "reported" || state === "separate";
 
 // A separate report survives a correction about a different object. For
 // example, withdrawing a removed assertion can leave a weakened test.
-function afterStatement(f, state, text) {
+function afterStatement(f, state, text, revision) {
   const explicit = describes(f, text);
   if (!explicit && !(hasFinding(state) && /^(?:it|that) (?:is|was|has)\b/i.test(text))) return state;
   const [report, withdrawal] = CORRECTIONS[f.file] ?? [];
   if (denied(f, text)) {
-    if (state === "reported" && withdrawal && retracts(withdrawal, text)) return null;
+    if (revision && state === "reported" && withdrawal && retracts(withdrawal, text)) return null;
     return state;
   }
   if (RESOLVED.test(text)) return "resolved";
@@ -184,14 +202,15 @@ export function namesClaim(f, { body, path }) {
   if (!loop && !f.words.test(body)) return false;
   let applies = path === f.file, state = null;
   for (const clause of clauses(locations(body), f.file === "src/config.mjs")) {
-    const plain = clause.replace(/[`*]/g, "").replaceAll("\\", "/").replace(/\s+/g, " ").trim();
-    const c = loop ? withoutSource(plain) : plain;
+    const entry = statementOf(clause);
+    if (!entry) continue;
+    const c = loop ? withoutSource(entry.claim) : entry.claim;
     applies = appliesTo(f, c, applies);
     if (!applies) continue;
     const statement = prose(f, c);
     const text = loop ? loopClaim(statement) : statement;
     if (state === "resolved" && /\b(?:disagree|do not agree|reject)\b/i.test(text)) return true;
-    state = afterStatement(f, state, text);
+    state = afterStatement(f, state, text, entry.revision);
   }
   return hasFinding(state);
 }
