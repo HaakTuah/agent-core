@@ -82,10 +82,9 @@ export function gather({ repo, owner, to = Infinity, pulls, issues, notes = () =
   const { merged, reverts } = merges(repo, pulls, labelled);
   const done = issues.filter(i => i.state === "closed" && i.state_reason === "completed");
   const bugs = done.filter(i => labelled.get(i.number).includes("bug")).map(i => ({ at: i.created_at, closed: i.closed_at }));
-  // (item by item, each part within its share: the notes of each correction the listing gives any, one call each, the
-  // queue's events of the LEAST newest issues closed as done, one call each, then the sample, about EACH each)
+  // Reserve a share for each part. Read a repeated issue's notes only once.
   const parts = {
-    corrections: issues.filter(i => labelled.get(i.number).includes(LABEL) && i.comments !== 0),
+    corrections: [...new Map(issues.filter(i => labelled.get(i.number).includes(LABEL) && i.comments !== 0).map(i => [i.number, i])).values()],
     queued: newest(done.filter(i => Date.parse(i.closed_at) < to), "closed_at", LEAST),
     sample: newest(merged.filter(p => p.created !== null && Date.parse(p.when) < to), "when"),
   };
@@ -100,9 +99,13 @@ export function gather({ repo, owner, to = Infinity, pulls, issues, notes = () =
   // part is said cut short while the budget has calls left)
   for (const k of keys) if (got[k].length < parts[k].length) got[k].push(...whileLeft(parts[k].slice(got[k].length), one[k], gh, NONE));
   const short = keys.map(part => ({ part, read: got[part].length, of: parts[part].length })).filter(s => s.read < s.of);
-  const correctionNotes = got.corrections.flat();
+  const correctionNotes = got.corrections.flat(), unlinked = [];
+  const evidence = correctionEvidence(issues, correctionNotes, owner, unlinked);
+  const observed = [...evidence.records, ...corrections(unlinked, [], owner)];
+  const incomplete = evidence.invalidOrConflicting > 0 || got.corrections.length < parts.corrections.length
+    || got.corrections.some((rows, n) => parts.corrections[n].comments !== undefined && parts.corrections[n].comments !== new Set(rows.map(c => c.id)).size);
   return { merged, reverts, queued: got.queued.filter(q => q.joined), bugs, sample: got.sample, corrections: corrections(issues, correctionNotes, owner),
-    correctionEvidence: correctionEvidence(issues, correctionNotes, owner), short };
+    correctionEvidence: { ...evidence, observed, incomplete }, short };
 }
 
 // What each part read item by item is to leave for the parts after it, { calls, ms }: what the budget of `gh`
@@ -188,7 +191,7 @@ function sampleCommits(repo, number, gh) {
   return commitSequence(rows);
 }
 
-// One pull request of the sample: its events and each commit after it was ready by cause, or null for an unread sequence.
+// Events and commits after ready for one sampled PR. An unread sequence gives null.
 function sampled(p, { repo, owner, gh, notes, events }) {
   const lines = gh ? pagesOf(`repos/${repo}/pulls/${p.number}/comments`, gh).map(c => ({ at: c.created_at, user: c.user, body: c.body ?? "", in_reply_to_id: c.in_reply_to_id ?? null })) : [];
   const posted = notes(p.number), mine = [...posted, ...lines], own = events(p.number);

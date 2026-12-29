@@ -1,9 +1,6 @@
-// The outcomes and what they cost (#302; core archive 244): the part the monthly state report (state-report.mjs,
-// beside this file) leads with, in the core and in every project that takes it. It names the five outcomes the owner
-// named and gives under each its direct measure, or says it has none yet, then every other number under the one it
-// stands for, and last what the work cost, which stands for none of the five. Each count is given with the range
-// chance alone would give (twice its square root), and where a count is under LEAST the months before are added, up to
-// MONTHS, and said. No number here is a target (tasks/cleaning.md, "No process number is a builder's goal").
+// The monthly state report leads with the five outcomes, their direct measures first, then cost (#302).
+// Small counts pool up to MONTHS, and show twice the square root as the range due to chance.
+// No number is a target (tasks/cleaning.md, "No process number is a builder's goal").
 // What it reads, through gh, with no book-keeping by hand:
 //   - corrections: an issue labelled `correction`, and a note of the owner's account on one, holding a line
 //     "Correction: <kind>" (KINDS) and the line "Brought in by: #N" that the bug form ends with (review-record.mjs
@@ -17,7 +14,7 @@
 //   - cost: the line session-cost.mjs prints, priced as core-cost.mjs prices it, and the tokens carried into each
 //     answer (what was read, cache included, for each answer);
 //   - of the SAMPLE newest merged tasks: the open hours that lay in a gap of over an hour with no event (a commit, a
-//     comment, an event of GitHub's), and the commits after the pull request was ready, by cause: a finding came
+//     comment, an event of GitHub's), and the commits after the pull request was ready, by association: a finding came
 //     before it, else a check failed on the commit before it, else neither (measuring again, or the builder's own);
 //     a merge of the base, bringing the branch up to date, is counted apart;
 //   - how the code grows, from the working folder: the size of the code the shape check reads, its files over SPLIT,
@@ -84,6 +81,8 @@ const within = (iso, w) => ms(iso) >= w.from && ms(iso) < w.to;
 
 // Each measure: its outcome, its label, and from the data and a window { from, to } (ms) its count and its value.
 // `direct` marks the outcome's direct measure; `median`, one whose count is only how many cases it read.
+const REWORK = "commits after a pull request was ready, by association";
+const LEGACY = "commits after a pull request was ready, by cause";
 export const MEASURES = [
   { key: "misread", outcome: "asked", direct: true, label: "corrections that the task was misread, for every ten merged tasks", of: (d, w) => perTen(d, w, ["misread"]) },
   { key: "missing", outcome: "asked", label: "corrections that a rule was missing, for every ten merged tasks", of: (d, w) => perTen(d, w, ["rule missing"]) },
@@ -98,7 +97,7 @@ export const MEASURES = [
   { key: "uncorrected", outcome: "cost", label: "the cost of a task merged and not corrected after, the mean", of: (d, w) => cost(d, w, true) },
   { key: "carried", outcome: "cost", label: "tokens carried into each answer, the median", of: (d, w) => { const v = tasks(d, w).filter(p => p.took?.answers).map(p => p.took.into / p.took.answers); return { n: v.length, text: v.length ? `${big(median(v))} (of ${v.length} priced)` : "none priced" }; } },
   { key: "idle", outcome: "cost", label: "open hours with no event for over an hour", of: (d, w) => idle(d, w) },
-  { key: "rework", outcome: "cost", label: "commits after a pull request was ready, by cause", of: (d, w) => rework(d, w) },
+  { key: "rework", outcome: "cost", label: REWORK, of: (d, w) => rework(d, w) },
 ];
 
 const tasks = (d, w) => d.merged.filter(p => within(p.when, w));
@@ -157,10 +156,13 @@ function idle(d, w) {
 }
 function rework(d, w) {
   const { read, missing } = commitSample(d, w), by = { finding: 0, check: 0, neither: 0, base: 0 };
-  if (!read.length && missing) return { n: 0, text: `none read${missing}` };
+  if (!read.length) return { n: 0, text: `none read${missing}` };
   for (const p of read) for (const c of p.after ?? []) by[c]++;
   const n = by.finding + by.check + by.neither;
-  return { n, text: `${counted(n)} in ${read.length} pull requests: a review finding ${by.finding}, a failed check ${by.check}, neither (measuring again, or the builder's own) ${by.neither}; and ${by.base} bringing the branch up to date${missing}` };
+  // The historical label and count include failures reported after the next commit.
+  const sum = key => read.reduce((total, p) => total + p[key], 0);
+  const timing = read[0]?.checksUnread === undefined ? "" : ` (${sum("precedingFailures")} before the next commit, ${sum("checksUnread")} check lookups unknown)`;
+  return { n, text: `${counted(n)} in ${read.length} pull requests: a review finding ${by.finding}, a failed check ${by.check}${timing}, neither${timing ? "" : " (measuring again, or the builder's own)"} ${by.neither}; and ${by.base} bringing the branch up to date${missing}` };
 }
 
 // The window of `months` months that ends with `month` (YYYY-MM), as { from, to } in ms.
@@ -181,12 +183,28 @@ export function growth(r, root = ".") {
   return { kb: Math.round(sizes.reduce((s, n) => s + n, 0) / 1024), large: sizes.filter(n => n > SPLIT).length, files: sizes.length, over, marks };
 }
 
+const CORRECTIONS = new Set(MEASURES.filter(m => ["misread", "missing", "looks", "broke", "corrected", "failed", "uncorrected"].includes(m.key)).map(m => m.label));
+// Older reports carried a warning only outside the measure. Never detach it in either summary.
+const partial = text => /^- Read in part, .*issues labelled correction|^  - Linked post-merge .*among the records read — [1-9]|correction coverage incomplete/imu.test(text);
+const TIMING = / \(\d+ before the next commit, \d+ check lookups unknown\)/u;
+const series = text => String(text ?? "").replaceAll(`${LEGACY}:`, `${REWORK}:`);
+const order = (label, value) => label === REWORK && !value.startsWith("none read") && !TIMING.test(value) ? " (check order unknown)" : "";
+
+function previousReading(previous, rows) {
+  const prior = series(previous), incomplete = partial(prior) || rows.some(r => partial(r.text));
+  return label => {
+    if (!prior || (incomplete && CORRECTIONS.has(label))) return "";
+    const m = new RegExp(`^ *- ${label.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}: ([^\n]*?)\\.(?: At the |$)`, "mu").exec(prior);
+    return m ? ` At the last report: ${m[1]}${order(label, m[1])}.` : "";
+  };
+}
+
 // The report's lines: `rows` [{ key, outcome, label, text, months }] as `measure` gives them, `grown` as growth gives
 // it, `first`: the first reading's texts by key, or null, `previous`: the last report's text, or null, `blind`: the blind
 // sample's line (blind-sample.mjs), which follows the five, or null where it was not read; `unread`: why the code's
 // size was not read where the check is taken but its reading failed, with the mend (outcomes-read.mjs, growthOf).
 export function lines({ rows, grown, unread = null, share = null, first = null, previous = null, blind = null }) {
-  const was = label => { const m = previous ? new RegExp(`^ *- ${label.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}: ([^\n]*?)\\.(?: At the |$)`, "mu").exec(previous) : null; return m ? ` At the last report: ${m[1]}.` : ""; };
+  const was = previousReading(previous, rows);
   const line = r => `- ${r.label}: ${r.text}${r.months > 1 ? `, over the last ${r.months} months${r.small ? `, still under ${LEAST}` : ""}` : ""}.${first?.[r.key] ? ` At the first reading: ${first[r.key]}.` : ""}${was(r.label)}`;
   const out = [`The five outcomes the owner named, each led by its direct measure or said to have none yet, then what stands for it; last what the work cost. A count stands with the range chance alone gives it (±), and where it is under ${LEAST} the months before are added. None is a target (\`scripts/outcomes.mjs\`; #302).`];
   for (const [key, name] of OUTCOMES) {
@@ -208,10 +226,18 @@ export function lines({ rows, grown, unread = null, share = null, first = null, 
 // The rows for a month: each measure over the month, the months before added while its count is under LEAST, up to
 // MONTHS in all.
 export function measure(data, month) {
+  const evidence = data.correctionEvidence;
+  if (evidence) data = { ...data, corrections: evidence.observed ?? evidence.records };
   return MEASURES.map(m => {
     let months = 1, got = m.of(data, windowOf(month));
     while (got.n < LEAST && months < MONTHS) got = m.of(data, windowOf(month, ++months));
-    return { key: m.key, outcome: m.outcome, direct: m.direct, label: m.label, text: got.text, months, small: got.n < LEAST };
+    let text = got.text;
+    const incomplete = evidence?.incomplete && CORRECTIONS.has(m.label);
+    if (incomplete) {
+      const observed = !["failed", "uncorrected"].includes(m.key) && got.n ? `${counted(got.n)} observed, ` : "";
+      text = `${observed}correction coverage incomplete, total unknown`;
+    }
+    return { key: m.key, outcome: m.outcome, direct: m.direct, label: m.label, text, months, small: !incomplete && got.n < LEAST };
   });
 }
 
@@ -227,12 +253,15 @@ const VALUE = /^[\p{L}\d ±%().,;:'-]{1,300}$/u;
 // its own heading whose measure is one of these, and whose value holds numbers, marks and WORDS alone, written anew;
 // null where none is in its form. Nothing else of the project's text reaches the core's report.
 export function outcomesFrom(text) {
-  const part = String(text ?? "").split(`**${HEADING} in `)[1]?.split(/\n\*\*/u)[0] ?? "", out = [];
+  const part = series(text).split(`**${HEADING} in `)[1]?.split(/\n\*\*/u)[0] ?? "", out = [];
+  const incomplete = partial(part);
   for (const l of part.split(/\r?\n/u).slice(1)) {
     const m = /^ {2}- ([^:]{1,120}): (.{1,300}?)\.(?: At the |$)/u.exec(l);
     if (!m || !NAMES.has(m[1]) || !VALUE.test(m[2])) continue;
-    if (!(m[2].toLowerCase().match(/\p{L}[\p{L}']*/gu) ?? []).every(w => WORDS.has(w))) continue;
-    out.push(`${m[1]} ${m[2]}`);
+    if (incomplete && CORRECTIONS.has(m[1])) continue;
+    const value = m[1] === REWORK ? m[2].replace(TIMING, " ") : m[2];
+    if (!(value.toLowerCase().match(/\p{L}[\p{L}']*/gu) ?? []).every(w => WORDS.has(w))) continue;
+    out.push(`${m[1]} ${m[2]}${order(m[1], m[2])}`);
   }
   const month = /^(\d{4}-\d\d)\*\*/u.exec(part)?.[1];
   return out.length ? `outcomes${month ? ` in ${month}` : ""}: ${out.join("; ")}` : null;

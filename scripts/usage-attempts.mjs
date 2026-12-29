@@ -124,14 +124,21 @@ const sameVersion = ([first, ...rest]) => rest.every(row => isDeepStrictEqual(fi
 const correctionIssue = issue => !issue.pull_request && (issue.labels ?? []).some(label => (label?.name ?? label) === LABEL);
 
 // An uncertain note can change the issue's fallback link, so its whole thread stays unknown.
-export function correctionEvidence(issues, comments, owner) {
-  const byIssue = Map.groupBy(comments.filter(comment => same(comment.login, owner)), comment => comment.issue);
+// The issue itself can still establish a kind independently of any link.
+export function correctionEvidence(issues, comments, owner, unlinked = []) {
+  const byIssue = Map.groupBy(comments, comment => comment.issue);
   const threads = [], notes = [];
   let invalidOrConflicting = 0;
   for (const [number, versions] of Map.groupBy(issues, issue => issue.number)) {
     if (!versions.some(correctionIssue)) continue;
-    const noteVersions = [...Map.groupBy(byIssue.get(number) ?? [], comment => comment.id).values()];
-    if (!itemId(number) || !sameVersion(versions) || noteVersions.some(rows => !itemId(rows[0].id) || !sameVersion(rows))) {
+    const noteVersions = [...Map.groupBy(byIssue.get(number) ?? [], comment => comment.id).values()]
+      .filter(rows => rows.some(c => same(c.login, owner)));
+    if (!itemId(number) || !sameVersion(versions)) {
+      invalidOrConflicting++;
+      continue;
+    }
+    if (noteVersions.some(rows => !itemId(rows[0].id) || !sameVersion(rows))) {
+      unlinked.push(versions[0]);
       invalidOrConflicting++;
       continue;
     }
@@ -257,7 +264,7 @@ export function attemptLines(data, { from, to }) {
   const correctionRead = data.correctionEvidence;
   const corrected = correctionRead.records.filter(c => c.kind && timeOf(c.at) > when.get(c.pull) && timeOf(c.at) < to);
   const bySample = key => samples.reduce((n, p) => n + p[key], 0);
-  const commitCounts = commitUnread && commitUnread === samples.length ? "none read." : `${after.get("finding")?.length ?? 0} associated with a finding, ${bySample("precedingFailures")} after a recorded check failure, ${after.get("base")?.length ?? 0} multi-parent commits. Preceding check lookups with unknown results — ${bySample("checksUnread")}.`;
+  const commitCounts = commitUnread === samples.length ? "none read." : `${after.get("finding")?.length ?? 0} associated with a finding, ${bySample("precedingFailures")} after a recorded check failure, ${after.get("base")?.length ?? 0} multi-parent commits. Preceding check lookups with unknown results — ${bySample("checksUnread")}.`;
   const commitMissing = commitUnread ? ` Commit sequences unread — ${commitUnread} of ${samples.length} sampled pull requests.` : "";
   const reviewRequests = reviews.flatMap(r => r.requests);
   return [
@@ -268,7 +275,7 @@ export function attemptLines(data, { from, to }) {
     `  - Declared reader aliases, counted per merge — ${sum("aliases")}. Posts with no readable alias — ${sum("unaliased")}. Repeat posts by the same alias on the same head and base — ${sum("repeated")}.`,
     `  - Follow-up readings by the same alias — ${sum("base")} on a changed base or base merge, ${sum("changed")} on a changed work head, ${sum("unresolved")} with a head change the commit list could not classify.`,
     `  - Posts declaring blockers — ${sum("blockers")}. Posts declaring other findings — ${sum("other")}. Posts missing a finding count — ${sum("unknownFindings")}.`,
-    `  - Linked post-merge correction records through the period — ${corrected.length}. Correction threads with invalid IDs or conflicting versions among the records read — ${correctionRead.invalidOrConflicting}.`,
+    `  - Linked post-merge correction records through the period — ${corrected.length}. Correction threads with invalid IDs or conflicting versions among the records read — ${correctionRead.invalidOrConflicting}.${correctionRead.incomplete ? " Correction coverage incomplete, total unknown." : ""}`,
     `  - Sampled commits after ready — ${commitCounts}${commitMissing}`,
     "  - These are observations from host records. Effective model and effort, total worker and retry counts, and usage remain unknown here.",
   ];

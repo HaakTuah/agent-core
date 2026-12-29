@@ -7,7 +7,8 @@
 //   node tests/outcomes-budget-test.mjs
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { LEAST, SAMPLE } from "../scripts/outcomes.mjs";
+import { body, countsFrom } from "../scripts/state-report.mjs";
+import { LEAST, SAMPLE, outcomesFrom } from "../scripts/outcomes.mjs";
 import { BUDGET, CALLS, SECONDS, read, report as monthly, shortLine, spending } from "../scripts/outcomes-read.mjs";
 
 let failed = 0, count = 0;
@@ -97,6 +98,77 @@ ok(/took more than the 7 calls and 3 seconds a run may spend\.$/u.test(monthly({
 ok(BUDGET.calls === CALLS && BUDGET.ms === SECONDS * 1000 && spending(() => "[]").room().calls === BUDGET.calls &&
   monthly({ repo: "o/r", month: "2026-10", manifest: "", root, gh: () => { throw new RangeError("spent"); } })[0].includes(`took more than the ${BUDGET.calls} calls and ${BUDGET.ms / 1000} seconds`),
   "a run given no budget spends the run's budget, and its line names that one");
+
+// #2043. Both readings of the report must respect incomplete coverage and timing.
+{
+  const day = n => `2026-10-0${n}T00:00:00Z`, user = { login: "o" };
+  const cost = "10 answers; tokens in 1, cache written 1, cache read 1, out 10.";
+  const pull = { number: 1, created_at: day(1), merged_at: day(5), updated_at: day(5), user,
+    head: { repo: { full_name: "o/r" } }, body: `Session so far: ${cost} This pull request: ${cost}` };
+  const issue = { number: 2, created_at: day(6), labels: ["correction"], user, body: "Correction: misread", comments: 1 };
+  const note = { id: 9, created_at: day(7), user, body: "Brought in by: #1\nCorrection: rule missing" };
+  const commits = ["a", "b"].map((x, i) => ({ sha: x.repeat(40), parents: [], commit: { committer: { date: day(i ? 4 : 1) } } }));
+  const state = ({ calls = 8, previous = null, issues = [issue], notes = [note], ended = day(3) } = {}) => {
+    const gh = route => {
+      if (route.includes("/pulls?")) return JSON.stringify([pull]);
+      if (route.includes("/issues?")) return JSON.stringify(issues);
+      if (route.includes("/issues/2/comments?")) return JSON.stringify(notes);
+      if (route.includes("/commits?")) return JSON.stringify(commits);
+      if (route.includes("/check-runs?")) return JSON.stringify({ total_count: 1, check_runs: [
+        { conclusion: "failure", head_sha: commits[0].sha, completed_at: ended },
+      ] });
+      return "[]";
+    };
+    const outcomes = monthly({ repo: "o/r", month: "2026-10", manifest: "| *owner's account* | `o` |\n", root, gh, previous, budget: { calls, ms: 60e3 } });
+    return body({ core: false, month: "2026-11", measures: null, previous, overdue: [], outcomes, scripts: "core/scripts" });
+  };
+  const cut = state({ calls: 2 }), full = state({ previous: cut }), carried = outcomesFrom(cut);
+  const affected = /corrections (?:that|of every)|within two weeks|not corrected after/u;
+  const rows = report => report.split("\n").filter(l => l.startsWith("  - ") && affected.test(l));
+  ok(rows(cut).length === 7 && rows(cut).every(l => l.includes("incomplete") && !l.includes("still under")) && /Linked post-merge.*incomplete/u.test(cut),
+    "incomplete notes stay visible beside all seven affected outcomes and the observed activity count", rows(cut));
+  ok(!affected.test(carried) && carried.includes("10 answers, 10 output tokens") && !/outcomes/u.test(countsFrom(cut, false) ?? ""),
+    "only unaffected public measures are carried, and private measures stay private", carried);
+  ok(rows(full).every(l => !l.includes("At the last report")) && /within two weeks.*100%/u.test(full)
+    && /not corrected after.*every priced task corrected/u.test(full) && /cost of a merged task.*At the last report: 10 answers/u.test(full),
+    "a later complete reading compares the price, leaving incomplete corrections out");
+  ok(rows(state({ calls: 2, previous: full })).every(l => !l.includes("At the last report")),
+    "an incomplete current reading also withholds the affected comparisons");
+  const old = full.replace("The five outcomes", `${cut.split("\n").find(l => l.startsWith("- Read in part"))}\nThe five outcomes`);
+  ok(!affected.test(outcomesFrom(old)) && rows(state({ previous: old })).every(l => !l.includes("At the last report")),
+    "a top warning on an older report also rules out a correction comparison");
+  const disputed = full.replace("among the records read — 0", "among the records read — 1");
+  ok(!affected.test(outcomesFrom(disputed)) && rows(state({ previous: disputed })).every(l => !l.includes("At the last report")),
+    "the old activity count also identifies a report with conflicting records");
+  const repeated = state({ issues: [issue, issue], notes: [note, note] });
+  ok(/misread.*: 1 \(± 2\)/u.test(repeated) && /rule was missing.*: 1 \(± 2\)/u.test(repeated) && /every kind, for every ten merged tasks 2 \(± 3\)/u.test(outcomesFrom(repeated)),
+    "repeated pages count each issue and note once", rows(repeated));
+  const distinct = state({ issues: [{ ...issue, comments: 2 }], notes: [note, { ...note, id: 10 }] });
+  ok(/rule was missing.*: 2 \(± 3\)/u.test(distinct) && /every kind.*: 3 \(± 3\)/u.test(distinct), "independent notes with the same text both count");
+  for (const conflict of [{ issues: [issue, { ...issue, body: "Correction: looks wrong" }] },
+    { notes: [note, { ...note, body: "Correction: looks wrong" }] },
+    { notes: [note, { ...note, user: { login: "other" } }] }, { notes: [] }]) {
+    const partial = state(conflict);
+    ok(!affected.test(outcomesFrom(partial)) && rows(partial).every(l => l.includes("incomplete")),
+      "an ambiguous or absent record cannot establish a correction total", rows(partial));
+  }
+  ok(/by association: none read/u.test(cut) && /Sampled commits after ready — none read/u.test(cut), "a missing sample supplies no zeros");
+  const historical = full.replace("by association:", "by cause:").replace(/ \(1 before the next commit, 0 check lookups unknown\)/u, "");
+  const legacy = state({ previous: historical });
+  ok(!full.includes("by cause") && !legacy.includes("by cause") && /by association: .*At the last report: 1 .*a failed check 1.*check order unknown/u.test(legacy)
+    && /by association .*a failed check 1.*check order unknown/u.test(outcomesFrom(historical)),
+    "the old series remains readable without implying causality or inferring order");
+  const forged = full.replace("before the next commit", "before the private commit");
+  ok(!outcomesFrom(forged).includes("private") && !outcomesFrom(forged).includes("by association"),
+    "the fixed check timing clause carries no project vocabulary");
+  for (const [ended, earlier, unknown] of [[day(3), 1, 0], [day(5), 0, 0], [day(4), 0, 1], [null, 0, 1]]) {
+    const report = state({ ended }), timing = `${earlier} before the next commit, ${unknown} check lookups unknown`;
+    const comparison = state({ previous: report }).split("\n").find(l => l.includes("by association:"));
+    ok(/by association: .*a failed check 1/u.test(report) && outcomesFrom(report)?.includes(timing)
+      && comparison?.split("At the last report:")[1]?.includes(timing),
+      "the historical count stands with the observed order and unknowns", ended);
+  }
+}
 
 // ---- the core's own ----
 {
