@@ -1,7 +1,9 @@
 // #3393: retain leads beyond a summary and closing words, without disclosing their text or deciding scope.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { recover } from "../scripts/queue-recovery.mjs";
+import fs from "node:fs";
+import tty from "node:tty";
+import { recover, readRecords } from "../scripts/queue-recovery.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { CURRENT } from "../scripts/done-when.mjs";
 
@@ -176,4 +178,25 @@ test("too many exact links still give a bounded, counted list without losing the
   assert.doesNotMatch(out, /Linked comments not supplied/);
   assert.equal(out.match(/^#\d+ record/gmu).length, 19);
   assert.match(out, /2 more threads not shown/);
+});
+
+test("piped records stay on the blocking descriptor and a terminal is never read", t => {
+  const input = Buffer.from(JSON.stringify([issue(41)]).padEnd(1 << 18));
+  let at = 0, terminal = true;
+  t.mock.method(tty, "isatty", fd => fd === 0 && terminal);
+  const stream = t.mock.getter(process, "stdin", () => { throw new Error("opening the stream can change pipe mode"); });
+  t.mock.method(fs, "readSync", (fd, buffer, offset, length) => {
+    assert.equal(fd, 0);
+    const count = input.copy(buffer, offset, at, at + Math.min(length, 8192));
+    at += count;
+    return count;
+  });
+  refused(recover(args, readRecords));
+  assert.equal(at, 0);
+  terminal = false;
+  const result = recover(args, readRecords, () => "- #41");
+  assert.equal(result.status, 0);
+  assert.match(result.out, /#41 issue closed/);
+  assert.equal(at, input.length);
+  assert.equal(stream.mock.callCount(), 0);
 });

@@ -2,6 +2,7 @@
 // Give one JSON array of already available GitHub REST issues, pulls, issue comments or
 // commits for that repository (pages allowed). No fetching. Keep the input and output
 // within their permitted audience. A record can locate evidence but cannot verify it.
+import tty from "node:tty";
 import { CURRENT, closes } from "./done-when.mjs";
 import { aCommit, aRepository } from "./guards.mjs";
 import { uniqueJson } from "./json-keys-read.mjs";
@@ -190,8 +191,13 @@ export function recover(args, read, queue = localQueue) {
   return { status: 0, out: location + "\n" + result };
 }
 
+export function readRecords() {
+  // Opening process.stdin can make a pipe nonblocking before the synchronous read.
+  return tty.isatty(0) ? "" : inputText({ bound: BYTES });
+}
+
 if (guard(import.meta.url)) {
-  const result = recover(process.argv.slice(2), () => process.stdin.isTTY ? "" : inputText({ bound: BYTES }));
+  const result = recover(process.argv.slice(2), readRecords);
   (result.status ? console.error : console.log)(result.out);
   process.exitCode = result.status;
 }
