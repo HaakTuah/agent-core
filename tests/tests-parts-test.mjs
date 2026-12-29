@@ -1,10 +1,5 @@
-// Tests the jobs a run of the core's tests started by hand runs where it names parts (scripts/tests-parts.mjs; #954):
-// the full run's jobs read from the workflow itself, each the whole of the lists the other events run; what words pick;
-// what is refused, each refusal read for its mend (mend.mjs); the script run as the workflow runs it, its outputs
-// written; and the workflow's own use of it, a narrowed run named and gated apart from a full one. Run by the core's
-// tests workflow (.github/workflows/tests.yml).
-//
-//   node tests/tests-parts-test.mjs
+// #954: tests-parts.mjs reads the real matrices, validates dispatch input, writes only the selected
+// jobs and keeps a narrowed run separate from full proof. Run with node tests/tests-parts-test.mjs.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -81,6 +76,13 @@ for (const node of [".node-version", ".node-least"]) {
         && same(planned(pick(lists, part).suites, "all", targets), [[file, job, part]])
         && same(planned(lists.suites, ` ${file} `, targets), [[file, job, part]])),
       `${platform} ${node} runs the Rust projects and test-first once in separate jobs, in full and by selection`, key(actual));
+
+    // #3428: third timed out again after the Rust split.
+    const moved = ["reading-project", "general", "codex-windows", "offline-fix"].map(name => `tests/${name}-test.mjs`);
+    const second = moved.map(f => [f, "second", "second"]);
+    ok(!moved.some(f => own.has(f)) && same(planned(lists.suites, "all", moved), second)
+      && same(planned(pick(lists, "second").suites, "all", moved), second),
+      `${platform} ${node} runs the four fixtures once in second`, key(planned(lists.suites, "all", moved)));
 
     // Together these fixtures exhausted a Windows job (#3286). Compare jobs, since several parts can share one.
     const hooks = "tests/tool-hooks-test.mjs", slow = [hooks, "tests/round-trip-test.mjs", "tests/copies-parts-test.mjs"];
