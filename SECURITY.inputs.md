@@ -845,6 +845,12 @@
      each at most 10,000,000). Missing, repeated or invalid counts leave the answer intact and charge the request's
      bytes and output limit instead, so the cap is passed by one request's at most; hostile tests:
      `tests/model-check-test.mjs`.
+   - optional existing task decisions on stdin (`scripts/core-cost.mjs` with `--tasks`) or as text
+     for `readCounts` in `scripts/state-report.mjs`. Match repository, PR and merge commit.
+     No lookup or storage of task records. Only aggregate counts and fixed terms leave the reader.
+     Limits: version 1, 1 MiB, 3 JSON levels, 5000 rows, 140 repository characters, positive safe
+     PR and issue numbers, 40 lowercase hexadecimal digits per commit and 6 purpose labels.
+     No timed calls. Hostile tests: `tests/core-cost-test.mjs`, `tests/state-report-test.mjs`.
    - the optional daily export on stdin (`scripts/daily-cost.mjs`). Only supplied host records
      and independent launcher evidence are compared. No fetch or storage. Only UTC day, fixed
      terms and counts or ratios leave the reader. Limits: version 1, 4 MiB, 10 JSON levels,
