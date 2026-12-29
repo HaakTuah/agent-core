@@ -90,6 +90,16 @@ test("only a local reference selects a pull, comment, commit and its neighbour",
     assert.equal(select(ref), bare, ref);
   for (const ref of ["_#41_", "__#41__", "_#40/#41_", "#40/fixture/example#41", "#41/other/example#40"])
     assert.equal(select(ref), bare, ref);
+  for (const ref of ["**#40**/#41", "**#40**/fixture/example#41", "*#40*/_#41_", "**#41**/other/example#40",
+    "**other/example#40**/**#41**", "_#40/**fixture/example#41**_", "_https://github.com/fixture/example/issues/41_"])
+    assert.equal(select(ref), bare, ref);
+  for (const ref of ["~~#40~~/#41", "~~other/example#40~~/fixture/example#41", "`#40`/#41",
+    "~~#40~~/~~fixture/example#41~~", "_~~#40~~/#41_"])
+    assert.equal(select(ref), bare, ref);
+  for (const ref of ["~~#40~~/other/example#41", "path/~~#40~~/#41", "path/`#41`", "**#40**/other/example#41", "#40//fixture/example#41", "path/**#40**/#41",
+    "#41_word", "#41x", "fixture/example#41_suffix", "path/fixture/example#41", "other/example-#41",
+    "build#40#41", "https://github.com/other/example/issues/40#41", "https://github.com/other/example/issues/40?q=x#41"])
+    assert.equal(select(ref), select("none"), ref);
   for (const ref of ["word_#41_", "_#41_word", "build-_#41_", "path/_#41_", "&#41;",
     "#40/other/example#41", "#40/fixture/example_#41"])
     assert.equal(select(ref), select("none"), ref);
@@ -100,7 +110,10 @@ test("only a local reference selects a pull, comment, commit and its neighbour",
 });
 
 test("shared rows keep the leading local number and resolve each later project independently", () => {
-  for (const ref of ["#28/fixture/example#29", "_#28/#29_", "fixture/example#28/#29", "_#28_/_#29_"]) {
+  for (const ref of ["#28/fixture/example#29", "_#28/#29_", "fixture/example#28/#29", "_#28_/_#29_",
+    "~~#28~~/#29", "`#28`/fixture/example#29", "**#28**/#29", "**#28**/fixture/example#29", "**#28**/__#29__", "__#28__/**#29**",
+    "_#28/https://github.com/fixture/example/issues/29_", "_https://github.com/fixture/example/issues/28_/#29",
+    "[source](https://github.com/fixture/example/issues/28)/#29"]) {
     const rows = [issue(41, 0, ref), issue(28), issue(29)];
     assert.match(run(rows).out, /#28 issue closed\n#29 issue closed/, ref);
   }
@@ -206,9 +219,14 @@ test("current text markers stay visible alongside competing exact links and ment
   }
 });
 
+const visible = out => [...out.matchAll(/^#(\d+) /gmu)].map(m => Number(m[1]));
+
 test("an omitted related thread can carry a current marker, an unrelated one supplies none", () => {
   const rows = notes.map(r => issue(100 + r.id, 0, "#14"));
-  const out = locate([issue(14), ...rows, comment(121, 701, CURRENT), comment(122, 702, CURRENT)]);
+  const records = [issue(14), ...rows, comment(121, 701, CURRENT), comment(122, 702, CURRENT)];
+  const out = locate(records);
+  assert.equal(out, locate(records.toReversed()));
+  assert.deepEqual(visible(out), [14, ...rows.slice(0, 19).map(r => r.number)]);
   assert.match(out, /current text markers.*#121:701/iu);
   assert.doesNotMatch(out, /702/);
 });
@@ -279,6 +297,32 @@ test("angle brackets let a query contain a literal closing parenthesis before th
   assert.doesNotMatch(locate([issue(14, 0, pair)]), /#83:21/);
 });
 
+test("underscore emphasis around URLs keeps the issue and exact fragment distinct from identifier suffixes", () => {
+  const link = anchor(83, 21), url = link.split("#")[0];
+  for (const mark of ["_", "__", "**"]) {
+    assert.match(locate([issue(14, 0, mark + url + mark)]), /#83 record/);
+    checkExactComment(locate, issue(14, 0, mark + link + mark));
+  }
+  assert.doesNotMatch(locate([issue(14, 0, url + "_")]), /#83/);
+  assert.doesNotMatch(locate([issue(14, 0, link + "_")]), /#83:21/);
+  for (const suffix of ["_word", "x", "_2", "-word", ".name"]) {
+    assert.doesNotMatch(locate([issue(14, 0, "_" + url + suffix)]), /#83/);
+    assert.doesNotMatch(locate([issue(14, 0, "_" + link + suffix)]), /#83:21/);
+  }
+});
+
+test("escaped query parentheses belong to their own Markdown destination", () => {
+  for (const query of ["review\\)", "review\\(", "review(a\\)b)", "review\\\\\\)"]) {
+    const link = anchor(83, 21).replace("#", "?q=" + query + "#");
+    const first = "[one](" + link.split("#")[0] + ")";
+    const other = link.replace(repo, "other/project");
+    checkExactComment(locate, issue(14, 0, "[source](" + link + ")"));
+    assert.doesNotMatch(locate([issue(14, 0, first + "[two](" + other + ")")]), /#83:21/);
+  }
+  const end = "[one](" + anchor(83, 21).split("#")[0] + "?q=review\\\\)";
+  assert.doesNotMatch(locate([issue(14, 0, end + "#issuecomment-21")]), /#83:21/);
+});
+
 test("a query before the fragment keeps a late comment visible or specifically missing", () => {
   const link = anchor(83, 21).replace("#", "?view=all#");
   const source = issue(14, 0, link);
@@ -324,6 +368,7 @@ test("a linked comment's thread remains visible among incidental mentions", () =
     const out = locate(order);
     assert.match(out, /#14 issue closed\n#83 issue closed, comments 1 of 1: 21/);
     assert.equal(out.match(/^#\d+ issue/gmu).length, 20);
+    assert.deepEqual(visible(out), [14, 83, ...incidental.slice(0, 18).map(r => r.number)]);
     assert.match(out, /2 more threads not shown/);
     assert.doesNotMatch(out, /#75/);
   }
@@ -336,8 +381,10 @@ test("too many exact links still give a bounded, counted list without losing the
   assert.match(locate(all), /comments 21 of 21: 1, 2, .* 20 and 1 more/);
   const threads = notes.map((_, i) => i === 0 ? 1 : i + 100);
   const records = threads.map((n, i) => comment(n, i + 1, ""));
-  const source = issue(14, 0, threads.map((n, i) => anchor(n, i + 1)).join(" "));
-  const out = locate([source, ...records]);
+  const urls = threads.map((n, i) => anchor(n, i + 1));
+  const out = locate([issue(14, 0, urls.join(" ")), ...records]);
+  assert.equal(out, locate([...records.toReversed(), issue(14, 0, urls.toReversed().join(" "))]));
+  assert.deepEqual(visible(out), [14, ...threads.slice(0, 19)]);
   assert.match(out, /#14 issue closed\n#1 record/);
   assert.doesNotMatch(out, /Linked comments not supplied/);
   assert.equal(out.match(/^#\d+ record/gmu).length, 19);
@@ -363,4 +410,15 @@ test("piped records stay on the blocking descriptor and a terminal is never read
   assert.match(result.out, /#41 issue closed/);
   assert.equal(at, input.length);
   assert.equal(stream.mock.callCount(), 0);
+});
+
+test("the descriptor itself stops one byte beyond 4 MiB", t => {
+  let bytes = 0;
+  t.mock.method(tty, "isatty", () => false);
+  t.mock.method(fs, "readSync", (fd, buffer, offset, length) => {
+    bytes += length;
+    return bytes <= (4 << 20) + 1 ? length : 0;
+  });
+  assert.throws(readRecords, { code: "ENOTOWN" });
+  assert.equal(bytes, (4 << 20) + 1);
 });

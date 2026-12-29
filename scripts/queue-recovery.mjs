@@ -71,50 +71,67 @@ function records(raw, repo) {
   });
 }
 
-// Split at complete issue numbers before resolving a project. In a shared
-// row like #12/owner/name#13, only the first slash separates citations.
-function separateCitations(content) {
-  const qualifier = part => /^_*$/u.test(part) || aRepository(part);
-  const parts = content.split(/(#\d{1,9}(?!\d)_*)/u);
-  for (let i = 2; i + 1 < parts.length; i += 2) {
-    if (!parts[i].startsWith("/")) continue;
-    const before = parts[i - 2].split(/[^\w./&-]/u).at(-1);
-    const next = parts[i].slice(1);
-    if (qualifier(before) && qualifier(next)) parts[i] = " " + next;
+// A query can contain balanced parentheses and escaped punctuation. In angle
+// brackets a closing parenthesis is ordinary text even without an opening one.
+function queryEnd(content, at, angled) {
+  if (content[at] !== "?") return at;
+  let depth = 0;
+  while (at < content.length) {
+    const ch = content[at];
+    if (/[#\s<>]/u.test(ch) || (!angled && ch === ")" && !depth)) break;
+    if (ch === "\\" && /[()\\]/u.test(content[at + 1])) at++;
+    else if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    at++;
   }
-  return parts.join("");
+  return at;
 }
 
-function localNumbers(content, repo) {
-  // A foreign name ending in "-" or "." can otherwise leave an apparent bare number.
-  const local = separateCitations(content).replace(/(?<![\w./-])([\w./-]+\/[\w.-]+)#(?=\d)/gu, (_, project) => {
-    // Markdown can put emphasis underscores before the owner. Keep the repository name intact.
-    const name = project.toLowerCase();
-    return name === repo || name.replace(/^_+/u, "") === repo ? "#" : " ";
-  });
-  const bare = local.replace(/(?<![\w./&-])_+(?=#\d{1,9}_*(?!\w))/gu, "");
-  return new Set(named(bare));
+// Read the whole qualifier, never the local-looking end of a path. Only a
+// complete citation (even a foreign one) can introduce a row separator.
+function qualifier(gap, previous, web) {
+  const row = previous && /^[)>]?[*_`~]*[ \t]*\//u.exec(gap);
+  const token = gap.slice(row ? row[0].length : 0).split(/[^\w./&*`~\\-]/u).at(-1);
+  const project = token.replace(/^[*_`~]+/u, "").toLowerCase();
+  if (project && (web || !aRepository(project))) return null;
+  const emphasis = /^[*`~]*_/u.test(token) || (row && previous.emphasis && !row[0].includes("_"));
+  return { project, emphasis };
 }
 
-// Advance past the query in one pass. A closing parenthesis outside a balanced
-// pair ends a parenthesized destination. In an angle autolink it is query text.
-function* links(content) {
-  const link = /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/([1-9]\d{0,8})\b/giu;
-  const fragment = /#issuecomment-([1-9]\d{0,19})\b/iyu;
-  for (let match; (match = link.exec(content));) {
-    const angled = content[match.index - 1] === "<";
-    let depth = 0;
-    if (content[link.lastIndex] === "?") {
-      while (link.lastIndex < content.length) {
-        const ch = content[link.lastIndex];
-        if (/[#\s<>]/u.test(ch) || (!angled && ch === ")" && !depth)) break;
-        if (ch === "(") depth++;
-        if (ch === ")") depth--;
-        link.lastIndex++;
+// Only opening emphasis can account for trailing underscores. An identifier
+// suffix still belongs to the token, even after a period or hyphen.
+function complete(content, at, emphasis) {
+  while (emphasis && content[at] === "_") at++;
+  return !/^[.-]?\w/u.test(content.slice(at, at + 2));
+}
+
+// Walk disjoint gaps and queries. A numeric URL fragment cannot start a new
+// citation. Keep exact comment IDs as text, even beyond safe integer range.
+function* citations(content, repo) {
+  const start = /#\d+|https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/([1-9]\d{0,8})/giu;
+  const fragment = /#issuecomment-([1-9]\d{0,19})/iyu;
+  let end = 0, previous = null;
+  for (let match; (match = start.exec(content));) {
+    const prefix = qualifier(content.slice(end, match.index), previous, match[1]);
+    const n = match[2] ?? named(match[0])[0];
+    const adjacent = end && end === match.index;
+    end = start.lastIndex;
+    previous = null;
+    if (!prefix || !n || adjacent || !complete(content, end, prefix.emphasis)) continue;
+    previous = prefix;
+    let id;
+    if (match[1]) {
+      end = queryEnd(content, end, content[match.index - 1] === "<");
+      fragment.lastIndex = end;
+      const anchor = fragment.exec(content);
+      if (anchor && complete(content, fragment.lastIndex, prefix.emphasis)) {
+        id = anchor[1];
+        end = fragment.lastIndex;
       }
+      start.lastIndex = end;
     }
-    fragment.lastIndex = link.lastIndex;
-    yield [match[1], match[2], fragment.exec(content)?.[1]];
+    const project = match[1]?.toLowerCase() ?? (prefix.project || repo);
+    if (project === repo) yield [Number(n), id];
   }
 }
 
@@ -124,11 +141,10 @@ function leads(rows, repo, target) {
   const threads = new Set([target]), anchors = new Set(), mentions = new Set();
   for (const row of rows) {
     const content = row.title ? row.title + "\n" + row.body : row.body;
-    const refs = localNumbers(content, repo);
-    for (const [project, n, id] of links(content)) {
-      if (project.toLowerCase() !== repo) continue;
-      refs.add(Number(n));
-      if (id && (row.n === target || Number(n) === target)) anchors.add("#" + n + ":" + id);
+    const refs = new Set();
+    for (const [n, id] of citations(content, repo)) {
+      refs.add(n);
+      if (id && (row.n === target || n === target)) anchors.add("#" + n + ":" + id);
     }
     if (row.n === target) {
       for (const n of refs) if (n) threads.add(n);
