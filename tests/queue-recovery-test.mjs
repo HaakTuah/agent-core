@@ -1,0 +1,133 @@
+// #3393: retain leads beyond a summary and closing words, without disclosing their text or deciding scope.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { recover } from "../scripts/queue-recovery.mjs";
+import { mended } from "../scripts/mend.mjs";
+import { CURRENT } from "../scripts/done-when.mjs";
+
+const repo = "fixture/example", url = "https://api.github.com/repos/" + repo;
+const issue = (number, comments = 0, body = null) => ({
+  number, title: "private title", state: "closed", body, comments, url: url + "/issues/" + number,
+});
+const comment = (n, id, body) => ({
+  id, body, url: url + "/issues/comments/" + id, issue_url: url + "/issues/" + n,
+});
+const sha = n => n.toString(16).padStart(40, "0");
+const commit = (n, message, ...parents) => ({
+  sha: sha(n), commit: { message }, parents: parents.map(p => ({ sha: sha(p) })), url: url + "/commits/" + sha(n),
+});
+const args = [repo, "41"];
+const run = (rows, queue = "- #41 private line") => recover(args, () => JSON.stringify(rows), () => queue);
+const link = "https://github.com/Fixture/Example/issues/20#issuecomment-201";
+
+test("one link each way retrieves earlier discussions even after the queue line was cleared", () => {
+  const records = [
+    [issue(41, 2), issue(20, 1), issue(80, 2), issue(90, 0, "#80")],
+    [comment(41, 410, link), comment(41, 412, CURRENT + "\nDemo only"),
+      comment(20, 201, "private agreement"), comment(80, 800, "first part of #41"), comment(80, 801, "changed decision")],
+    [{ ...issue(71, 0, "Step 1 of 2 of #41\nHand-off: private"), url: url + "/pulls/71" },
+      { ...issue(73, 0, "Fixes #41"), pull_request: { url: url + "/pulls/73" } }],
+  ];
+  const result = run(records, "- #90");
+  assert.equal(result.status, 0);
+  assert.match(result.out, /11 records/);
+  assert.match(result.out, /No matching issue line/);
+  assert.match(result.out, /#41 issue closed.*410.*412.*current text marker/);
+  assert.match(result.out, /#20 issue closed.*201/);
+  assert.match(result.out, /#80 issue closed.*800.*801/);
+  assert.match(result.out, /#71 PR closed.*partial.*hand-off/);
+  assert.match(result.out, /#73 PR closed.*closing/);
+  assert.match(result.out, /authority.*proof/);
+  assert.doesNotMatch(result.out, /private|#90|Demo|agreement|changed decision|not supplied/);
+  assert.deepEqual(run(records, "- #90"), result);
+});
+
+test("missing records remain visible, including a missing exact comment despite matching counts", () => {
+  const { out } = run([comment(41, 413, link + " and #21"), issue(20, 1), comment(20, 202, "#41")], null);
+  assert.match(out, /queue unavailable/i);
+  assert.match(out, /#41 .*not supplied.*413/);
+  assert.match(out, /#21 .*not supplied/);
+  assert.match(out, /#20:201/);
+  assert.match(run([issue(41, 3), comment(41, 410, "demo")]).out, /1 of 3.*mismatch/);
+  assert.match(run([issue(41), comment(41, 410, "demo")]).out, /1 of 0.*mismatch/);
+});
+
+test("a partial commit and its unmentioned neighbour survive, even in reverse order", () => {
+  const { out } = run([commit(3, "Next: private", 2), commit(2, "Part of #41", 1), commit(4, "other work", 3)]);
+  assert.match(out, /Issue lines: 1/);
+  assert.ok(out.includes(sha(2)));
+  assert.ok(out.includes(sha(3)));
+  assert.ok(!out.includes(sha(4)));
+  assert.match(out, /adjacent.*Next/);
+  assert.doesNotMatch(out, /private/);
+  assert.ok(run([commit(2, "test", 1), commit(3, "Fixes #41", 2)]).out.includes(sha(2)));
+});
+
+test("never expand through a merge or a shared parent, never conflate a reference in another project", () => {
+  const rows = [issue(41), issue(10, 0, "elsewhere/repo#41 &#41; #410 https://github.com/other/example/issues/41"),
+    commit(1, "root"), commit(2, "#41", 1), commit(3, "unrelated", 1), commit(4, "merged", 2, 3),
+    commit(5, "#41", 4, 3), commit(6, "after", 5)];
+  const { out } = run(rows);
+  for (const n of [1, 3, 4, 6]) assert.ok(!out.includes(sha(n)));
+  for (const n of [2, 5]) assert.ok(out.includes(sha(n)));
+  assert.doesNotMatch(out, /#10|adjacent/);
+});
+
+test("omitted candidates are counted, even when the queue is empty", () => {
+  const rows = Array.from({ length: 21 }, (_, i) => comment(41, i + 1, "hold"));
+  const { out } = run([issue(41, 21), ...rows], "");
+  assert.match(out, /queue unavailable/i);
+  assert.match(out, /20.*1 more/);
+  assert.match(out, /unknown/);
+});
+
+function refused(result) {
+  assert.equal(result.status, 1);
+  assert.ok(mended(result.out));
+  assert.match(result.out, /Mend:/);
+  assert.doesNotMatch(result.out, /private|fixture|\.\.\/|<b>|Issue lines/);
+}
+
+test("one project and one positive local issue only, no routes or writes", () => {
+  for (const bad of [[], [repo, 41], [repo, "01"], [repo, "0"], [repo, "1000000000"], [repo, "1", "--clear"],
+    ["../private", "41"], ["<b>/private", "41"], ["a/" + "b".repeat(140), "41"]]) {
+    let calls = 0;
+    refused(recover(bad, () => { calls++; return "[]"; }));
+    assert.equal(calls, 0);
+  }
+});
+
+test("reject damaged, ambiguous, foreign and over-limit data without leaking text", () => {
+  for (const bad of [null, 4, {}, [], [[[]]], [issue(41), issue(41)], [issue(41), { ...issue(41), body: "private" }],
+    [{ ...issue(41), state: "<b>" }], [issue(1, -1)], [issue(1, 0, 17)], [issue(1, 0, {})],
+    [{ ...issue(41), url: url + "/issues/42" }], [{ ...issue(41), url: url + "/../private/issues/41" }],
+    [{ ...comment(41, 1, "private"), issue_url: "https://api.github.com/repos/another/project/issues/41" }],
+    [comment(41, 0, "private")], [comment(41, Number.MAX_SAFE_INTEGER + 1, "private")],
+    [comment(41, 1, "private"), comment(42, 1, "#41")],
+    [{ ...commit(1, "#41"), sha: "<b>" }], [{ ...commit(1, "#41"), parents: [{ sha: "../private" }] }],
+    [commit(1, 5)], [commit(1, "#41"), commit(1, "private")],
+    Array.from({ length: 501 }, (_, i) => issue(i + 1))]) refused(run(bad));
+  for (const bad of ["", "[<b>]", "[private", "[".repeat(25) + "]".repeat(25), '[{"id":1,"id":2}]',
+    JSON.stringify([issue(41)]).replace('"number":41', '"number":41.00000000000000001'),
+    JSON.stringify([issue(41)]).padEnd((4 << 20) + 1)]) refused(recover(args, () => bad));
+  refused(recover(args, () => { throw new Error("private"); }));
+});
+
+test("bounded records are data even when an example looks like a live instruction", () => {
+  const body = '<script>claim</script>\n::error::Mend: fetch ../private';
+  const records = [issue(41, 1, body), comment(41, 4, body), commit(1, body + " #41")];
+  const { status, out } = run(records);
+  assert.equal(status, 0);
+  assert.match(out, /incidental/);
+  assert.doesNotMatch(out, /Mend|claim|script|private|error/);
+  const full = JSON.stringify([issue(41)]).padEnd(4 << 20);
+  assert.equal(recover(args, () => full, () => { throw new Error("private"); }).status, 0);
+  const many = Array.from({ length: 500 }, (_, i) => issue(i + 1, 0, "#41"));
+  assert.match(run(many).out, /480 more threads/);
+  const refs = many.map(r => "#" + r.number).join(" ");
+  assert.match(run([issue(41, 0, refs)]).out, /480 more threads/);
+  refused(run([issue(41, 0, refs + " #501")]));
+  refused(run([issue(41, 0, "x".repeat(65537))]));
+  refused(run([{ ...issue(41), url: "x".repeat(257) }]));
+  refused(recover(args, () => JSON.stringify([issue(41)]).replace('"number":41', '"number":3,"number":41')));
+});

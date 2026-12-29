@@ -174,6 +174,12 @@
      reading, past which a close is unread; for the local `--trace` a single issue number (9 digits) and
      optional comment number (20 digits), 20 lines shown per list; for the look, the search's first page and five authors' rights; hostile
      tests: `tests/queue-trace-test.mjs`, `tests/queue-test.mjs`, `tests/queue-form-test.mjs`, `tests/look-test.mjs`, `tests/look-order-test.mjs`, `tests/release-due-test.mjs`.
+   - records supplied to `scripts/queue-recovery.mjs` for a local trace. GitHub REST issues,
+     pulls, issue comments and commits from the named repository, read as data, no URLs
+     followed, limits: repository 140 characters, issue 9 digits, stdin 4 MiB of JSON,
+     depth 24, 500 records (one level of pages allowed), URLs 256 characters, text fields
+     65,536 characters, 500 related threads and 500 comment links, 20 results per list.
+     No network or timer, hostile tests: `tests/queue-recovery-test.mjs`.
    - a project's issue templates in `.github/ISSUE_TEMPLATE/`, read at setup and sync by
      `scripts/issue-forms.mjs` and the headings step. Only regular files count for matching kit
      text or reading headings. The limits: 65,536 bytes each, no separate count beyond the project's
