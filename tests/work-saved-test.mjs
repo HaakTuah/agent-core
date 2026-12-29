@@ -136,14 +136,17 @@ for (const [cell, named] of [["a \\| b | a third column", "a | b"], ["ends in a 
 }
 // (main's row *test system* naming another system than this one: the start says where the tests run and asks none run
 // here; naming this one, it asks the quick check as before: #2265, point 5)
-const here = { win32: "windows", darwin: "macos", linux: "linux" }[process.platform], away = here === "windows" ? "linux" : "windows";
+const here = { win32: "windows", darwin: "macos", linux: "linux" }[process.platform];
+const awayName = here === "windows" ? "Linux" : "Windows", away = awayName.toLowerCase();
+const destination = /^Not here: the project's tests run on (\w+) alone, in its CI on that system .*\(`npm run quick`\): run none of them here/;
 for (const [system, elsewhere] of [[`\`${away}\``, true], ...(here ? [[here, false]] : []), [`\`${away}`, false]]) {
   fs.writeFileSync(path.join(project, "core-manifest.md"), `# Core manifest\n\n| *quick check* | \`npm run quick\` |\n| *test system* | ${system} |\n`);
   git(project, "commit", "-q", "-am", "a test system");
   git(project, "push", "-q", "origin", "main");
   r = hook("start", project);
   ok(r.status === 0 && reading.test(r.stdout), `the start still names the reading with test system ${JSON.stringify(system)}`, r.stdout);
-  ok(elsewhere ? /^Not here: the project's tests run on (Windows|Linux) alone, in its CI on that system .*\(`npm run quick`\): run none of them here/m.test(r.stdout) && !/Before your first change/.test(r.stdout)
+  const notices = r.stdout?.match(/^Not here:.*/gm) ?? [];
+  ok(elsewhere ? notices.length === 1 && destination.exec(notices[0])?.[1] === awayName && !/Before your first change/.test(r.stdout)
     : /^Before your first change, run the quick check \(`npm run quick`\)/m.test(r.stdout) && !/Not here:/.test(r.stdout),
     elsewhere ? "where main's manifest says the tests run on another system alone, the start names where they run and asks none here"
       : system === here ? "where it names this system, the start asks the quick check as before" : "an unmatched backtick leaves the quick check here", r.stdout);
