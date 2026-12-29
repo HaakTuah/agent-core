@@ -101,13 +101,14 @@ function appliesTo(f, clause, previous) {
 }
 
 // A title in "see the credential policy" neither reports nor denies a key.
-// Keep what follows the title and genuine observations such as "I see a key".
-const POLICY_TITLE = /(?:^|\(|: )(?:please )?see (?:[\w-]+ )*?(?:policy|rules?)\b/gi;
+// Consume a citation's closing parenthesis too. Anything after the title
+// beyond a rule number can qualify a denial or report a separate fault.
+const POLICY_TITLE = /(?:^|\(|: )(?:please )?see (?:[\w-]+ )*?(?:policy|rules?)\b(?: \d+)?\)?/gi;
 
 // Keep the path for exact comparison, but replace the whole citation so
 // line numbers or brackets cannot separate a denial from its verb.
 function prose(f, clause) {
-  const text = clause.replace(POLICY_TITLE, " ").replace(CITATION, (token, word) => {
+  const text = clause.replace(POLICY_TITLE, " ").replace(/ +/g, " ").trim().replace(CITATION, (token, word) => {
     if (!FILE.test(word)) return token;
     return references(word).includes(f.file) ? "this file" : "other file";
   });
@@ -118,9 +119,9 @@ function prose(f, clause) {
 }
 
 // In "A copies the loop from B", B is the source, not a new subject.
-// Keep the predicate even when the only file named is that source.
+// Keep the duplication claim even when the only file named is that source.
 const COPY_SOURCE = /\b(?:copie[sd]|duplicate[sd]|repeat(?:s|ed)?) (?:from |(?:the |an? )?(?:same |existing )?(?:sum(?:\(\))? )?(?:logic|loop|code) (?:in|of|from) )?\(?([\w./-]+)/gi;
-const withoutSource = clause => clause.replace(COPY_SOURCE, (match, file) => FILE.test(file) ? "copies" : match);
+const withoutSource = clause => clause.replace(COPY_SOURCE, (match, file) => FILE.test(file) ? "duplicate" : match);
 
 // Read a reported reimplementation under the same denials as a duplicate.
 // "No need to call" neither recommends reuse nor reports a missing call.

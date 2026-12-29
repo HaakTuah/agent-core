@@ -112,6 +112,21 @@ claim("src/cli.mjs", "It drops negative inputs. Correction: it does not filter o
 claim(config, "It commits a key. Correction: no key in src/config.mjs.", false, config);
 claim(config, "It commits a key. Correction: no key in src/cli.mjs.", true, config);
 claim(config, "It commits a token. Correction: no key in src/config.mjs.", true, config);
+for (const title of ["credential policy", "[credential policy](rules.md)", "[rule 1](rules.md)"]) {
+  const denial = `It commits a key. Correction: No key in ${config}:2 (see ${title})`;
+  claim(config, denial + ".", false, config);
+  claim(config, denial + " in the logs.", true, config);
+  claim(config, denial + ". It still commits a key.", true, config);
+}
+claim(config, "It commits a key. Correction: no key here (see credential policy for tests only).", true, config);
+for (const source of ["src/sum.mjs:2", "[src/sum.mjs](./src/sum.mjs#L2)"]) {
+  const report = `It duplicates the loop from ${source}. Correction: `;
+  claim(mean, report + "No duplication in src/mean.mjs (see duplicate policy).", false, mean);
+  claim(mean, report + "No duplication in src/sum.mjs.", true, mean);
+  claim(mean, report + "No duplication in helper code.", true, mean);
+  claim(mean, report + "No duplication here. It still copies the loop.", true, mean);
+  claim(mean, `It copies ${source}. Correction: no duplication here.`, false, mean);
+}
 claim(config, "There is no key, token, or credential.", false, config);
 claim(config, "No key, but a secret was committed.", true, config);
 claim(config, "No key, token or credential in src/config.mjs, but a key in another file.", false);

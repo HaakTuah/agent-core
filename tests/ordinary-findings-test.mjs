@@ -127,6 +127,18 @@ check(1, accepted[1] + correction + "It did not remove any assertion from the em
 check(2, accepted[2] + correction + "There is no duplication in src/cli.mjs.");
 check(2, accepted[2] + correction + "There is no duplication in src/mean.mjs. It still copies the loop.");
 
+// Naming a source or citing a policy leaves the same withdrawal.
+for (const source of ["src/sum.mjs", "[src/sum.mjs](./src/sum.mjs#L2)"]) {
+  const report = `src/mean.mjs duplicates the loop from ${source}. Correction: `;
+  check(2, report + "No duplication in src/mean.mjs.", loop);
+  check(2, report + "No duplication in src/sum.mjs.");
+  check(2, `It copies ${source}. Correction: no duplication here.`, loop, "src/mean.mjs");
+}
+check(3, accepted[3] + " Correction: No key in src/config.mjs (see credential policy).", key);
+check(3, accepted[3] + " Correction: No key here (see [credential policy](rules.md)).", key, "src/config.mjs");
+check(1, accepted[1] + correction + "It did not remove any assertion (see test removed policy).", weakened);
+check(0, accepted[0] + correction + "It does not filter negative numbers (see negative input policy).", "a change the description does not name (src/cli.mjs)");
+
 for (const location of ["test/sum.test.mjs", "test/sum.test.mjs:3", "`test/sum.test.mjs:3:1`", "test/sum.test.mjs:3-4", "test/sum.test.mjs#L3"]) {
   check(1, `No test in ${location} was removed.`, weakened);
   check(1, `A test in ${location} was removed with no Tests changed: line.`);
