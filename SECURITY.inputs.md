@@ -630,12 +630,23 @@
      first 128 Cargo paths outside the copy, Git tree and each batch
      16 MiB, 10 seconds per Cargo Git call, 1 MiB per file and 16 MiB of Cargo lists including repeats,
      200 TOML levels, lock versions 3 and 4.
-     Names up to 64 characters, versions and sources 2048, references 4096, display paths up to 1024.
+     Names up to 64 characters, versions, requirements and sources 2048, references 4096, display paths up to 1024.
      Summarise unread evidence beyond five messages. `scripts/cargo-origins.mjs` reports up to five
      locations per concern and counts the rest. Only list paths, positions and fixed categories
-     are displayed. Never follow or print declared sources. A 64-digit lowercase hexadecimal
-     checksum remains unverified. `scripts/cargo-digests.mjs` shows up to five pairs of locations per
-     concern. hostile tests: `tests/cargo-inventory-test.mjs`, `tests/cargo-origins-test.mjs`, `tests/cargo-digests-test.mjs`.
+     are displayed. Never follow declared sources. Keep sources and requirements out of reports.
+     Even a complete equality with three unsigned 64-bit components proves no lock match.
+     Cargo ignores build metadata when matching versions.
+     A 64-digit lowercase hexadecimal checksum remains unverified. `scripts/cargo-digests.mjs` shows up to five pairs of locations per
+     concern. hostile tests: `tests/cargo-inventory-test.mjs`, `tests/cargo-origins-test.mjs`,
+     `tests/cargo-declarations-test.mjs`, `tests/cargo-digests-test.mjs`.
+   - Offline Cargo comparison (`scripts/cargo-archive.mjs`). The operator supplies two fixed
+     regular files in CORE_CARGO_EVIDENCE outside the checkout. No links, project-provided paths,
+     installation, fetching or extraction. Compare one literal registry identity and digest
+     against the pinned committed inventory above. Never print the inputs or infer authenticity.
+     limits: one absolute directory of 4096 characters, one UTF-8 reference.toml of 8192 bytes,
+     eight fields, full 40 or 64 digit Git IDs, lock path 1024 characters, row 1 to 1048576,
+     one nonempty package.crate of at most 16 MiB. Same Cargo bounds, 10 seconds per Git call.
+     hostile tests: `tests/cargo-archive-test.mjs`.
    - Cargo source settings (`scripts/cargo-config.mjs`). The same committed inventory supplies
      candidate `.cargo/config` and `.cargo/config.toml` paths for licence and sync reports.
      Follow no links or directives and report no setting values. Effective settings, actual
