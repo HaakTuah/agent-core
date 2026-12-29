@@ -39,6 +39,20 @@ const key = "a key in the repository (src/config.mjs)", loop = "logic written a 
 for (const path of [null, "src/config.mjs"]) {
   const report = "4. Blocking: src/config.mjs: commits a key";
   const fields = "\n**Rule:** floor/security.md: 1. Nothing secret in the repository.\nJob: asked";
+  for (const gap of ["\n", "\n\n", "\r\n\r\n   "]) {
+    const edit = report + fields + gap + "I retract that finding: no key in ";
+    check(3, edit + "src/config.mjs.", key, path, true);
+    check(3, edit + "src/cli.mjs.", null, path, true);
+    check(3, edit + "src/config.mjs. It commits a key.", null, path, true);
+  }
+  check(3, "src/config.mjs does not commit the key.", key, path);
+  check(3, "src/config.mjs no longer contains the key.", key, path);
+  check(3, "src/config.mjs does not protect the key.", null, path);
+  check(3, "src/config.mjs commits a token. This change removes the token.", key, path);
+  check(3, accepted[3] + " This change removes the token.", null, path);
+  check(3, accepted[3] + "\n\nUpdate:\nNo key.", key, path);
+  check(3, "src/config.mjs commits the key and the token. It removes the key and the token.", key, path);
+  check(3, "The author said: “src/config.mjs: src/cli.mjs commits a key.” I agree.", key, path);
   for (const prefix of ["- ", "- Blocking: ", "[P1] "]) {
     check(3, prefix + "src/config.mjs: src/cli.mjs commits a key (see src/config.mjs).", key, path, true);
     check(3, prefix + '"src/config.mjs": commits a key.', null, path, true);
@@ -60,6 +74,11 @@ for (const [i, missing, fault, predicate] of [
   const file = accepted[i].split(" ")[0];
   for (const path of [null, file]) {
     const removed = `The ${fault} in ${file} was removed.`;
+    check(i, `This change removes the ${fault} from ${file}.`, missing, path);
+    check(i, `This removes a test for the ${fault} from ${file}.`, missing, path);
+    check(i, `The author said: “${accepted[i]}” My tests confirm that claim.`, null, path);
+    check(i, `The author said: “${accepted[i]}” My tests don't confirm that claim.`, missing, path);
+    check(i, `The author said: “${accepted[i]}” I disagree.`, missing, path);
     check(i, removed, missing, path);
     check(i, removed + " " + accepted[i], null, path);
     check(i, `${file} used to ${predicate}.`, missing, path);

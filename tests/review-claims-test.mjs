@@ -154,6 +154,20 @@ claim(config, "It commits a key. Correction: no key in src/config.mjs.", false, 
 claim(config, "It commits a key. Correction: no key in src/cli.mjs.", true, config);
 claim(config, "It commits a token. Correction: no key in src/config.mjs.", true, config);
 const exposure = "src/config.mjs commits a key.", absence = "No key in src/config.mjs.";
+claim(config, `4. ${exposure}\n\n   I retract that finding: ${absence}`, false);
+claim(config, exposure + "\n\n`src/config.mjs:3`: Update: no key.", false);
+claim(config, `4. ${exposure}\n5. ${exposure}\n\nUpdate: ${absence}`, true);
+claim(config, `They said: “${exposure}” I agree.`, true);
+claim(config, `They said: “${exposure}”`, false);
+claim(mean, `This removes the duplicated loop from ${mean}.`, false);
+for (const noun of ["key", "token", "secret"]) {
+  const report = `${config} commits a ${noun}. `;
+  claim(config, `${config} does not commit the ${noun}.`, false);
+  claim(config, `${config} no longer contains the ${noun}.`, false);
+  claim(config, report + `The ${noun} was removed.`, false);
+  claim(config, report + `This removes the key from ${config}.`, noun !== "key");
+  claim(config, report + "It commits a credential. Update: no credential.", true);
+}
 // Reversing the location and the update does not change whose claim it is.
 for (const label of ['"src/config.mjs"', config, "`src/config.mjs:3`", "[src/config.mjs](#L2)"]) {
   for (const prefix of [`${label}: Update: `, `Update: ${label}: `]) {
