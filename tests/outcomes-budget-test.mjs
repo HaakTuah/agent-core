@@ -8,8 +8,8 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { body, countsFrom } from "../scripts/state-report.mjs";
-import { LEAST, SAMPLE, outcomesFrom } from "../scripts/outcomes.mjs";
-import { BUDGET, CALLS, SECONDS, read, report as monthly, shortLine, spending } from "../scripts/outcomes-read.mjs";
+import { LEAST, SAMPLE, lines, measure, outcomesFrom } from "../scripts/outcomes.mjs";
+import { BUDGET, CALLS, SECONDS, gather, read, report as monthly, shortLine, spending } from "../scripts/outcomes-read.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 1200)}`}`); } };
@@ -122,6 +122,41 @@ ok(BUDGET.calls === CALLS && BUDGET.ms === SECONDS * 1000 && spending(() => "[]"
     const outcomes = monthly({ repo: "o/r", month: "2026-10", manifest: "| *owner's account* | `o` |\n", root, gh, previous, budget: { calls, ms: 60e3 } });
     return body({ core: false, month: "2026-11", measures: null, previous, overdue: [], outcomes, scripts: "core/scripts" });
   };
+  // A closing reference asks whether the issue was a bug OR a correction, across every listing.
+  const closes = { ...pull, body: "Closes #2" }, bug = { ...issue, labels: [{ name: "bug" }] }, empty = { ...issue, labels: [] };
+  const mending = (issues, pulls = [closes]) => {
+    const data = gather({ repo: "o/r", owner: "o", issues, pulls, notes: n => n === 2 ? [{ ...note, issue: 2, login: user.login, at: note.created_at }] : [] });
+    const rows = measure(data, "2026-10");
+    return rows.find(r => r.key === "mending");
+  };
+  const unread = "none read, of 1", yes = "1 (± 2) of 1, 100%";
+  for (const issues of [[issue, empty], [empty, issue], [issue, empty, issue], [empty, bug], [bug, empty]]) {
+    const row = mending(issues);
+    ok(row.text === unread, "disputed labels supply neither a positive nor a negative closure", row.text);
+  }
+  ok(mending([bug, issue]).text === yes && mending([issue, bug]).text === yes && mending([issue, issue]).text === yes
+    && mending([empty, { ...empty, labels: ["queued"] }]).text === "0 (± 0) of 1, 0%",
+    "agreement about mending survives a change of labels or a replay");
+  const also = { ...bug, number: 3 }, linked = [issue, empty, also];
+  ok(["Closes #2. Fixes #3", "Fixes #3. Closes #2"].every(body => mending(linked, [{ ...closes, body }]).text === yes),
+    "a separately confirmed bug settles the closure in either link order");
+  const mixed = mending(linked, [closes, { ...closes, number: 4, body: "Fixes #3" }]), complete = mending([bug]);
+  const compare = (row, previous) => lines({ rows: [row], first: { mending: "10%" }, previous }).find(l => l.includes(row.label));
+  const known = compare(complete), partial = compare(mixed, known);
+  ok(mixed.text === yes + " (1 not read)" && !partial.includes("At the") && !compare(complete, partial).includes("At the last")
+    && compare(complete, known).includes("At the last"), "partial mending rates retain coverage without comparisons", partial);
+  const unknown = compare(mending([issue, empty]), known);
+  ok(!unknown.includes("At the") && !compare(complete, unknown).includes("At the last") && known.includes("At the first"),
+    "fully unread mending stays out of comparisons in both directions");
+  const reads = [];
+  const gathered = gather({ repo: "o/r", owner: "o", issues: [null, issue, { ...issue, number: "2" }, issue, empty],
+    pulls: [closes], notes: n => { reads.push(n); return []; } });
+  ok(gathered.correctionEvidence.incomplete && gathered.merged[0].mends === null && reads.join() === "2,1",
+    "a repeated correction costs one read and an invalid issue number triggers none", reads);
+  for (const labels of [null, [null], [{}], "bug"]) {
+    const row = mending([{ ...issue, labels }]);
+    ok(row.text === unread, "an unreadable label list cannot establish a non-fix", row.text);
+  }
   const cut = state({ calls: 2 }), full = state({ previous: cut }), carried = outcomesFrom(cut);
   const affected = /corrections (?:that|of every)|within two weeks|not corrected after/u;
   const rows = report => report.split("\n").filter(l => l.startsWith("  - ") && affected.test(l));

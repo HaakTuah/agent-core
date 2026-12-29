@@ -32,6 +32,7 @@ export const OUTCOMES = [["asked", "The product does what was asked"], ["fast", 
   ["usable", "A new user can use it"], ["robust", "It does not break"], ["cost", "What the work cost (no outcome: the price of the five)"]];
 export const KINDS = ["misread", "looks wrong", "does not work", "rule missing"];
 export const LABEL = "correction";
+export const labelsOf = i => (i.labels ?? []).map(l => typeof l === "string" ? l : l?.name);
 // The number a rule names (core-changes/holders.md of the core, "Every rule says what holds it"; #303): the count it is meant to
 // lower, `findings` (the review findings that name it), `check fires` (the pull requests its check failed) or
 // `correction: <kind>`, the one of the five outcomes it stands for, and "; rare harm" where it guards against rare and
@@ -57,7 +58,7 @@ export const kindOf = body => seen(body).split("\n").map(l => KIND.exec(l.replac
 export function corrections(issues, comments, owner) {
   const out = [];
   for (const i of issues) {
-    const labels = (i.labels ?? []).map(l => (typeof l === "string" ? l : l.name));
+    const labels = labelsOf(i);
     if (!labels.includes(LABEL) || i.pull_request) continue;
     const notes = comments.filter(c => c.issue === i.number && same(c.login, owner));
     // (the pull request named in the body, else in the newest note of the owner's that names one)
@@ -190,22 +191,23 @@ const TIMING = / \(\d+ before the next commit, \d+ check lookups unknown\)/u;
 const series = text => String(text ?? "").replaceAll(`${LEGACY}:`, `${REWORK}:`);
 const order = (label, value) => label === REWORK && !value.startsWith("none read") && !TIMING.test(value) ? " (check order unknown)" : "";
 
-function previousReading(previous, rows) {
+const uncertainMending = (key, text) => key === "mending" && /none read|not read/u.test(text);
+function comparisons(previous, rows, first) {
   const prior = series(previous), incomplete = partial(prior) || rows.some(r => partial(r.text));
-  return label => {
-    if (!prior || (incomplete && CORRECTIONS.has(label))) return "";
+  return ({ key, label, text }) => {
+    if (uncertainMending(key, text)) return "";
+    const baseline = first?.[key] ? ` At the first reading: ${first[key]}.` : "";
+    if (!prior || (incomplete && CORRECTIONS.has(label))) return baseline;
     const m = new RegExp(`^ *- ${label.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}: ([^\n]*?)\\.(?: At the |$)`, "mu").exec(prior);
-    return m ? ` At the last report: ${m[1]}${order(label, m[1])}.` : "";
+    return m && !uncertainMending(key, m[1]) ? `${baseline} At the last report: ${m[1]}${order(label, m[1])}.` : baseline;
   };
 }
 
-// The report's lines: `rows` [{ key, outcome, label, text, months }] as `measure` gives them, `grown` as growth gives
-// it, `first`: the first reading's texts by key, or null, `previous`: the last report's text, or null, `blind`: the blind
-// sample's line (blind-sample.mjs), which follows the five, or null where it was not read; `unread`: why the code's
-// size was not read where the check is taken but its reading failed, with the mend (outcomes-read.mjs, growthOf).
+// Use measure's rows, growth's size or its failure reason, and the optional blind sample.
+// The first reading supplies values by key, the previous report its text.
 export function lines({ rows, grown, unread = null, share = null, first = null, previous = null, blind = null }) {
-  const was = previousReading(previous, rows);
-  const line = r => `- ${r.label}: ${r.text}${r.months > 1 ? `, over the last ${r.months} months${r.small ? `, still under ${LEAST}` : ""}` : ""}.${first?.[r.key] ? ` At the first reading: ${first[r.key]}.` : ""}${was(r.label)}`;
+  const comparison = comparisons(previous, rows, first);
+  const line = r => `- ${r.label}: ${r.text}${r.months > 1 ? `, over the last ${r.months} months${r.small ? `, still under ${LEAST}` : ""}` : ""}.${comparison(r)}`;
   const out = [`The five outcomes the owner named, each led by its direct measure or said to have none yet, then what stands for it; last what the work cost. A count stands with the range chance alone gives it (±), and where it is under ${LEAST} the months before are added. None is a target (\`scripts/outcomes.mjs\`; #302).`];
   for (const [key, name] of OUTCOMES) {
     const mine = rows.filter(r => r.outcome === key);

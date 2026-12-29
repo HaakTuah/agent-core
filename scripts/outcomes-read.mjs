@@ -19,7 +19,7 @@ import { ghApi, pagesOf } from "./labels.mjs";
 import { unreadWhy } from "./mend.mjs";
 import { sinceIncluding, timeOf } from "./moment.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
-import { FIRST, LABEL, LEAST, MEASURES, MONTHS, SAMPLE, corrections, growth, lines, measure, same, windowOf } from "./outcomes.mjs";
+import { FIRST, LABEL, LEAST, MEASURES, MONTHS, SAMPLE, corrections, growth, labelsOf, lines, measure, same, windowOf } from "./outcomes.mjs";
 import { ownerOf } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -27,19 +27,9 @@ import { attemptLines, commitSequence, correctionEvidence, descriptionRequestGro
 
 const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d{1,9})\b/giu;
 
-// What is read of `repo` from `from` to `to` (ms), through gh, as the measures take it: the pull requests and issues of
-// the span, listed, and item by item only what the measures need, so that the calls stay bounded however busy the
-// repository is (the look's token has an hourly limit): the notes on each issue labelled `correction`, the events of
-// the LEAST newest issues closed as done (for when each joined the queue), and the sample's own reads.
-//
-// The look's job stops after five minutes, and its token has an hourly limit of 1,000 calls: a run of `read` spends at
-// most CALLS of gh's calls and SECONDS of time (`budget`), under half of each; the span's two listings must fit in it,
-// or nothing is read. What they leave is shared among the parts read item by item, the corrections' notes, the
-// queue's events and the sample, in proportion to the calls each needs (`shares`), so that none is left only what the
-// parts before it did not spend (#1970); what a part leaves unspent goes to the others, after and then before it. Each
-// line says how many it read, and a part cut short is named (`shortLine`). EACH is about what one pull request of the
-// sample takes: its notes, its line comments, its events, its commits, and the checks of about one commit (the first
-// reading's 93 commits after ready in 60 pull requests, a third of them after a finding, which reads none).
+// Both listings must fit within the budget, under half the look's five minutes and 1,000 hourly calls.
+// Share the rest by estimated need (#1970), reassign spare calls and report shortfalls (shortLine).
+// EACH estimates one sampled merge's notes, line comments, events, commits and one check lookup.
 export const CALLS = 400, SECONDS = 120, EACH = 5;
 // (the run's budget, which a run given none spends and its "Not read" line names)
 export const BUDGET = Object.freeze({ calls: CALLS, ms: SECONDS * 1000 });
@@ -63,7 +53,7 @@ export function read(repo, from, to, owner = repo.split("/")[0], ghRaw = ghApi, 
     pulls.push(...rows);
     if (rows.length < 100 || rows.every(p => String(p.updated_at) < iso)) break;
   }
-  const issues = pagesOf(`repos/${repo}/issues?state=all&since=${sinceIncluding(from)}`, gh).filter(i => !i.pull_request);
+  const issues = pagesOf(`repos/${repo}/issues?state=all&since=${sinceIncluding(from)}`, gh);
   const notes = n => pagesOf(`repos/${repo}/issues/${n}/comments`, gh).map(c => ({ issue: n, id: c.id, at: c.created_at, created_at: c.created_at, updated_at: c.updated_at, login: c.user?.login, user: c.user, body: c.body ?? "" }));
   const events = n => pagesOf(`repos/${repo}/issues/${n}/events`, gh).map(e => ({ event: e.event, at: e.created_at, number: n, label: e.label?.name ?? null }));
   // Keep the PR tips already listed, including unmerged work, for the pruning's direct findings.
@@ -71,20 +61,34 @@ export function read(repo, from, to, owner = repo.split("/")[0], ghRaw = ghApi, 
   return { ...gather({ repo, owner, to, pulls, issues, notes, events, gh }), heads };
 }
 
-const labelsOf = i => (i.labels ?? []).map(l => (typeof l === "string" ? l : l.name));
+const numbered = i => Number.isSafeInteger(i.number) && i.number > 0;
+
+// Different labels can agree on mending. Replaying a disputed version never resolves it.
+function mendingByIssue(issues) {
+  const result = new Map();
+  for (const i of issues) {
+    const labels = labelsOf(i), n = i.number;
+    const known = i.labels && labels.every(l => typeof l === "string" && l.trim());
+    const mends = labels.includes("bug") || labels.includes(LABEL) || (known ? false : null);
+    result.set(n, result.has(n) && result.get(n) !== mends ? null : mends);
+  }
+  return result;
+}
+
 const newest = (list, key, n = SAMPLE) => [...list].sort((a, b) => String(b[key]).localeCompare(String(a[key]))).slice(0, n);
 
 // The data the measures read, from what GitHub gave: `notes(n)` and `events(n)` read an item's comments and events,
 // and `gh` the sample's commits and checks; the sample is the SAMPLE newest merged tasks before `to` (ms), and the
 // queue's time is read of the LEAST newest issues closed as done before it. `short` names each part cut short.
 export function gather({ repo, owner, to = Infinity, pulls, issues, notes = () => [], events = () => [], gh = null }) {
-  const labelled = new Map(issues.map(i => [i.number, labelsOf(i)]));
-  const { merged, reverts } = merges(repo, pulls, labelled);
-  const done = issues.filter(i => i.state === "closed" && i.state_reason === "completed");
-  const bugs = done.filter(i => labelled.get(i.number).includes("bug")).map(i => ({ at: i.created_at, closed: i.closed_at }));
+  issues = issues.filter(i => i && !i.pull_request).map(i => Array.isArray(i.labels) ? i : { ...i, labels: null });
+  const listed = issues.filter(numbered);
+  const { merged, reverts } = merges(repo, pulls, mendingByIssue(listed));
+  const done = listed.filter(i => i.state === "closed" && i.state_reason === "completed");
+  const bugs = done.filter(i => labelsOf(i).includes("bug")).map(i => ({ at: i.created_at, closed: i.closed_at }));
   // Reserve a share for each part. Read a repeated issue's notes only once.
   const parts = {
-    corrections: [...new Map(issues.filter(i => labelled.get(i.number).includes(LABEL) && i.comments !== 0).map(i => [i.number, i])).values()],
+    corrections: [...new Map(listed.filter(i => labelsOf(i).includes(LABEL) && i.comments !== 0).map(i => [i.number, i])).values()],
     queued: newest(done.filter(i => Date.parse(i.closed_at) < to), "closed_at", LEAST),
     sample: newest(merged.filter(p => p.created !== null && Date.parse(p.when) < to), "when"),
   };
@@ -146,16 +150,24 @@ function withShort(out, { short, merged }) {
   return [out[0], ...[shortLine(short), dates].filter(Boolean), ...out.slice(1)];
 }
 
-// The merged tasks, Dependabot's left out, each with whether it closes a bug or a correction (`labelled`: each issue's
-// label names) and what it was priced at; and the reverts, each with the pull request it undid.
-function merges(repo, pulls, labelled) {
+// One confirmed closing reference suffices even if another is in doubt.
+function mends(body, byIssue) {
+  let result = false;
+  for (const [, number] of String(body ?? "").matchAll(CLOSES)) {
+    const fix = byIssue.get(Number(number));
+    if (fix) return true;
+    if (fix === null) result = null;
+  }
+  return result;
+}
+
+function merges(repo, pulls, byIssue) {
   const bodies = new Map(), took = priced(readings(pulls.map(p => [p.number, p.head?.repo?.full_name, p.body]), repo, 1), new Set(), bodies);
-  const mends = body => [...String(body ?? "").matchAll(CLOSES)].some(m => (labelled.get(Number(m[1])) ?? []).some(l => l === "bug" || l === LABEL));
   // One merge can cross a page boundary. An edit can change the closing words in either direction.
   const tasks = new Map();
   for (const p of pulls) {
     if (!p.merged_at || same(p.user?.login, "dependabot[bot]")) continue;
-    const prior = tasks.get(p.number), closes = mends(p.body);
+    const prior = tasks.get(p.number), closes = mends(p.body, byIssue);
     if (!prior) tasks.set(p.number, { number: p.number, when: p.merged_at, created: p.created_at, mends: closes, took: took.get(p.number) ?? null,
       requestGroups: descriptionRequestGroups(bodies.get(p.number)) });
     else {
