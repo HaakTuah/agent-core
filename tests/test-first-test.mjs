@@ -201,7 +201,13 @@ merged("a-leftover", () => put("test/leftover.test.mjs", `
 function stopped(pid) {
   try {
     process.kill(pid, 0);
-    return process.platform === "linux" && /^\d+ \(.*\) [ZX]/u.test(fs.readFileSync(`/proc/${pid}/stat`, "utf8"));
+    if (process.platform !== "linux") return false;
+    try { return /^\d+ \(.*\) [ZX]/u.test(fs.readFileSync(`/proc/${pid}/stat`, "utf8")); }
+    catch (e) {
+      // If reaped between the probe and the read, confirm absence with signal zero.
+      if (e.code === "ENOENT" || e.code === "ESRCH") process.kill(pid, 0);
+      return false;
+    }
   } catch (e) { return e.code === "ESRCH"; }
 }
 try {
@@ -212,8 +218,12 @@ try {
   const started = Number.isSafeInteger(pid) && pid > 0;
   // Allow signal delivery only while the process still runs.
   const wait = new Int32Array(new SharedArrayBuffer(4));
-  for (let i = 0; i < 200 && started && !stopped(pid); i++) Atomics.wait(wait, 0, 0, 10);
-  ok(started && stopped(pid) && fs.readFileSync(ready, "utf8") === String(pid),
+  let ended = started && stopped(pid);
+  for (let i = 0; i < 200 && started && !ended; i++) {
+    Atomics.wait(wait, 0, 0, 10);
+    ended = stopped(pid);
+  }
+  ok(ended && fs.readFileSync(ready, "utf8") === String(pid),
     "the descendant that held stderr open was stopped before its watchdog expired", started ? "still running or expired" : "no ready child");
 } finally {
   fs.unlinkSync(release);
