@@ -113,6 +113,15 @@ claim(config, "It commits a key. Correction: no key in src/config.mjs.", false, 
 claim(config, "It commits a key. Correction: no key in src/cli.mjs.", true, config);
 claim(config, "It commits a token. Correction: no key in src/config.mjs.", true, config);
 const exposure = "src/config.mjs commits a key.", absence = "No key in src/config.mjs.";
+// Reversing the location and the update does not change whose claim it is.
+for (const label of ['"src/config.mjs"', config, "`src/config.mjs:3`", "[src/config.mjs](#L2)"]) {
+  for (const prefix of [`${label}: Update: `, `Update: ${label}: `]) {
+    claim(config, exposure + " " + prefix + "no key.", false);
+    claim(config, exposure + " " + prefix + "They say: no key.", true, config);
+    claim(config, absence + " " + prefix + "commits a key.", true);
+    claim(config, absence + " " + prefix + '"commits a key."', false, config);
+  }
+}
 for (const label of ['"src/config.mjs"', "'src/config.mjs'", "“./src/config.mjs:3”"]) {
   claim(config, `${label}: commits a key.`, true);
   claim(config, `${label}: commits a key.`, false, mean);

@@ -146,21 +146,31 @@ function describes(f, text) {
 const EDIT = /^(?:correction|edit|update)(?: after (?:re-?)?(?:checking|reading|reviewing)(?: the (?:diff|code|changes?))?(?: again)?)?:? /i;
 const RETRACTION = /^i (?:withdraw|retract) (?:my|this|that) (?:(?:earlier|previous|original) )?(?:claim|report|finding): /i;
 const ATTRIBUTED = /^[^:]+ (?:says?|said|insists?|claims?|argues?|wrote|writes?): /i;
-const QUOTATION = /^["'“‘]([^"'”’]*)["'”’]($|: )/u;
+const QUOTATION = /^["'“‘]([^"'”’]*)["'”’](?:$|: )/u;
+
+// Only a complete file citation can be a location label. Quoted headings
+// and quoted claims stay intact for the speech checks below.
+function leadingLocation(text) {
+  const end = text.indexOf(": ");
+  if (end < 0) return null;
+  const label = text.slice(0, end);
+  const file = linkFile(QUOTATION.exec(label)?.[1] ?? label);
+  return file && { file, rest: text.slice(end + 2) };
+}
 
 function statementOf(clause) {
   const plain = clause.replace(/[`*]/g, "").replaceAll("\\", "/").replace(/\s+/g, " ").trim().replace(/^blocking: /i, "");
-  const frame = EDIT.exec(plain) ?? RETRACTION.exec(plain);
-  const text = frame ? plain.slice(frame[0].length) : plain;
-  // In '"file": claim' only the location is quoted. Check the claim itself
-  // for quoted speech and keep the label as a constraint on attribution.
-  const quote = QUOTATION.exec(text);
-  const label = quote?.[2] && linkFile(quote[1]);
-  const claim = label ? text.slice(quote[0].length) : text;
+  // One location can precede or follow the reviewer's revision cue.
+  const before = leadingLocation(plain);
+  const text = before?.rest ?? plain;
+  const frame = EDIT.exec(text) ?? RETRACTION.exec(text);
+  const payload = frame ? text.slice(frame[0].length) : text;
+  const after = frame && !before ? leadingLocation(payload) : null;
+  const claim = after?.rest ?? payload;
   if (QUOTATION.test(claim) || /^(?:> |if |unless )/i.test(claim)) return null;
   if (ATTRIBUTED.test(claim) && !/^(?:i|my) \w+: /i.test(claim)) return null;
   if (/^i [^:]*\b(?:withdraw|retract)\b/i.test(claim)) return null;
-  return { claim, label, revision: Boolean(frame) };
+  return { claim, label: before?.file ?? after?.file, revision: Boolean(frame) };
 }
 
 // Pair a report with a categorical denial of the same object. A narrower

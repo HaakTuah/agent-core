@@ -45,6 +45,14 @@ for (const path of [null, "src/config.mjs"]) {
   check(3, '"src/cli.mjs": commits a key.', key, path);
   check(3, '"Update": src/config.mjs commits a key.', key, path);
   check(3, '"src/config.mjs commits a key."', key, path);
+  const report = '"src/config.mjs": commits a key. ';
+  for (const prefix of ['"src/config.mjs": I retract that finding: ', 'I retract that finding: "src/config.mjs": ']) {
+    check(3, report + prefix + "no key.", key, path);
+    check(3, report + prefix + "no key in the logs.", null, path);
+    check(3, report + prefix + '"no key."', null, path);
+    check(3, report + prefix + "no key. It commits a key.", null, path);
+    check(3, report + prefix.replace("config", "cli") + "no key.", null, path);
+  }
 }
 check(2, "No duplication found in src/mean.mjs.", loop);
 check(2, "I didn't find any duplicated code in `src/mean.mjs`.", loop);
