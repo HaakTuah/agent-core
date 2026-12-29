@@ -171,8 +171,9 @@
      which it is refused unread; 64 MB of an answer (256 MB to the look) and 100 pages of 100 for the open issues (30
      for the closed), past which it stops; 100 individual issue reads per queue command, past which `--check`
      notes what it left unread and `--clear` writes nothing; 10 pages of an issue's events back from the newest and 100 closes a
-     reading, past which a close is unread; for the look, the search's first page and five authors' rights; hostile
-     tests: `tests/queue-test.mjs`, `tests/queue-form-test.mjs`, `tests/look-test.mjs`, `tests/look-order-test.mjs`, `tests/release-due-test.mjs`.
+     reading, past which a close is unread; for the local `--trace` a single issue number (9 digits) and
+     optional comment number (20 digits), 20 lines shown per list; for the look, the search's first page and five authors' rights; hostile
+     tests: `tests/queue-trace-test.mjs`, `tests/queue-test.mjs`, `tests/queue-form-test.mjs`, `tests/look-test.mjs`, `tests/look-order-test.mjs`, `tests/release-due-test.mjs`.
    - a project's issue templates in `.github/ISSUE_TEMPLATE/`, read at setup and sync by
      `scripts/issue-forms.mjs` and the headings step. Only regular files count for matching kit
      text or reading headings. The limits: 65,536 bytes each, no separate count beyond the project's
@@ -827,6 +828,12 @@
      each at most 10,000,000). Missing, repeated or invalid counts leave the answer intact and charge the request's
      bytes and output limit instead, so the cap is passed by one request's at most; hostile tests:
      `tests/model-check-test.mjs`.
+   - the optional daily export on stdin (`scripts/daily-cost.mjs`). Only supplied host records
+     and independent launcher evidence are compared. No fetch or storage. Only UTC day, fixed
+     terms and counts or ratios leave the reader. Limits: version 1, 4 MiB, 10 JSON levels,
+     10,000 repositories and rows combined, 140 characters per repository, 65,536 per body,
+     positive safe item and comment IDs and the launcher bounds below. No timed calls.
+     Hostile tests: `tests/daily-cost-test.mjs`.
    - one launcher report for `scripts/session-cost.mjs` (`scripts/current-usage.mjs`, `scripts/usage.mjs`).
      A native thread report or projected Claude SDK result matches the launcher's intended UUID.
      For SDK results, the projection reads only the result type, ID, model keys and token counters.
