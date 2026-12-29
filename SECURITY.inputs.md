@@ -634,8 +634,9 @@
      Summarise unread evidence beyond five messages. `scripts/cargo-origins.mjs` reports up to five
      locations per concern and counts the rest. Only list paths, positions and fixed categories
      are displayed. Never follow declared sources. Keep sources and requirements out of reports.
-     Even a complete equality with three unsigned 64-bit components proves no lock match.
-     Cargo ignores build metadata when matching versions.
+     Major, minor and patch in package versions are unsigned 64-bit integers.
+     Even a complete equality with three such components proves no lock match.
+     Cargo ignores build metadata in requirements. Keep it in exact package identities.
      A 64-digit lowercase hexadecimal checksum remains unverified. `scripts/cargo-digests.mjs` shows up to five pairs of locations per
      concern. hostile tests: `tests/cargo-inventory-test.mjs`, `tests/cargo-origins-test.mjs`,
      `tests/cargo-declarations-test.mjs`, `tests/cargo-digests-test.mjs`.

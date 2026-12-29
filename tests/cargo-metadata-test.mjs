@@ -30,8 +30,8 @@ const manifest = '[package]\nname="hidden"\nversion="1.0.0"\n';
 const local = '[[package]]\nname="hidden"\nversion="1.0.0"\n';
 const registry = local + 'source="registry+https://private.invalid"\nchecksum="' + "a".repeat(64) + '"\n';
 const lock = "version=4\n" + local + 'dependencies=["hidden 1.0.0 (registry+https://private.invalid)"]\n' + registry;
-const inventory = (list = lock) => cargoInventory(["hidden/Cargo.toml", args[0]], path => path === args[0] ? list : manifest);
-const safe = output => assert.doesNotMatch(output, /hidden|private|opaque|member id|1\.0\.0|aaaa|\bat file:|Error:/u);
+const inventory = (list = lock, owner = manifest) => cargoInventory(["hidden/Cargo.toml", args[0]], path => path === args[0] ? list : owner);
+const safe = output => assert.doesNotMatch(output, /hidden|private|opaque|member id|1\.0\.0|18446744|aaaa|\bat file:|Error:/u);
 
 test("the command refuses absent input with an actionable, private diagnostic", () => {
   const result = run(app, script, ...args);
@@ -105,12 +105,40 @@ test("unsupported external names are refused without quoting the input", () => {
 });
 
 test("a local triple must also agree with the committed manifest at that path", () => {
-  const inspect = text => compare(data, cargoInventory([args[0], "hidden/Cargo.toml"], f => f === args[0] ? lock : text));
+  const inspect = text => compare(data, inventory(lock, text));
   for (const declaration of [manifest.replace("hidden", "other"), manifest.replace("1.0.0", "2.0.0"),
     '[package]\nname="hidden"', '[package]\nname="hidden"\nversion.workspace=true', "[workspace]"]) {
     assert.match(inspect(declaration), /FAIL: Cargo owner unresolved/u);
   }
 });
+
+test("an unread declaration prevents comparison, a readable alias leaves its requirement unverified", () => {
+  const inspect = declaration => compare(data, inventory(lock, declaration + "\n" + manifest));
+  totals(inspect('dependencies.alias={ package="hidden", version="=1.0" }'), "2 of 2", pathWarning);
+  const refused = compare(data, inventory("broken"));
+  assert.match(refused, /^FAIL: Cargo inventory unresolved\./u);
+  for (const declaration of ["dependencies=7", "dependencies.hidden=false", "target.hidden.dependencies.alias.version=1"]) {
+    assert.equal(inspect(declaration), refused);
+  }
+});
+
+for (const [index, kind] of ["local", "registry"].entries()) {
+  test(`${kind} identity bounds major, minor and patch but preserves the full suffix`, () => {
+    const max = "18446744073709551615", over = "18446744073709551616";
+    const record = version => changed(m => m.packages[index].version = version);
+    const lists = version => {
+      const replace = text => text.replace("1.0.0", version);
+      return index === 0 ? inventory(replace(lock), replace(manifest)) : inventory("version=4\n" + local + replace(registry));
+    };
+    const valid = `${max}.${max}.${max}-rc.${over}+${over}`;
+    totals(compare(record(valid), lists(valid)), "2 of 2", pathWarning);
+    for (const version of [`${over}.0.0`, `0.${over}.0`, `0.0.${over}`]) {
+      assert.equal(compare(record(version), lists(version)), compare(data, inventory("broken")));
+      assert.equal(compare(record(version)), compare(""));
+      assert.equal(compare(data, lists(version)), compare(data, inventory("broken")));
+    }
+  });
+}
 
 test("only a virtual workspace has a null resolution root", () => {
   const files = { [args[0]]: lock, "hidden/Cargo.toml": '[workspace]\nmembers=["member"]', "hidden/member/Cargo.toml": manifest };
@@ -252,6 +280,7 @@ test("the CLI prints the comparison only from a project root and refuses contrad
   safe(partial.stdout);
   for (const [cwd, input, refusal] of [
     [dir, data, compare(data, inventory("broken"))],
+    [join(project, ".git"), data, compare(data, inventory("broken"))],
     [project, changed(m => m.resolve.root = null), compare("")],
     [project, changed((_, p) => p.name = "../hidden"), compare("")],
   ]) {

@@ -84,13 +84,6 @@ function scope(run, fallback = null, revision = "HEAD") {
   } catch { return { files: [], unread: [unavailable], entries: null, run: null }; }
 }
 
-// A standalone Cargo report needs no npm or index listing. Use the same HEAD
-// snapshot for the paths and the blob reads, even after a staged deletion.
-export function cargoAtHead(root) {
-  const cargo = scope(runIn(root));
-  return committedCargo(root, { tracked: cargo.files, cargo });
-}
-
 // Other consumers can use the same inventory directly. The licence check passes
 // its own listing so a clean project with no Cargo lists needs no second call.
 export function committedCargo(root, { cargo } = licencePaths(root)) {

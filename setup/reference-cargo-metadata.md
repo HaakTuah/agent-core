@@ -52,9 +52,11 @@ workspace directory when they are in the checkout and are not members.
 - Exit 1 means no comparison. Check the selection, the committed inventory and
   [format 1](https://doc.rust-lang.org/cargo/commands/cargo-metadata.html#output-format).
   Use one UTF-8 JSON file up to 4 MiB with a resolution graph. Duplicate identities,
-  missing nodes, inconsistent destinations and unread lists prevent comparison.
+  missing nodes, inconsistent destinations and unread lists or dependency declarations
+  prevent comparison. A readable requirement alone cannot establish a lock match.
   Package names must use the lock reader's supported spelling of 1 to 64 ASCII
-  letters, digits, hyphens or underscores.
+  letters, digits, hyphens or underscores. Each major, minor and patch number must
+  fit an unsigned 64-bit integer.
 - Exit 0 means a report was produced, including when discrepancies remain. Positions
   start at one within the lock's package tables and the JSON packages array. A lock-only
   row can reflect another feature set. For a metadata-only package check the name,

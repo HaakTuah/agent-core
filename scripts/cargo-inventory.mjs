@@ -33,6 +33,9 @@ function packageRow(row, origin) {
 
 export const lockIdentity = p => JSON.stringify([p.name, p.version, p.source]);
 
+// A readable manifest can still contain an unread dependency table.
+export const unreadCargo = ({ unread, origins }) => unread.length > 0 || origins.has("unread");
+
 function readLock(file, data, result) {
   if (![3n, 4n].includes(data.version)) return "unsupported Cargo.lock version (expected integer 3 or 4)";
   if (!Array.isArray(data.package) || !data.package.length) return "no locked package list";

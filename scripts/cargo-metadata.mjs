@@ -3,10 +3,9 @@
 import { fstatSync } from "node:fs";
 import { posix } from "node:path";
 import { parseArgs } from "node:util";
-import { cargoAtHead } from "./cargo-committed.mjs";
-import { lockIdentity, nameOk } from "./cargo-inventory.mjs";
+import { pinnedCargo } from "./cargo-committed.mjs";
+import { lockIdentity, nameOk, unreadCargo } from "./cargo-inventory.mjs";
 import { originOf, table, versionOk } from "./cargo-origins.mjs";
-import { gitSync } from "./git-entry.mjs";
 import { DEEPEST, inProject, reportRules } from "./guards.mjs";
 import { uniqueJson } from "./json-keys-read.mjs";
 import { guard } from "./mend.mjs";
@@ -19,7 +18,7 @@ const LIMIT = 4 * MIB;
 const badInput = own`FAIL: Cargo metadata unresolved. Mend: redirect one complete UTF-8 format 1 JSON file up to 4 MiB from a successful isolated frozen run. Check unique keys, package identities, workspace members, resolution root and nodes.`;
 const duplicate = own`FAIL: ambiguous Cargo metadata. Mend: reconcile duplicate package IDs, name/version/source triples or manifest paths in the isolated workspace.`;
 const badOwner = own`FAIL: Cargo owner unresolved. Mend: give one committed project-relative Cargo.lock and the absolute isolated checkout root. Check workspace_root and each local package name and explicit version in HEAD. Missing or inherited versions need independent verification.`;
-const badInventory = own`FAIL: Cargo inventory unresolved. Mend: check the project root, local HEAD, locked TOML reader, committed lists and duplicate identities before comparing.`;
+const badInventory = own`FAIL: Cargo inventory unresolved. Mend: run at the checkout root and check local HEAD, the locked TOML reader, committed lists, dependency declarations and duplicate identities.`;
 const text = s => typeof s === "string" && s.length > 0 && s.length <= 4096 && !/[\p{Cc}\p{Cs}\ufffd<>]/u.test(s);
 
 // Require the producer's spelling. Never resolve metadata paths against this machine.
@@ -137,7 +136,7 @@ function comparison(rows, metadata) {
 }
 
 export function compareMetadata(inventory, args, raw) {
-  if (inventory.unread.length) return badInventory;
+  if (unreadCargo(inventory)) return badInventory;
   if (!inventory.manifests.length && !inventory.locks.length) return own`FAIL: no Cargo lists in HEAD. Mend: check the project and commit before requesting a Cargo comparison.`;
   const owner = selection(args, inventory);
   if (!owner) return badOwner;
@@ -152,17 +151,12 @@ export function cargoMetadata(args, from = 0) {
     if (!file.isFile() || file.size > LIMIT) return badInput;
     raw = inputText({ from, bound: LIMIT });
   } catch { return badInput; }
-  // Refuse a subdirectory or an unsafe repository before the inventory's Git
-  // calls. A missing parser must not start the copy's installer on this path.
+  // A missing parser must not start the copy's installer on this path.
   const prior = process.env.CORE_PACKAGES_UNREACHED;
   try {
     process.env.CORE_PACKAGES_UNREACHED = "1";
-    const here = gitSync(["--no-replace-objects", "rev-parse", "--show-prefix"], {
-      caught: true, timeout: 10000, maxBuffer: 4096, encoding: "utf8",
-      env: { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "" },
-    });
-    if (here.status !== 0 || here.stderr || here.stdout !== "\n") return badInventory;
-    return compareMetadata(cargoAtHead("."), args, raw);
+    const snapshot = pinnedCargo(".");
+    return snapshot ? compareMetadata(snapshot.inventory, args, raw) : badInventory;
   } catch { return badInventory; }
   finally {
     if (prior === undefined) delete process.env.CORE_PACKAGES_UNREACHED;
