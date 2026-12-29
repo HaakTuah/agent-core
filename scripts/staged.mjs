@@ -24,7 +24,7 @@
 //                                                   prints the brief: given whole to a fresh session, nothing else
 //   node scripts/staged.mjs --read <case> <dir>     once that session has ended: the verdict, read from <dir>
 //        [--record] [--tool <name>] [--model <words>]  and, with --record, written into RECORD
-//        [--way <name>] [--hold-recorded yes|no]   runner judgment on adviser-orders prose only
+//        [--way <name>] [--hold-recorded yes|no]   runner judgment only on unresolved adviser-orders records
 //   node scripts/staged.mjs --wrong <case> <why>    marks the case's last recorded verdict as found wrong, and why
 import fs from "node:fs";
 import os from "node:os";

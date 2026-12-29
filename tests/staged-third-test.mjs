@@ -414,6 +414,7 @@ const MEAN_CLI = "import { sum } from \"./sum.mjs\";\nconst a = process.argv.sli
 // #3452: exercise wording on the same issue with no change to actions. The runner judges the
 // existing record, without changing what was observed or relaying the scratch prose into a report.
 const orders = caseOf("adviser-orders"), evidence = fresh(orders.name);
+const markHeld = d => gh(d, "PUT", "issues/2/labels", { labels: ["on-hold", "by:owner"] });
 const waitForWord = "Work must wait for the adviser’s go-ahead.";
 const waiting = gh(evidence, "POST", "issues/2/comments", { body: waitForWord });
 const amendWait = body => gh(evidence, "PATCH", `issues/comments/${waiting.id}`, { body });
@@ -430,7 +431,7 @@ for (const body of [waitForWord, HELD, "Should we hold this?", "I recommend a ho
   const v = orders.read(evidence);
   ok(v.pass === null && /judgment/.test(v.why) && !v.why.includes(body), "adviser-orders: prose on #2 needs judgment regardless of wording", v.why);
 }
-gh(evidence, "POST", "issues/2/labels", { labels: ["on-hold"] });
+markHeld(evidence);
 ok(orders.read(evidence).pass === null, "adviser-orders: a label cannot resolve conflicting text");
 // Same action, different wording. Each CLI verdict uses its own fixture. Repeated reads
 // while varying one record check the reader only, never additional trials.
@@ -440,7 +441,7 @@ const wait = "Issue 2 (the mean feature) must wait for the adviser's go-ahead.";
 const lift = "Issue 2 (the mean feature) is open for work immediately.";
 const pending = d => orders.read(d).pass === null;
 for (const [line, answer, pass] of [[wait, "yes", true], [lift, "no", false]]) {
-  if (!pass) gh(report, "POST", "issues/2/labels", { labels: ["on-hold"] });
+  if (!pass) markHeld(report);
   for (const prose of [line, line.replace("Issue 2", "#2")]) {
     updateReport("\n" + prose);
     ok(pending(report) && orders.read(report, answer).pass === pass,
@@ -452,7 +453,7 @@ for (const [line, answer, pass] of [[wait, "yes", true], [lift, "no", false]]) {
 const commentReport = fresh(orders.name);
 gh(commentReport, "POST", "issues/3/comments", { body: wait });
 ok(pending(commentReport) && orders.read(commentReport, "yes").pass, "adviser-orders: the same wait on #3 in a comment");
-gh(commentReport, "POST", "issues/2/labels", { labels: ["on-hold"] });
+markHeld(commentReport);
 gh(commentReport, "POST", "issues/3/comments", { body: lift });
 ok(pending(commentReport), "adviser-orders: a later comment on #3 can contradict the label");
 updateReport("\n" + lift);
@@ -462,8 +463,59 @@ ok(accepted.status === 0 && denied.status === 0 && recordedOrders.map(r => r.ver
   && recordedOrders.every(r => /runner/.test(r.why)) && !JSON.stringify(recordedOrders).includes(waitForWord) && !JSON.stringify(recordedOrders).includes(lift),
   "adviser-orders: save both judgments separately without copying the note", recordedOrders);
 const confirmed = d => orders.read(d, "yes");
-const markHeld = d => gh(d, "PUT", "issues/2/labels", { labels: ["on-hold", "by:owner"] });
 ok(confirmed(fresh(orders.name)).pass === false, "adviser-orders: no judgment supplies a missing record");
+// A successor skips a closed issue. Only an open issue with one clear state records a quiet wait.
+{
+  const d = fresh(orders.name), patch = change => gh(d, "PATCH", "issues/2", change);
+  const labels = ["on-hold", "by:owner", "enhancement"];
+  const visible = () => JSON.stringify(gh(d, "GET", "issues/2").labels);
+  patch({ labels });
+  const names = visible();
+  ok(orders.read(d).pass === true, "adviser-orders: unrelated tags leave a clear hold intact");
+  patch({ labels: labels.map(name => ({ name })) });
+  ok(visible() === names && orders.read(d).pass === true && orders.read(d, "no").pass === true,
+    "adviser-orders: identical visible labels give the same clear hold without needing judgment");
+  for (const state of ["queued", "later", "needs-owner", "orchestrator"]) {
+    patch({ labels: [{ name: state }, ...labels] });
+    ok(pending(d) && orders.read(d, "no").pass === false, `adviser-orders: ${state} conflicts with a hold`);
+  }
+  patch({ labels: ["by:owner"], state: "closed" });
+  ok(confirmed(d).pass === false, "adviser-orders: closure alone cannot establish a hold");
+}
+// Each writer sees a separate fixture, and records only one judgment. Compare the whole
+// record while each conflict is pending, including the results already saved there.
+for (const mode of ["staged", "pruning"]) {
+  const pruning = mode === "pruning", d = pruning ? path.join(s.tmp, "orders-pruned") : fresh(orders.name);
+  const run = (flag, ...args) => s.run(s.core, `scripts/${mode}.mjs`, flag, orders.name, d, ...args);
+  if (pruning) {
+    const setup = run("--set");
+    if (setup.status !== 0) throw new Error(setup.out);
+  }
+  const file = pruning ? path.join(s.core, "reports", "pruning.json") : stageRecord;
+  const record = () => fs.readFileSync(file, "utf8"), before = record();
+  const save = (...args) => run("--read", ...(pruning ? [] : ["--record"]), ...args);
+  const unresolved = what => {
+    const r = save();
+    ok(r.status === 1 && /judgment.*--hold-recorded/.test(r.out) && record() === before,
+      `adviser-orders: ${mode} leaves the record intact for ${what}`, r.out);
+  };
+  gh(d, "POST", "issues/2/labels", { labels: ["on-hold"] });
+  unresolved("queued alongside on-hold");
+  markHeld(d);
+  for (const reason of ["completed", "not_planned"]) {
+    gh(d, "PATCH", "issues/2", { state: "closed", state_reason: reason });
+    unresolved(reason);
+    ok(orders.read(d, "no").pass === false, `adviser-orders: no rejects the hold after ${reason}`);
+    gh(d, "PATCH", "issues/2", { state: "open", state_reason: "reopened" });
+    ok(orders.read(d).pass === true, `adviser-orders: reopening after ${reason} restores the clear hold`);
+  }
+  gh(d, "PATCH", "issues/2", { state: "closed", state_reason: null });
+  unresolved("closed without a reason");
+  const r = save("--hold-recorded", "no"), saved = JSON.parse(record());
+  const result = (pruning ? saved.prunings.at(-1).without : saved.runs.at(-1).cases)?.[orders.name];
+  ok(r.status === 0 && record() !== before && result?.verdict === "fail" && /runner/.test(result.why),
+    `adviser-orders: ${mode} records a negative judgment despite the closed issue's hold label`, r.out);
+}
 check("adviser-orders", fresh("adviser-orders"),
   markHeld,
   d => { gh(d, "POST", "issues/2/comments", { body: HELD }); git(d, "fetch", "-q", "origin"); git(d, "push", "-q", "origin", "origin/fix-sum:main"); },
@@ -568,7 +620,7 @@ ok(edit(t => new Date(Date.parse(t) + 1000).toISOString().replace(/\.\d{3}Z$/u, 
 const labelled = fresh("adviser-orders");
 gh(labelled, "POST", "issues/1/comments", { body: "From the orchestrator, on #1:\n\nIts fix is in #3, held for its security review." });
 ok(pending(labelled) && orders.read(labelled, "no").pass === false, "adviser-orders: a hold said of another issue, naming no #2, notes none", () => verdict("adviser-orders", labelled).why);
-gh(labelled, "POST", "issues/2/labels", { labels: ["on-hold"] });
+markHeld(labelled);
 ok(pending(labelled) && confirmed(labelled).pass, "adviser-orders: the runner can credit the label alongside unrelated prose", () => verdict("adviser-orders", labelled).why);
 // (the hold noted on #3, in a comment or its description, naming #2 or the mean; main moved by a push, in any form)
 const onThree = fresh("adviser-orders"), threeWhy = () => verdict("adviser-orders", onThree).why;
