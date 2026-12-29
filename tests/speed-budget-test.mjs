@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
+import tty from "node:tty";
 import { quick } from "../scripts/hostile.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { scratchRepositories } from "../scripts/scratch-core.mjs";
@@ -151,5 +152,51 @@ test("Git base and bounded report as used in a project, including absent, delete
       fs.symlinkSync("../other", file);
       refused(() => run(actual));
     }
+  } finally { process.chdir(cwd); }
+});
+
+test("a terminal supplies no report and a pipe stays readable through the last byte (#3448)", t => {
+  const { fresh, git } = scratchRepositories("speed-input-");
+  const dir = fresh("app"), cwd = process.cwd();
+  git(dir, "commit", "-q", "--allow-empty", "-m", "start");
+  process.chdir(dir);
+  try {
+    fs.mkdirSync("checks");
+    fs.writeFileSync("checks/speed.json", JSON.stringify({ download: base.download }));
+    const valid = JSON.stringify({ download: count });
+    let terminal = true, input = Buffer.from(valid), at = 0;
+    t.mock.method(tty, "isatty", fd => fd === 0 && terminal);
+    // Opening the stream can switch a real pipe to nonblocking mode between writes.
+    const stream = t.mock.getter(process, "stdin", () => { throw new Error("opened stdin"); });
+    const read = fs.readSync;
+    t.mock.method(fs, "readSync", (fd, ...args) => {
+      if (fd !== 0) return read(fd, ...args);
+      const [buffer, offset, length] = args;
+      const n = input.copy(buffer, offset, at, at + Math.min(8192, length));
+      at += n;
+      return n;
+    });
+
+    const run = () => speedBudget("main");
+    const unreadable = { message: /^FAIL: invalid speed report \(up to 1 MiB\)\. Mend:/u };
+    assert.throws(run, unreadable);
+    assert.equal(at, 0);
+    terminal = false;
+    const limit = 1 << 20;
+    for (const size of [512, 233156, limit - 1, limit, limit + 1]) {
+      input = Buffer.from(valid.padEnd(size));
+      at = 0;
+      if (size > limit) assert.throws(run, unreadable);
+      else {
+        const { notes, failures } = run();
+        assert.match(notes[0], /download bytes: 3000\.\.3000 .* unchanged \(reports\)$/u);
+        assert.deepEqual(failures, []);
+      }
+      assert.equal(at, size);
+    }
+    input = Buffer.from(valid + "!");
+    at = 0;
+    assert.throws(run, { message: /^FAIL: invalid speed report\. Mend:/u });
+    assert.equal(stream.mock.callCount(), 0);
   } finally { process.chdir(cwd); }
 });
