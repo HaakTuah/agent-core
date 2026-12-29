@@ -71,14 +71,22 @@ function records(raw, repo) {
   });
 }
 
+// Resolve the entire qualifier first. A foreign name ending in "-" or "." can
+// otherwise leave what looks like a bare #number. Keep PR wording rules unchanged.
+function localNumbers(content, repo) {
+  const local = content.replace(/(?<![\w./-])([\w./-]+\/[\w.-]+)#(?=\d)/gu,
+    (_, project) => project.toLowerCase() === repo ? "#" : " ");
+  return new Set(named(local));
+}
+
 // One edge either way from the requested thread, including any of its older comments.
 // No transitive expansion: e.g. one queue PR may mention dozens of independent issues.
-const LINK = /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/([1-9]\d{0,8})\b(?:#issuecomment-([1-9]\d{0,19})\b)?/giu;
+const LINK = /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/([1-9]\d{0,8})\b(?:\?[^#\s<>()]*)?(?:#issuecomment-([1-9]\d{0,19})\b)?/giu;
 function leads(rows, repo, target) {
   const threads = new Set([target]), anchors = new Set(), mentions = new Set();
   for (const row of rows) {
     const content = row.title ? row.title + "\n" + row.body : row.body;
-    const refs = new Set(named(content));
+    const refs = localNumbers(content, repo);
     for (const [, project, n, id] of content.matchAll(LINK)) {
       if (project.toLowerCase() !== repo) continue;
       refs.add(Number(n));
