@@ -82,7 +82,7 @@
 //                                                     workflow took (date +%s) against the suite's mark
 // Run from the project's root, by the copies workflow (.github/workflows/copies.yml) on every pull request; in the
 // core by its size workflow. Reads only, but for the baseline it writes when told; git and Node's own modules.
-import { isObject, KIT, parseConfig, refuse, Refused, TEMPLATE, unchecked } from "./shape-config.mjs";
+import { baseConfigOf, isObject, KIT, parseConfig, refuse, Refused, TEMPLATE, unchecked } from "./shape-config.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { auditRecord } from "./audit-record.mjs";
 import { spawnSync } from "node:child_process";
@@ -279,7 +279,7 @@ function unwritten(self, base) {
 function baseFiles(base, named) {
   const own = where((coreItself() ? null : base.show("core-manifest.md")) ?? andHidden(".", "AGENTS.md", base.show("AGENTS.md"), base.show));
   const at = named !== null && base.show(named) !== null ? named : own; // (a config newly named is compared with the old)
-  const config = base.show(at), baseline = config === null ? null : tolerant(() => parseConfig(config, base.name).baseline);
+  const config = base.show(at), baseline = config === null ? null : tolerant(() => baseConfigOf(JSON.parse(config), base.name).baseline);
   return { at, config, baseline: baseline === null ? null : base.show(baseline) };
 }
 

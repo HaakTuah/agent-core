@@ -4,11 +4,13 @@
 
 import { append, CODE, cycles, lyingUnder, nameTree, resolve } from "./code-shape.mjs";
 import path from "node:path";
-import { BUILTIN, isObject } from "./shape-config.mjs";
+import { BUILTIN, isObject, systemOf } from "./shape-config.mjs";
 import { index, isCode, linked, REACH, reachRuns, reading, shared } from "./shape-readers.mjs";
 import { fileOf, pastLimit } from "./shape-baseline.mjs";
 import { skipOf } from "./weakened.mjs";
 import { NOT_RUN } from "./not-run.mjs";
+
+export { systemOf };
 
 // ---- what stands ----
 
@@ -33,16 +35,6 @@ function manifests(texts) {
     for (const d of names("devDependencies")) declared.add(d);
   }
   return { packages, ships, declared };
-}
-
-// The system a file lies in: the one whose path reaches furthest into the file's own; null where none names it.
-export function systemOf(config, file) {
-  let best = null, length = -1;
-  for (const [name, s] of Object.entries(config.systems)) for (const p of s.paths) {
-    const holds = p.endsWith("/") ? file.startsWith(p) : file === p;
-    if (holds && p.length > length) { best = name; length = p.length; }
-  }
-  return best;
 }
 
 // Count each name before filtering so an improvement cannot renumber a neighbour.

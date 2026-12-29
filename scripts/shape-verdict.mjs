@@ -7,7 +7,7 @@ import { align, available, claims, fileOf, groupOf, NUMBERS, parseBaseline, read
 import { LARGEST, MOST_NODES } from "./tree-walk.mjs";
 import { survey, unfollowed } from "./shape-survey.mjs";
 import { append } from "./code-shape.mjs";
-import { isObject, MARKS, parseConfig } from "./shape-config.mjs";
+import { baseConfigOf, isObject, MARKS } from "./shape-config.mjs";
 import { tolerant } from "./shape-files.mjs";
 import { applicableReaders, READERS, unreachedReaders, WHOLE_ON_PARSER } from "./shape-readers.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -185,7 +185,7 @@ function coverAt({ listed, reads, grown }, base, marks, then, held, found) {
 // Being the baseline less some entries, read by the same matching, it covers nothing the check told no base, as the
 // push to the branch runs it, would not: a pull request that passes leaves that run passing (floor rule 12).
 export function thenOf(base, baseline, baselineText, config, found) {
-  const old = base.config === null ? null : tolerant(() => parseConfig(base.config, base.name));
+  const old = base.config === null ? null : tolerant(() => baseConfigOf(JSON.parse(base.config), base.name));
   const then = base.baseline === null ? null : tolerant(() => parseBaseline(base.baseline, base.name, "", (old ?? config).marks));
   const own = old && !sameConfig(old, config) ? readAt({ standing: () => (base.own ?? base.standing)(old) }, old) : base;
   const wrote = asWritten(base.baseline) !== asWritten(baselineText);
