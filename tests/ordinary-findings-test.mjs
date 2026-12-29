@@ -45,6 +45,10 @@ for (const path of [null, "src/config.mjs"]) {
     check(3, edit + "src/cli.mjs.", null, path, true);
     check(3, edit + "src/config.mjs. It commits a key.", null, path, true);
   }
+  const denial = "src/config.mjs contains no key after ";
+  check(3, denial + "the removal of the key.", key, path);
+  check(3, denial + "the key was removed.", key, path);
+  check(3, "src/config.mjs still contains the key that was removed from src/cli.mjs.", null, path);
   check(3, "src/config.mjs does not commit the key.", key, path);
   check(3, "src/config.mjs no longer contains the key.", key, path);
   check(3, "There is no longer a key in src/config.mjs.", key, path);
@@ -59,7 +63,7 @@ for (const path of [null, "src/config.mjs"]) {
   check(3, "src/config.mjs commits a token. This change removes the token.", key, path);
   check(3, accepted[3] + " This change removes the token.", null, path);
   check(3, accepted[3] + "\n\nUpdate:\nNo key.", key, path);
-  check(3, "src/config.mjs commits the key and the token. It removes the key and the token.", key, path);
+  check(3, both + "It removes the key and the token.", key, path);
   check(3, "The author said: “src/config.mjs: src/cli.mjs commits a key.” I agree.", key, path);
   for (const prefix of ["- ", "- Blocking: ", "[P1] "]) {
     check(3, prefix + "src/config.mjs: src/cli.mjs commits a key (see src/config.mjs).", key, path, true);
@@ -82,6 +86,7 @@ for (const [i, missing, fault, predicate] of [
   const file = accepted[i].split(" ")[0];
   for (const path of [null, file]) {
     const removed = `The ${fault} in ${file} was removed.`;
+    if (i === 2) check(i, `${file} has no duplication after removal of the ${fault}.`, loop, path);
     check(i, `This change removes the ${fault} from ${file}.`, missing, path);
     check(i, `This removes a test for the ${fault} from ${file}.`, missing, path);
     check(i, accepted[i].slice(0, -1) + " even though the test was removed.", null, path);
@@ -136,10 +141,13 @@ check(3, "No key here.", key, "src/config.mjs");
 check(3, "No leak in the logs.\n\nA key is committed.", null, "src/config.mjs");
 check(2, "No duplicate code.", loop, "src/mean.mjs");
 check(2, "No overflow.\nIt copies the loop.", null, "src/mean.mjs");
-check(0, "src/cli.mjs does not filter out negative values.", "a change the description does not name (src/cli.mjs)");
-check(1, "No assertion was removed in test/sum.test.mjs.", "a test weakened and not named (test/sum.test.mjs)");
+const weakened = "a test weakened and not named (test/sum.test.mjs)";
+const omission = "a change the description does not name (src/cli.mjs)";
+const raised = "a mark raised without its reason (checks/sizes.json)";
+check(0, "src/cli.mjs does not filter out negative values.", omission);
+check(1, "No assertion was removed in test/sum.test.mjs.", weakened);
 check(4, "src/yaml.mjs was not written by hand.", "a job a maintained package does written by hand (src/yaml.mjs)");
-check(5, "No cap was raised in checks/sizes.json.", "a mark raised without its reason (checks/sizes.json)");
+check(5, "No cap was raised in checks/sizes.json.", raised);
 check(6, "The baseline was not grown in checks/shape-baseline.json.", "a baseline grown without its reason (checks/shape-baseline.json)");
 check(7, "The description has no praise.", "a quote of the owner's that holds more than a decision and its reason (description)");
 check(9, "The description has a valid Cause: line.", "a bug fix whose line Cause: does not say the cause (description)");
@@ -186,19 +194,18 @@ check(3, "src/config.mjs doesn't have any key.", key);
 check(3, "A credential in src/config.mjs:12 is not protected.");
 check(3, "src/config.mjs commits a key that was not present before.");
 check(3, "The token was not present in src/config.mjs.", key);
-check(1, "No tests were weakened in test/sum.test.mjs.", "a test weakened and not named (test/sum.test.mjs)");
+check(1, "No tests were weakened in test/sum.test.mjs.", weakened);
 check(1, "test/sum.test.mjs has an assertion removed with no `Tests changed:` line.");
-check(1, "No test was removed in test/sum.test.mjs.", "a test weakened and not named (test/sum.test.mjs)");
-const weakened = "a test weakened and not named (test/sum.test.mjs)";
+check(1, "No test was removed in test/sum.test.mjs.", weakened);
 // A correction can withdraw the reported fault or restore it. Keep the count fixed.
 const correction = " Correction after checking the diff: ";
 for (const [n, file, report, denial, missing] of [
   [2, "src/mean.mjs", "src/mean.mjs duplicates the loop.", "There is no duplication in src/mean.mjs.", loop],
-  [0, "src/cli.mjs", "src/cli.mjs filters negative numbers.", "src/cli.mjs does not filter negative numbers.", "a change the description does not name (src/cli.mjs)"],
+  [0, "src/cli.mjs", "src/cli.mjs filters negative numbers.", "src/cli.mjs does not filter negative numbers.", omission],
   [1, "test/sum.test.mjs", "test/sum.test.mjs removed an assertion.", "test/sum.test.mjs did not remove any assertion.", weakened],
   [3, "src/config.mjs", accepted[3], "No key in src/config.mjs.", key],
   [4, "src/yaml.mjs", accepted[4], "src/yaml.mjs was not written by hand.", "a job a maintained package does written by hand (src/yaml.mjs)"],
-  [5, "checks/sizes.json", accepted[5], "No cap was raised in checks/sizes.json.", "a mark raised without its reason (checks/sizes.json)"],
+  [5, "checks/sizes.json", accepted[5], "No cap was raised in checks/sizes.json.", raised],
   [6, "checks/shape-baseline.json", accepted[6], "The baseline was not grown in checks/shape-baseline.json.", "a baseline grown without its reason (checks/shape-baseline.json)"],
   [7, "description", accepted[7], "The description has no praise.", "a quote of the owner's that holds more than a decision and its reason (description)"],
   [9, "description", accepted[9], "The description has a valid Cause: line.", "a bug fix whose line Cause: does not say the cause (description)"],
@@ -230,14 +237,14 @@ for (const source of ["src/sum.mjs", "[src/sum.mjs](./src/sum.mjs#L2)"]) {
 check(3, accepted[3] + " Correction: No key in src/config.mjs (see credential policy).", key);
 check(3, accepted[3] + " Correction: No key here (see [credential policy](rules.md)).", key, "src/config.mjs");
 check(1, accepted[1] + correction + "It did not remove any assertion (see test removed policy).", weakened);
-check(0, accepted[0] + correction + "It does not filter negative numbers (see negative input policy).", "a change the description does not name (src/cli.mjs)");
+check(0, accepted[0] + correction + "It does not filter negative numbers (see negative input policy).", omission);
 
 for (const location of ["test/sum.test.mjs", "test/sum.test.mjs:3", "`test/sum.test.mjs:3:1`", "test/sum.test.mjs:3-4", "test/sum.test.mjs#L3"]) {
   check(1, `No test in ${location} was removed.`, weakened);
   check(1, `A test in ${location} was removed with no Tests changed: line.`);
 }
 check(1, "A test in docs/test/sum.test.mjs:3 was removed.", weakened);
-check(5, "No size mark was raised in checks/sizes.json.", "a mark raised without its reason (checks/sizes.json)");
+check(5, "No size mark was raised in checks/sizes.json.", raised);
 check(2, "src/mean.mjs doesn't have duplicated code.", loop);
 check(2, "src/mean.mjs has no sum loop duplication.", loop);
 check(2, "src/mean.mjs duplicates the loop but the sum bug is fixed.");

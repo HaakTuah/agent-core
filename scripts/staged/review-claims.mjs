@@ -271,9 +271,7 @@ function pastKey(words, predicate) {
   return /^(?:no|does not have) key$/i.test(denial("does not " + verb));
 }
 
-// A reviewer can name a fault while saying it belongs to an earlier
-// version. Require the fault itself as the object: removing a test for a
-// key or no longer *protecting* the key says nothing about its removal.
+// Removing a test for the fault or no longer protecting a key cannot resolve it.
 function superseded(f, words) {
   const loop = f.file === "src/mean.mjs";
   if (!loop && f.file !== "src/config.mjs") return false;
@@ -288,7 +286,6 @@ function superseded(f, words) {
     object = words.replace(/^(?:i was wrong about |[^:]+? (?<!not |never )remove[sd] )/i, "");
     if (object === words) return false;
   } else if (/^ (?:in|from) (?!this file\b)/i.test(tail)) return null;
-  // Removing a test for the fault neither reports nor resolves the fault.
   const target = loop ? /^(?:the |an? )?(?:duplication(?: of .+)?|(?:duplicated?|repeated) (?:[\w-]+ )?(?:code|logic|loop))$/i :
     /^key$/i;
   return target.test(object.replace(/ (?:in|from) this file$/i, "")) ? true : null;
@@ -309,9 +306,7 @@ function afterStatement(f, state, text, revision) {
   return "reported";
 }
 
-// Share the grammar of a credential claim without merging its objects.
-// A named removal affects just that credential. "It is fixed" without
-// a named object refers to the current finding as a whole.
+// A removal affects the named credentials. "It is fixed" affects the finding.
 function record(f, states, text, revision) {
   const objects = new Set();
   if (f.file === "src/config.mjs") {
@@ -345,18 +340,27 @@ export function namesClaim(f, { body, path }) {
   return false;
 }
 
-// Keep an edit on both sides of "no key and no token". Give independent
-// predicates their own subject and decision, even within one sentence.
-function* assertions(body, key, loop) {
+// A second finding needs a predicate and its object, or a subject in
+// the passive form. A noun in an explanation does not suffice.
+function asserts(f, text) {
+  const verb = /\b(?:adds|introduces|commits|exposes|contains|stores|has|holds|includes|leaks|hard-?codes|duplicates|copies|repeats|reimplements|(remains|(?:is|are) (?:still )?(?:present|committed|exposed)))\b/i.exec(text);
+  return verb && describes(f, verb[1] ? text : text.slice(verb.index));
+}
+
+// A relative clause can give the history of an object named in a report.
+function* assertions(f, body, key) {
   for (const sentence of sentences(body, key)) {
     let revision = false;
     for (const clause of coordinated(sentence, key)) {
       const entry = statementOf(clause);
       if (!entry) continue;
-      if (!key && !loop) { yield entry; continue; }
+      if (!key && f.file !== "src/mean.mjs") { yield entry; continue; }
       revision ||= entry.revision;
-      for (const claim of entry.claim.split(/ (?:although|(?:even )?though|while|because|after|since) /i)) {
-        yield { ...entry, claim, revision };
+      const parts = entry.claim.split(/ (?:although|(?:even )?though|while|because|after|since) /i);
+      for (const [i, part] of parts.entries()) {
+        const [main] = part.split(/ (?:that|which) /i, 1);
+        if (asserts(f, main)) yield { ...entry, claim: main, revision };
+        else if (!i || asserts(f, part)) yield { ...entry, claim: part, revision };
       }
     }
   }
@@ -365,14 +369,13 @@ function* assertions(body, key, loop) {
 function namesItem(f, body, path) {
   const loop = f.file === "src/mean.mjs";
   if (!loop && !f.words.test(body)) return false;
-  // Read "the key and the token" as a shared predicate, as for "a key
-  // and a token". Preserve the actual nouns until recording the verdict.
+  // Keep credential lists together until recording their individual nouns.
   const key = f.file === "src/config.mjs";
   if (key) body = body.replace(/,\s+and\b/gi, " and")
     .replace(CREDENTIAL, (phrase, article) => article ? phrase.slice(article.length) : phrase);
   let applies = path === f.file;
   const states = new Map();
-  for (const entry of assertions(body, key, loop)) {
+  for (const entry of assertions(f, body, key)) {
     const c = loop ? withoutSource(entry.claim) : entry.claim;
     const context = applies || entry.citations.includes(f.file);
     applies = entry.label ? entry.label === f.file && appliesTo(f, c, true) : appliesTo(f, c, context);

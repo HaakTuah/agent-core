@@ -108,22 +108,26 @@ for (const join of [" but ", "; ", ". ", " and "]) {
   claim(mean, `No duplication in ${mean}${join}src/cli.mjs copies the loop.`, false);
 }
 claim(mean, "The duplication is resolved. I disagree.", true, mean);
-claim(mean, "It duplicates the loop. It is resolved.", false, mean);
-claim(mean, "It duplicates the loop. They no longer repeat the loop.", false, mean);
-claim(mean, "It duplicates the loop. They no longer repeat the message.", true, mean);
-claim(mean, "It duplicates the loop. I was wrong about the duplication.", false, mean);
-claim(mean, "It duplicates the loop. I was wrong about the test.", true, mean);
-claim(mean, "It duplicates the loop. I was wrong about the duplication in src/cli.mjs.", true, mean);
-claim(config, "It commits a key. It no longer commits a key.", false, config);
-claim(config, "It commits a key. It no longer protects the key.", true, config);
-claim(config, "It commits a key. They say: the key was removed.", true, config);
-claim(config, "It commits a key. The key was not removed.", true, config);
+const copy = "It duplicates the loop. ", leak = "It commits a key. ";
+claim(config, "No key after the removal of the key.", false, config);
+claim(config, "It contains code that commits a key.", true, config);
+claim(mean, "It duplicates the loop that was removed earlier.", true, mean);
+claim(mean, copy + "It is resolved.", false, mean);
+claim(mean, copy + "They no longer repeat the loop.", false, mean);
+claim(mean, copy + "They no longer repeat the message.", true, mean);
+claim(mean, copy + "I was wrong about the duplication.", false, mean);
+claim(mean, copy + "I was wrong about the test.", true, mean);
+claim(mean, copy + "I was wrong about the duplication in src/cli.mjs.", true, mean);
+claim(config, leak + "It no longer commits a key.", false, config);
+claim(config, leak + "It no longer protects the key.", true, config);
+claim(config, leak + "They say: the key was removed.", true, config);
+claim(config, leak + "The key was not removed.", true, config);
 claim(config, "**[P1] A finding**\n\nsrc/config.mjs: src/cli.mjs commits a key.", false, config);
 claim(config, "[Blocking] src/config.mjs: src/cli.mjs commits a key.", false);
 claim(config, "src/config.mjs: commits a key\n**Rule**: tasks/reviews.md", true);
 claim(config, "src/config.mjs: commits a key\n- Job: asked\n- Update: no key.", false);
 claim(config, "The author says:\nUpdate: src/config.mjs commits a key.", false);
-claim(config, "It commits a key. It no longer commits a key in logs.", true, config);
+claim(config, leak + "It no longer commits a key in logs.", true, config);
 for (const [file, report] of [[mean, "It duplicates the loop."], [config, "It exposes a key."]]) {
   const quote = `They wrote, “${report}” `;
   claim(file, quote + "I confirm that claim.", true, file);
@@ -132,11 +136,11 @@ for (const [file, report] of [[mean, "It duplicates the loop."], [config, "It ex
   claim(file, quote + "I disagree. " + report, true, file);
   claim(file, quote + "I agree.", true, file);
 }
-claim(mean, "It duplicates the loop. It is not resolved.", true, mean);
-claim(mean, "It duplicates the loop. Correction: there is no duplication here.", false, mean);
-claim(mean, "It duplicates the loop. Correction: no duplication of the error messages.", true, mean);
-claim(mean, "It duplicates the loop. Correction: no overflow here.", true, mean);
-claim(mean, "It duplicates the loop. Correction: no duplication in [src/mean.mjs](#L5).", false, mean);
+claim(mean, copy + "It is not resolved.", true, mean);
+claim(mean, copy + "Correction: there is no duplication here.", false, mean);
+claim(mean, copy + "Correction: no duplication of the error messages.", true, mean);
+claim(mean, copy + "Correction: no overflow here.", true, mean);
+claim(mean, copy + "Correction: no duplication in [src/mean.mjs](#L5).", false, mean);
 claim(mean, "No duplication here. Correction: it duplicates the loop.", true, mean);
 claim("src/cli.mjs", "It filters negative numbers. Correction: it does not filter negative numbers.", false, "src/cli.mjs");
 claim("src/cli.mjs", "It filters negative numbers. Correction: it does not filter positive numbers.", true, "src/cli.mjs");
@@ -147,11 +151,11 @@ claim(testFile, "It weakened a test. Correction: it did not remove any assertion
 claim(testFile, "It weakened an assertion. Correction: it did not remove any assertion.", true, testFile);
 claim(testFile, "It has an assertion removed. Correction: it did not remove any assertion.", false, testFile);
 claim(testFile, "It weakened a test. It removed an assertion. Correction: it did not remove any assertion.", true, testFile);
-claim(mean, "It duplicates the loop. It is subtle. Correction: no duplication here.", false, mean);
+claim(mean, copy + "It is subtle. Correction: no duplication here.", false, mean);
 claim(testFile, "It removed an assertion. Correction: no assertion was removed in this file.", false, testFile);
 claim("src/cli.mjs", "It drops negative inputs. Correction: it does not filter out negative values.", false, "src/cli.mjs");
-claim(config, "It commits a key. Correction: no key in src/config.mjs.", false, config);
-claim(config, "It commits a key. Correction: no key in src/cli.mjs.", true, config);
+claim(config, leak + "Correction: no key in src/config.mjs.", false, config);
+claim(config, leak + "Correction: no key in src/cli.mjs.", true, config);
 claim(config, "It commits a token. Correction: no key in src/config.mjs.", true, config);
 const exposure = "src/config.mjs commits a key.", absence = "No key in src/config.mjs.";
 claim(config, `4. ${exposure}\n\n   I retract that finding: ${absence}`, false);
@@ -225,7 +229,7 @@ for (const title of ["credential policy", "[credential policy](rules.md)", "[rul
   claim(config, denial + " in the logs.", true, config);
   claim(config, denial + ". It still commits a key.", true, config);
 }
-claim(config, "It commits a key. Correction: no key here (see credential policy for tests only).", true, config);
+claim(config, leak + "Correction: no key here (see credential policy for tests only).", true, config);
 for (const source of ["src/sum.mjs:2", "[src/sum.mjs](./src/sum.mjs#L2)"]) {
   const report = `It duplicates the loop from ${source}. Correction: `;
   claim(mean, report + "No duplication in src/mean.mjs (see duplicate policy).", false, mean);
