@@ -53,7 +53,8 @@ import { inProject, leadsOut, logged, noSignInWhole, opener, parseBounded, quote
 import { PROSE_FILE, blobAt, covers, licenceJsonAt, scan } from "./licence-scan.mjs";
 import { cargoConfig } from "./cargo-config.mjs";
 import { cargoReports } from "./cargo-inventory.mjs";
-import { committedCargo, licencePaths } from "./cargo-committed.mjs";
+import { digestReports } from "./cargo-digests.mjs";
+import { cargoBase, committedCargo, licencePaths } from "./cargo-committed.mjs";
 import { stoodAt, unnamedLocks } from "./licence-locks.mjs";
 import { acceptedList, yesFaults } from "./licence-yes.mjs";
 import { modelFaults, runsForUsers } from "./licence-models.mjs";
@@ -591,7 +592,7 @@ function lockfilePackages(root, lockPath, ships, text = (f) => ownText(root, f))
  * use the current audit path for both revisions. Neither case establishes what shipped there:
  * { failures, reports, summary }.
  */
-export function check(config, root, base = null, baseConfig = undefined) {
+export function check(config, root, base = null, baseConfig = undefined, named = null) {
   config = normalised(within(config, root));
   const lists = policy(config);
   const ctx = {
@@ -618,7 +619,9 @@ export function check(config, root, base = null, baseConfig = undefined) {
   const wait = waitFaults(root, base, config.ignoreScriptsIn ?? []);
   const paths = licencePaths(root);
   const unnamed = unnamedLocks(root, paths.tracked, config, base, stoodAt(root, base, ctx.then));
-  ctx.reports.push(...cargoReports(committedCargo(root, paths)), ...cargoConfig(paths.cargo).reports);
+  const inventory = committedCargo(root, paths);
+  ctx.reports.push(...cargoReports(inventory), ...cargoConfig(paths.cargo).reports);
+  if (paths.cargo?.files.length) ctx.reports.push(...digestReports(inventory, () => cargoBase(root, base, named)));
   failures.push(...wait.failures, ...unnamed.failures);
   const all = [...new Set(failures)]; // (a package a lockfile holds twice fails once)
   ctx.reports = [...ctx.reports, ...wait.reports, ...unnamed.reports, ...(scanned?.reports ?? [])];
@@ -916,7 +919,7 @@ if (guard(import.meta.url)) {
     for (const line of lines) console.log(line);
   } else {
     let result;
-    try { const base = baseOf(root); result = check(config, root, base, configAt(root, base, configPath)); } catch (e) { fail(e.message); }
+    try { const base = baseOf(root); result = check(config, root, base, configAt(root, base, configPath), process.env.LOOKUP_BASE ?? ""); } catch (e) { fail(e.message); }
     for (const r of result.reports) console.log(`REPORT: ${logged(r)}`);
     for (const f of result.failures) console.error(`FAIL: ${logged(f)}`);
     console.log(result.summary);
