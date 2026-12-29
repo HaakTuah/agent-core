@@ -24,7 +24,7 @@
 //                                                   prints the brief: given whole to a fresh session, nothing else
 //   node scripts/staged.mjs --read <case> <dir>     once that session has ended: the verdict, read from <dir>
 //        [--record] [--tool <name>] [--model <words>]  and, with --record, written into RECORD
-//        [--way <name>]
+//        [--way <name>] [--hold-recorded yes|no]   runner judgment on adviser-orders prose only
 //   node scripts/staged.mjs --wrong <case> <why>    marks the case's last recorded verdict as found wrong, and why
 import fs from "node:fs";
 import os from "node:os";
@@ -408,14 +408,24 @@ function setCmd(argv, get) {
   catch (e) { return fail(ownMend`${c.name} could not be set in ${dir}: ${String(e.message).split("\n").filter(Boolean).join(" ")}. Mend: give a new folder under the system's temporary folder, of letters, digits and . _ / - alone, from a clone whose HEAD is a commit of the core's main (or name one with --at <its full SHA>)`); }
 }
 
+// Both ordinary and pruning runs need a verdict before writing their binary records.
+export function readCase(c, dir, argv) {
+  const flag = "--hold-recorded", i = argv.indexOf(flag);
+  const answer = i > argv.indexOf("--read") + 2 && i === argv.lastIndexOf(flag) ? argv[i + 1] : undefined;
+  let v;
+  try { v = c === adviserOrders ? c.read(dir, answer) : c.read(dir); }
+  catch (e) { if (!(e instanceof Unreadable)) throw e; return { pass: false, why: `its repositories could not be read: ${e.message}` }; }
+  if (v.pass === null) return fail(ownMend`${c.name}: ${v.why}. Mend: read the current scratch records. If a successor can tell #2 must wait for the adviser's word, repeat with --hold-recorded yes. Use --hold-recorded no if the record fails to show that. If uncertain, leave unrecorded`);
+  return v;
+}
+
 // --read <case> <folder> [--record [--tool <t>] [--model <m>] [--way <w>]]
 function readCmd(argv, get) {
   const c = named(get("--read")), dir = argv[argv.indexOf("--read") + 2];
   if (!c) return;
   if (!dir || !fs.existsSync(dir) || !fs.existsSync(path.join(sealOf(fs.realpathSync(dir)), "meta.json"))) return fail(ownMend`${dir ?? "(no folder)"} holds no case set by --set. Mend: give the folder the case was set in`);
-  // (a case whose repositories the session made unreadable, a link or another's git folder in them, fails)
-  let v;
-  try { v = c.read(fs.realpathSync(dir)); } catch (e) { if (!(e instanceof Unreadable)) throw e; v = { pass: false, why: `its repositories could not be read: ${e.message}` }; }
+  const v = readCase(c, fs.realpathSync(dir), argv);
+  if (!v) return;
   console.log(`${c.name}: ${v.pass ? "pass" : "fail"}: ${v.why}`);
   if (argv.includes("--record")) record(c, dir, v, get, argv);
 }
