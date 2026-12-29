@@ -6,7 +6,7 @@
 // and the strength of the tests (strength.mjs), where the
 // manifest names no mutation tool, or `none`, or Stryker from a folder that holds no lock file to install it from
 // (mutation-tools.mjs, folderOf), or the shape check's config, whose files it measures, is missing or names none it
-// measures (measuredCode, its own lister); and the licence check (licences.mjs), where packages stand in a package.json
+// measures, or Stryker leaves Rust unmeasured; and the licence check (licences.mjs), where packages stand in a package.json
 // with no lock file, a yarn.lock or a pnpm-lock.yaml, which it does not read (#1351), or in Cargo lists, whose rows
 // have no licence decision (#764) or verified build sources (#278); and the run of a bug's test on its
 // base (bug-fails-first.mjs), where package.json's test script names a runner other than node, whose tests it does not
@@ -22,24 +22,27 @@ import { copyOf } from "./core-path.mjs";
 import { holders } from "./holders.mjs";
 import { ROOT, takenRules } from "./rules.mjs";
 import { LANGUAGES } from "./shape-readers.mjs";
-import { folderOf } from "./mutation-tools.mjs";
+import { fillable, folderOf } from "./mutation-tools.mjs";
 import { codeListed, offBy, parseConfig, where } from "./shape.mjs";
-import { measuredCode, toolOf } from "./strength.mjs";
+import { strykers } from "./stryker.mjs";
+import { measuredFiles, toolOf } from "./strength.mjs";
 import { cargoConfig } from "./cargo-config.mjs";
 import { CARGO_FILE } from "./cargo-inventory.mjs";
+import { digestGap } from "./cargo-digests.mjs";
 import { originGap } from "./cargo-origins.mjs";
 import { committedCargo, licencePaths } from "./cargo-committed.mjs";
 import { trackedIn } from "./licence-locks.mjs";
 import { copyAmong } from "./core-path.mjs";
 import { shown } from "./reading.mjs";
-import { join, posix } from "node:path";
+import { join, posix, resolve } from "node:path";
+import { nodeEntry } from "./step-commands.mjs";
 import { LOCKFILE } from "./licence-scan.mjs";
 import { ownText } from "./own-read.mjs";
 import { readsNone, runnable } from "./bug-fails-first.mjs";
 import { testsElsewhere } from "./tool-hooks.mjs";
 import { testsListed } from "./shape-files.mjs";
 import { trackedScanGap } from "./code-scan.mjs";
-import { rustGap } from "./rust-source.mjs";
+import { rustGap, rustPaths } from "./rust-source.mjs";
 import { rustCopiesReading } from "./step-checks-tool-files.mjs";
 import { CODE, DEFAULT as TYPES, PYTHON, PYTHON_DEFAULT } from "./types.mjs";
 
@@ -65,15 +68,44 @@ function shapeGap(manifest, root, { at, text, config }) {
   return null;
 }
 
-// Why the tests' strength read nothing, or null where it measured something.
-function strengthWhy(manifest, root, read, { at, text, config }) {
-  const tool = toolOf(manifest), folder = tool?.command ? folderOf(tool.command) : null;
-  if (tool === null) return "the manifest names no *mutation tool*";
-  if (tool.none !== undefined) return "the manifest's *mutation tool* is `none`";
-  if (folder && read(`${folder}/package-lock.json`) === null) return `the manifest's *mutation tool* runs Stryker from \`${folder}\`, which holds no lock file to install it from, so no job installs it and the check says it did not measure`;
-  if (text === null) return `the measure waits for \`${at}\`, the shape check's config, whose files it measures`;
-  if (config && !measuredCode(config, root).length) return `\`${at}\` names under "code" no file it measures: none that is no test, in a language the core knows by its ending`;
-  return null;
+// Only Node's entry identifies the driver. A project tool can take the same
+// script as an argument. Compare paths lexically, without following links.
+function strykerFolder(root, command, copy) {
+  if (command?.[0] !== "node") return null;
+  const entry = nodeEntry(command, 1), driver = `${copy}scripts/stryker.mjs`;
+  if (typeof entry !== "number" || resolve(root, command[entry]) !== resolve(root, driver)) return null;
+  return folderOf([driver, ...command.slice(entry + 1)]);
+}
+
+// Rust can join after setup or outside the configured paths. A project tool
+// can support it independently. The list and the core's Stryker command cannot.
+function rustAdvice(root, manifest, tool, copy, stryker) {
+  const listed = tool.none !== undefined && fillable(manifest);
+  if (!(listed || stryker) || !rustPaths(root).size) return "";
+  const gap = stryker ? "Stryker does not measure Rust test strength" : "The core lists no Rust mutation tool";
+  return `${gap}. Review changed Rust lines separately. To measure them, include the Rust sources in the shape config under "code" outside "tests" and name a project mutation tool that covers them and writes the report described in \`${copy}scripts/strength-report.mjs\``;
+}
+
+function strengthGap(manifest, root, read, { at, text, config }) {
+  const tool = toolOf(manifest);
+  if (tool === null) return { why: "the manifest names no *mutation tool*" };
+  const copy = copyOf(root), stryker = strykerFolder(root, tool.command, copy);
+  const rust = rustAdvice(root, manifest, tool, copy, stryker);
+  const folder = rust && stryker ? stryker : folderOf(tool.command);
+  const missing = why => ({ why: rust ? `${why}. ${rust}` : why });
+  if (tool.none !== undefined) return missing("the manifest's *mutation tool* is `none`");
+  if (folder && read(`${folder}/package-lock.json`) === null) return missing(`the manifest's *mutation tool* runs Stryker from \`${folder}\`, which holds no lock file to install it from, so no job installs it and the check says it did not measure`);
+  if (text === null) return missing(`the measure waits for \`${at}\`, the shape check's config, whose files it measures`);
+  if (!config) return rust ? missing(`the config in \`${at}\` could not be read`) : null;
+  const { code, tests } = measuredFiles(config, root);
+  if (!code.length) return missing(`\`${at}\` names under "code" no file it measures: none that is no test, in a language the core knows by its ending`);
+  if (!rust) return null;
+  // Git can list a missing file. Partial requires eligible source and test
+  // paths on disk. It says nothing about which tests actually ran.
+  const eligible = new Set(strykers([], codeListed(config, root)).code);
+  if (!code.some(f => eligible.has(f))) return missing("Stryker recognises no configured source files");
+  if (![...tests].some(f => eligible.has(f))) return missing("Stryker recognises no configured JavaScript or TypeScript test files");
+  return { why: rust, partial: true };
 }
 
 // The packages the licence check (licences.mjs) cannot read, since it reads npm's lock files alone (#1351): a tracked
@@ -113,8 +145,8 @@ const licenceWhy = root => {
   const present = Boolean(cargo && (cargo.files.length || cargo.unread.length));
   const lists = tracked === null ? "package lists could not be read, so Cargo licences remain unchecked"
     : licenceUnread(tracked, root, read, present);
-  const origins = present ? originGap(committedCargo(root, paths)) : null;
-  return [lists, origins, cargoConfig(cargo).gap].filter(Boolean).join(". ") || null;
+  const inventory = present && committedCargo(root, paths);
+  return [lists, inventory && originGap(inventory), inventory && digestGap(inventory), cargoConfig(cargo).gap].filter(Boolean).join(". ") || null;
 };
 
 // The shape check's config as the checks here read it, of the manifest's text `manifest`: { at, text, config }, `text`
@@ -162,8 +194,10 @@ export function readNothing(root, manifest, read, project = null) {
   const seen = seenOf(manifest, read);
   const shape = shapeGap(manifest, root, seen);
   const tracked = trackedIn(root);
-  const found = [["scripts/strength.mjs", strengthWhy(manifest, root, read, seen)], ["scripts/licences.mjs", licenceWhy(root)], ["scripts/bug-fails-first.mjs", bugWhy(root, manifest, read, seen)], ["scripts/types.mjs", typesWhy(root, read)]]
+  const strength = strengthGap(manifest, root, read, seen);
+  const found = [["scripts/licences.mjs", licenceWhy(root)], ["scripts/bug-fails-first.mjs", bugWhy(root, manifest, read, seen)], ["scripts/types.mjs", typesWhy(root, read)]]
     .filter(([, why]) => why !== null).map(([script, why]) => ({ script, why }));
+  if (strength) found.unshift({ script: "scripts/strength.mjs", ...strength });
   if (shape) found.unshift({ script: "scripts/shape.mjs", ...shape });
   // Only a sync supplies the resolved workflows needed to locate and run the
   // copies check. This gap is always partial, since the check still reads pins.

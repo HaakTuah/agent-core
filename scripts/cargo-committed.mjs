@@ -1,4 +1,4 @@
-// #764. Only HEAD supplies Cargo paths, copy identity, exclusions and bytes.
+// #764. Each commit supplies its own Cargo paths, copy identity, exclusions and bytes.
 // The index is still the licence check's authority for npm.
 import { readBlobs } from "./blobs.mjs";
 import { SETTINGS } from "./cargo-config.mjs";
@@ -6,7 +6,7 @@ import { CARGO_FILE, FILES, cargoInventory } from "./cargo-inventory.mjs";
 import { MANIFEST, OWN, readCore } from "./core-path.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { trackedIn } from "./licence-locks.mjs";
-import { OID, guardProcess } from "./revision.mjs";
+import { OID, REVISION, guardProcess } from "./revision.mjs";
 guardProcess();
 
 const MAX = 16 << 20;
@@ -78,7 +78,7 @@ function scope(run, fallback = null, revision = "HEAD") {
       if (copy) {
         for (const file of entries.keys()) if (file.startsWith(copy)) entries.delete(file);
         files = files.filter(f => entries.has(f));
-      } else unread.push(`${MANIFEST} unreadable or invalid in HEAD, no copy excluded`);
+      } else unread.push(`${MANIFEST} unreadable or invalid in ${revision === "HEAD" ? "HEAD" : "the base"}, no copy excluded`);
     }
     return { files, unread, entries, run };
   } catch { return { files: [], unread: [unavailable], entries: null, run: null }; }
@@ -99,6 +99,49 @@ function readInventory({ files, unread, entries, run }) {
     result.unread.unshift(...unread);
     return result;
   } catch { return { ...cargoInventory([]), unread: [...unread, unavailable] }; }
+}
+
+// Resolve once, through the same guarded Git as the tree read. A tree alone,
+// an option, a path or a replacement object cannot supply a base commit.
+function commit(run, ref) {
+  if (typeof ref !== "string" || ref.length > 1024 || !REVISION.test(ref)) return null;
+  const id = run(["rev-parse", "--verify", "--end-of-options", ref + "^{commit}"]).toString().trim();
+  return OID.test(id) && (!OID.test(ref) || id === ref) ? id : null;
+}
+
+// A shallow boundary or a replacement can hide a merge from baseOf. Read
+// just enough of the original commit to distinguish zero, one or more parents.
+function firstOfMerge(run) {
+  const [tree, first, second] = run(["cat-file", "commit", "HEAD"]).toString("latin1").split("\n", 3);
+  const id = tree.slice(5);
+  if (!tree.startsWith("tree ") || !OID.test(id)) throw new Error(unavailable);
+  for (const line of [first, second]) {
+    if (line?.startsWith("author ")) return null;
+    if (!line?.startsWith("parent ") || line.length !== id.length + 7 || !OID.test(line.slice(7))) throw new Error(unavailable);
+  }
+  return first.slice(7);
+}
+
+// Only the CLI supplies LOOKUP_BASE. Its HEAD^1 means the first parent of
+// a merge. Never silently substitute a different base for a named one.
+function baseCommit(run, base, named) {
+  if (named === null) return commit(run, base);
+  if (typeof named !== "string") return null;
+  const first = firstOfMerge(run);
+  if (base !== null && (base !== "HEAD^1" || !first)) return null;
+  if (!named || named === "HEAD^1") return first && commit(run, first);
+  if (named.length !== 40 || !OID.test(named)) return null;
+  return first && first !== named ? null : commit(run, named);
+}
+
+export function cargoBase(root, base, named = null) {
+  const run = runIn(root);
+  try {
+    const id = baseCommit(run, base, named);
+    if (!id) return null;
+    const cargo = scope(run, null, id);
+    return cargo.entries ? readInventory(cargo) : null;
+  } catch { return null; }
 }
 
 // For a private comparison, reject a subdirectory and take the tree and blob

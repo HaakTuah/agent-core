@@ -1,5 +1,7 @@
 {
   "rule": "core-changes/holders.md: The archive keeps the reasoning; the owner's words stay here",
   "holder": ["check: scripts/holders.mjs, in part", "check: .github/workflows/core.yml, in part"],
-  "behind": [246, "#744", "#773"]
+  "behind": [246, "#744", "#773", "#3380"],
+  "number": "findings; outcome: readable",
+  "moment": "task"
 }

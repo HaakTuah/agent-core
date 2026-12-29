@@ -195,8 +195,9 @@ state report or a pruning: the kinds `rule` and `audit`, the paths `floor/`, `ro
   stands in the core's own words (`archive/instructions/`: its date and source, what was asked, what was decided and
   what it stands behind), and that is what a project's copy carries and "core archive N" leads to; the record of the
   owner's word behind the items written before 16 November 2026 stays in this repository alone (`words/`, which
-  `.gitattributes` keeps out of the copy as it keeps `reports/`). Whoever adds an item writes its key ("A new archive
-  item is named by its issue"), its date and one line of the reasoning, and no quotation: the words stay on the issue.
+  `.gitattributes` keeps out of the copy as it keeps `reports/`). Give new items a key ("A new archive
+  item is named by its issue"), date and a line of reasoning per `roles/shared/records.md`.
+  No quotes in items. The words stay on the issue.
   Wherever the owner's words are recorded here (#773), they are quoted only as floor rule 4 says: the reason behind a
   decision, cleaned, and nothing personal. Nothing changes it. It does not mean the items that stand are rewritten: they
   keep their reasoning, and in `words/` the record of the owner's word, cut to reasoning (#778). Reason: a project of

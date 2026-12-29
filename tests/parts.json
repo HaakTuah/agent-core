@@ -261,6 +261,8 @@
     "tests/copies-values-list-test.mjs": "third",
     "tests/copies-tests-test.mjs": "third",
     "tests/copies-parts-test.mjs": "writes",
+    "tests/copies-rust-adoption-test.mjs": "tools",
+    "tests/copies-rust-test.mjs": "converge",
     "tests/rule-export-test.mjs": "second",
     "tests/twice-test.mjs": "third",
     "tests/twice-kept-test.mjs": "third",

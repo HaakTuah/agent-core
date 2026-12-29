@@ -22,6 +22,7 @@ const testFailures = ["- **A test that fails", "- **A long measurement"];
 // Both roles need the project settings to judge whether each step can ship on its own.
 const projectSettings = ["The slots here", "## The queue"];
 const cleaning = "tasks/cleaning.md";
+const design = "tasks/code-shape.md";
 const spans = {
   [cleaning]: ["7398d2c9787a2764", ["- **Size asks"]],
   "AGENTS.md": ["f99360925cad1cda", projectSettings,
@@ -39,9 +40,8 @@ const spans = {
   "core-changes/projects.md": ["22fcc7d8cedaee34", ["Read in the core", "- **One process"],
     ["- **The core's checks", "- **The host is read"], ["- **A check that fails"]],
   "core-changes/parts.md": ["c62c2db9532c52fd", ["- **A part is asked again"]],
-  "tasks/code-shape.md": ["ec38d01db9d309e4", ["- **Never worse", "- **Only the owner"],
-    ["- **Between systems", "- **One program"], ["- **A boundary that crosses", "- **The build"],
-    ["- **Adding a thing", "- **A port"], ["- **Near-copies", "**What has no mark"]],
+  // The conditional plan gives the opening. Neither role is starting a new project.
+  [design]: ["3161527125a61fc0", ["A **system**", "- **A new project"], ["- **Near-copies"]],
   "tasks/tests.md": ["546f0e1151a4bb78", testProof, testSelection, testFailures],
   "tasks/reviews.md": ["3d0a658b2f0a0179", ["**Which:", "2. **No sign"], ["3. **Security", "   - In paired mode"],
     ["   - **A fix of a weakness", "   - **A fix is checked"],
@@ -167,7 +167,7 @@ function selection(lib, role, paths) {
   const got = select([...kinds, "system", "licence"]);
   if (got.error) fail("Restore the role file.");
   // A role or path can independently require either topic. Never defer that reading.
-  const conditional = new Set(["tasks/code-shape.md"]);
+  const conditional = new Set([design]);
   if (role === "builder") conditional.add("floor/topics/licences.md");
   for (const { file } of select(kinds).task) conditional.delete(file);
   return { got, conditional };
@@ -241,8 +241,10 @@ function documents(dir, role, paths) {
   return [...files].map(file => {
     const text = regular(dir, file);
     if (!text?.trim()) fail("Restore missing guidance in a trusted checkout.");
-    const body = file === cleaning && !sizeOnly ? text : excerpt(file, text, role);
-    return { file, start: start.has(file), text: body, trigger: conditional.has(file) && opening(text),
+    const trigger = !start.has(file) && conditional.has(file) && opening(text);
+    const full = (file === cleaning && !sizeOnly) || (file === design && !trigger);
+    const body = full ? text : excerpt(file, text, role);
+    return { file, start: start.has(file), text: body, trigger,
       advice: file === cleaning && body !== text };
   });
 }

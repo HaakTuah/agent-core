@@ -34,6 +34,8 @@ The index, and how an item is written: `archive/instructions.md`.
    questions if one just reasons them out, and it was proposed to write the answers down. Decided: The answers are
    written down. In addition, Claude Code notes where it has made an assumption, as it does now with questions,
    so the assumptions can be checked afterwards.
+   **Clarification, 28 December 2026 (#3379).** The owner asked for written answers and tentatively suggested
+   flagging assumptions for later checks.
 
 9. **28 October 2026** (Amarna Letters, item 20; for both games). Asked: whether tests should run only where they
    matter, and then a check of what slows the work as the build grows. Decided: Tests run only where they impact
@@ -196,6 +198,8 @@ The index, and how an item is written: `archive/instructions.md`.
 37. **2 November 2026** (Amarna Letters, item 155). Asked: Dependabot's version updates aimed at `develop`, weekly,
     grouped, each release a week old (and, for Barkstreet Snakes, a milestone due whenever a change a player would
     notice has merged, at least daily). Decided: Both were agreed to.
+    **Clarification, 28 December 2026 (#3379).** The owner agreed to both proposals if the session recommended them.
+    This entry does not say whether it did.
 
 38. **2 November 2026** (Amarna Letters, item 159; for both games). Asked: the owner asked whether all the issues that
     are closed are fixed or being fixed, what is best, and why bugs and other issues should be treated differently.
@@ -204,6 +208,8 @@ The index, and how an item is written: `archive/instructions.md`.
 39. **2 November 2026** (Amarna Letters, item 160; for both games). Asked: the owner asked why an older version of Node
     is run, and why a new major should be ignored if the project updates. Decided: A new major of the Node types is the
     cue to move Node itself. The owner agreed.
+    **Clarification, 28 December 2026 (#3379).** The owner agreed to the version trigger if the session recommended
+    it. Whether it did is unclear here.
 
 40. **2 November 2026** (Amarna Letters, items 161 and 162; for both games). Asked: the owner asked whether the ideas
     and bugs reporting pathway shows fruits by bringing forward insights that would otherwise go lost, and whether
