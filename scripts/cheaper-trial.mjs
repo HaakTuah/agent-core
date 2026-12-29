@@ -91,6 +91,14 @@ export function armGroupOf(model, effort, arm) {
   return arm.filter(entry => entry === group).length === 1 ? group : null;
 }
 
+// A missing field cannot exclude a PR. What is known may still rule out both groups.
+function excludedBuilder(model, effort, arm) {
+  return arm.every(entry => {
+    const [family, level] = entry.split(" at ");
+    return model !== null && model !== family || effort !== null && effort !== level;
+  });
+}
+
 // The reviewer a posted review names on a line of its own ("Reviewer: Sonnet at high."), or null where none or two.
 export function reviewerOf(body) {
   const said = new Set(lines(body).map(l => /^Reviewer: (\w+) at (low|medium|high|xhigh|max)\.$/u.exec(l.replaceAll("**", "").trim())).filter(m => m && MODELS.includes(m[1])).map(m => `${m[1]} at ${m[2]}`));
@@ -164,9 +172,9 @@ function stateOf([cheap, dear], a, b, said, costs, name, early, unverified) {
   if (new Set([...a, ...b].map(p => p.number)).size !== a.length + b.length) return "Inconclusive: repeated pull requests.";
   if (values(a, early).length >= EARLY && harm(early)) return `Stops early: its ${name(early)} read worse after ${EARLY} (#2463, point 6).`;
   if (a.length < WANTED || b.length < WANTED) return `Runs: ${a.length} and ${b.length} of the ${WANTED} merged.`;
+  if (unverified) return "Inconclusive: unverified trial assignment.";
   const worse = Object.keys(said).filter(key => covered(key) && harm(key));
   if (worse.length) return `Done: stays on ${dear}, worse on ${worse.map(name).join(", ")}.`;
-  if (unverified) return "Inconclusive: unverified reviewer assignment.";
   const missing = [...Object.keys(said), ...Object.keys(costs)].filter(key => !covered(key));
   if (missing.length) return `Inconclusive: incomplete coverage of ${missing.map(name).join(", ")}.`;
   if ([...a, ...b].some(p => p.bound)) return "Inconclusive: mixed-family price bounds are estimates.";
@@ -205,6 +213,7 @@ export function armsPrint(title, pulls, arms, measures, decide, early, reconcile
   const out = [title, METHOD, `Means over observed PRs (counts in brackets). Require complete observations on both sides and lower role and end-to-end costs by the same interval test. Stop early for worse ${name(early)} after ${EARLY} measured cheaper PRs.`,
     "Other role is review for builders and build for reviewers. An end-to-end total requires independent evidence of complete, disjoint costs including retries, handoffs, coordination and corrections. Host posts alone leave it unknown.",
     "Only unedited reviews posted by merge identify reviewers. PR descriptions and corrections reflect the current reading.",
+    "PRs sharing a task or worker may be correlated. These intervals assume independence and can understate uncertainty.",
     "An unlinked correction leaves counts for earlier merges unknown. Follow-up and task mix may differ. Missing evidence is shown as a dash.", ""];
   out.push(grid([["", "pull requests", ...columns.values()], ...kinds.flatMap(kind => arms[kind].map(group => { const ps = of(kind, group);
     return [`${kind}, ${group}`, String(ps.length), ...[...columns.keys()].map(key => { const v = values(ps, key); return v.length ? `${fmt(mean(v))} (${v.length})` : "-"; })]; }))]));
@@ -212,7 +221,8 @@ export function armsPrint(title, pulls, arms, measures, decide, early, reconcile
     const [cheap, dear] = arms[kind], a = of(kind, cheap), b = of(kind, dear);
     const said = Object.fromEntries(quality.map(key => [key, compare(a, b, key)]));
     const costs = { dollars: compare(a, b, "dollars", lowerOf), total: compare(a, b, "total", lowerOf) };
-    const state = stateOf(arms[kind], a, b, said, costs, name, early, rows.some(p => p.kind === kind && p.unverified));
+    const unverified = rows.some(p => p.kind === kind && (p.unverified || p.group == null && p.excluded !== true));
+    const state = stateOf(arms[kind], a, b, said, costs, name, early, unverified);
     const bounds = [...a, ...b].some(p => p.bound) ? " (price bounds)" : "";
     out.push(`- ${kind}, ${cheap} against ${dear}: ${quality.map(key => `${name(key)} ${said[key]}`).join("; ")}; role cost ${costs.dollars}${bounds}; end-to-end cost ${costs.total}. ${state}`);
   }
@@ -244,17 +254,19 @@ export function builderRow(m, read, prices, changed = changedAt) {
   const body = read.bodies.get(m.number) ?? "", kind = cheaperKind(body, read.bugSet, changed(m), () => plainMerge(m, powerOf));
   if (!kind) return null;
   const { reviews: _reviews, cost, ...measures } = measuresOf(m, read);
-  const group = armGroupOf(builderOf(body, MODELS), effortOf(body), ARMS[kind]);
+  const model = builderOf(body, MODELS), effort = effortOf(body), group = armGroupOf(model, effort, ARMS[kind]);
   const [comments, , owner] = read.of(m);
   const review = reviewsOf(comments, owner, m.when);
-  return { number: m.number, kind, group, ...measures, ...armCosts(cost, review.cost, prices, sideOf(group, ARMS[kind])) };
+  return { number: m.number, kind, group, excluded: excludedBuilder(model, effort, ARMS[kind]),
+    ...measures, ...armCosts(cost, review.cost, prices, sideOf(group, ARMS[kind])) };
 }
 export function reviewerRow(m, read, prices, eligible = plainMerge) {
   if (!eligible(m, setOf)) return null;
   const [comments, , owner] = read.of(m), { reviews, rounds, bugs, corrections, cost: build } = measuresOf(m, read);
   const { group: named, cost, unverified } = reviewsOf(comments, owner, m.when);
   const group = named && REVIEWER_ARM.reviews.includes(named) ? named : null;
-  return { number: m.number, kind: "reviews", group, unverified, missed: missedOf(reviews), rounds, bugs, corrections,
+  return { number: m.number, kind: "reviews", group, unverified, excluded: named !== null && group === null,
+    missed: missedOf(reviews), rounds, bugs, corrections,
     ...armCosts(cost, build, prices, sideOf(group, REVIEWER_ARM.reviews)), answers: cost?.answers ?? null, out: cost?.out ?? null, into: cost?.into ?? null };
 }
 

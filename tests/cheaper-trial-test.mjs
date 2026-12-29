@@ -255,6 +255,17 @@ ok(run(unpriced([...many(EARLY, "Sonnet at high", () => 2), ...many(EARLY, "Opus
 ok(run([row(7, "reviews", "Sonnet at high", 0), { ...row(8, "reviews", "Sonnet at high", 0), group: null }]).includes("In neither group (no unambiguous model and effort match): #8"),
   "a pull request in neither group is named");
 
+// The fifth escaped bug changes the decision if its PR belongs to the cheaper group.
+function bugRow(number, first, loss, bugs) {
+  const head = number.toString(16).padStart(40, "0"), revision = number.toString(16).padStart(40, "f");
+  const comments = [by(OWNER, `Code review: ${head}\nReviewer: Sonnet at high.\nBlocking findings: ${loss}.\nNo other finding.\n${line(5)}`)];
+  if (loss) comments.push(by(OWNER, `Design check: ${revision}\nNo finding.`));
+  const read = { of: () => [comments, [], OWNER], commitsOf: () => [{ sha: head }, { sha: revision }],
+    bodies: new Map([[number, first + "\nTrial kind: bug fix"]]), bugSet, tied: new Map([[number, bugs]]),
+    corrections: new Map([[number, loss]]), took: new Map([[number, { ...mixed, out: 0, families: loss ? "Sonnet" : "Haiku" }]]) };
+  return { ...builderRow({ number, when: merged }, read, prices, () => few), total: 8 + loss };
+}
+
 // Every arm must clear every measure on the same merged PRs. Include old callers that know only role costs.
 for (const [kind, arm] of Object.entries({ ...ARMS, ...REVIEWER_ARM })) {
   const review = kind === "reviews", early = review ? "missed" : "blocking";
@@ -277,7 +288,29 @@ for (const [kind, arm] of Object.entries({ ...ARMS, ...REVIEWER_ARM })) {
     && held(reconciled(rows, { additionalDollars: -1 })) && held(change("counterpart", () => null)),
     `${kind} rejects incomplete, overlapping or invalid expense evidence`);
   ok(reconciled(rows).includes(`Done: moves to ${arm[0]} (#2463, point 4).`), `${kind} can move on affirmative quality and cost evidence`);
+  ok(held(reconciled([...rows, { kind, number: 41, group: null }])),
+    `${kind} cannot assume an unmatched row with no assignment evidence was ineligible`);
+  if (kind === "bug fix") {
+    const bugs = rows.map(({ number, group }, i) => bugRow(number, `Built by ${group}.`,
+      Number(group === arm[1]), Number(group === arm[1] && i % WANTED < 4)));
+    const plus = first => reconciled([...bugs, bugRow(41, first, 0, 1)]);
+    ok(reconciled(bugs).includes("moves to Haiku") && held(plus("Built by Haiku at high.")),
+      "one more confirmed Haiku escape overturns a switch against four Sonnet escapes");
+    ok(held(plus("Built by Haiku.")) && held(plus("Haiku at high or at medium.")) && held(plus("Built at high.")),
+      "missing or conflicting assignments cannot hide that escape from the decision", plus("Built by Haiku."));
+    ok(["Haiku at medium.", "Opus.", "Built at low."].every(first => plus(first).includes("moves to Haiku")),
+      "a known model or effort outside both groups rules out the PR");
+    ok(reconciled([...bugs, { ...build, group: null }]).includes("moves to Haiku"), "an unknown assignment affects only its own kind");
+    const uncertain = bugRow(41, "Built by Haiku.", 0, 1);
+    ok(reconciled([...bugs.map(p => ({ ...p, blocking: Number(p.group === arm[0]) })), uncertain]).includes("Stops early:"),
+      "an uncertain assignment cannot suppress an early stop on confirmed harm");
+    const warning = reconciled([...bugs.map(p => ({ ...p, corrections: Number(p.group === arm[0]) })), uncertain]);
+    ok(held(warning) && warning.includes("corrections worse"), "an ambiguous cohort can warn of harm without a final decision");
+  }
   if (review) {
+    const extra = statement => reconciled([...rows, trialRows(by(OWNER, `Code review: ${A}\nReviewer: ${statement}.`))[1]]);
+    ok(held(extra("Sonnet")) && extra("Sonnet at medium").includes("moves to Sonnet"),
+      "a reviewer missing effort may belong to the trial, a known different effort cannot");
     ok(held(reconciled([...rows, edited[1]])) && held(reconciled([...rows, after[1]])),
       "leaving an unverified reviewer out of both groups cannot turn incomplete coverage into a switch");
     ok(reconciled([...rows.map(p => ({ ...p, missed: Number(p.group === arm[0]) })), after[1]]).includes("Stops early:"),
