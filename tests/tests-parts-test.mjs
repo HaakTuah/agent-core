@@ -66,6 +66,22 @@ for (const node of [".node-version", ".node-least"]) {
       && same(planned(selected, ` ${writer} `), [[writer, "writes", "writes"]]) && !planned(selected, "none").length,
       `${platform} ${node} respects the selection of either slow fixture or neither`);
 
+    // #3428: the two Rust projects cost 436 s together before third timed out at test-first.
+    // Check the actual jobs, including a run of just one fixture or one part.
+    const rust = new Map([
+      ["tests/copies-rust-adoption-test.mjs", "tools"],
+      ["tests/copies-rust-test.mjs", "converge"],
+      ["tests/test-first-test.mjs", "third"],
+    ]);
+    const targets = [...rust.keys()];
+    const actual = planned(lists.suites, "all", targets);
+    ok(same(actual.map(([file]) => file), targets) && new Set(actual.map(([, job]) => job)).size === targets.length
+      && !planned(lists.suites, "none", targets).length
+      && actual.every(([file, job, part]) => !own.has(file) && rust.get(file) === part
+        && same(planned(pick(lists, part).suites, "all", targets), [[file, job, part]])
+        && same(planned(lists.suites, ` ${file} `, targets), [[file, job, part]])),
+      `${platform} ${node} runs the Rust projects and test-first once in separate jobs, in full and by selection`, key(actual));
+
     // Together these fixtures exhausted a Windows job (#3286). Compare jobs, since several parts can share one.
     const hooks = "tests/tool-hooks-test.mjs", slow = [hooks, "tests/round-trip-test.mjs", "tests/copies-parts-test.mjs"];
     const full = planned(lists.suites, "all", slow);
