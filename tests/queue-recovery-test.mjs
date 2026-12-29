@@ -123,6 +123,63 @@ test("shared rows keep the leading local number and resolve each later project i
   assert.match(out, /#30 issue closed/);
 });
 
+// Each explicit endpoint works in both directions. An inferred number would
+// add the wrong thread, commit and neighbour.
+function checkReferences(body, expected) {
+  const outbound = run([issue(41, 0, body)]).out;
+  assert.deepEqual(visible(outbound), [41, ...expected], body);
+  for (const n of [26, 27, 28]) {
+    const rows = [comment(53, 110, body), commit(1, body), commit(2, "next", 1)];
+    const find = input => recover([repo, String(n)], () => JSON.stringify(input), () => "").out;
+    const hit = expected.includes(n);
+    for (const out of [find(rows), find(rows.toReversed())]) {
+      assert.equal(out.includes("110 (mention)"), hit, body);
+      assert.equal(out.includes(sha(1) + " mention"), hit, body);
+      assert.equal(out.includes(sha(2) + " adjacent"), hit, body);
+    }
+  }
+}
+
+test("compact ranges keep explicit local endpoints without inventing other leads", () => {
+  for (const separator of ["-", "..", "...", "–", "~", " through "]) {
+    checkReferences("#26" + separator + "#28", [26, 28]);
+    checkReferences("_#26" + separator + "#27_", [26, 27]);
+  }
+  for (const body of ["fixture/example#26-#27", "**#26**-__#27__", "#26-_#27_", "#26-fixture/example#27"])
+    checkReferences(body, [26, 27]);
+  for (const body of ["#27-28", "_#27-28_", "#27..28", "other/example#26-#27", "#27-other/example#28"])
+    checkReferences(body, [27]);
+  for (const body of ["#27-28abc", "#27-word", "#27.28", "build-#27", "path/#26-#27", "&#26..#27",
+    "#27-28_tag", "#27-28.name", "#27-28-build", "#27-1234567890",
+    "other/example-#27", "other/example..#27", "other/fixture/example#26-#27"])
+    checkReferences(body, []);
+});
+
+test("a URL owns its fragment until the destination closes", () => {
+  for (const project of [repo, "other/example"]) for (const route of ["issues", "pull"]) {
+    const link = "https://github.com/" + project + "/" + route + "/26";
+    const first = project === repo ? [26] : [];
+    for (const wrap of [s => s, s => "<" + s + ">", s => "[link](" + s + ")"]) {
+      checkReferences(wrap(link + "/#27"), first);
+      checkReferences(wrap(link + "/?view=(all)#27"), first);
+      checkReferences(wrap(link + "/#27") + " #28", [...first, 28]);
+    }
+    checkReferences(link + "/[source](https://github.com/fixture/example/issues/27)", [...first, 27]);
+    checkReferences("<" + link + "/#27-#28>", first);
+    checkReferences("[link](" + link + "/#27)/#28", [...first, 28]);
+    for (const closed of ["<" + link + ">", "[link](" + link + ")", "_" + link + "_", "<" + link + "/#28>"])
+      checkReferences(closed + "/#27", [...first, 27]);
+  }
+});
+
+test("long range qualifiers and URL fragments stay separate from the next citation", () => {
+  const link = "<https://github.com/other/example/issues/26/";
+  const ref = (link + "#27".repeat(21000) + ">/#28").padStart(65536);
+  assert.deepEqual(visible(run([issue(41, 0, ref)]).out), [41, 28]);
+  const names = "#26-" + "/other#27-#28".padStart(65532, "a");
+  assert.deepEqual(visible(run([issue(41, 0, names)]).out), [41, 26, 28]);
+});
+
 test("qualified links from the target retain the project and PR markers refer to the requested issue", () => {
   const { out } = run([
     { ...issue(41, 1, "fixture/else-#12"), title: repo + "#10" },
@@ -292,6 +349,7 @@ test("incoming and outgoing comment links keep balanced queries within their own
 
 test("angle brackets let a query contain a literal closing parenthesis before the exact comment", () => {
   const link = anchor(83, 21).replace("#", "?q=review+item+2)#");
+  checkExactComment(locate, issue(14, 0, "<" + link.replace("?", "/?") + ">"));
   checkExactComment(locate, issue(14, 0, "<" + link + ">"));
   const pair = "<" + link.split("#")[0] + "><" + link.replace(repo, "other/example") + ">";
   assert.doesNotMatch(locate([issue(14, 0, pair)]), /#83:21/);

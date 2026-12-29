@@ -73,12 +73,11 @@ function records(raw, repo) {
 
 // A query can contain balanced parentheses and escaped punctuation. In angle
 // brackets a closing parenthesis is ordinary text even without an opening one.
-function queryEnd(content, at, angled) {
-  if (content[at] !== "?") return at;
+function linkBoundary(content, at, angled, stop) {
   let depth = 0;
   while (at < content.length) {
     const ch = content[at];
-    if (/[#\s<>]/u.test(ch) || (!angled && ch === ")" && !depth)) break;
+    if (/[\s<>]/u.test(ch) || ch === stop || (!angled && ch === ")" && !depth)) break;
     if (ch === "\\" && /[()\\]/u.test(content[at + 1])) at++;
     else if (ch === "(") depth++;
     else if (ch === ")") depth--;
@@ -87,10 +86,30 @@ function queryEnd(content, at, angled) {
   return at;
 }
 
+// A trailing slash, query and fragment belong to the same destination.
+// In particular, /#27 is not a new row entry until the link has closed.
+function destination(content, at, opening, emphasis) {
+  const angled = opening === "<", enclosed = angled || opening === "(";
+  if (content[at] === "/" && /[?#]/u.test(content[at + 1])) at++;
+  if (content[at] === "?") at = linkBoundary(content, at, angled, "#");
+  const fragment = /#issuecomment-([1-9]\d{0,19})/iyu;
+  fragment.lastIndex = at;
+  const anchor = fragment.exec(content);
+  let id;
+  if (anchor && complete(content, fragment.lastIndex, emphasis)) {
+    id = anchor[1];
+    at = fragment.lastIndex;
+  }
+  // A following Markdown label can start a separate link after a bare URL.
+  if (enclosed || /[#/.-]/u.test(content[at])) at = linkBoundary(content, at, angled, enclosed ? null : "[");
+  return { end: at, id };
+}
+
 // Read the whole qualifier, never the local-looking end of a path. Only a
 // complete citation (even a foreign one) can introduce a row separator.
 function qualifier(gap, previous, web) {
-  const row = previous && /^[)>]?[*_`~]*[ \t]*\//u.exec(gap);
+  const separator = /^[)>]?[*_`~]*[ \t]*(?:[/~\u2010-\u2014\u2212\u2026-]|\.{2,3}|(?:up +to|to|through|thru|till|until)(?=[ \t]))/iu;
+  const row = previous && separator.exec(gap);
   const token = gap.slice(row ? row[0].length : 0).split(/[^\w./&*`~\\-]/u).at(-1);
   const project = token.replace(/^[*_`~]+/u, "").toLowerCase();
   if (project && (web || !aRepository(project))) return null;
@@ -98,10 +117,15 @@ function qualifier(gap, previous, web) {
   return { project, emphasis };
 }
 
-// Only opening emphasis can account for trailing underscores. An identifier
-// suffix still belongs to the token, even after a period or hyphen.
-function complete(content, at, emphasis) {
+// Only a shorthand citation can introduce a compact range. Keep the first
+// explicit number in #27-28 without expanding the range or admitting -word.
+function complete(content, at, emphasis, shorthand = false) {
   while (emphasis && content[at] === "_") at++;
+  if (shorthand && content[at] === "-") {
+    const endpoint = /-(?:\d{1,9}_*(?![.-]?\w)|_+#\d|[\w.-]+\/[\w.-]+#\d)/uy;
+    endpoint.lastIndex = at;
+    if (endpoint.test(content)) return true;
+  }
   return !/^[.-]?\w/u.test(content.slice(at, at + 2));
 }
 
@@ -109,7 +133,6 @@ function complete(content, at, emphasis) {
 // citation. Keep exact comment IDs as text, even beyond safe integer range.
 function* citations(content, repo) {
   const start = /#\d+|https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/([1-9]\d{0,8})/giu;
-  const fragment = /#issuecomment-([1-9]\d{0,19})/iyu;
   let end = 0, previous = null;
   for (let match; (match = start.exec(content));) {
     const prefix = qualifier(content.slice(end, match.index), previous, match[1]);
@@ -117,17 +140,11 @@ function* citations(content, repo) {
     const adjacent = end && end === match.index;
     end = start.lastIndex;
     previous = null;
-    if (!prefix || !n || adjacent || !complete(content, end, prefix.emphasis)) continue;
+    if (!prefix || !n || adjacent || !complete(content, end, prefix.emphasis, !match[1])) continue;
     previous = prefix;
     let id;
     if (match[1]) {
-      end = queryEnd(content, end, content[match.index - 1] === "<");
-      fragment.lastIndex = end;
-      const anchor = fragment.exec(content);
-      if (anchor && complete(content, fragment.lastIndex, prefix.emphasis)) {
-        id = anchor[1];
-        end = fragment.lastIndex;
-      }
+      ({ end, id } = destination(content, end, content[match.index - 1], prefix.emphasis));
       start.lastIndex = end;
     }
     const project = match[1]?.toLowerCase() ?? (prefix.project || repo);
