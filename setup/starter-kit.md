@@ -69,9 +69,15 @@ An existing project keeps its own config. A missing workflow stays optional.
 After adding a crate to an empty project, rerun the sync in a clean checkout.
 Check the directories before committing. The kit sees unignored local files too.
 For a custom Dependabot file, compare it with the suggested configuration and check
-the host's runs yourself. A gap in Rust discovery, such as a path with a space,
-is reported separately from differences in the kit's files. It does not prevent
-attachment. If a reader is unavailable, the monthly command names the missing
+the host's runs yourself.
+
+The kit checks up to 256 Rust paths, with manifests and toolchains ahead of locks.
+If discovery is incomplete, the kit lists known targets in a new Dependabot file
+and leaves an existing file unchanged. Review every ecosystem for missing or stale
+targets. Fix the reported gaps and rerun sync, or keep a custom file by removing
+the kit mark and declaring its path in the manifest's "Differences" on the owner's word.
+A discovery gap alone does not prevent attachment. The kit still reports differences
+against the targets it found. If a reader is unavailable, the monthly command names the missing
 package and how to restore it. Check the other results while it is unavailable.
 
 For a product with users, the kit includes an optional [data map check](reference-checks.md#data-map).

@@ -44,14 +44,13 @@ import { MODULES } from "./reading.mjs";
 import { plainEnv, untar } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { issueForms, reportForms } from "./issue-forms.mjs";
-import { converged } from "./core-owned.mjs";
 import { privateOf } from "./host-private.mjs";
 import { guardProcess, guardedEnv } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 import { LIST as MUTATION, leftFor, readProject, rowFor, setUp, setupFiles } from "./mutation-tools.mjs";
 import { Refused } from "./shape-config.mjs";
 import { RUST_TEMPLATE, rustAdvice, rustFiles } from "./rust-updates.mjs";
-import { BUILD, BUILD_FORM, KINDS_HEADER, Failure, TEMPLATES, VERSIONS, VERSIONS_START, fail, files, licences, sizes, startOf, withTool } from "./kit-files.mjs";
+import { BUILD, BUILD_FORM, KINDS_HEADER, Failure, TEMPLATES, VERSIONS, VERSIONS_START, fail, files, kitChange, licences, sizes, startOf, withTool } from "./kit-files.mjs";
 import { own } from "./own-mend.mjs";
 import { firstTypes, TYPE_FILES } from "./kit-types.mjs";
 guardProcess();
@@ -194,16 +193,17 @@ function refuseTaken(here, out) {
 
 // The kit's files, the first copy of the core, and the checks' first configs and baselines, written and staged. A file
 // the project holds already is never written over: of the kit's files it takes the core's part alone, as every sync
-// takes it (converge.mjs, `converged`), and what is left as the project's is said; a config or baseline that stands is
+// takes it (kit-files.mjs, `kitChange`), and what is left as the project's is said; a config or baseline that stands is
 // kept.
 function writeKit(o, here, pin, out, held) {
   const there = to => fs.existsSync(path.join(here, to));
   // ("wx": a file that has appeared since, a link too, is refused and never written over)
   const write = (to, text, flag = "wx") => { fs.mkdirSync(path.dirname(path.join(here, to)), { recursive: true }); fs.writeFileSync(path.join(here, to), text, { flag }); };
   const written = [], left = [];
-  for (const [to, text] of out) {
+  for (const entry of out) {
+    const [to, text] = entry;
     if (!there(to)) { write(to, text); written.push(to); continue; }
-    const r = converged(to, readOwn(path.join(here, to), { root: here }), text);
+    const r = kitChange(entry, readOwn(path.join(here, to), { root: here }));
     if (r.text !== undefined) { write(to, r.text, "w"); written.push(to); }
     if (r.left) left.push(`${to} ${r.left}`);
   }

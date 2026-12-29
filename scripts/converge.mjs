@@ -5,7 +5,8 @@
 //   - its whole files: each workflow, Dependabot config, issue form, hooks' settings and tool entry file the kit writes.
 //     One is the core's where it is not there, where it carries the core's mark (its first line, `MARK` in init.mjs, in
 //     a workflow and Dependabot's config), or where it is, but for its mark and its pins, what this kit or an earlier
-//     one (`--older`) writes for the project; the core's is written whole again, any other left as it is and named;
+//     one (`--older`) writes for the project. The kit leaves an existing Dependabot file in place when Rust
+//     discovery is incomplete. It writes the other files it owns whole and names what it leaves alone.
 //   - its part of a rule file of the project's own (AGENTS.md, CLAUDE.md): the lines between `BEGIN` and `END`, or,
 //     before there were marks, the one run of import lines (each line "@" and a path) every line of which a kit
 //     writes; that part alone is written, every byte outside it kept, and a file with no such run gets it at its end;
@@ -44,14 +45,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { copyAt } from "./workflow-calls.mjs";
 import { entryPaths, fresh, kind } from "./fresh.mjs";
-import { BLOCKS, CORE_YML, FOLDED, SKILLS, blockOf, converged, dropped, keysMerged, lf, marked, whole } from "./core-owned.mjs";
+import { BLOCKS, CORE_YML, FOLDED, SKILLS, blockOf, dropped, keysMerged, lf, marked, whole } from "./core-owned.mjs";
 import { NAME, linked, named } from "./init.mjs";
 import { placeAt, readAt } from "./rule-files.mjs";
 import { READ_MOST } from "./own-files.mjs";
 import { DEFAULT, MANIFEST, readCore } from "./core-path.mjs";
 import { MIB } from "./own-read.mjs";
 import { workflowPaths } from "./kit-paths.mjs";
-import { TEMPLATES } from "./kit-files.mjs";
+import { TEMPLATES, kitChange } from "./kit-files.mjs";
 import { EVERY_TOOL, TOOL_PARTS } from "./kit-tool-parts.mjs";
 import { gone } from "./kit-skills.mjs";
 import { configs, plain, project } from "./steps.mjs";
@@ -108,12 +109,13 @@ export function plan(p, kit, older = [], { first = false, exists = undefined, le
   for (const to of forms.project.filter(kitForm).filter(f => !declared(f))) {
     left.push({ to, why: "is not the core's. The project keeps its own issue forms" });
   }
-  for (const [to, want] of forms.write) {
+  for (const entry of forms.write) {
+    const [to, want] = entry;
     if (declared(to)) continue;
     if (!first && !whole(to) && !BLOCKS.includes(to)) continue;
     const { now, why } = target(p, to);
     if (why) { left.push({ to, why }); continue; }
-    const r = converged(to, now, want, older.map(k => k.find(([f]) => f === to)?.[1]).filter(t => t !== undefined), present, stub);
+    const r = kitChange(entry, now, older.map(k => k.find(([f]) => f === to)?.[1]).filter(t => t !== undefined), present, stub);
     if (r.left) {
       left.push({ to, why: r.left });
       if (r.text === undefined) continue;
@@ -268,7 +270,8 @@ function run(argv) {
 }
 
 function report(p, { write, remove, left, forms }, writing) {
-  console.log(write.length ? `The core's files and parts ${writing ? "written" : "to write (--write writes them)"} (\`core/scripts/converge.mjs\`): ${write.map(w => w.to).join(", ")}.` : "The core's files and parts are as the core writes them (`core/scripts/converge.mjs`): nothing to write.");
+  const settled = left.length ? "" : " are as the core writes them";
+  console.log(write.length ? `The core's files and parts ${writing ? "written" : "to write (--write writes them)"} (\`core/scripts/converge.mjs\`): ${write.map(w => w.to).join(", ")}.` : `The core's files and parts${settled} (\`core/scripts/converge.mjs\`): nothing to write.`);
   if (remove.length) console.log(`The core's files its kit no longer writes for this project, ${writing ? "taken out" : "to take out (--write takes them out)"}: ${remove.map(r => r.to).join(", ")}.`);
   if (left.length) console.log(`Left as the project's, each a difference the manifest's "Differences" declares on the owner's word or a task the project's agents take:\n${left.map(l => `- ${l.to} ${l.why}`).join("\n")}`);
   reportForms(forms);

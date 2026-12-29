@@ -306,7 +306,7 @@ export function fresh(p, templates = path.join(HERE, TEMPLATES), { kitOnly = fal
     // (compared, the kit's words name each config where the project runs its check with it: kit-paths.mjs; an earlier
     // kit's, which tell the one process a file of the core's, and what it writes stay as written)
     const own = older || kitOnly ? (to, text) => text : ownPaths(p, at);
-    const kit = built.filter(([to]) => !gone.has(to) && placed[to] !== null).map(([to, text]) => [placed[to] ?? to, own(to, asHeld(p, to, text))]);
+    const kit = built.filter(([to]) => !gone.has(to) && placed[to] !== null).map(([to, text, ...defer]) => [placed[to] ?? to, own(to, asHeld(p, to, text)), ...defer]);
     if (older || kitOnly) return kit;
     // the configs the kit writes beside its templates, by the paths the project runs its checks with, each read by its keys
     // (sizes.json's optional "skip" and "past" left out)

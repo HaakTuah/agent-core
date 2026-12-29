@@ -3,13 +3,63 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { kits, plan } from "../scripts/converge.mjs";
-import { kind } from "../scripts/fresh.mjs";
+import { differences, fresh as render, kind } from "../scripts/fresh.mjs";
 import { proof } from "../scripts/comment-only.mjs";
 import { project } from "../scripts/steps.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { quick } from "../scripts/hostile.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { hostSays, linkedAway, projectOf, scratch, scratchDir, tally } from "../scripts/scratch-core.mjs";
+
+// The last valid list can still cover every crate at the discovery limit.
+// Count the actual file checks, including when lock files compete for space.
+{
+  const root = scratchDir("rust-coverage-"), bot = ".github/dependabot.yml", file = path.join(root, bot);
+  fs.mkdirSync(path.dirname(file));
+  const listed = ["rust-toolchain.toml", ...Array.from({ length: 255 }, (_, n) => "x" + String(n).padStart(3, "0") + "/Cargo.toml")];
+  const propose = (paths, unread) => {
+    const p = project(root, { listed: paths, read: f => f === bot && fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null });
+    let checks = 0;
+    p.regular = f => { checks++; return f !== unread; };
+    const k = kind(p, { private: false }), kit = render(p, undefined, { kitOnly: true, k });
+    const { write, left } = plan(p, kit);
+    assert.ok(write.some(w => w.to === ".github/workflows/look.yml"));
+    assert.equal(checks, Math.min(paths.length, 256));
+    const drift = differences(p, kit.filter(([to]) => to === bot));
+    return { text: write.find(w => w.to === bot)?.text, why: left.find(l => l.to === bot)?.why, drift, rust: k.o.rust };
+  };
+  const first = propose(listed).text, lock = [...listed, "x001/Cargo.lock"];
+  assert.equal(parseYaml(first).updates[1].directories.length, 255);
+  assert.equal(propose(lock).text, first, "the first write still covers every known directory");
+  fs.writeFileSync(file, first);
+  const locked = propose(lock);
+  assert.equal(locked.text, undefined, "a lock file must not displace a crate on repeat setup");
+  assert.equal(locked.rust.cargo.size, 255);
+  assert.deepEqual(locked.drift, []);
+  assert.ok(locked.rust.gaps.has("more than 256 Rust inputs"));
+  assert.doesNotMatch(locked.why, /differs/u);
+  const mixed = propose([...lock, "package-lock.json"]);
+  assert.equal(mixed.text, undefined);
+  assert.match(mixed.why, /differs.*every ecosystem.*stale/u);
+  assert.match(mixed.drift.join("\n"), /npm/u);
+  const more = [...listed, "another/Cargo.toml"], pending = propose(more);
+  assert.deepEqual(propose(more), pending);
+  for (const held of [pending, propose(listed, listed.at(-1))]) {
+    assert.equal(held.text, undefined);
+    assert.match(held.why, /Rust updates incomplete.*review.*rerun/u);
+    assert.match(held.drift.join("\n"), /directories/u);
+  }
+  assert.equal(propose(listed).text, undefined);
+  const removed = propose(listed.slice(0, -1)).text;
+  assert.deepEqual(parseYaml(removed).updates[1].directories, parseYaml(first).updates[1].directories.slice(0, -1));
+  fs.writeFileSync(file, removed);
+  assert.equal(propose(listed.slice(0, -1)).text, undefined);
+  assert.equal(propose(listed).text, first);
+  fs.writeFileSync(file, "custom\n");
+  const custom = propose(more);
+  assert.equal(custom.text, undefined);
+  assert.match(custom.why, /not the core's/u);
+}
 
 const { ok, done } = tally();
 const { fresh, run, script, pin, git, core, env } = scratch("rust-updates-");
