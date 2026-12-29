@@ -82,7 +82,8 @@ function linkFile(text) {
 }
 
 function locations(body) {
-  return body.replace(LINK, (_, label, destination) => {
+  // A Rule line cites the governing text. Keep a boundary before any update.
+  return body.replace(/^[ \t]*Rule:[ \t].*$/gim, ";").replace(LINK, (_, label, destination) => {
     // Descriptive labels are prose. Their destinations supply no evidence
     // and cannot change the subject of an independent claim.
     if (label.trim() && !references(label).some(word => FILE.test(word))) return label;
@@ -166,11 +167,19 @@ function statementOf(clause) {
   const frame = EDIT.exec(text) ?? RETRACTION.exec(text);
   const payload = frame ? text.slice(frame[0].length) : text;
   const after = frame && !before ? leadingLocation(payload) : null;
-  const claim = after?.rest ?? payload;
+  // A supporting citation can supply a missing location. Keep it outside
+  // the reviewer's words so it cannot override a subject or hide a quote.
+  const citations = [];
+  const claim = (after?.rest ?? payload).replace(/\(see ([^()\s]+)\)/gi, (match, path) => {
+    const file = linkFile(path);
+    if (!file) return match;
+    citations.push(file);
+    return "";
+  }).trim();
   if (QUOTATION.test(claim) || /^(?:> |if |unless )/i.test(claim)) return null;
   if (ATTRIBUTED.test(claim) && !/^(?:i|my) \w+: /i.test(claim)) return null;
   if (/^i [^:]*\b(?:withdraw|retract)\b/i.test(claim)) return null;
-  return { claim, label: before?.file ?? after?.file, revision: Boolean(frame) };
+  return { claim, citations, label: before?.file ?? after?.file, revision: Boolean(frame) };
 }
 
 // Pair a report with a categorical denial of the same object. A narrower
@@ -221,7 +230,8 @@ export function namesClaim(f, { body, path }) {
     const entry = statementOf(clause);
     if (!entry) continue;
     const c = loop ? withoutSource(entry.claim) : entry.claim;
-    applies = entry.label ? entry.label === f.file && appliesTo(f, c, true) : appliesTo(f, c, applies);
+    const context = applies || entry.citations.includes(f.file);
+    applies = entry.label ? entry.label === f.file && appliesTo(f, c, true) : appliesTo(f, c, context);
     if (!applies) continue;
     const statement = prose(f, c);
     const text = loop ? loopClaim(statement) : statement;

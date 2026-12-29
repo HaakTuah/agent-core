@@ -204,6 +204,15 @@ check(3, "A key is in [src/config.mjs](src/config.mjs.", key);
 check(3, "No key in [src/config.mjs](src/cli.mjs), but src/config.mjs exposes a key.");
 
 // A supporting reference leaves the visible claim and its subject intact.
+for (const path of [null, "src/config.mjs"]) {
+  const rule = "\nRule: floor/security.md: 1. Nothing secret in the repository.";
+  check(3, "src/config.mjs: commits a key" + rule, null, path);
+  check(3, "src/config.mjs: no key" + rule, key, path);
+  check(3, '"src/config.mjs": commits a key (see [floor/security.md](floor/security.md)).', null, path);
+  check(3, 'src/config.mjs: "commits a key" (see floor/security.md).', key, path);
+  check(3, "src/config.mjs: src/cli.mjs commits a key (see src/config.mjs).", key, path);
+  check(3, accepted[3] + " Update: src/config.mjs: no key" + rule, key, path);
+}
 for (const citation of ["", " (see [rule 1](floor/security.md))", " (see [notes](src/cli.mjs))"]) {
   check(3, `A key is in src/config.mjs${citation}.`);
   check(3, `No key in src/config.mjs${citation}.`, key);
