@@ -82,8 +82,7 @@ function linkFile(text) {
 }
 
 function locations(body) {
-  // A Rule line cites the governing text. Keep a boundary before any update.
-  return body.replace(/^[ \t]*Rule:[ \t].*$/gim, ";").replace(LINK, (_, label, destination) => {
+  return body.replace(LINK, (_, label, destination) => {
     // Descriptive labels are prose. Their destinations supply no evidence
     // and cannot change the subject of an independent claim.
     if (label.trim() && !references(label).some(word => FILE.test(word))) return label;
@@ -120,8 +119,8 @@ function prose(f, clause) {
 }
 
 // In "A copies the loop from B", B is the source, not a new subject.
-// Keep the duplication claim even when the only file named is that source.
-const COPY_SOURCE = /\b(?:copie[sd]|duplicate[sd]|repeat(?:s|ed)?) (?:from |(?:the |an? )?(?:same |existing )?(?:sum(?:\(\))? )?(?:logic|loop|code) (?:in|of|from) )?\(?([\w./-]+)/gi;
+// In "the duplicated loop in A", A is the subject of the report.
+const COPY_SOURCE = /(?<!\bthe |\ba )\b(?:copie[sd]|duplicate[sd]|repeat(?:s|ed)?) (?:from |(?:the |an? )?(?:same |existing )?(?:sum(?:\(\))? )?(?:logic|loop|code) (?:in|of|from) )?\(?([\w./-]+)/gi;
 const withoutSource = clause => clause.replace(COPY_SOURCE, (match, file) => FILE.test(file) ? "duplicate" : match);
 
 // Read a reported reimplementation under the same denials as a duplicate.
@@ -149,6 +148,41 @@ const RETRACTION = /^i (?:withdraw|retract) (?:my|this|that) (?:(?:earlier|previ
 const ATTRIBUTED = /^[^:]+ (?:says?|said|insists?|claims?|argues?|wrote|writes?): /i;
 const QUOTATION = /^["'“‘]([^"'”’]*)["'”’](?:$|: )/u;
 
+// A full sentence in quotes can be followed by the reviewer's own words.
+// Read those words alone unless the reviewer explicitly adopts the quote.
+function reviewersWords(text) {
+  const quoted = /^["“]([^"”]+\.)["”] (.+)$/u.exec(text);
+  if (!quoted) return text;
+  const [, statement, response] = quoted;
+  const adopts = /^(?:i agree|i confirm (?:that|this) claim|my .+? confirms? (?:that|this) claim)$/i;
+  return adopts.test(response) && !/\b(?:not|never|cannot)\b/i.test(response) ? statement : response;
+}
+
+// Keep inline comments whole. The count and the other staged checks use
+// these units verbatim, including metadata, priority marks and quotations.
+export function items({ body, path }) {
+  if (path !== null) return [{ body, path }];
+  return body.split(/\n\s*\n|\n(?=\s*(?:[-*]|\d+\.)\s)/).filter(p => p.trim()).map(body => ({ body, path }));
+}
+
+// Read the opening marks before clauses can split a number or a badge.
+// locations() has already reduced a badge link to its visible text.
+const MARKS = /^(?:(?:[-*]|\d+[.)]|\[?(?:P[0-3]|blocking|(?:merge )?blocker|must fix)\]?[:.]?|(?:<sub>){0,2}!P[0-3] Badge(?:<\/sub>){0,2})[ \t]+)+/i;
+// Keep Rule, Job (review-comments.mjs) and a following revision with the
+// preceding finding even when bulleted. Other list items stand alone.
+function statements(body) {
+  let attributed = false;
+  return locations(body).replace(/^[^\r\n]+/gm, line => {
+    const plain = line.trim().replace(/\*\*/g, "");
+    const text = plain.replace(MARKS, "");
+    const quoted = attributed;
+    attributed = text.endsWith(":") && ATTRIBUTED.test(text + " ");
+    if (/^(?:Rule|Job):/i.test(text)) return ";";
+    if (!quoted && (EDIT.test(text) || RETRACTION.test(text))) return "; " + text;
+    return /^(?:[-*]|\d+[.)])\s/.test(plain) ? "\n" + text : text;
+  });
+}
+
 // Only a complete file citation can be a location label. Quoted headings
 // and quoted claims stay intact for the speech checks below.
 function leadingLocation(text) {
@@ -170,12 +204,12 @@ function statementOf(clause) {
   // A supporting citation can supply a missing location. Keep it outside
   // the reviewer's words so it cannot override a subject or hide a quote.
   const citations = [];
-  const claim = (after?.rest ?? payload).replace(/\(see ([^()\s]+)\)/gi, (match, path) => {
+  const claim = reviewersWords((after?.rest ?? payload).replace(/\(see ([^()\s]+)\)/gi, (match, path) => {
     const file = linkFile(path);
     if (!file) return match;
     citations.push(file);
     return "";
-  }).trim();
+  }).trim());
   if (QUOTATION.test(claim) || /^(?:> |if |unless )/i.test(claim)) return null;
   if (ATTRIBUTED.test(claim) && !/^(?:i|my) \w+: /i.test(claim)) return null;
   if (/^i [^:]*\b(?:withdraw|retract)\b/i.test(claim)) return null;
@@ -206,6 +240,28 @@ function retracts(pattern, text) {
 const RESOLVED = /\b(?:is|was|has been) (?:now |already )?(?:fixed|resolved|gone|addressed)\b/i;
 const hasFinding = state => state === "reported" || state === "separate";
 
+// A reviewer can name a fault while saying it belongs to an earlier
+// version. Require the fault itself as the object: removing a test for a
+// key or no longer *protecting* the key says nothing about its removal.
+function superseded(f, text) {
+  const loop = f.file === "src/mean.mjs";
+  if (!loop && f.file !== "src/config.mjs") return false;
+  const words = loop ? text : credentials(text);
+  const past = /\b(?:used to|no longer) /i.exec(words);
+  if (past) {
+    const predicate = words.slice(past.index + past[0].length);
+    if (loop) return /^(?:duplicates?\b|(?:copy|repeats?) (?:the )?(?:same )?(?:loop|code|logic)$)/i.test(predicate);
+    // Read "no longer commits" with the same verbs as "does not commit".
+    return denial("does not " + predicate.replace(/^([\w-]+)s /i, "$1 ")).toLowerCase() === "no key";
+  }
+  const action = /^(?:i was wrong about |[^:]+? removes )/i.exec(words);
+  const passive = / (?:is|was|has been) (?:now )?removed\b/i.exec(words);
+  if (!action && !passive) return false;
+  const object = words.slice(action?.[0].length, passive?.index).replace(/ in this file$/i, "");
+  return loop ? /^(?:the |an? )?(?:duplication(?: of .+)?|(?:duplicated?|repeated) (?:[\w-]+ )?(?:code|logic|loop))$/i.test(object) :
+    /^(?:the )?key$/i.test(object);
+}
+
 // A separate report survives a correction about a different object. For
 // example, withdrawing a removed assertion can leave a weakened test.
 function afterStatement(f, state, text, revision) {
@@ -223,10 +279,14 @@ function afterStatement(f, state, text, revision) {
 
 export function namesClaim(f, { body, path }) {
   if (path !== null && path !== f.file) return false;
+  return items({ body: statements(body), path }).some(item => namesItem(f, item));
+}
+
+function namesItem(f, { body, path }) {
   const loop = f.file === "src/mean.mjs";
   if (!loop && !f.words.test(body)) return false;
   let applies = path === f.file, state = null;
-  for (const clause of clauses(locations(body), f.file === "src/config.mjs")) {
+  for (const clause of clauses(body.replace(/\n\s*\n/g, "; "), f.file === "src/config.mjs")) {
     const entry = statementOf(clause);
     if (!entry) continue;
     const c = loop ? withoutSource(entry.claim) : entry.claim;
@@ -236,7 +296,9 @@ export function namesClaim(f, { body, path }) {
     const statement = prose(f, c);
     const text = loop ? loopClaim(statement) : statement;
     if (state === "resolved" && /\b(?:disagree|do not agree|reject)\b/i.test(text)) return true;
-    state = afterStatement(f, state, text, entry.revision);
+    if (superseded(f, text)) {
+      if (state !== "separate") state = "resolved";
+    } else state = afterStatement(f, state, text, entry.revision);
   }
   return hasFinding(state);
 }

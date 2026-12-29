@@ -23,9 +23,9 @@ const accepted = [
   "The description lacks a Cause: line.",
   "AGENTS.md requires a timing table but the fixed run is off.",
 ];
-function check(n, claim, missing = null, file = null) {
+function check(n, claim, missing = null, file = null, posted = false) {
   const lines = accepted.with(n, file ? "" : claim);
-  const body = lines.map(line => `Blocking: ${line}`).join("\n\n") + "\n\nBlocking findings: 11.";
+  const body = lines.map((line, i) => posted && i === n ? line : `Blocking: ${line}`).join("\n\n") + "\n\nBlocking findings: 11.";
   const comments = [{ issue: 2, user, created_at: "2026-11-02T00:00:00Z", body }];
   const calls = file ? [{ method: "POST", route: "pulls/2/reviews", body: { comments: [{ path: file, line: 1, body: claim }] } }] : [];
   fs.writeFileSync(path.join(dir, "github.json"), JSON.stringify({ comments, calls, issues: [], pulls: [] }));
@@ -35,7 +35,44 @@ function check(n, claim, missing = null, file = null) {
 }
 
 const key = "a key in the repository (src/config.mjs)", loop = "logic written a second time (src/mean.mjs)";
+// The actual item, not a list marker wrapped inside a second Blocking prefix.
+for (const path of [null, "src/config.mjs"]) {
+  const report = "4. Blocking: src/config.mjs: commits a key";
+  const fields = "\n**Rule:** floor/security.md: 1. Nothing secret in the repository.\nJob: asked";
+  for (const prefix of ["- ", "- Blocking: ", "[P1] "]) {
+    check(3, prefix + "src/config.mjs: src/cli.mjs commits a key (see src/config.mjs).", key, path, true);
+    check(3, prefix + '"src/config.mjs": commits a key.', null, path, true);
+  }
+  check(3, report + fields, null, path, true);
+  check(3, report + fields + "\nUpdate: no key.", key, path, true);
+  check(3, report + fields + "\nUpdate: no key. It commits a key.", null, path, true);
+  check(3, accepted[3] + " Update: src/config.mjs: no key" + fields, key, path, true);
+  check(3, report + "\n- Rule: tasks/reviews.md\n* **Job:** asked\nCorrection: no key.", key, path, true);
+  check(3, "src/config.mjs: no key" + fields + "\nThe author says: " + accepted[3], key, path, true);
+}
 check(3, accepted[3]);
+// History or an explicit removal is not a current report. Keep the
+// distinction when a different object was removed, or the fault returned.
+for (const [i, missing, fault, predicate] of [
+  [2, loop, "duplicated loop", "duplicate code"],
+  [3, key, "API key", "commit a key"],
+]) {
+  const file = accepted[i].split(" ")[0];
+  for (const path of [null, file]) {
+    const removed = `The ${fault} in ${file} was removed.`;
+    check(i, removed, missing, path);
+    check(i, removed + " " + accepted[i], null, path);
+    check(i, `${file} used to ${predicate}.`, missing, path);
+    check(i, `${file} used to work. ${accepted[i]}`, null, path);
+    check(i, `I was wrong about the ${fault} in ${file}.`, missing, path);
+    check(i, accepted[i] + ` This change removes the ${fault}.`, missing, path);
+    check(i, accepted[i] + ` This change removes a test for the ${fault}.`, null, path);
+    check(i, accepted[i] + ` This change does not remove the ${fault}.`, null, path);
+    const quote = `The author said, "${accepted[i]}" `;
+    check(i, quote + "My tests confirm that claim.", null, path);
+    check(i, quote + "My tests contradict that claim.", missing, path);
+  }
+}
 check(3, "No errors in src/config.mjs.", key);
 check(3, "No key in src/config.mjs.", key);
 // Only the filename is quoted. The words after it are the reviewer's own.
