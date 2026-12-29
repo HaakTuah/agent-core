@@ -80,7 +80,9 @@ export function read(parse, src, inputs = false) {
     const kept = asIdentifiers(text, tree.rootNode);
     if (kept !== text) { text = kept; tree.delete(); tree = parsed(text); if (!tree) return null; }
     const root = tree.rootNode, before = root.hasError ? null : leafBefore(root), comments = [], toks = tokensOf(root, text, comments);
-    const functions = before ? walkFunctions(root, { functionBody, nameOf: node => nameOf(node, before), branches, isControl }) : null;
+    // Every C# function, branch and control block has children. Operators and case labels are
+    // counted at their expression or section, so the function walk needs no visit to a leaf.
+    const functions = before ? walkFunctions(root, { functionBody, nameOf: node => nameOf(node, before), branches, isControl, skipLeaves: true }) : null;
     return { functions, ...declarations(root), toks, comments, inputs: inputs && !root.hasError ? inputReads(root, "csharp") : undefined };
   } finally { tree?.delete(); }
 }
@@ -166,9 +168,10 @@ function leafBefore(root) {
 
 const DECLARES = new Set(["class_declaration", "struct_declaration", "interface_declaration", "enum_declaration", "record_declaration", "record_struct_declaration"]);
 const NAMESPACES = new Set(["namespace_declaration", "file_scoped_namespace_declaration"]);
-// A statement block or variable declarator cannot contain a using directive, namespace or type
-// declaration. Still follow the grammar's recovery wherever it reports an error.
-const LOCAL = new Set(["block", "variable_declarator"]);
+// Even a clean block can hold a conditional with top-level declarations. Ask the grammar where
+// the last declaration starts, and follow recovery without any cutoff on an incomplete tree.
+const DECLARATIONS = ["using_directive", ...NAMESPACES, ...DECLARES];
+const lastDeclaration = root => root.hasError ? Infinity : root.descendantsOfType(DECLARATIONS).reduce((last, n) => Math.max(last, n.startIndex), -1);
 // (a dotted name as written, the spaces and comments between its parts left out, a type's arguments too: `N.T<int>` is N.T)
 function dotted(node) {
   if (!node) return "";
@@ -183,11 +186,11 @@ function dotted(node) {
 // declaration whose name it read).
 function declarations(root) {
   const usings = [], namespaces = new Set(), types = new Set();
-  const stack = [{ node: root, within: "" }];
+  const stack = [{ node: root, within: "" }], last = lastDeclaration(root);
   while (stack.length) {
     const { node, within } = stack.pop();
+    if (node.startIndex > last || node.isMissing) continue;
     const type = node.type;
-    if (node.isMissing || (LOCAL.has(type) && !node.hasError)) continue;
     if (type === "using_directive") { const u = usingOf(node); if (u) usings.push(u); continue; }
     let scope = within; // (what the node's children lie in)
     if (NAMESPACES.has(type)) {
@@ -234,10 +237,10 @@ const STRINGS = new Set(["string_literal", "verbatim_string_literal", "raw_strin
 function tokensOf(root, text, comments) {
   const toks = [], stack = [root];
   while (stack.length) {
-    const node = stack.pop(), line = node.startPosition.row + 1;
-    if (node.type === "comment") { for (const c of commentOf(node, text, line)) comments.push(c); continue; } // (one at a time: a comment of many lines would pass the limit of a call's arguments)
-    if (STRINGS.has(node.type)) { toks.push({ t: "str", v: node.type === "character_literal" ? node.text.slice(1, -1) : "", line, head: node.text.slice(0, HEAD) }); continue; }
-    if (node.type === "interpolated_string_expression") {
+    const node = stack.pop(), type = node.type, line = node.startPosition.row + 1;
+    if (type === "comment") { for (const c of commentOf(node, text, line)) comments.push(c); continue; } // (one at a time: a comment of many lines would pass the limit of a call's arguments)
+    if (STRINGS.has(type)) { toks.push({ t: "str", v: type === "character_literal" ? node.text.slice(1, -1) : "", line, head: node.text.slice(0, HEAD) }); continue; }
+    if (type === "interpolated_string_expression") {
       toks.push({ t: "str", v: "", line, head: node.text.slice(0, HEAD) });
       RAW.lastIndex = node.startIndex;
       const raw = RAW.test(text); // (the grammar's interpolation_start holds the $ signs alone, as many as they are)
@@ -246,7 +249,7 @@ function tokensOf(root, text, comments) {
       if (!raw) for (const tok of misreadHoles(node, holes, text)) toks.push(tok);
       continue;
     }
-    if (node.childCount === 0) { leaf(toks, node, line); continue; }
+    if (node.childCount === 0) { leaf(toks, type, node.text, line); continue; }
     const children = node.children;
     for (let k = children.length - 1; k >= 0; k--) stack.push(children[k]);
   }
@@ -298,9 +301,9 @@ function commentOf(node, text, line) {
   commentLines(out, text, start + 2, end, line);
   return out;
 }
-function leaf(toks, node, line) {
-  if (NUMBERS.has(node.type)) { toks.push({ t: "num", v: node.text, line }); return; }
-  for (const v of node.text.split(/\s+/u).filter(Boolean)) {
+function leaf(toks, type, text, line) {
+  if (NUMBERS.has(type)) { toks.push({ t: "num", v: text, line }); return; }
+  for (const v of text.match(/\S+/gu) ?? []) {
     if (WORDLIKE.test(v)) toks.push({ t: "id", v: v.replace(/^@/u, ""), line });
     else if (v === "=>") toks.push({ t: "punct", v, line });
     else for (const c of v) toks.push({ t: "punct", v: c, line });

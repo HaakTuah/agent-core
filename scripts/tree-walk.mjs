@@ -41,6 +41,7 @@ export function parseWithin(parse, language, text, budget) {
  *  `branches(node)`, the branch points a node adds; `isControl(node, parent)`, whether it opens a control block; and,
  *  where a function's lines are not its body's, `rowsOf(node, body)`, its first and last rows (from 0); and, where only
  *  some nodes can hold a function, `outside(node)`, whether one outside every function can.
+ *  A reader whose leaves never count on their own may set `skipLeaves`.
  *  The walk keeps a stack of its own so that no nesting runs out of the call stack: each item a node, its parent, the
  *  function it counts toward (null outside any) and the level of control blocks it stands at. (The parent is carried,
  *  not asked of the node: the parser finds it from the file's root, at a cost that grows with how deep it lies.) */
@@ -67,10 +68,11 @@ function enclosing(node, outer) {
   return nested(outer, key);
 }
 
-export function walkFunctions(root, { functionBody, nameOf, branches, isControl, rowsOf = bodyRows, outside = null }) {
+export function walkFunctions(root, { functionBody, nameOf, branches, isControl, rowsOf = bodyRows, outside = null, skipLeaves = false }) {
   const found = [], stack = [{ node: root, parent: null, fn: null, level: 0, owner: "" }];
   while (stack.length) {
     const { node, parent, fn, level, owner } = stack.pop();
+    if (skipLeaves && !node.childCount) continue;
     const body = functionBody(node);
     if (body) {
       const [first, last] = rowsOf(node, body);
