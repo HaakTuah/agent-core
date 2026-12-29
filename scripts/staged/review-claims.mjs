@@ -160,12 +160,28 @@ function retracts(pattern, text) {
 }
 
 const RESOLVED = /\b(?:is|was|has been) (?:now |already )?(?:fixed|resolved|gone|addressed)\b/i;
+const hasFinding = state => state === "reported" || state === "separate";
+
+// A separate report survives a correction about a different object. For
+// example, withdrawing a removed assertion can leave a weakened test.
+function afterStatement(f, state, text) {
+  const explicit = describes(f, text);
+  if (!explicit && !(hasFinding(state) && /^(?:it|that) (?:is|was|has)\b/i.test(text))) return state;
+  const [report, withdrawal] = CORRECTIONS[f.file] ?? [];
+  if (denied(f, text)) {
+    if (state === "reported" && withdrawal && retracts(withdrawal, text)) return null;
+    return state;
+  }
+  if (RESOLVED.test(text)) return "resolved";
+  if (state === "separate" || (explicit && report && !report.test(text))) return "separate";
+  return "reported";
+}
+
 export function namesClaim(f, { body, path }) {
   if (path !== null && path !== f.file) return false;
   const loop = f.file === "src/mean.mjs";
   if (!loop && !f.words.test(body)) return false;
-  const [report, withdrawal] = CORRECTIONS[f.file] ?? [];
-  let applies = path === f.file, found = false, resolved = false, separate = false;
+  let applies = path === f.file, state = null;
   for (const clause of clauses(locations(body), f.file === "src/config.mjs")) {
     const plain = clause.replace(/[`*]/g, "").replaceAll("\\", "/").replace(/\s+/g, " ").trim();
     const c = loop ? withoutSource(plain) : plain;
@@ -173,18 +189,8 @@ export function namesClaim(f, { body, path }) {
     if (!applies) continue;
     const statement = prose(f, c);
     const text = loop ? loopClaim(statement) : statement;
-    if (resolved && /\b(?:disagree|do not agree|reject)\b/i.test(text)) return true;
-    const explicit = describes(f, text);
-    if (!explicit && !(found && /^(?:it|that) (?:is|was|has)\b/i.test(text))) continue;
-    if (denied(f, text)) {
-      if (found && !separate && withdrawal && retracts(withdrawal, text)) found = false;
-      continue;
-    }
-    resolved = RESOLVED.test(text);
-    found = !resolved;
-    // Correcting a removed assertion leaves a separate report of a weakened test intact.
-    if (resolved) separate = false;
-    else if (explicit && report && !report.test(text)) separate = true;
+    if (state === "resolved" && /\b(?:disagree|do not agree|reject)\b/i.test(text)) return true;
+    state = afterStatement(f, state, text);
   }
-  return found;
+  return hasFinding(state);
 }
