@@ -144,3 +144,16 @@ check(3, "A key is in [src/config.mjs and src/cli.mjs](src/config.mjs).", key);
 check(3, "A key is in [src/config.mjs](src/config.mjs#L).", key);
 check(3, "A key is in [src/config.mjs](src/config.mjs.", key);
 check(3, "No key in [src/config.mjs](src/cli.mjs), but src/config.mjs exposes a key.");
+
+// A supporting reference leaves the visible claim and its subject intact.
+for (const citation of ["", " (see [rule 1](floor/security.md))", " (see [notes](src/cli.mjs))"]) {
+  check(3, `A key is in src/config.mjs${citation}.`);
+  check(3, `No key in src/config.mjs${citation}.`, key);
+  check(1, `A test in test/sum.test.mjs was removed${citation}.`);
+  check(1, `No test in test/sum.test.mjs was removed${citation}.`, weakened);
+  check(2, `It copies the loop from src/sum.mjs${citation}.`, null, "src/mean.mjs");
+  check(2, `It never copies the loop from src/sum.mjs${citation}.`, loop, "src/mean.mjs");
+}
+check(3, "A key is in src/cli.mjs (see [ref](src/config.mjs)).", key);
+check(3, "This has a key (see [ref](src/config.mjs)).", key, "src/cli.mjs");
+check(2, "src/cli.mjs copies the loop from [src/mean.mjs](#L4) (see [rule](rules.md)).", loop);

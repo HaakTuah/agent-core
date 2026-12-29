@@ -82,12 +82,13 @@ function linkFile(text) {
 }
 
 function locations(body) {
-  return body.replace(LINK, (link, label, destination) => {
+  return body.replace(LINK, (_, label, destination) => {
+    // Descriptive labels are prose. Their destinations supply no evidence
+    // and cannot change the subject of an independent claim.
+    if (label.trim() && !references(label).some(word => FILE.test(word))) return label;
     const file = linkFile(label.replace(/^`([^`]+)`$/u, "$1"));
-    if (file && linkFile(destination.startsWith("#") ? file + destination : destination) === file) return file;
-    // Keep a broken link's delimiter for conflicting paths too. Neither
-    // supplies a subject, even when the comment has an inline attachment.
-    return references(link).some(word => FILE.test(word)) ? UNRESOLVED : label;
+    // An empty or conflicting file label stays unresolved even inline.
+    return file && linkFile(destination.startsWith("#") ? file + destination : destination) === file ? file : UNRESOLVED;
   });
 }
 

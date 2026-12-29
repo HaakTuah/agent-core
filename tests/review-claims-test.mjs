@@ -50,7 +50,15 @@ claim(mean, "It copies code from [src/sum.mjs](./src/sum.mjs#L12).", true, mean)
 claim(mean, "It copies code from [src/sum.mjs](./src/sum.mjs#L12).", false, "src/cli.mjs");
 claim(config, "A key is in [src/config.mjs:12](./src/config.mjs#L12).", true);
 claim(config, "A key is in [././src/config.mjs](././src/config.mjs).", false);
-claim(config, "A key is in src/config.mjs (see [ticket](issues/12)).", true);
+for (const link of ["[ticket](issues/12)", "[rule](floor/security.md)", "[notes](src/cli.mjs)"]) {
+  claim(config, `A key is in src/config.mjs (see ${link}).`, true);
+  claim(config, `No key in src/config.mjs (see ${link}).`, false);
+}
+claim(config, "There is [no key](rules.md) in src/config.mjs.", false);
+claim(config, "A key is in src/config.mjs [rule](no-key.md).", true);
+claim(config, "src/config.mjs follows the [rule](key.md).", false);
+claim(config, "A key is present (see [notes](src/config.mjs)).", false);
+claim(config, "A key is in src/cli.mjs (see [notes](src/config.mjs)).", false, config);
 for (const item of ["a key", "any embedded API token", "a hard-coded secret", "credentials"]) {
   claim(config, `This does not have ${item}.`, false, config);
   claim(config, `This has ${item}.`, true, config);
