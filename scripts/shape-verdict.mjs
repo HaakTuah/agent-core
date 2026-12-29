@@ -28,7 +28,7 @@ const SAID = {
   crossing: n => [`${plural(n, "import crosses", "imports cross")} from one system into another that it does not declare it uses`,
     "take what is needed through a system this one may use, or have it passed in; where the dependency is meant, name the other system under this one's \"uses\" in the config (the rules use nothing outward, and no two systems use each other)"],
   inside: (n, c) => [`${plural(n, "import reaches", "imports reach")} inside a system, past its entrance`, c.conflicts?.size
-    ? "correct the conflicting entrance declaration first, then import through the entrance owned by the system"
+    ? "if the imported system does not own its declared entrance, correct the conflicting entrance declaration first. Import from that system's own entrance and expose what the caller needs there"
     : "import from the system's entrance, the file its \"entrance\" names in the config, and add there what the system is to offer"],
   cycle: n => [`${plural(n, "import lies", "imports lie")} on a cycle between files that did not stand before`, "turn one import of the cycle round: move what both files need into a file that imports neither, or pass it in"],
   platform: n => [`${plural(n, "import binds", "imports bind")} code to one platform outside the system declared for that`, "move the code that needs it into the system of the domain \"platform\", and have the rest call what that system offers, so that the rest builds and tests wherever the project's checks run"],
@@ -48,7 +48,7 @@ const SAID = {
   "not run": n => [`${plural(n, "test skips", "tests skip")} a case or ${n === 1 ? "says" : "say"} "not run:", so ${n === 1 ? "it" : "they"} may not run, where no test of ${n === 1 ? "its" : "their"} file did before`,
     "make the test run, or fail where it cannot find what it needs (what tasks/test-writing.md, \"A test that did not run is counted as not run\", lists), never pass; only where it cannot run everywhere, list the entry in the baseline with that reason under \"grown\" (what it needs), by its id, and in the pull request"],
   input: (_n, c) => ["code reads raw input outside the system's entrance", c.conflicts?.size
-    ? "correct the conflicting entrance declaration first, then move each read and its validation to the entrance owned by its system"
+    ? "if the system reading the input does not own its declared entrance, correct the conflicting entrance declaration first. Move each read and its validation to that system's own entrance, then pass the checked data in"
     : "move each read and the check of its result to the entrance shown, then pass the checked data in"],
   clock: n => [`${plural(n, "file", "files")} of the rules ${n === 1 ? "reads" : "read"} the clock or ${n === 1 ? "makes" : "make"} randomness of ${n === 1 ? "its" : "their"} own`, "pass the time and the source of randomness in as arguments, so that the same input gives the same result"],
 };
