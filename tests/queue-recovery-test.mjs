@@ -189,6 +189,41 @@ const locate = rows => recover([repo, "14"], () => JSON.stringify(rows), () => "
 const anchor = (n, id) => "https://github.com/" + repo + "/issues/" + n + "#issuecomment-" + id;
 const notes = Array.from({ length: 21 }, (_, i) => comment(83, i + 1, "private"));
 
+test("current text markers stay visible alongside competing exact links and mentions", () => {
+  const mixed = [issue(14, 0, "#83"), issue(83, 22), comment(83, 1, CURRENT), ...notes.slice(1), comment(83, 22, CURRENT)];
+  assert.match(locate(mixed), /current text markers: 1, 22/);
+  const source = issue(14, 0, notes.map(r => anchor(83, r.id)).join(" "));
+  const mentions = notes.map(r => comment(83, r.id + 100, "#14"));
+  const markers = notes.map(r => comment(83, r.id + 200, CURRENT + "\nprivate"));
+  for (const count of [2, 21]) {
+    const rows = [source, issue(83, 42 + count), ...notes, ...mentions, ...markers.slice(0, count)];
+    const out = locate(rows);
+    assert.equal(out, locate(rows.toReversed()));
+    assert.match(out, /linked: 1, 2, .* 20 and 1 more/);
+    assert.match(out, /mentions: 101, 102, .* 120 and 1 more/);
+    assert.match(out, count === 2 ? /current text markers: 201, 202$/mu : /current text markers: 201, 202, .* 220 and 1 more/);
+    assert.doesNotMatch(out, /private|not supplied/);
+  }
+});
+
+test("an omitted related thread can carry a current marker, an unrelated one supplies none", () => {
+  const rows = notes.map(r => issue(100 + r.id, 0, "#14"));
+  const out = locate([issue(14), ...rows, comment(121, 701, CURRENT), comment(122, 702, CURRENT)]);
+  assert.match(out, /current text markers.*#121:701/iu);
+  assert.doesNotMatch(out, /702/);
+});
+
+test("truncating missing links and commits keeps the same leads even with matching IDs elsewhere", () => {
+  const id = n => n < 20 ? n : "999999999999999999" + n;
+  const rows = [issue(14, 21), issue(83), ...notes.map(r => comment(14, r.id, anchor(83, id(r.id)))),
+    commit(0, "private"), ...notes.map(r => commit(r.id, "#14", r.id - 1))];
+  const out = locate(rows);
+  assert.equal(out, locate(rows.toReversed()));
+  assert.match(out, /Linked comments not supplied: #83:1, #83:2, .*#83:99999999999999999920 and 1 more/);
+  assert.ok(out.includes(sha(20) + " mention and 2 more"));
+  assert.ok(!out.includes(sha(21)));
+});
+
 test("a direct mention survives neutral comments, behind exact links and ahead of incidental notes", () => {
   const inbound = [issue(14), issue(83, 21), ...notes.slice(0, 20), comment(83, 21, "#14")];
   assert.match(locate(inbound), /#83 issue closed, comments 21 of 21: 21 \(mention\), /);

@@ -71,15 +71,23 @@ function records(raw, repo) {
   });
 }
 
-// A slash between citations separates a shared row. Split before testing the
-// project so the digits in #12/owner/name#13 cannot become part of the owner.
-const citation = /(?:[\w.-]+\/[\w.-]+|_*)#\d{1,9}(?!\d)_*/u;
-const sharedRow = new RegExp(String.raw`(?<![\w./&-])${citation.source}(?:/${citation.source})+`, "gu");
+// Split at complete issue numbers before resolving a project. In a shared
+// row like #12/owner/name#13, only the first slash separates citations.
+function separateCitations(content) {
+  const qualifier = part => /^_*$/u.test(part) || aRepository(part);
+  const parts = content.split(/(#\d{1,9}(?!\d)_*)/u);
+  for (let i = 2; i + 1 < parts.length; i += 2) {
+    if (!parts[i].startsWith("/")) continue;
+    const before = parts[i - 2].split(/[^\w./&-]/u).at(-1);
+    const next = parts[i].slice(1);
+    if (qualifier(before) && qualifier(next)) parts[i] = " " + next;
+  }
+  return parts.join("");
+}
 
 function localNumbers(content, repo) {
-  const separate = content.replace(sharedRow, row => row.replace(/(#\d+_*)\//gu, "$1 "));
   // A foreign name ending in "-" or "." can otherwise leave an apparent bare number.
-  const local = separate.replace(/(?<![\w./-])([\w./-]+\/[\w.-]+)#(?=\d)/gu, (_, project) => {
+  const local = separateCitations(content).replace(/(?<![\w./-])([\w./-]+\/[\w.-]+)#(?=\d)/gu, (_, project) => {
     // Markdown can put emphasis underscores before the owner. Keep the repository name intact.
     const name = project.toLowerCase();
     return name === repo || name.replace(/^_+/u, "") === repo ? "#" : " ";
@@ -135,15 +143,21 @@ function leads(rows, repo, target) {
 }
 
 // When a list would be cut, put exact links before mentions and neutral records.
-// Break ties by number so reversing pages cannot hide a different lead.
-function ranked(items, rank, number) {
+// Break ties by identifier so reversing pages cannot hide a different lead.
+function ranked(items, rank, compare) {
   if (items.length <= SHOWN) return items;
-  return items.sort((a, b) => rank(a) - rank(b) || number(a) - number(b));
+  return items.sort((a, b) => rank(a) - rank(b) || compare(a, b));
 }
 
 function show(items) {
   const extra = items.length - SHOWN;
   return items.slice(0, SHOWN).join(", ") + (extra > 0 ? " and " + extra + " more" : "");
+}
+
+// A linked ID can have 20 digits. Keep the text intact when ordering by number.
+function showReferences(refs) {
+  if (refs.length > SHOWN) refs.sort(new Intl.Collator("en", { numeric: true }).compare);
+  return show(refs);
 }
 
 function pullMarkers(body, target) {
@@ -154,17 +168,25 @@ function pullMarkers(body, target) {
   return markers;
 }
 
+const currentMarker = note => note.body.includes(CURRENT);
+
 function showNotes(notes, mentions, linked) {
   if (!notes.length) return "";
-  const label = note => note.id + (mentions.has(note) ? " (mention)" : "") + (note.body.includes(CURRENT) ? " (current text marker)" : "");
-  const exact = notes.filter(note => linked.has(note)).map(note => note.id);
-  return ": " + show(notes.map(label)) + (exact.length ? " | linked: " + show(exact) : "");
+  const label = note => note.id + (mentions.has(note) ? " (mention)" : "") + (currentMarker(note) ? " (current text marker)" : "");
+  const section = (title, matches) => {
+    const ids = notes.filter(matches).map(note => note.id);
+    return ids.length ? " | " + title + ": " + show(ids) : "";
+  };
+  const omitted = notes.slice(SHOWN), mention = note => mentions.has(note);
+  return ": " + show(notes.map(label)) + section("linked", note => linked.has(note))
+    + (omitted.some(mention) ? section("mentions", mention) : "")
+    + (omitted.some(currentMarker) ? section("current text markers", currentMarker) : "");
 }
 
 function discussion(rows, n, target, mentions, linked) {
   const head = rows.find(r => r.n === n && r.kind);
   const notes = ranked(rows.filter(r => r.n === n && r.id),
-    note => linked.has(note) ? 0 : mentions.has(note) ? 1 : 2, note => note.id);
+    note => linked.has(note) ? 0 : mentions.has(note) ? 1 : 2, (a, b) => a.id - b.id);
   const flags = [head ? head.kind + " " + head.state : "record not supplied"];
   if (head && mentions.has(head)) flags.push("mention");
   if (head?.kind === "PR") flags.push(...pullMarkers(head.body, target));
@@ -188,7 +210,8 @@ function work(commits, mentions) {
     if (mentions.has(parent)) adjacent.add(child);
     if (mentions.has(child)) adjacent.add(parent);
   }
-  return commits.filter(c => mentions.has(c) || adjacent.has(c)).map(c =>
+  const candidates = commits.filter(c => mentions.has(c) || adjacent.has(c));
+  return ranked(candidates, c => mentions.has(c) ? 0 : 1, (a, b) => a.sha.localeCompare(b.sha)).map(c =>
     c.sha + (mentions.has(c) ? " mention" : " adjacent") + (namesNext(c.body) ? " (Next marker)" : ""));
 }
 
@@ -203,10 +226,15 @@ function report(rows, repo, target) {
       priority.add(row.n);
     }
   }
-  const ordered = ranked([...threads], n => n === target ? 0 : priority.has(n) ? 1 : 2, n => n);
+  const ordered = ranked([...threads], n => n === target ? 0 : priority.has(n) ? 1 : 2, (a, b) => a - b);
   for (const n of ordered.slice(0, SHOWN)) out.push(discussion(rows, n, target, mentions, linked));
-  if (threads.size > SHOWN) out.push((threads.size - SHOWN) + " more threads not shown.");
-  if (anchors.size) out.push("Linked comments not supplied: " + show([...anchors]));
+  const omitted = new Set(ordered.slice(SHOWN));
+  if (omitted.size) {
+    out.push(omitted.size + " more threads not shown.");
+    const markers = rows.filter(r => r.id && omitted.has(r.n) && currentMarker(r)).map(r => "#" + r.n + ":" + r.id);
+    if (markers.length) out.push("Current text markers in omitted threads: " + showReferences(markers));
+  }
+  if (anchors.size) out.push("Linked comments not supplied: " + showReferences([...anchors]));
   out.push("Commit candidates: " + (show(candidates) || "none found in supplied messages") + ".");
   out.push("Only direct #number or project links and immediate commit neighbours. Matches can be incidental. Other history unknown. Verify authority, later decisions, holds, branch contents and proof per part before closure or rebuilding.");
   return out.join("\n");
