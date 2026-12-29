@@ -55,6 +55,11 @@ refused(compare(), /archive/u);
 write(record);
 assert.equal(compare(), null);
 assert.equal(compare(snapshot(lock.replace("version=4", "version=3"))), null);
+// Even an agreeing reference cannot make an out-of-range lock row usable.
+const oversized = "1.0.18446744073709551616+ink";
+write(record.replace("1.0.0+ink", oversized));
+refused(compare(snapshot(lock.replace(row, row.replace("1.0.0+ink", oversized)))), /Incomplete/u);
+write(record);
 const mirror = "sparse+https://mirror.invalid/";
 const namesakes = snapshot(lock + row.replace(source, mirror));
 assert.equal(compare(namesakes), null);

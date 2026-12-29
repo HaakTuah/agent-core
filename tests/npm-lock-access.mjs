@@ -23,8 +23,9 @@ function use(n) {
   return n.text;
 }
 
-// These are the kit's options, workspaces, shape maps, NuGet and the core's own installs.
+// These are the kit's options, workspaces, shape maps, Cargo metadata, NuGet and the core's own installs.
 const approved = {
+  "cargo-metadata": ["{ packages: crates, workspace_members, workspace_root, resolve } = formatOne(raw) ?? {}"],
   "code-shape": ["to book.packages"],
   fresh: ["kind o.packages"],
   held: ["otherVersions lockPackages(readOwn(path.join(root, lockPath), { root, bound: 256 * MIB }), lockPath).packages", "{ packages, unread } = heldPackages(root, configs)"],
@@ -55,22 +56,29 @@ export function checkAccess() {
 }
 
 export function accessCases(parser, ok) {
-  for (const [src, allowed] of [
+  const cargo = "scripts/cargo-metadata.mjs";
+  const read = "const { packages: crates, workspace_members, workspace_root, resolve } = formatOne(raw) ?? {};";
+  for (const [src, allowed, file = "scripts/lookup.mjs"] of [
     ["const { packages, failures } = lockPackages(text, lockPath)", true],
     ["const { packages, failures } = lock", false],
     ['const { ["packages"]: read } = lock', false],
     ["const { [`packages`]: read } = lock", false],
     ["const read = lock?.packages", false],
     ["const read = lock['packages']", false],
+    [read, true, cargo],
+    [read, false],
+    [read.replace("formatOne(raw)", "lock"), false, cargo],
+    [`{ ${read} } { ${read} }`, false, cargo],
+    ["const crates = lock.packages", false, cargo],
   ]) {
     const tree = parser.parse("javascript", src), stack = [tree.rootNode], access = checkAccess();
     let passed = true;
     while (stack.length) {
       const n = stack.pop();
       stack.push(...n.children);
-      if (!access("scripts/lookup.mjs", n)) passed = false;
+      if (!access(file, n)) passed = false;
     }
     tree.delete();
-    ok(passed === allowed, `only the reviewed NuGet read passes in lookup: ${src}`);
+    ok(passed === allowed, `only the reviewed package read passes in ${file}: ${src}`);
   }
 }

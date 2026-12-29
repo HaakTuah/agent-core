@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pinnedCargo } from "./cargo-committed.mjs";
-import { lockIdentity } from "./cargo-inventory.mjs";
+import { lockIdentity, unreadCargo } from "./cargo-inventory.mjs";
 import { firstLink, inProject, liesOutside } from "./guards.mjs";
 import { own } from "./own-mend.mjs";
 import { MIB, ownText } from "./own-read.mjs";
@@ -59,8 +59,8 @@ function readReference(text) {
 }
 
 function compareRow({ commit, entries, inventory }, ref) {
-  const { unread, locks, manifests } = inventory;
-  if (unread.length || inventory.origins.has("unread")) return incomplete;
+  if (unreadCargo(inventory)) return incomplete;
+  const { locks, manifests } = inventory;
   if (commit !== ref.commit || entries.get(ref.lock) !== ref.blob) {
     return own`FAIL: Cargo lock pin differs. Mend: confirm the reviewed HEAD commit, lock path and full Git blob ID`;
   }

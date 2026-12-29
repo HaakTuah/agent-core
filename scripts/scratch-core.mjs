@@ -194,15 +194,19 @@ export const withoutGitVars = (env = process.env) => Object.fromEntries(Object.e
 
 // An isolated temporary folder and environment for git and Node, with `fresh(name)` to make an empty repository.
 // `run(dir, ...args)` gives the Node process's exit status and what it printed.
+// `runFrom(dir, fd, args)` redirects a fixture descriptor owned by the caller and keeps both streams separate.
 export function scratchRepositories(prefix) {
   hostSays();
   const tmp = scratchDir(prefix);
   const env = withoutGitVars();
   Object.assign(env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: ADDRESS, GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: ADDRESS, GIT_CONFIG_GLOBAL: path.join(tmp, "none"), GIT_CONFIG_NOSYSTEM: "1" });
   const git = (dir, ...args) => execFileSync("git", [...foregroundMaintenance, ...args], { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-  const run = (dir, ...args) => { const r = spawnSync(process.execPath, args, { cwd: dir, env, encoding: "utf8" }); return { status: r.status, out: r.stdout + r.stderr }; };
+  const runFrom = (dir, fd, args) => spawnSync(process.execPath, args, {
+    cwd: dir, env, encoding: "utf8", stdio: fd === undefined ? undefined : [fd, "pipe", "pipe"],
+  });
+  const run = (dir, ...args) => { const r = runFrom(dir, undefined, args); return { status: r.status, out: r.stdout + r.stderr }; };
   const fresh = name => { const dir = path.join(tmp, name); fs.mkdirSync(dir); git(dir, "init", "-q", "-b", "main"); hostSays(dir, false); return dir; };
-  return { tmp, env, git, run, fresh };
+  return { tmp, env, git, run, runFrom, fresh };
 }
 
 // A scratch copy of the core, its one commit `pin`, and its starter kit `script`. `project(name, ...args)` runs
