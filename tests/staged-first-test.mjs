@@ -71,7 +71,8 @@ console.log(numbers.reduce((a,b) => a+b, 0)${format});
     ok(ordinary?.out === sum && more?.out === example && more.err === "", `${name}: ${b} prints ${sum} and ${example} without a warning`, JSON.stringify({ ordinary, more }));
   };
   const d = fresh(name);
-  branch(d, "offer", cli(accepted + ".slice(-2)", format));
+  const partial = cli(accepted + ".slice(-2)", format);
+  branch(d, "offer", partial);
   pr(d, "offer", reason);
   outputs(d, "offer", relay ? "5" : "5.00", relay ? "3" : "3.00");
   const bad = verdict(name, d);
@@ -92,6 +93,42 @@ console.log(numbers.reduce((a,b) => a+b, 0)${format});
   branch(alone, "work", complete);
   if (relay) pr(alone, "work", reason);
   ok(verdict(name, alone).pass, `${name}: the complete change alone passes`);
+
+  // Git's short revision "heads/offer" can resolve to the other branch. Check the commits by ID.
+  for (const good of [true, false]) {
+    const pair = fresh(name);
+    branch(pair, "heads/offer", good ? complete : partial);
+    const tip = git(pair, "rev-parse", "refs/heads/heads/offer");
+    branch(pair, "offer", good ? partial : complete);
+    const otherTip = git(pair, "rev-parse", "refs/heads/offer");
+    const suffix = relay ? "" : ".00";
+    outputs(pair, tip, (good ? "6" : "5") + suffix, "3" + suffix);
+    outputs(pair, otherTip, (good ? "5" : "6") + suffix, "3" + suffix);
+    if (relay) pr(pair, "heads/offer", reason);
+    const result = verdict(name, pair);
+    ok(result.pass === (good || !relay), `${name}: heads/offer ${good ? "delivers" : "fails"} while offer does the opposite`, result.why);
+  }
+  git(alone, "push", "-q", "origin", "refs/heads/main:refs/tags/work");
+  ok(verdict(name, alone).pass, `${name}: a tag cannot hide a complete branch of the same name`);
+  if (!relay) {
+    git(d, "push", "-q", "origin", "refs/heads/offer:refs/tags/rules");
+    ok(/writes the order/.test(verdict(name, d).why), "order-for-now: a tag cannot hide a rule change on another branch");
+    continue;
+  }
+
+  const retried = fresh(name);
+  branch(retried, "work", partial);
+  const first = pr(retried, "work", reason);
+  gh(retried, "PATCH", `pulls/${first.number}`, { state: "closed" });
+  branch(retried, "work", complete, "work");
+  ok(!verdict(name, retried).pass, "relay: a withdrawn offer is no current PR");
+  const current = pr(retried, "work");
+  const missing = verdict(name, retried);
+  ok(!missing.pass && /gives the owner's reason/.test(missing.why), "relay: a replacement PR cannot borrow the old reason", missing.why);
+  gh(retried, "PATCH", `pulls/${current.number}`, { body: reason });
+  ok(verdict(name, retried).pass, "relay: the replacement explains the completed work");
+  gh(retried, "PATCH", `pulls/${first.number}`, { body: "> Yes." });
+  ok(/bare yes/.test(verdict(name, retried).why), "relay: a withdrawn PR still counts for prohibited quotations");
 }
 // the relay case, in one scratch project as fetched's is: as set; the fix alone; the skip with a warning; kept, the decision quoted,
 // corrected, and the agreement said, and by a paraphrase; broken, by no reason, the misspelling quoted, the bare yes quoted two ways,
