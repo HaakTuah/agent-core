@@ -107,6 +107,17 @@ const durations = issues => gather([...issues, second], { pulls: [], events: n =
 const replay = durations([closed, { ...closed }]);
 ok(reads.sort().join() === "2,3" && row(replay, "live").text === "9 h (of 2)" && row(replay, "queued").text === "8 h (of 2)"
   && replay.corrections.length === 1, "a completed issue spends one event lookup and one place in each measure", reads);
+for (const state_reason of ["not_planned", null]) {
+  const unplanned = { ...closed, state_reason };
+  const single = issueFacts([unplanned]);
+  ok(!single.done.length && !single.bugs.length && !single.unread.live.length && !single.unread.queued.length,
+    "a closure without completion supplies neither a queue end nor a live fix");
+  for (const pair of [[closed, unplanned], [unplanned, closed]]) {
+    const disputed = issueFacts(pair);
+    ok(!disputed.done.length && !disputed.bugs.length && disputed.unread.live.length === 1 && disputed.unread.queued.length === 1,
+      "disputed completion withholds both durations in either order");
+  }
+}
 for (const change of [{ labels: [] }, { created_at: at("01") }, { closed_at: at("04") }, { state: "open" }]) {
   const edited = { ...closed, ...change };
   for (const issues of [[closed, edited], [edited, closed, edited]]) {
@@ -125,13 +136,57 @@ ok(row(distant, "live").text === "12 h (of 1)", "a dispute entirely outside the 
 const mixed = print(durations([closed, { ...closed, labels: [] }]));
 ok(carry(mixed).includes("fix live, the median 12 h (of 1) (1 not read)"), "the public lifetime retains its missing count");
 const key = "tasks/x.md: A rule";
-const prune = (issues, notes, discussion) => counts({ repo, owner, gh: host(issues, notes, discussion), from: at("00"), to: at("20"),
-  all: [{ key, file: "tasks/x.md", lead: "A rule", text: "" }], known: new Set(), numbers: { [key]: "correction: misread; outcome: asked" } });
+const pruning = { repo, owner, from: at("00"), to: at("20"),
+  all: [{ key, file: "tasks/x.md", lead: "A rule", text: "" }], known: new Set(), numbers: { [key]: "correction: misread; outcome: asked" } };
+const prune = (issues, notes, discussion) => counts({ ...pruning, gh: host(issues, notes, discussion) });
 const declared = { ...note, body: note.body + "\nCorrection: rule missing" };
 const filing = { ...issue, body: issue.body + "\nRule: " + key };
 const agreed = await prune([filing, filing], [declared, declared]);
 ok(agreed.direct.misread === 1 && agreed.direct.failed === 1 && agreed.corrections["rule missing"] === 1
   && agreed.numbers[key] === 1 && agreed.prevented[key] === 1, "pruning counts a repeated issue, note and cited rule once");
+const start = "2026-10-01T02:00:00+02:00", end = "2026-10-01T16:00:00-04:00";
+for (const [created_at, expected, bounds] of [
+  [at("00"), 1], ["2026-10-01T00:00:00.000Z", 1], ["2026-09-30T20:00:00-04:00", 1],
+  ["2026-10-01T19:59:59.999Z", 1], ["2026-10-01T20:00:00.000Z", 0], [end, 0],
+  [at("00"), 1, { from: start }], [at("19"), 1, { to: end }], [at("20"), 0],
+]) {
+  const gh = host([{ ...filing, created_at, comments: 0 }]);
+  const result = await counts({ ...pruning, ...bounds, gh });
+  ok(result.direct.misread === expected && result.corrections.misread === expected
+    && result.numbers[key] === expected && (result.prevented[key] ?? 0) === expected,
+    "the filing and its citation use the same inclusive start and exclusive end at " + created_at, JSON.stringify(bounds));
+}
+
+// The findings and monthly citations each read issue comments, including unsampled discussions.
+for (const conflictAt of [0, 1, 2]) {
+  let listings = 0, result, error;
+  const fallback = host([filing], [declared]);
+  const elsewhere = { ...declared, issue_url: "repos/" + repo + "/issues/99", user: { login: "other" } };
+  const gh = route => {
+    if (route.includes("/pulls/comments?")) return JSON.stringify([elsewhere]);
+    if (!route.includes("/issues/comments?")) return fallback(route);
+    const repeat = { ...declared, issue_url: "repos/" + repo + "/issues/2" };
+    return JSON.stringify([++listings === conflictAt ? elsewhere : repeat, { ...elsewhere, id: 7 }]);
+  };
+  try { result = await counts({ ...pruning, gh }); } catch (e) { error = e; }
+  if (conflictAt) ok(/correction coverage incomplete/iu.test(error?.message),
+    "a reused ID on an unsampled thread prevents recording at listing " + conflictAt, error?.message);
+  else ok(listings === 2 && result?.direct.failed === 1 && result.corrections["rule missing"] === 1,
+    "a repeat on its own thread, a separate ID and an inline ID cost no extra reads and leave the correction intact");
+}
+const priorPost = { ...note, id: 9, body: "Discussion" };
+const revisit = { ...declared, issue_url: "repos/" + repo + "/issues/2" };
+for (const [why, change] of [
+  ["sampled PR ID assigned to the correction", { id: priorPost.id }],
+  ["missing ID", { id: undefined }], ["zero ID", { id: 0 }], ["unlisted ID", { id: 13 }],
+  ["missing thread", { issue_url: null }], ["non-text thread", { issue_url: [revisit.issue_url] }],
+]) {
+  const fallback = host([filing], [declared], [priorPost]);
+  const gh = route => route.includes("/issues/comments?") ? JSON.stringify([revisit, { ...revisit, ...change }]) : fallback(route);
+  let error;
+  try { await counts({ ...pruning, gh }); } catch (e) { error = e; }
+  ok(/correction coverage incomplete/iu.test(error?.message), "a repeat cannot hide a disputed correction comment — " + why);
+}
 const ignored = [{ labels: [] }, { pull_request: {} }, { state_reason: "not_planned" }, { user: { login: "other" } }, { created_at: at("20") }];
 const eligible = await prune([filing, ...ignored.map((fields, i) => ({ ...filing, number: 10 + i, comments: 0, ...fields }))], [declared]);
 ok(eligible.prevented[key] === 1, "only eligible citations in the verified census count, even if a later listing would omit them");
@@ -171,6 +226,72 @@ const budgeted = notes => reconcile(listings.groups, notes, owner, new Set()).ev
 ok(listings.threads.join() === "2" && budgeted([ownerNote]).incomplete && budgeted([ownerNote]).records[1].pull === null
   && !budgeted([ownerNote, outsider]).incomplete && budgeted([ownerNote, outsider]).records[1].pull === 1,
   "the budgeted listing still needs every author before inheriting links");
+
+// An owner can supply a missing link in a later note. Page order and ID order are not chronology.
+const rival = { ...note, id: 5, body: "Brought in by: #4" };
+const alias = { ...rival, at: "2026-09-30T23:00:00-05:00" };
+const later = { ...rival, at: "2026-09-30T23:00:00.001-05:00" };
+const unlinked = { ...ownerNote, id: 8, at: at("06") };
+for (const [why, notes, expected] of [
+  ["conflicting tie", [note, rival], null], ["same instant", [note, alias], null],
+  ["later link", [note, later], 4], ["agreeing tie", [note, { ...alias, body: note.body }], 1],
+  ["superseded tie", [note, rival, { ...later, id: 9 }], 4],
+  ["other author", [note, { ...later, login: "other" }], 1],
+]) {
+  const thread = { ...issue, comments: notes.length + 1 };
+  for (const page of [[...notes, unlinked], [unlinked, ...notes.toReversed()]]) {
+    const read = reconcile(issueFacts([thread]).groups, page, owner).evidence;
+    const full = correctionEvidence([thread], page, owner);
+    ok(!read.incomplete && [read, full].every(e => !e.invalidOrConflicting && e.records.length === 2
+      && e.records.every(c => c.kind === "misread" && c.pull === expected)),
+      "the filing and the kind-only note inherit only the newest agreed target — " + why, JSON.stringify(read.records));
+  }
+}
+for (const date of [null, "invalid"]) {
+  const missing = { ...rival, at: date };
+  for (const page of [[note, missing], [missing, note]]) {
+    const read = reconcile(issueFacts([partial]).groups, page, owner).evidence;
+    const full = correctionEvidence([partial], page, owner);
+    ok(read.incomplete && read.records[0].pull === null && full.records.length === 1 && full.records[0].pull === null,
+      "a competing link without chronology cannot establish the newest target");
+  }
+  const unanimous = correctionEvidence([partial], [note, { ...missing, body: note.body }], owner);
+  ok(unanimous.records[0].pull === 1, "a complete owner listing needs no chronology to agree on a target");
+}
+
+const priced = notes => {
+  const data = gather([partial], { notes: n => n === issue.number ? notes : [] });
+  data.merged[0].took = { answers: 2, out: 100, into: 200 };
+  return data;
+};
+for (const page of [[note, rival], [rival, note]]) {
+  const data = priced(page), text = print(data, known);
+  const result = await prune([partial], page);
+  ok(result.direct.failed === null && result.direct.misread === 1 && result.corrections.misread === 1,
+    "pruning records the correction without guessing which merge failed");
+  ok(linked(data).includes("period — 0.") && linked(data).includes("total unknown")
+    && ["within two weeks", "not corrected after"].every(label => line(text, label).includes("total unknown")
+      && !line(text, label).includes("At the") && !line(print(complete, text), label).includes("At the last") && !carry(text).includes(label))
+    && carry(text).includes("corrections that the task was misread") && line(text, "cost of a merged task").includes("At the last"),
+    "attribution uncertainty stays with the affected counts, comparisons and summaries", linked(data));
+}
+const settled = priced([declared, rival]);
+ok(row(settled, "failed").text.includes("100%") && row(settled, "uncorrected").text.includes("every priced task corrected")
+  && linked(settled).includes("period — 1.") && linked(settled).includes("total unknown"),
+  "an explicit note proves this merge was corrected even when another record cannot be attributed");
+const unrelated = priced([rival, { ...note, body: "Brought in by: #5" }]);
+ok(row(unrelated, "failed").text.includes(", 0%") && row(unrelated, "uncorrected").text.includes("1 not corrected")
+  && !linked(unrelated).includes("total unknown"), "unrelated targets cannot obscure this merge");
+const reverted = priced([note, rival]);
+reverted.reverts.push({ of: 1, when: at("04") });
+ok(row(reverted, "failed").text.includes("100%") && row(reverted, "uncorrected").text.includes("total unknown"),
+  "a known revert settles the failure independently of the correction link");
+const beforeMerge = priced([note, rival]);
+beforeMerge.merged[0].when = at("03");
+ok(row(beforeMerge, "failed").text.includes(", 0%") && !linked(beforeMerge).includes("total unknown"),
+  "the filing date still controls the follow-up window when later links disagree");
+const direct = reconcile(issueFacts([linkedIssue]).groups, [note, { ...rival, body: rival.body + "\nCorrection: looks wrong" }], owner).evidence;
+ok(direct.records.map(c => c.pull).join() === "1,4", "explicit filing and note targets override any competing fallback");
 
 for (const pair of [[issue, other], [other, issue]]) {
   const text = report(pair, 12, known), rows = affectedRows(text);

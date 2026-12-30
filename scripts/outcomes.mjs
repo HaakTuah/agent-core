@@ -14,6 +14,7 @@
 // covers the two months to 15 November 2026, with corrections found by reading history.
 import { broughtBy } from "./review-record.mjs";
 import { seen } from "./guards.mjs";
+import { timeOf } from "./moment.mjs";
 import { standing } from "./shape.mjs";
 import { isCode } from "./shape-readers.mjs";
 
@@ -43,11 +44,21 @@ export function labelled(issue, ...names) {
 }
 
 // A malformed label may hide a bug without changing a declared kind or link.
-function filing(issue, pull) {
+function filing(issue, link) {
   const declared = kindOf(issue.body), bug = labelled(issue, "bug");
-  const record = { at: issue.created_at, pull, kind: declared ?? (bug ? "does not work" : null) };
+  const record = { at: issue.created_at, ...link, kind: declared ?? (bug ? "does not work" : null) };
   if (!declared && bug === null) record.unknownKind = true;
   return record;
+}
+
+// An undated link could be newer than every dated one. Keep the possible targets
+// when they disagree so unrelated merges can still be measured.
+function inheritedLink(notes) {
+  const links = notes.filter(c => c.pull !== null).map(c => ({ at: timeOf(c.at), pull: c.pull }));
+  const newest = links.reduce((t, c) => Math.max(t, c.at ?? -Infinity), -Infinity);
+  const possible = links.filter(c => c.at === null || c.at === newest).map(c => c.pull);
+  const targets = [...new Set(possible)];
+  return targets.length > 1 ? { pull: null, possiblePulls: targets.sort((a, b) => a - b) } : { pull: targets[0] ?? null };
 }
 
 // Each owner's issue and each owner note declaring a kind counts separately. Only on
@@ -56,13 +67,13 @@ export function corrections(issues, comments, owner, infer = true) {
   const out = [];
   for (const i of issues) {
     if (!labelled(i, LABEL) || i.pull_request) continue;
-    const notes = comments.filter(c => c.issue === i.number && same(c.login, owner));
-    const filed = same(i.user?.login, owner);
-    const pull = (filed ? broughtBy(i.body) : null) ?? (infer ? notes.map(c => broughtBy(c.body)).filter(n => n !== null).at(-1) : null) ?? null;
-    if (filed) out.push(filing(i, pull));
-    for (const c of notes) {
-      const kind = kindOf(c.body);
-      if (kind) out.push({ at: c.at, pull: broughtBy(c.body) ?? (infer ? pull : null), kind });
+    const notes = comments.filter(c => c.issue === i.number && same(c.login, owner))
+      .map(c => ({ at: c.at, pull: broughtBy(c.body), kind: kindOf(c.body) }));
+    const filed = same(i.user?.login, owner), explicit = filed ? broughtBy(i.body) : null;
+    const link = infer && explicit === null ? inheritedLink(notes) : { pull: explicit };
+    if (filed) out.push(filing(i, link));
+    for (const { at, pull, kind } of notes) {
+      if (kind) out.push({ at, ...(infer && pull === null ? link : { pull }), kind });
     }
   }
   return out;
@@ -117,8 +128,10 @@ function perTen(d, w, kinds) {
   return { n: c, text: `${counted(c)} of ${t} merged, ${t ? Math.round((1000 * c) / t) / 100 : "none"} for every ten` };
 }
 const spanOf = v => ({ n: v.length, text: v.length ? `${hours(median(v))} (of ${v.length})` : "none" });
+const disputedLink = "correction link disputed, total unknown";
 function failed(d, w) {
-  return rate(tasks(d, w).map(p => {
+  let disputed = false;
+  const results = tasks(d, w).map(p => {
     const after = x => ms(x) >= ms(p.when) && ms(x) - ms(p.when) <= DAYS * 24 * HOUR;
     if (d.corrections.some(c => c.pull === p.number && after(c.at))) return true;
     const hit = v => v.of === p.number && after(v.when);
@@ -131,14 +144,22 @@ function failed(d, w) {
         if (r.versions.some(hit)) result = null;
       }
     }
+    if (d.corrections.some(c => c.possiblePulls?.includes(p.number) && after(c.at))) {
+      disputed = true;
+      return null;
+    }
     return result;
-  }));
+  });
+  const got = rate(results);
+  return disputed ? { n: null, text: `${counted(got.n)} observed, ${disputedLink}` } : got;
 }
 function cost(d, w, uncorrected = false) {
   const t = tasks(d, w), p = t.filter(x => x.took);
   if (!p.length) return { n: 0, text: `none priced, of ${t.length}` };
   const sum = k => p.reduce((s, x) => s + x.took[k], 0);
-  const n = uncorrected ? p.filter(x => !d.corrections.some(c => c.pull === x.number)).length : p.length;
+  const remaining = uncorrected ? p.filter(x => !d.corrections.some(c => c.pull === x.number)) : p;
+  if (uncorrected && remaining.some(x => d.corrections.some(c => c.possiblePulls?.includes(x.number)))) return { n: null, text: disputedLink };
+  const n = remaining.length;
   return { n, text: n ? `${big(sum("answers") / n)} answers, ${big(sum("out") / n)} output tokens (of ${p.length} priced${uncorrected ? `, ${n} not corrected` : ""})` : `none, every priced task corrected` };
 }
 function commitSample(d, w) {

@@ -106,14 +106,17 @@ export function mergedIn(repo, from, to, gh = ghApi) {
 export const after = month => { const [y, m] = month.split("-").map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`; };
 
 // What is read for `month` ("YYYY-MM"): [{ role, text }], with how many descriptions and comments were read.
-export function texts(repo, month, gh = ghApi) {
+export function texts(repo, month, gh = ghApi, checkIssueComment) {
   const from = `${month}-01T00:00:00Z`, to = `${after(month)}-01T00:00:00Z`, items = [];
   const since = sinceIncluding(Date.parse(from));
   const pulls = mergedIn(repo, from, to, gh).filter(p => WRITING.has(p.author_association));
   for (const p of pulls) items.push({ role: "builder", text: p.body ?? "" });
   let comments = 0;
-  const inMonth = c => c.created_at >= from && c.created_at < to ? c : null;
   for (const route of ["issues/comments", "pulls/comments"]) {
+    const inMonth = c => {
+      if (route === "issues/comments") checkIssueComment?.(c.id, c.issue_url);
+      return c.created_at >= from && c.created_at < to ? c : null;
+    };
     for (const c of pagesOf(`repos/${repo}/${route}?since=${since}&sort=created&direction=asc`, gh, inMonth)) {
       // (Codex's findings are its comments on a pull request's lines; its receipts and summaries cite nothing)
       const role = codexs(c) ? (route === "pulls/comments" ? "reviewer" : null) : WRITING.has(c.author_association) ? roleOf(c.body) : null;

@@ -43,7 +43,7 @@ export function noteIndex() {
     if (threads.has(number) && threads.get(number) !== issue) shared.add(number);
     threads.set(number, issue);
   }
-  return { add, shared };
+  return { add, shared, issueOf: number => threads.get(number) };
 }
 
 // Withhold disputed copies before selecting authors or inferring links.

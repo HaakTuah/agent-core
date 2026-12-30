@@ -73,11 +73,10 @@ function pullList(repo, from, gh) {
   return { pulls, pullGap: true };
 }
 
-export function read(repo, from, to, owner = repo.split("/")[0], ghRaw = ghApi, budget = undefined) {
+export function read(repo, from, to, owner = repo.split("/")[0], ghRaw = ghApi, budget = undefined, index = noteIndex()) {
   const gh = spending(ghRaw, budget);
   const { pulls, pullGap } = pullList(repo, from, gh);
   const issues = pagesOf(`repos/${repo}/issues?state=all&since=${sinceIncluding(from)}`, gh, row => row ?? {});
-  const index = noteIndex();
   const notes = n => pagesOf(`repos/${repo}/issues/${n}/comments`, gh, c => {
     index.add(n, c?.id);
     return { issue: n, id: c?.id, at: c?.created_at, created_at: c?.created_at, updated_at: c?.updated_at, login: c?.user?.login, user: c?.user, body: c?.body ?? "" };

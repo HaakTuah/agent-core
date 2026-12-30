@@ -3,6 +3,7 @@
 // citations, picks, bugs and corrections of the span since the last pruning. pruning.mjs, beside this file, says what each is for and exports the names it exported before the split.
 import fs from "node:fs";
 import path from "node:path";
+import { noteIndex } from "./outcome-issues.mjs";
 import { KINDS, NUMBER } from "./outcomes.mjs";
 import { sinceIncluding, timeOf } from "./moment.mjs";
 import { DIRECT } from "./pruning-record.mjs";
@@ -77,7 +78,7 @@ export const holdersAt = async root => (await import("./holders.mjs")).holders(r
 // Each rule's findings from `from` on: `findings`, a Map ruleOf-key -> the merged pull requests whose reviews name it on
 // a line "Rule:" (review-record.mjs); `inline`, the inline comments read for it; and `merged`, those pull requests.
 // Offer owner posts to the check counter before filtering for merges. No second pass over the host.
-export async function findingsOf({ repo, from, to, owner, gh, directReview }) {
+export async function findingsOf({ repo, from, to, owner, gh, directReview, checkIssueComment }) {
   const { pagesOf } = await import("./labels.mjs"), { mergedIn } = await import("./cited.mjs"), { codexFind, rulesNamed } = await import("./review-record.mjs");
   // A finding belongs to the merge, but its review can predate the span. Inline check costs
   // still need the whole span, including comments on unmerged PRs. GitHub's since is exclusive.
@@ -93,6 +94,7 @@ export async function findingsOf({ repo, from, to, owner, gh, directReview }) {
   const pulls = new Set(merged.map(m => m.number)), out = new Map();
   const userOf = c => ({ login: c.user?.login, type: c.user?.type });
   const issueComments = pagesOf(route("issues/comments"), gh, c => {
+    checkIssueComment?.(c?.id, c?.issue_url);
     const issue = numberOf(c?.issue_url);
     const ours = typeof c?.user?.login === "string" && c.user.login.toLowerCase() === owner.toLowerCase();
     if (ours && owner) directReview?.(issue, c);
@@ -141,8 +143,18 @@ export async function questionsOf({ from, to, owner, filings, all, files, merged
 
 // Whether an issue was filed from `from` to `to` by the owner's account `owner`, no pull request and not closed as not
 // planned (floor rule 4; as check-cost.mjs's wronglyOf reads them).
-const ownIn = ({ from, to, owner }) => x => x.created_at >= from && x.created_at < to && !x.pull_request && x.state_reason !== "not_planned"
-  && String(x.user?.login ?? "").toLowerCase() === owner.toLowerCase();
+function ownIn({ from, to, owner }) {
+  const span = bounds(from, to);
+  return x => within(span, x.created_at) && !x.pull_request && x.state_reason !== "not_planned"
+    && String(x.user?.login ?? "").toLowerCase() === owner.toLowerCase();
+}
+
+// Different spellings of a boundary instant must put a filing and its citation in the same span.
+const bounds = (from, to) => ({ from: Date.parse(from), to: Date.parse(to) });
+function within({ from, to }, value) {
+  const at = timeOf(value);
+  return at !== null && at >= from && at < to;
+}
 
 // For each path of `files`, the numbers of the bugs `filed` that name it in their title or text.
 const bugsNaming = (filed, files) => Object.fromEntries(files.map(f => [f, filed.filter(b => `${b.title ?? ""}\n${b.body ?? ""}`.includes(f)).map(b => b.number)]));
@@ -152,15 +164,24 @@ const bugsNaming = (filed, files) => Object.fromEntries(files.map(f => [f, filed
 // for its five minutes, and a reading it cuts short would count what it left unread as none; a pruning runs once in
 // two months, in a session.
 async function outcomesOf({ repo, from, to, owner, gh }) {
-  const { read } = await import("./outcomes-read.mjs"), w = { from: Date.parse(from), to: Date.parse(to) };
-  const data = read(repo, w.from, w.to, owner, gh, { calls: Infinity, ms: Infinity });
-  const inSpan = data.correctionEvidence.records.filter(c => Date.parse(c.at) >= w.from && Date.parse(c.at) < w.to);
+  const { read } = await import("./outcomes-read.mjs"), w = bounds(from, to), index = noteIndex();
+  const data = read(repo, w.from, w.to, owner, gh, { calls: Infinity, ms: Infinity }, index);
+  const inSpan = data.correctionEvidence.records.filter(c => within(w, c.at));
   if (data.correctionEvidence.incomplete || inSpan.some(c => c.unknownKind)) throw new Error("Correction coverage incomplete. Retry with a complete issue and comment listing before recording the span");
   data.corrections = data.correctionEvidence.records;
   const corrections = Object.fromEntries(KINDS.map(k => [k, inSpan.filter(c => c.kind === k).length]));
   // Pruning needs the raw count of misreads, independent of the rate's merge denominator.
   const direct = Object.fromEntries(DIRECT.map(m => [m.key, m.key === "misread" ? corrections.misread : m.of(data, w).n]));
-  return { heads: data.heads, direct, corrections, filings: data.filings };
+  // Later repository listings include unsampled threads. Check before author and month filters.
+  const verified = new Set(data.filings.map(i => i.number));
+  function checkIssueComment(id, url) {
+    const prior = index.issueOf(id);
+    const issue = typeof url === "string" ? Number(/(?:^|\/)issues\/([1-9]\d*)$/u.exec(url)?.[1]) : null;
+    if (issue !== prior && (verified.has(prior) || verified.has(issue))) {
+      throw new Error("Correction coverage incomplete. Retry with consistent comment identities");
+    }
+  }
+  return { heads: data.heads, direct, corrections, filings: data.filings, checkIssueComment };
 }
 
 // The steps that failed on a pull request from `from` to `to`, each "<workflow>#<step's name>": { step: count }, read
@@ -244,11 +265,11 @@ function tally(r, fired, id, run, x) {
 }
 
 // Each rule's citations from `from`'s month to `to`'s (cited.mjs): { key: count }.
-async function citedOf({ repo, from, to, gh, all }) {
+async function citedOf({ repo, from, to, gh, all, checkIssueComment }) {
   const { texts, count, matchers, after } = await import("./cited.mjs");
   const out = {}, m = matchers(all);
   for (let month = from.slice(0, 7); month <= to.slice(0, 7); month = after(month)) {
-    for (const [, s] of count(texts(repo, month, gh).items, m)) for (const [k, x] of s.by) out[k] = (out[k] ?? 0) + x;
+    for (const [, s] of count(texts(repo, month, gh, checkIssueComment).items, m)) for (const [k, x] of s.by) out[k] = (out[k] ?? 0) + x;
   }
   return out;
 }
@@ -260,10 +281,10 @@ async function citedOf({ repo, from, to, gh, all }) {
 export async function counts({ repo, from, to, owner, gh, all, numbers, stepsOfRule, known, steps = {}, files = [], root = ROOT, requireTotals }) {
   const span = { repo, from, to, owner, gh }, { ruleOf } = await import("./review-record.mjs"), cost = await import("./check-cost.mjs"), { pagesOf } = await import("./labels.mjs");
   const { fired, ran, fireRevisions, unreadFires } = runsRead({ ...span, known, steps, requireTotals });
-  const { checkFindings } = await import("./check-findings.mjs"), { direct, corrections, heads, filings } = await outcomesOf(span);
+  const { checkFindings } = await import("./check-findings.mjs"), { direct, corrections, heads, filings, checkIssueComment } = await outcomesOf(span);
   const posted = checkFindings({ ...span, heads, steps, root });
-  const { findings, inline, merged } = await findingsOf({ ...span, directReview: posted.read });
-  const cited = await citedOf({ ...span, all });
+  const { findings, inline, merged } = await findingsOf({ ...span, directReview: posted.read, checkIssueComment });
+  const cited = await citedOf({ ...span, all, checkIssueComment });
   const bugs = pagesOf(`repos/${repo}/issues?labels=bug&state=all&since=${sinceIncluding(Date.parse(from))}`, gh);
   const unreadInline = new Set();
   const weak = cost.weakOf(inline, { ...span, steps, known, posted: posted.locations, unreadInline, fireRevisions });

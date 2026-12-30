@@ -248,9 +248,13 @@ function declarationsLine(merges, role, label) {
 }
 
 function correctionLine(correctionRead, when, to) {
-  const linked = (correctionRead.observed ?? correctionRead.records).filter(c => timeOf(c.at) > when.get(c.pull) && timeOf(c.at) < to);
+  const records = correctionRead.observed ?? correctionRead.records;
+  const after = (c, pull) => timeOf(c.at) > when.get(pull) && timeOf(c.at) < to;
+  const linked = records.filter(c => after(c, c.pull));
   const corrected = linked.filter(c => c.kind);
-  const gap = correctionRead.incomplete ? " Correction coverage incomplete, total unknown." : linked.some(c => c.unknownKind) ? " Correction kind unread, total unknown." : "";
+  const disputed = records.some(c => (c.kind || c.unknownKind) && c.possiblePulls?.some(pull => after(c, pull)));
+  const gap = correctionRead.incomplete ? " Correction coverage incomplete, total unknown."
+    : disputed ? " Correction link disputed, total unknown." : linked.some(c => c.unknownKind) ? " Correction kind unread, total unknown." : "";
   return `  - Linked post-merge correction records through the period — ${corrected.length}. Correction threads with invalid IDs or conflicting versions among the records read — ${correctionRead.invalidOrConflicting}.${gap}`;
 }
 
