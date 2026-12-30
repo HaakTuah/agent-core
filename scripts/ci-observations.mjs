@@ -2,8 +2,8 @@
 // Supply one REST response or an array of pages from /repos/{owner}/{repo}/actions/runs/{run_id}/jobs?filter=all.
 // filter=all includes earlier attempts. Combine pages from selected runs to retain failed or superseded runs.
 // In PR mode, GitHub's explicit workflow-run associations select the runs. No mode can attest whole-PR coverage.
-// Wall span runs from the earliest observed job start to the latest end and includes gaps. Job seconds add intervals,
-// including intervals that overlap. Neither describes billable time, queue time, or workflow start and finish.
+// Wall span runs from the earliest observed job start to the latest end and includes gaps. Row seconds sum timed
+// IDs. Job seconds exclude carried successes and stay unknown where retries are ambiguous. Neither measures billing.
 //
 //   node scripts/ci-observations.mjs <owner/repo> <pr> < jobs.json
 //   node scripts/ci-observations.mjs <owner/repo> <pr> --runs <run-id> [<run-id> ...]
@@ -27,7 +27,8 @@ function factsOf(job) {
   const conclusion = job.status === "completed" && typeof job.conclusion === "string"
     && /^[a-z_]{1,32}$/u.test(job.conclusion) ? job.conclusion : null;
   const time = conclusion && conclusion !== "skipped";
-  return [job.run_id, job.run_attempt, conclusion, time ? timeOf(job.started_at) : null, time ? timeOf(job.completed_at) : null];
+  return [job.run_id, job.run_attempt, conclusion, time ? timeOf(job.started_at) : null, time ? timeOf(job.completed_at) : null,
+    conclusion === "success" ? timeOf(job.created_at) : null, conclusion === "success" && aCommit(job.head_sha) ? job.head_sha : null];
 }
 
 const newRun = (metadata = null) => ({ metadata, attempts: new Map(), totals: new Set(),
@@ -65,6 +66,36 @@ function readJobs(rows, id, run, jobs) {
   return duplicate;
 }
 
+// A new job ID can carry an old success (#3474). Require an earlier execution on this head
+// and completion before the new ID was created. A matching interval alone proves nothing.
+function markRetries(run) {
+  const earlier = new Map();
+  for (const [attempt, records] of ordered(run.attempts)) {
+    for (const [id, record] of records) {
+      const [, , conclusion, start, end, created, head] = record.facts;
+      if (record.conflicting || conclusion !== "success" || start === null || end === null || end < start) continue;
+      const key = `${start}/${end}`, prior = earlier.get(key);
+      if (prior?.attempt < attempt || created !== null && created > start) {
+        record.originals = originals(prior, record.facts, run);
+        record.ambiguous = !record.originals;
+      } else {
+        if (!prior) earlier.set(key, { attempt, ids: [] });
+        if (head) earlier.get(key).ids.push(id);
+      }
+    }
+  }
+}
+
+function originals(prior, [, attempt, , , end, created, head], run) {
+  if (created !== null && created > end && head && run.heads.size === 1 && prior?.attempt < attempt && prior.ids.length)
+    return prior.ids;
+}
+
+// The step reader needs all parallel candidates to verify the step results themselves.
+export function retryIntervals(rows) {
+  return readPages([{ page: { jobs: rows } }], []).jobs;
+}
+
 function readPages(pages, selection) {
   const runs = new Map([...selection].map(([id, metadata]) => [id, newRun(metadata)])), jobs = new Map();
   let unreadablePages = 0;
@@ -82,34 +113,48 @@ function readPages(pages, selection) {
     const duplicate = readJobs(rows, id, run, jobs);
     if (inconsistent || selected !== undefined && duplicate) run.inconsistentPages++;
   }
+  for (const run of runs.values()) markRetries(run);
   return { runs, jobs, unreadablePages };
 }
 
-function summary(jobs, pagesComplete) {
+function totalsOf(jobs) {
   const conclusions = new Map();
   let timedJobs = 0, skippedJobs = 0, untimedJobs = 0, conflictingJobs = 0;
-  let first = Infinity, last = -Infinity, duration = 0n;
-  for (const { facts: [, , conclusion, start, end], conflicting } of jobs.values()) {
+  let first = Infinity, last = -Infinity, duration = 0n, copied = 0n, copiedJobs = 0, ambiguousJobs = 0;
+  for (const { facts: [, , conclusion, start, end], conflicting, originals, ambiguous } of jobs.values()) {
     if (conflicting) {
       conflictingJobs++;
       continue;
     }
     if (conclusion) conclusions.set(conclusion, (conclusions.get(conclusion) ?? 0) + 1);
-    if (conclusion === "skipped") skippedJobs++;
+    if (originals) {
+      copiedJobs++;
+      copied += BigInt(end - start);
+    } else if (conclusion === "skipped") skippedJobs++;
     else if (start === null || end === null || end < start) untimedJobs++;
     else {
       timedJobs++;
+      if (ambiguous) ambiguousJobs++;
       duration += BigInt(end - start);
       first = Math.min(first, start);
       last = Math.max(last, end);
     }
   }
-  const complete = pagesComplete && untimedJobs === 0 && conflictingJobs === 0;
+  return { first, last, duration, copied, conclusions,
+    counts: { timedJobs, skippedJobs, untimedJobs, conflictingJobs, copiedJobs, ambiguousJobs } };
+}
+
+function summary(jobs, pagesComplete) {
+  const { counts, first, last, duration, copied, conclusions } = totalsOf(jobs);
+  const { timedJobs, skippedJobs, untimedJobs, conflictingJobs, copiedJobs, ambiguousJobs } = counts;
+  const complete = pagesComplete && untimedJobs === 0 && conflictingJobs === 0 && ambiguousJobs === 0;
+  const measured = timedJobs || copiedJobs || complete && skippedJobs;
   return {
     snapshotCoverage: complete ? "complete" : "partial",
-    observedJobSeconds: timedJobs || (complete && skippedJobs) ? Number(duration) / 1000 : null,
+    observedRowSeconds: measured ? Number(duration + copied) / 1000 : null,
+    observedJobSeconds: measured && !ambiguousJobs ? Number(duration) / 1000 : null,
     observedWallSpanSeconds: timedJobs ? (last - first) / 1000 : null,
-    timedJobs, skippedJobs, untimedJobs, conflictingJobs,
+    ...counts,
     conclusions: Object.fromEntries([...conclusions.keys()].sort().map(key => [key, conclusions.get(key)])),
   };
 }

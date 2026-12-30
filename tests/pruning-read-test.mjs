@@ -269,4 +269,25 @@ runsRead({ repo: "a/b", from: atStart, to: atEnd, known: new Set([id("B")]), ste
 ok(calls.length === 3 && calls[2].options.input === `${heads[1]}\n${heads[1]}:${workflow}\n${heads[4]}\n${heads[4]}:${workflow}\n`
   && jobsRead.length === 1 && jobsRead[0] === 2,
   "an out-of-span run does not consume the local PR workflow budget or fetch jobs");
+// A copied successful step must not weight the median twice (#3474). A retry and an earlier failure still count.
+const timed = (n, attempt, start, end, conclusion = "success") => {
+  const stamp = s => new Date(Date.UTC(2026, 0, 2, 0, 0, s)).toISOString();
+  const interval = { status: "completed", conclusion, started_at: stamp(start), completed_at: stamp(end) };
+  return { ...interval, id: n, run_id: 1, run_attempt: attempt, head_sha: runs[0].head_sha,
+    created_at: stamp(attempt === 1 ? 0 : 20), steps: [{ ...interval, name: "B" }] };
+};
+const copy = timed(3, 2, 0, 10);
+const measured = later => runsRead({ repo: "a/b", from: "2026-01-01", to: "2026-01-04", known: new Set([id("B")]), requireTotals: true,
+  gh: route => JSON.stringify(route.includes("/jobs?")
+    ? { total_count: 4, jobs: [later, timed(1, 1, 0, 10), timed(2, 1, 0, 4, "failure"), timed(4, 2, 20, 26)] }
+    : { total_count: 1, workflow_runs: [{ ...runs[0], run_attempt: 2, conclusion: "success" }] }) });
+const counted = measured(copy);
+ok(counted.fired[id("B")] === 1 && counted.ran[id("B")].seconds.join() === "10,4,6",
+  "only the copied success is left out, even before its original");
+ok(measured(timed(3, 2, 20, 26)).ran[id("B")].seconds.join() === "6,10,4,6", "parallel retries survive");
+for (const changed of [{ created_at: null }, { steps: [{ ...copy.steps[0], name: "C" }] }]) {
+  let error;
+  try { measured({ ...copy, ...changed }); } catch (e) { error = e; }
+  ok(/retry.*--record/iu.test(error?.message), "no recording a doubtful retry as distinct work");
+}
 done("a pruning's step names");

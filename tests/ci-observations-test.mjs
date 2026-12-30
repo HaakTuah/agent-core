@@ -47,6 +47,45 @@ assert.equal(earlierExport.snapshotCoverage, "complete", "the export can agree b
 assert.equal(earlierExport.observedJobSeconds, 17);
 assert.equal(report.runs[0].observedJobSeconds, 22);
 
+// A carried success has a fresh ID created after it finished (#3474). The export alone may lack that evidence.
+const build = job(1, 0, 10, { head_sha: firstHead });
+const checked = job(2, 0, 4, { head_sha: firstHead, conclusion: "failure" });
+const carried = { ...build, id: 3, run_attempt: 2, created_at: at(20) };
+const retried = job(4, 20, 26, { head_sha: firstHead, run_attempt: 2 });
+const retry = (change = {}) => read(page([build, checked, { ...carried, ...change }, retried]));
+const once = retry();
+assert.equal(once.observedJobSeconds, 20);
+assert.equal(once.observedWallSpanSeconds, 26);
+assert.deepEqual(once.conclusions, { success: 3, failure: 1 });
+const [one, two] = once.runs[0].attempts;
+assert.deepEqual([once, ...once.runs, one, two].map(r =>
+  [r.observedRowSeconds, r.observedJobSeconds, r.copiedJobs, r.snapshotCoverage]),
+[[30, 20, 1, "complete"], [30, 20, 1, "complete"], [14, 14, 0, "complete"], [16, 6, 1, "complete"]]);
+assert.equal(two.observedWallSpanSeconds, 6);
+assert.deepEqual(read([page([retried, carried], 4), page([checked, build], 4)]), once);
+assert.deepEqual(read([page([retried, carried], 4), page([checked, build, carried], 4)]), once);
+assert.deepEqual(read(page([build, carried, { ...carried, id: 5, run_attempt: 3 }])).runs[0].attempts
+  .map(r => r.observedJobSeconds), [10, 0, 0], "each subsequent copy adds no time");
+for (const created_at of [undefined, [], "<tag>", "../x", "x".repeat(100), 42, at(10)]) {
+  const uncertain = retry({ created_at });
+  assert.deepEqual([uncertain, uncertain.runs[0], uncertain.runs[0].attempts[1]].map(r =>
+    [r.observedRowSeconds, r.observedJobSeconds, r.ambiguousJobs, r.snapshotCoverage]),
+  [[30, null, 1, "partial"], [30, null, 1, "partial"], [16, null, 1, "partial"]]);
+}
+for (const head_sha of [undefined, "<markup>", correctedHead]) {
+  assert.equal(retry({ head_sha }).copiedJobs, 0);
+  assert.equal(retry({ head_sha }).snapshotCoverage, "partial");
+}
+assert.equal(retry({ completed_at: at(11) }).observedJobSeconds, null, "impossible chronology without a matching success");
+assert.equal(read(page([build, carried, { ...carried, created_at: at(1) }])).conflictingJobs, 1);
+assert.equal(read(page([build, { ...carried, conclusion: "cancelled" }])).observedJobSeconds, 20);
+assert.equal(read(page([checked, { ...checked, id: 5, run_attempt: 2 }])).observedJobSeconds, 8);
+assert.equal(read(page([carried])).snapshotCoverage, "partial");
+assert.equal(read(page([carried])).observedJobSeconds, null);
+assert.equal(retry({ started_at: at(20), completed_at: at(30) }).observedJobSeconds, 30, "a full rerun");
+assert.equal(read(page([build, { ...build, id: 5 }, carried])).observedJobSeconds, 20, "parallel jobs survive");
+assert.equal(read([page([build]), page([{ ...build, run_id: 124, id: 5 }])]).observedJobSeconds, 20);
+
 const pending = job(14, 20, 25, { status: "in_progress", conclusion: null });
 const cancelled = job(15, 50, 50, { conclusion: "cancelled", started_at: null });
 const malformed = job(16, 40, 50, { started_at: "2026-02-30T00:00:00Z" });
@@ -192,6 +231,9 @@ function discover({ pr = pull, list, jobs } = {}, now) {
 
 const draft = run(121, { conclusion: "skipped" });
 const repeated = run(123, { run_attempt: 2, conclusion: "cancelled" });
+const delivered = () => JSON.stringify(page([build, checked, carried, retried]));
+assert.deepEqual(collect([...baseArgs, "123"], delivered).report, once);
+assert.equal(discover({ list: () => JSON.stringify(workflows([repeated])), jobs: delivered }).report.observedJobSeconds, 20);
 const corrected = run(124, { head_sha: correctedHead, conclusion: "success" });
 const running = run(125, { head_sha: correctedHead, status: "in_progress", conclusion: null });
 const missing = run(126, { run_attempt: 2 });

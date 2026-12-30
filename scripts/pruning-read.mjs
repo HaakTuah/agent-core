@@ -11,6 +11,7 @@ import { sinceIncluding, timeOf } from "./moment.mjs";
 import { DIRECT } from "./pruning-record.mjs";
 import { ROOT } from "./rules.mjs";
 import { checkRun, jobsOf, runsOf } from "./pruning-pages.mjs";
+import { retryIntervals } from "./ci-observations.mjs";
 import { dayOf, shallowGap } from "./shallow.mjs";
 import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -226,9 +227,14 @@ function requireFinal(run, row, what) {
 
 function stepsIn(run, gh, repo, requireTotals, jobIds) {
   const jobs = jobsOf(repo, run, gh, requireTotals, jobIds);
+  const intervals = retryIntervals(jobs), byId = new Map(jobs.map(job => [job.id, job]));
   return jobs.flatMap(job => {
     // With no job metadata, only a finished run with final step results supplies evidence.
     if ("status" in job || "conclusion" in job || "completed_at" in job || !job.steps?.length) requireFinal(run, job, "job");
+    const interval = intervals.get(job.id);
+    if (interval?.originals?.some(id => isDeepStrictEqual(job.steps, byId.get(id).steps))) return [];
+    if (interval?.originals || interval?.ambiguous)
+      throw new Error(`run ${run.id} has uncertain retry intervals. Check job creation times and step results before --record`);
     return job.steps ?? [];
   });
 }
