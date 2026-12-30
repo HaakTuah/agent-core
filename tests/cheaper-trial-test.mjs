@@ -489,7 +489,7 @@ for (const [kind, arm] of Object.entries({ ...ARMS, ...REVIEWER_ARM })) {
         ok(disputed.group === null && !disputed.excluded && !stopsWith(disputed) && held(plus(first)),
           "a conflict spanning two lines cannot decide the switch or stop: " + first);
       }
-      for (const first of [claim("Haiku"), haiku + ".\n> " + claim("Opus").replace("\n", "\n> "), haiku + ".\n~~~\n" + claim("Opus") + "\n~~~"]) {
+      for (const first of [claim("Haiku"), haiku + ".\n> " + claim("Opus", "\n> "), haiku + ".\n~~~\n" + claim("Opus") + "\n~~~"]) {
         ok(stopsWith(bugRow(41, first, 1, 0)) && held(plus(first)), "emphasis, quotations and examples preserve a real assignment: " + first);
       }
     }
