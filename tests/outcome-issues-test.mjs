@@ -290,6 +290,30 @@ const beforeMerge = priced([note, rival]);
 beforeMerge.merged[0].when = at("03");
 ok(row(beforeMerge, "failed").text.includes(", 0%") && !linked(beforeMerge).includes("total unknown"),
   "the filing date still controls the follow-up window when later links disagree");
+// A link-only reply can name the merge later without moving the correction itself.
+const oneTask = "2 answers, 100 output tokens (of 1 priced, 1 not corrected)";
+const costLine = text => line(text, "not corrected after");
+for (const [why, secondNote] of [["certain", { ...rival, body: note.body }], ["disputed", rival]]) {
+  const data = priced([note, secondNote]);
+  for (const when of [at("03"), at("05"), at("02"), "2026-09-30T22:00:00.000-04:00"]) {
+    data.merged[0].when = when;
+    ok(row(data, "uncorrected").text === oneTask, why + " link at or before the merge leaves its price intact at " + when);
+  }
+  data.merged[0].when = "2026-10-01T03:59:59.999+02:00";
+  ok(row(data, "uncorrected").text.includes(why === "certain" ? "every priced task corrected" : "total unknown"),
+    "a correction a millisecond later matters for a " + why + " link");
+}
+const prior = { ...other, created_at: at("00"), comments: 0, body: linkedIssue.body };
+const mixedTimes = gather([prior, partial], { notes: n => n === issue.number ? [note, rival] : [] });
+mixedTimes.merged[0].took = beforeMerge.merged[0].took;
+const pricedText = print(beforeMerge, known), disputedText = print(mixedTimes, pricedText);
+ok(costLine(pricedText).includes("At the last") && carry(pricedText).includes(oneTask)
+  && costLine(disputedText).includes("total unknown") && !costLine(disputedText).includes("At the")
+  && !carry(disputedText).includes("not corrected after") && !costLine(print(beforeMerge, disputedText)).includes("At the last"),
+  "an earlier definite correction cannot hide a later dispute or allow a comparison in either direction");
+const fixedCost = records => reader.fixedRows(mixedTimes, window, records).find(r => r.key === "uncorrected").text;
+ok(fixedCost([]) === oneTask && fixedCost([{ at: "2026-10-20T00:00:00Z", pull: 1, kind: "misread" }]).includes("every priced task corrected"),
+  "empty history is valid and a definite later correction counts beyond the two-week failure window");
 const direct = reconcile(issueFacts([linkedIssue]).groups, [note, { ...rival, body: rival.body + "\nCorrection: looks wrong" }], owner).evidence;
 ok(direct.records.map(c => c.pull).join() === "1,4", "explicit filing and note targets override any competing fallback");
 

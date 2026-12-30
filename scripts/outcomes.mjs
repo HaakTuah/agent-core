@@ -157,8 +157,10 @@ function cost(d, w, uncorrected = false) {
   const t = tasks(d, w), p = t.filter(x => x.took);
   if (!p.length) return { n: 0, text: `none priced, of ${t.length}` };
   const sum = k => p.reduce((s, x) => s + x.took[k], 0);
-  const remaining = uncorrected ? p.filter(x => !d.corrections.some(c => c.pull === x.number)) : p;
-  if (uncorrected && remaining.some(x => d.corrections.some(c => c.possiblePulls?.includes(x.number)))) return { n: null, text: disputedLink };
+  // A reply can supply the link later. Use the correction's own time to decide whether it followed the merge.
+  const after = (correction, task) => ms(correction.at) > ms(task.when);
+  const remaining = uncorrected ? p.filter(x => !d.corrections.some(c => c.pull === x.number && after(c, x))) : p;
+  if (uncorrected && remaining.some(x => d.corrections.some(c => c.possiblePulls?.includes(x.number) && after(c, x)))) return { n: null, text: disputedLink };
   const n = remaining.length;
   return { n, text: n ? `${big(sum("answers") / n)} answers, ${big(sum("out") / n)} output tokens (of ${p.length} priced${uncorrected ? `, ${n} not corrected` : ""})` : `none, every priced task corrected` };
 }
