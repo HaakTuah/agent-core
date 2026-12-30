@@ -44,10 +44,34 @@ export function runText(parse, run) {
     if (joined === run) break;
     run = joined;
   }
-  return shellText(parse, run, until, false);
+  const uncertain = [];
+  const text = shellText(parse, run, until, false, uncertain);
+  return text === null ? null : { text, uncertain };
 }
 
-function shellText(parse, text, until, join) {
+// A literal sent to cat alone is data. A shell, pipeline or unknown
+// receiver can interpret the same text. Never execute or expand it.
+function printed(body) {
+  const redirect = body.parent, statement = redirect.parent;
+  return !body.namedChildCount && redirect.namedChildCount === 3 && statement.parent?.type === "program"
+    && statement.childForFieldName("body")?.text === "cat";
+}
+
+// Quoted arguments to a shell can be programs in their own right.
+function argument(node, uncertain) {
+  if (node.type === "comment") return " ";
+  if (node.type === "heredoc_body") {
+    if (!printed(node)) uncertain.push(node.text);
+    return " ";
+  }
+  const word = wordOf(node, s => s);
+  const receiver = node.parent.childForFieldName("name")?.text;
+  if (!word.dynamic && !SHELL.test(receiver)) return word.text;
+  uncertain.push(word.text);
+  return " ";
+}
+
+function shellText(parse, text, until, join, uncertain = []) {
   const remaining = until - performance.now();
   if (remaining <= 0) return null;
   const tree = parse("bash", text, remaining);
@@ -56,16 +80,12 @@ function shellText(parse, text, until, join) {
     if (tree.rootNode.hasError) return null;
     const part = s => join ? s.replace(/\\[\\\n]/gu, m => m === "\\\n" ? "" : m) : s;
     let out = "", at = 0;
-    const types = ["comment", "heredoc_body", join ? "raw_string" : "concatenation"];
+    const types = ["comment", "heredoc_body", "raw_string"];
+    if (!join) types.push("concatenation", "string");
     for (const node of tree.rootNode.descendantsOfType(types)) {
       if (node.startIndex < at) continue;
-      if (node.type === "heredoc_body" && node.namedChildCount) return null;
       out += part(text.slice(at, node.startIndex));
-      if (join) out += node.text;
-      else if (node.type === "concatenation") {
-        const word = wordOf(node, s => s);
-        out += word.dynamic ? node.text : word.text;
-      } else out += " ";
+      out += join ? node.text : argument(node, uncertain);
       at = node.endIndex;
     }
     return out + part(text.slice(at));

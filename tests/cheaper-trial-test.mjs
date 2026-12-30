@@ -5,6 +5,7 @@
 // own and are not made here.
 //
 //   node tests/cheaper-trial-test.mjs
+import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { installed } from "../scripts/packages.mjs";
 import { uncommented, uncommentedRun } from "../scripts/step-commands.mjs";
 import { setOf } from "../scripts/power.mjs";
@@ -186,10 +187,10 @@ function trialRows(comment) {
   return [builderRow(merge, read, prices, () => ({ tests: 1, all: 1 }), () => true), reviewerRow(merge, read, prices, () => true)];
 }
 // Workflows mention the guide in comments and point to a copy by another path.
-function guideTree(command, permissions = "") {
+function guideTree(command, permissions = "", runner = "ubuntu-latest") {
   return tree({
-    ".github/workflows/sample.yml": `# README.md\npermissions: write-all${permissions}\njobs:\n  a:\n    steps:\n      - run: ${command}`,
-    "scripts/count.mjs": "", "scripts/gate.mjs": "", "README.md": "", "package.json": "",
+    ".github/workflows/sample.yml": `# README.md\npermissions: write-all${permissions}\njobs:\n  a:\n    runs-on: ${runner}\n    steps:\n      - run: ${command}`,
+    "scripts/count.mjs": "", "scripts/gate.mjs": "", "README.md": "", "package.json": "", "QUEUE.md": "",
   });
 }
 const nested = "node scripts/gate.mjs core/README.md ";
@@ -202,6 +203,7 @@ const blockedGuide = [gate + "--title=Build" + join + "#123 ./README.md", gate +
   "tool < ./README.md", "tool 'Build" + join + "#123' ./README.md"];
 const ordinaryGuide = [gate + "--title=Build " + join + "#123 ./README.md", gate + "core/" + join + "README.md",
   gate + "--title=Build" + join + "#123 core/" + join + "README.md", gate + "'core/'README.md",
+  gate + "./core/README.md", gate + "docs.foo/README.md", gate + "README.md.bak", gate + "OLDREADME.md",
   gate + '"core/' + join + 'README.md"', data + nested + "# See README.md for today's notes",
   "cat <<'EOF'\n./README.md\nEOF\n" + nested, gate + "'./REA" + join + "DME.md'"];
 ok(uncommented("tool 'unfinished # title") === "tool 'unfinished # title" && uncommented("tool # data") === "tool "
@@ -213,6 +215,46 @@ for (const command of [...blockedGuide, ...ordinaryGuide]) {
     && ["bug fix", "tests"].every(kind => plain(paths, [power, other], kind) === expected && plain(paths, [other, power], kind) === expected),
     "both ordinary arms check Bash arguments on both trees: " + command);
 }
+// The same decoded command must give the same result in either tree.
+const examples = [
+  [gate + '"./REA"DME.md', false], [gate + "'core/'README.md", true], [gate + "'# ./README.md'", false],
+  [gate + "core/README.md # ./README.md", true], [gate + '"$other" core/README.md', true],
+  [gate + '"$dir"/"REA"DME.md', null], [gate + '"$dir"/README.md', null],
+];
+const forms = run => [JSON.stringify(run), "'" + run.replaceAll("'", "''") + "'", "|-\n          " + run,
+  ">-\n          " + run, ...(run.includes(" #") ? [] : [run])];
+const cases = examples.flatMap(([run, expected]) => forms(run).map(value => ({ flow: guideTree(value), run, expected })));
+const sharedRun = '&command "echo # & type README.md"';
+const uncertainRuns = [
+  guideTree(sharedRun + "\n      - run: *command\n        shell: cmd"),
+  block('bash -c \'cat "./REA"DME.md\''), block('bash -c \'echo ok # ./README.md\''),
+  block('dir=.\n' + gate + '"$dir"/"REA"DME.md'), block("bash <<'EOF'\ncat ./README.md\nEOF"),
+  block("cat <<'EOF' | sh\ncat ./README.md\nEOF"), guideTree('"echo # & type README.md"\n        shell: cmd', "", "windows-latest"),
+  guideTree('"echo # & type README.md"', "\ndefaults: {run: {shell: cmd}}"),
+  guideTree('"echo # & type README.md"', "", "ubuntu-latest\n    defaults: {run: {shell: cmd}}"),
+  guideTree('"echo # & type README.md"', "", "windows-latest"),
+  guideTree('"echo # & type README.md"\n        shell: custom {0}'),
+];
+for (const { flow, run } of cases) {
+  const read = parseYaml(flow.read(".github/workflows/sample.yml")).jobs.a.steps[0].run;
+  ok(read === run, "each spelling passes the same text to the interpreter: " + run);
+}
+const runCases = [...cases, ...uncertainRuns.map(flow => ({ flow, expected: null }))];
+for (const { flow, expected } of runCases) {
+  const power = powerOf(flow, true), other = powerOf(guideTree(nested), true);
+  ok(["bug fix", "tests"].every(kind => [[power, other], [other, power]].every(pair =>
+    plain(["README.md"], pair, kind) === expected && !plain(["README.md"], pair, "scripts"))),
+  "the interpreter and argument determine both ordinary groups: " + flow.read(".github/workflows/sample.yml"));
+}
+const sharedComment = guideTree(sharedRun + "\n      - run: *command\n        shell: bash");
+ok(plain(["README.md"], [powerOf(sharedComment, true)], "tests") === true, "each use of a shared run value has its own interpreter");
+const sharedInput = guideTree(sharedRun + "\n        env: {INPUT: *command}");
+ok(plain(["README.md"], [powerOf(sharedInput, true)], "tests") === false, "an alias in an environment value is still data");
+const override = guideTree('"echo # & type README.md"\n        shell: bash', "", "windows-latest\n    defaults: {run: {shell: cmd}}");
+ok(plain(["README.md"], [powerOf(override, true)], "tests") === true, "a step shell overrides the job and runner");
+const partial = powerOf(guideTree('"echo # & type README.md"\n        shell: cmd\n        env: {INPUT: QUEUE.md}'), true);
+ok(plain(["README.md"], [partial], "tests") === null && plain(["QUEUE.md"], [partial], "tests") === false,
+  "doubt about one guide does not erase another known input");
 function mentioned(kind, name, command = "") {
   const fixture = guideTree(nested + command);
   const files = ["scripts/count.mjs", name], eligible = (_, of, arm) => plain(files, [of(fixture)], arm);
@@ -228,7 +270,13 @@ for (const kind of ["bug fix", "tests"]) {
     && mentioned(kind, "scripts/gate.mjs") === null
     && mentioned(kind, "package.json") === null, `${kind} keeps workflow inputs, executables and settings excluded`);
 }
-for (const command of ['"node gate # ./README.md"', "'node gate # README.md'", "node gate#tag ./README.md",
+for (const command of ['"node gate # ./README.md"', "'node gate # README.md'"]) {
+  const workflow = guideTree(command);
+  const run = parseYaml(workflow.read(".github/workflows/sample.yml")).jobs.a.steps[0].run;
+  ok(run === command.slice(1, -1) && plain(["README.md"], [powerOf(workflow, true)], "tests") === true,
+    "YAML removes its own quotes, leaving a shell comment: " + command);
+}
+for (const command of ['"node gate \'# ./README.md\'"', "'node gate \"# README.md\"'", "node gate#tag ./README.md",
   ">-\n          node gate '# ./README.md'", "|\n          node gate ./README.md # See core/README.md"]) {
   ok(powerOf(guideTree(command), true).has("README.md"), `a hash inside a workflow value keeps a real input excluded: ${command}`);
 }
@@ -430,6 +478,21 @@ for (const [kind, arm] of Object.entries({ ...ARMS, ...REVIEWER_ARM })) {
       .map(p => ({ ...p, blocking: Number(p.group === arm[0]) })), last].filter(Boolean)).includes("Stops early:");
     const stops = workflow => stopsWith(tenth(workflow));
     const haiku = "Built by Haiku at high", outside = "Built by Opus at high";
+    for (const { flow, expected } of runCases) {
+      ok(stops(flow) === (expected === true) && withWorkflow(flow).includes("moves to Haiku") === (expected === false),
+        "equivalent arguments keep the tenth blocker and fifth escape together: " + flow.read(".github/workflows/sample.yml"));
+    }
+    for (const mark of ["**", "__", "*", "_"]) {
+      const claim = (model, gap = "\n") => mark + "Builder: " + model + " at high." + gap + "Reviewer: Opus at low." + mark;
+      for (const first of [haiku + ".\n" + claim("Sonnet"), "Builder: Codex.\n" + claim("Haiku", "  \n")]) {
+        const disputed = bugRow(41, first, 1, 0);
+        ok(disputed.group === null && !disputed.excluded && !stopsWith(disputed) && held(plus(first)),
+          "a conflict spanning two lines cannot decide the switch or stop: " + first);
+      }
+      for (const first of [claim("Haiku"), haiku + ".\n> " + claim("Opus").replace("\n", "\n> "), haiku + ".\n~~~\n" + claim("Opus") + "\n~~~"]) {
+        ok(stopsWith(bugRow(41, first, 1, 0)) && held(plus(first)), "emphasis, quotations and examples preserve a real assignment: " + first);
+      }
+    }
     for (const label of ["**Builder:**", "**Builder**:", "__Builder:__", "__Builder__:"]) {
       for (const first of [haiku + ".\n" + label + " Sonnet at high.", "Builder: Codex.\n" + label + " Haiku at high.",
         label + " Haiku at high.\nBuilder: Codex."]) {

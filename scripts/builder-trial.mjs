@@ -97,14 +97,22 @@ const partsOf = text => text.trim().replace(/[ \t]+/gu, " ").split(/\.(?: |$)|, 
 // Only emphasis can be removed from a claim. Retain the spelling of code,
 // examples, links and escaped marks so they cannot become declarations.
 const unstyled = tokens => tokens.map(t => t.type === "strong" || t.type === "em" ? unstyled(t.tokens) : t.raw).join("");
-function claimText({ text, prose }) {
-  if (!/[*_]/u.test(prose)) return text;
+function claimsOf(visible) {
+  const text = visible.map(line => line.text);
+  if (!visible.some(line => /[*_]/u.test(line.prose))) return text;
   if (!installed("marked", { install: false })) {
     // A possible claim can leave the result unknown, never assign a builder.
-    const possible = partsOf(text.replace(/[*_]/gu, ""));
+    const possible = visible.filter(line => /[*_]/u.test(line.prose)).flatMap(line => partsOf(line.text.replace(/[*_]/gu, "")));
     return possible.some(p => role.test(p) || declaration(p)) ? null : text;
   }
-  try { return unstyled(loadSync("marked").Lexer.lexInline(text)); } catch { return null; }
+  // A single span can cover several statements. Preserve gaps for omitted
+  // quotes and code, then recover the individual lines after reading emphasis.
+  const source = [];
+  for (const line of visible) source[line.at - 1] = line.text;
+  try {
+    const blocks = loadSync("marked").Lexer.lex(source.join("\n"));
+    return blocks.flatMap(block => lines(block.type === "paragraph" ? unstyled(block.tokens) : block.raw));
+  } catch { return null; }
 }
 
 // Keep the opening's place even if it is a quote or code. The one code span
@@ -113,9 +121,9 @@ function statements(body) {
   const first = lines(body).findIndex(line => line.trim()) + 1;
   const visible = linesOf(body, span => /^`[A-Za-z0-9_-]{1,40}`$/u.test(span))
     .filter(({ prose, text }) => prose.trim() && !/^ {0,3}(?:\t| {4})/u.test(text));
-  const claims = visible.map(claimText);
-  if (claims.includes(null)) return null;
-  const parts = claims.flatMap(partsOf);
+  const claims = claimsOf(visible);
+  if (!claims) return null;
+  const parts = claims.filter(line => line.trim()).flatMap(partsOf);
   if (visible[0]?.at !== first) parts.unshift("");
   return parts;
 }

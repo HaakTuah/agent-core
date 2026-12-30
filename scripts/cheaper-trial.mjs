@@ -20,6 +20,7 @@
 // Without YAML or Bash support a guide's workflow use can remain unknown.
 //
 //   node core/scripts/cheaper-trial.mjs [--reviewers] [--since YYYY-MM-DD] [--prices <family>:<in>,<written>,<read>,<out>[/...]] [--owner login]
+import path from "node:path";
 import { DAY, grid, reading, withInputTotal } from "./core-cost.mjs";
 import { METHOD, WANTED, MODELS, builderEvidence, compare, interval, changedAt, kindOf, lines, mean, measuresOf, readAll, values } from "./builder-trial.mjs";
 import { NO_COST } from "./pr-cost.mjs";
@@ -33,7 +34,7 @@ import { named as reviewHeads } from "./review-stands.mjs";
 import { WORKFLOW, gitTree, setOf } from "./power.mjs";
 import { installed, loadSync } from "./packages.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
-import { uncommentedRun } from "./step-commands.mjs";
+import { shellOf, uncommentedRun } from "./step-commands.mjs";
 import { pricesFrom } from "./replay-results.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -85,9 +86,10 @@ export function powerOf(tree, ordinary = false) {
   const why = new Map(), flows = tree.paths.filter(f => WORKFLOW.test(f)).map(f => tree.read(f));
   setOf(tree, why);
   const guides = ordinary && tree.paths.some(f => guide.test(f)) ? flows.map(guideInputs) : [];
-  const named = f => ordinary && guide.test(f) ? guides.some(set => set?.has(f)) : flows.some(text => text?.includes(f));
+  const named = f => ordinary && guide.test(f) ? guides.some(inputs => inputs?.found.has(f)) : flows.some(text => text?.includes(f));
   const power = new Set([...[...why].filter(([, from]) => from !== "runs").map(([f]) => f), ...tree.paths.filter(named)]);
-  return guides.includes(null) ? Object.assign(power, { unreadGuides: true }) : power;
+  const unreadGuides = new Set(guides.flatMap(inputs => inputs ? [...inputs.unread] : GUIDES));
+  return unreadGuides.size ? Object.assign(power, { unreadGuides }) : power;
 }
 
 const ordinaryPower = tree => powerOf(tree, true);
@@ -105,43 +107,71 @@ function guideInputs(text) {
   return inputs;
 }
 
+const GUIDES = ["README.md", "QUEUE.md"];
 function namedGuides(value) {
   const names = new Set();
   for (const word of value.match(/[\w./$-]+/gu) ?? []) {
-    if (/^(?:[\w-]+\/)+[\w-]+\.md$/u.test(word)) continue;
-    for (const name of ["README.md", "QUEUE.md"]) if (word.includes(name)) names.add(name);
+    const file = path.posix.normalize(word);
+    if (guide.test(file)) names.add(file);
+    else if (word.includes("$") || word.startsWith("/")) {
+      for (const name of GUIDES) if (word.endsWith("/" + name)) names.add(name);
+    }
   }
   return names;
 }
 
-function blockGuides(run) {
-  // Only a prefilter. The grammar decides what is quoted or continued.
-  const names = namedGuides(run);
-  if (!names.size && !namedGuides(run.replaceAll("\\\n", "").replace(/['"\\]/gu, "")).size) return names;
-  const value = uncommentedRun(run);
-  if (value === null) throw new Error("Unread run block");
-  const found = namedGuides(value);
-  // Remaining backslashes can be path data. Don't infer a name by treating
-  // one as an escape, or accept a root path split from its directory.
-  if (value.includes("\\")) {
-    const escaped = namedGuides(value.replaceAll("\\", "")), joined = namedGuides(value.replaceAll("\\\n", ""));
-    if (escaped.size !== found.size || [...found].some(f => !escaped.has(f) || !joined.has(f))) throw new Error("Unresolved path escape");
-  }
-  return found;
+// A possible name only calls for interpretation. Keep that uncertainty
+// local to the guide and step, so another step can still prove an input.
+function possibleGuides(run) {
+  const bare = run.replaceAll("\\\n", "").replace(/['"\\]/gu, "");
+  return new Set([...namedGuides(run), ...namedGuides(bare)]);
 }
 
-// Read the actual scalar values, including quoted keys and continued values.
-// Only a run block contains command lines whose shell comments can be ignored.
+function runGuides(run, shell, { found, unread }) {
+  const possible = possibleGuides(run);
+  if (!possible.size) return;
+  // Simple unquoted paths don't depend on the shell grammar.
+  if (/^[\w ./-]+$/u.test(run)) {
+    for (const name of possible) found.add(name);
+    return;
+  }
+  const read = shell === "bash" ? uncommentedRun(run) : null;
+  if (!read) {
+    for (const name of possible) unread.add(name);
+    return;
+  }
+  for (const word of read.uncertain) for (const name of possibleGuides(word)) unread.add(name);
+  const names = namedGuides(read.text);
+  // A remaining backslash may be literal path data or an escape.
+  const escaped = namedGuides(read.text.replaceAll("\\", ""));
+  const joined = namedGuides(read.text.replaceAll("\\\n", ""));
+  for (const name of possible) {
+    if (escaped.has(name) !== names.has(name) || names.has(name) && !joined.has(name)) unread.add(name);
+    else if (names.has(name)) found.add(name);
+  }
+}
+
+// YAML spelling is irrelevant after decoding. Interpret only step commands,
+// with shell precedence as in own-runs. Environment values stay literal.
 function readGuides(text) {
   try {
-    const { doc } = parseYaml(text, { strict: true, withSource: true }), found = new Set();
-    loadSync("yaml").visit(doc, { Scalar(key, node, path) {
-      if (typeof node.value !== "string") return;
-      const run = key === "value" && path.at(-1)?.key?.value === "run" && path.at(-4)?.key?.value === "steps";
-      const names = run && node.type?.startsWith("BLOCK_") ? blockGuides(node.value) : namedGuides(node.value);
-      for (const name of names) found.add(name);
-    } });
-    return found;
+    const { doc, value } = parseYaml(text, { strict: true, withSource: true });
+    const inputs = { found: new Set(), unread: new Set() };
+    // Read each use after alias resolution. Two steps can give the same
+    // command text to different shells.
+    for (const job of Object.values(value.jobs ?? {})) {
+      const fallback = job?.defaults?.run?.shell ?? value.defaults?.run?.shell;
+      for (const step of job?.steps ?? []) {
+        if (typeof step?.run === "string") runGuides(step.run, shellOf(step.shell ?? fallback, job["runs-on"]), inputs);
+      }
+    }
+    const { visit, isAlias } = loadSync("yaml");
+    visit(doc, (key, node, parents) => {
+      if (key === "value" && parents.at(-1)?.key?.value === "run" && parents.at(-4)?.key?.value === "steps") return;
+      const literal = isAlias(node) ? node.resolve(doc)?.value : node?.value;
+      if (typeof literal === "string") for (const name of namedGuides(literal)) inputs.found.add(name);
+    });
+    return inputs;
   } catch { return null; }
 }
 
@@ -149,7 +179,7 @@ function readGuides(text) {
 export function plain(paths, powers, kind = "scripts") {
   const excluded = kind === "scripts" ? KEPT : reserved;
   if (!paths.length || paths.some(f => excluded.test(f) || powers.some(set => set.has(f)))) return false;
-  return paths.some(f => guide.test(f)) && powers.some(set => set.unreadGuides) ? null : true;
+  return paths.some(f => powers.some(set => set.unreadGuides?.has(f))) ? null : true;
 }
 
 // The kind of a pull request in the builders' arms: kindOf's, else "scripts" where `isPlain()` holds; a line "Trial
