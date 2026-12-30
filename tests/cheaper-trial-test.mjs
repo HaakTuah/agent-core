@@ -180,11 +180,15 @@ function trialRows(comment) {
   return [builderRow(merge, read, prices, () => ({ tests: 1, all: 1 }), () => true), reviewerRow(merge, read, prices, () => true)];
 }
 // Workflows mention the guide in comments and point to a copy by another path.
-function mentioned(kind, name, command = "") {
-  const fixture = tree({
-    ".github/workflows/sample.yml": "# README.md\npermissions: write-all\njobs:\n  a:\n    steps:\n      - run: node scripts/gate.mjs core/README.md " + command,
+function guideTree(command, permissions = "") {
+  return tree({
+    ".github/workflows/sample.yml": `# README.md\npermissions: write-all${permissions}\njobs:\n  a:\n    steps:\n      - run: ${command}`,
     "scripts/count.mjs": "", "scripts/gate.mjs": "", "README.md": "", "package.json": "",
   });
+}
+const nested = "node scripts/gate.mjs core/README.md ";
+function mentioned(kind, name, command = "") {
+  const fixture = guideTree(nested + command);
   const files = ["scripts/count.mjs", name], eligible = (_, of, arm) => plain(files, [of(fixture)], arm);
   const data = { of: () => [[], [], OWNER], commitsOf: () => null, tied: new Map(), took: new Map(),
     bodies: new Map([[41, "Haiku at high.\nTrial kind: " + kind]]), bugSet };
@@ -192,9 +196,19 @@ function mentioned(kind, name, command = "") {
 }
 for (const kind of ["bug fix", "tests"]) {
   ok(mentioned(kind, "README.md")?.kind === kind, `${kind} can update a guide mentioned only in a comment or by a different path`);
+  ok(mentioned(kind, "README.md", "# See README.md")?.kind === kind,
+    `${kind} keeps a guide named in a trailing comment after another input`);
   ok(mentioned(kind, "README.md", "./README.md") === null && mentioned(kind, "README.md", '\n        "./README.md"') === null
     && mentioned(kind, "scripts/gate.mjs") === null
     && mentioned(kind, "package.json") === null, `${kind} keeps workflow inputs, executables and settings excluded`);
+}
+for (const command of ['"node gate # ./README.md"', "'node gate # README.md'", "node gate#tag ./README.md",
+  ">-\n          node gate '# ./README.md'", "|\n          node gate ./README.md # See core/README.md"]) {
+  ok(powerOf(guideTree(command), true).has("README.md"), `a hash inside a workflow value keeps a real input excluded: ${command}`);
+}
+for (const value of ['"core/README.md\n            # ./README.md"', "|\n            core/README.md # ./README.md", ">-\n            alpha\n            # ./README.md"]) {
+  const workflow = guideTree("node gate\n        env:\n          INPUT: " + value);
+  ok(powerOf(workflow, true).has("README.md"), `a hash in a continued workflow value is content: ${value}`);
 }
 ok(mentioned("scripts", "README.md") === null && mentioned("reviews", "README.md") === null,
   "the scripts and reviewer arms keep their own exclusions");
@@ -282,7 +296,7 @@ ok(run([row(7, "reviews", "Sonnet at high", 0), { ...row(8, "reviews", "Sonnet a
   "a pull request in neither group is named");
 
 // The fifth escaped bug changes the decision if its PR belongs to the cheaper group.
-function bugRow(number, first, loss, bugs, files = ["scripts/a.mjs"]) {
+function bugRow(number, first, loss, bugs, files = ["scripts/a.mjs"], workflows = []) {
   const head = number.toString(16).padStart(40, "0"), revision = number.toString(16).padStart(40, "f");
   const comments = [by(OWNER, `Code review: ${head}\nReviewer: Sonnet at high.\nBlocking findings: ${loss}.\nNo other finding.\n${line(5)}`)];
   if (loss) comments.push(by(OWNER, `Design check: ${revision}\nNo finding.`));
@@ -290,7 +304,7 @@ function bugRow(number, first, loss, bugs, files = ["scripts/a.mjs"]) {
     commitsOf: () => [{ sha: head, at: before, parents: [{ sha: A }] }, { sha: revision, at: merged, parents: [{ sha: head }] }],
     bodies: new Map([[number, first + "\nTrial kind: bug fix"]]), bugSet, tied: new Map([[number, bugs]]),
     corrections: new Map([[number, loss]]), took: new Map([[number, { ...mixed, out: 0, families: loss ? "Sonnet" : "Haiku" }]]) };
-  const observation = builderRow({ number, when: merged }, read, prices, () => few, (_m, _of, kind) => plain(files, [], kind));
+  const observation = builderRow({ number, when: merged }, read, prices, () => few, (_m, of, kind) => plain(files, workflows.map(t => of(t)), kind));
   return observation && { ...observation, total: 8 + loss };
 }
 
@@ -343,6 +357,12 @@ for (const [kind, arm] of Object.entries({ ...ARMS, ...REVIEWER_ARM })) {
     const mixedFix = bugRow(41, "Built by Haiku at high.", 0, 1, ["scripts/a.mjs", "README.md"]);
     ok(held(reconciled([...bugs, mixedFix].filter(Boolean))),
       "the fifth escape still matters when an ordinary fix updates its usage example");
+    const withWorkflow = fixture => reconciled([...bugs, bugRow(41, "Built by Haiku at high.", 0, 1,
+      ["scripts/count.mjs", "README.md"], [fixture])].filter(Boolean));
+    ok(held(withWorkflow(guideTree(nested, " # See README.md"))) && held(withWorkflow(guideTree(nested + "# See README.md"))),
+      "an inline workflow comment cannot hide the fifth escape and allow a switch");
+    ok(withWorkflow(guideTree(nested + "./README.md # read it")).includes("moves to Haiku"),
+      "a real guide input excludes this fix from the ordinary comparison");
     ok(held(plus("Built by Haiku.")) && held(plus("Haiku at high or at medium.")) && held(plus("Built at high.")),
       "missing or conflicting assignments cannot hide that escape from the decision", plus("Built by Haiku."));
     ok(["Haiku at medium.", "Opus.", "Built at low."].every(first => plus(first).includes("moves to Haiku")),

@@ -25,7 +25,8 @@
 //
 // #2463's arms, which read each pull request as these trials do: cheaper-trial.mjs, beside this file.
 import { DAY, grid, priced, reading, readings } from "./core-cost.mjs";
-import { FIVE, bugs, findingsOf, followUp, gather, reviewEvents } from "./review-record.mjs";
+import { FIVE, broughtBy, bugs, findingsOf, followUp, gather, latestLink, reviewEvents } from "./review-record.mjs";
+import { kindOf as correctionKind, same } from "./outcomes.mjs";
 import { reviewCounts } from "./review-comments.mjs";
 import { commitOf, roundHeads } from "./review-rounds.mjs";
 import { correctionEvidence } from "./usage-attempts.mjs";
@@ -191,28 +192,29 @@ export function measuresOf(m, read) {
 
 // Compare the host graph with the merge's own history. A squash retains no
 // branch edges, so only its boundary with main can be independently checked.
-function matchesMerge(text, merge, commits) {
-  const rows = text.trim().split("\n");
-  const parents = rows.find(line => line.startsWith(merge + " "))?.split(" ").slice(1);
-  if (!parents?.every(aCommit)) return false;
-  if (parents.length === 1) return rows.length === 1;
-  if (parents.length !== 2 || parents[1] !== commits.at(-1).sha || rows.length !== commits.length + 1) return false;
-  const edges = new Set(rows);
-  return commits.every(c => c.sha !== merge && edges.has([c.sha, ...c.parents.map(p => p.sha)].join(" ")));
+function checkedCommits(text, merge, commits) {
+  if (typeof text !== "string") return null;
+  const rows = text.trim().split("\n").map(line => line.split(" "));
+  const parents = rows.find(([, sha]) => sha === merge)?.slice(2);
+  if (!parents?.every(aCommit) || rows.some(([at]) => timeOf(at) === null)) return null;
+  if (parents.length === 1) return rows.length === 1 ? commits : null;
+  if (parents.length !== 2 || parents[1] !== commits.at(-1).sha || rows.length !== commits.length + 1) return null;
+  const times = new Map(rows.map(([at, ...edge]) => [edge.join(" "), at]));
+  const checked = commits.map(c => ({ ...c, at: times.get([c.sha, ...c.parents.map(p => p.sha)].join(" ")) }));
+  return checked.every(c => c.sha !== merge && c.at) ? checked : null;
 }
 
 // Include every unlisted parent. Anything outside pre-merge main adds an
 // unexpected row. Allow room for the merge and an extra row beyond the cap.
-function inBase({ sha }, parents, commits) {
-  if (!aCommit(sha)) return false;
+function historyOf({ sha }, parents) {
+  if (!aCommit(sha)) return null;
   const input = parents.map(p => p + "^{commit}").concat(sha, `^${sha}^1`, "").join("\n");
   try {
-    const history = gitExec(["--no-replace-objects", "rev-list", "--format=%H %P", "--no-commit-header", "--max-count=251", "--stdin"], {
+    return gitExec(["--no-replace-objects", "rev-list", "--format=%cI %H %P", "--no-commit-header", "--max-count=251", "--stdin"], {
       input, encoding: "utf8", stdio: "pipe", timeout: 5000, maxBuffer: 65536,
       env: { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "" },
     });
-    return matchesMerge(history, sha, commits);
-  } catch { return false; }
+  } catch { return null; }
 }
 
 // GitHub may cut a list at 250 commits. Start at the independently listed tip and
@@ -236,9 +238,11 @@ function boundary(commits, tip) {
 function measuredRounds(events, m, read) {
   if (!events.length) return null;
   const commits = read.commitsOf(m.number), parents = boundary(commits, read.heads?.get(m.number));
-  if (!parents || (read.inBase ?? inBase)(m, parents, commits) !== true) return null;
-  if (events.some(e => e.sha != null ? !commitOf(commits, e.sha) : timeOf(e.at) === null)) return null;
-  const heads = roundHeads(events, commits);
+  if (!parents) return null;
+  const proof = (read.inBase ?? historyOf)(m, parents, commits);
+  const checked = proof === true ? commits : checkedCommits(proof, m.sha, commits);
+  if (!checked || events.some(e => e.sha != null ? !commitOf(checked, e.sha) : timeOf(e.at) === null)) return null;
+  const heads = roundHeads(events, checked);
   return heads.flatMap(h => h.events).length === events.length ? heads.length : null;
 }
 
@@ -255,9 +259,25 @@ function trialRow(m, mode, read) {
 export function correctionCounts({ merged, correctionIssues, issueComments, owner }) {
   if (!correctionIssues) return null;
   // A note may inherit an issue link only when the owner supplied that link.
-  const issues = correctionIssues.map(i => i.user?.login?.toLowerCase() === owner.toLowerCase() ? i : { ...i, body: null });
-  const { records, invalidOrConflicting } = correctionEvidence(issues, issueComments, owner);
-  return invalidOrConflicting ? null : followUp(new Map(merged.map(m => [m.number, m])), records);
+  const issues = correctionIssues.map(i => same(i.user?.login, owner) ? i : { ...i, body: null });
+  // The shared reader takes the last explicit link. Pass the full listing,
+  // preserving identity checks, in chronological order even across pages.
+  const notes = issueComments.toSorted((a, b) => (timeOf(a.at) ?? 0) - (timeOf(b.at) ?? 0));
+  const { records, invalidOrConflicting } = correctionEvidence(issues, notes, owner);
+  if (invalidOrConflicting) return null;
+  const byIssue = Map.groupBy(notes.filter(c => same(c.login, owner)), c => c.issue);
+  const unresolved = [];
+  for (const [number, [issue]] of Map.groupBy(issues, i => i.number)) {
+    const replies = byIssue.get(number) ?? [];
+    // Only records that actually need a disputed fallback make earlier
+    // counts unknown. Explicit links on the filing or a note still stand.
+    if (broughtBy(issue.body) !== null || latestLink(replies, { correction: true }) !== null || !replies.some(c => broughtBy(c.body) !== null)) continue;
+    if (same(issue.user?.login, owner)) unresolved.push({ at: issue.created_at, pull: null });
+    for (const c of replies) {
+      if (correctionKind(c.body) && broughtBy(c.body) === null) unresolved.push({ at: c.at, pull: null });
+    }
+  }
+  return followUp(new Map(merged.map(m => [m.number, m])), [...records, ...unresolved]);
 }
 
 // What a trial reads of every merged pull request from --since on: gather's answer, the descriptions, what each took

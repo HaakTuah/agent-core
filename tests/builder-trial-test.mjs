@@ -92,6 +92,30 @@ function observedRounds(posts, commits, inBase = read().inBase) {
     heads: new Map([[number, commits.at(-1).sha]]) }).rounds;
 }
 
+// The local history lists the committer time, SHA and full ordered parent list.
+const merge = "e".repeat(40);
+const graph = [`${later} ${merge} ${start} ${next}`, `${when} ${next} ${head}`, `${at} ${head} ${start}`];
+function fromHistory(rows, date = when) {
+  const request = { ...post(1), body: "@codex review", at: "2026-11-10T09:30:00Z" };
+  const commits = [commit(head, start), { ...commit(next, head), at: date }];
+  return measuresOf({ number, sha: merge, when: later }, { ...read([request, post(2, next)]),
+    commitsOf: () => commits, heads: new Map([[number, next]]), inBase: () => rows.join("\n") + "\n" }).rounds;
+}
+
+test("matching local edges establish a round but a missing or different branch edge cannot", () => {
+  assert.equal(fromHistory(graph), 2);
+  assert.equal(fromHistory(graph.slice(0, 2)), null);
+  assert.equal(fromHistory([graph[0], `${when} ${next} ${start}`, graph[2]]), null);
+  assert.equal(fromHistory([graph[0], graph[1], graph[1]]), null);
+  assert.equal(fromHistory([`${later} ${merge} ${start}`]), 2);
+});
+
+test("a request between two commits uses the local committer times of an ordinary merge", () => {
+  assert.equal(fromHistory(graph, "2026-11-10T12:00:00+02:00"), 2);
+  assert.equal(fromHistory(graph, "2026-11-10T09:20:00Z"), 2);
+  assert.equal(fromHistory([graph[0], `bad ${next} ${head}`, graph[2]]), null);
+});
+
 test("a connected, reviewed history is measurable right up to the host cap", () => {
   const chain = [commit(head, start)];
   for (let i = 1; i < 250; i++) chain.push(commit(i.toString(16).padStart(40, "0"), chain.at(-1).sha));
@@ -192,6 +216,63 @@ test("a correction link needs owner support", () => {
   assert.equal(counts([correction], [note, { ...note }]).get(number), 2);
 });
 
+const after = "2026-11-12T09:00:00Z";
+const linked = { ...note, body: correction.body, at: after };
+const opposing = { ...linked, id: 52, body: "Brought in by: #8", at: "2026-11-12T10:00:00+01:00" };
+const fallback = { ...correction, body: null, created_at: "2026-11-11T10:00:00Z", comments: 2 };
+function linkedCounts(rows, issue = fallback) {
+  const result = counts([{ ...issue, comments: rows.length }], rows);
+  return merged.map(m => result?.get(m.number) ?? null);
+}
+
+for (const rows of [[linked, opposing], [opposing, linked]]) {
+  test(`a tied correction fallback cannot depend on which link came first, ID ${rows[0].id}`, () => {
+    assert.deepEqual(linkedCounts(rows, correction), [1, 0]);
+    assert.deepEqual(linkedCounts(rows, { ...fallback, user: { login: "other" } }), [0, 0]);
+    assert.deepEqual(linkedCounts(rows), [null, null]);
+  });
+}
+
+test("correction replies can agree or resolve an earlier dispute even when pages run backwards", () => {
+  assert.deepEqual(linkedCounts([linked, { ...opposing, body: linked.body }]), [1, 0]);
+  const resolution = { ...linked, id: 53, at: "2026-11-12T09:00:01Z" };
+  assert.deepEqual(linkedCounts([resolution, linked, opposing]), [1, 0]);
+});
+
+test("only inherited links depend on a readable, unambiguous latest reply", () => {
+  const other = { ...fallback, user: { login: "other" } };
+  const declared = [linked, opposing].map(c => ({ ...c, body: note.body + "\n" + c.body }));
+  assert.deepEqual(linkedCounts(declared, other), [1, 1]);
+  assert.deepEqual(linkedCounts([linked, { ...opposing, at: null }]), [null, null]);
+  assert.deepEqual(linkedCounts([...declared, { ...note, id: 53, at: after }], other), [null, null]);
+});
+
+const undated = { ...linked, id: 53, at: null };
+for (const reversed of [true, false]) {
+  test(`the newest possible correction links can agree without a reply date, reversed=${reversed}`, () => {
+    const readLinks = (rows, issue) => linkedCounts(reversed ? rows.toReversed() : rows, issue);
+    assert.deepEqual(readLinks([undated, opposing]), [null, null]);
+    assert.deepEqual(readLinks([undated, opposing], correction), [1, 0]);
+    assert.deepEqual(readLinks([undated, linked, opposing]), [null, null]);
+    assert.deepEqual(readLinks([undated, linked]), [1, 0]);
+    assert.deepEqual(readLinks([undated, { ...linked, at: "bad" }]), [1, 0]);
+    assert.deepEqual(readLinks([undated, { ...opposing, at: null }]), [null, null]);
+  });
+
+  test(`only links still capable of being newest must agree, reversed=${reversed}`, () => {
+    const resolved = { ...linked, id: 54, at: "2026-11-12T09:00:01Z" };
+    const rows = [undated, opposing, resolved, linked];
+    assert.deepEqual(linkedCounts(reversed ? rows.toReversed() : rows), [1, 0]);
+  });
+}
+
+test("an agreed link cannot date a filing or a separate correction", () => {
+  assert.deepEqual(linkedCounts([undated], { ...fallback, created_at: null }), [null, 0]);
+  assert.deepEqual(linkedCounts([{ ...undated, body: note.body + "\n" + linked.body }]), [null, 0]);
+  const declared = { ...note, at: after };
+  assert.deepEqual(linkedCounts([declared, undated], { ...fallback, user: { login: "other" } }), [1, 0]);
+});
+
 test("a note cannot belong to two threads", () => {
   const issues = [correction, { ...correction, number: 31 }];
   assert.equal(counts(issues, [note, { ...note, issue: 31 }]), null);
@@ -203,6 +284,35 @@ const escaped = (issues, comments = []) => {
   const tied = bugs(issues, comments, new Map(merged.map(m => [m.number, m])), owner, true).byPull;
   return merged.map(m => measuresOf(m, { ...read(), tied }).bugs);
 };
+test("a missing bug filer is unknown even when a comment is also missing", () => {
+  for (const login of [undefined, null, "", "not a login", 1]) {
+    for (const comments of [0, 1]) {
+      assert.deepEqual(escaped([{ ...bug, login, comments }]), [null, 0]);
+    }
+  }
+  assert.deepEqual(escaped([{ ...bug, login: "other", comments: 1 }]), [0, 0]);
+});
+
+const both = { ...bug, number: correction.number, at: after };
+function shared(filing, change = {}) {
+  const issue = { ...correction, created_at: after, comments: 0, labels: ["bug", "correction"], ...change };
+  const data = read([], [], [issue], [filing]), corrections = correctionCounts(data);
+  const pulls = new Map(merged.map(m => [m.number, m]));
+  const tied = bugs([filing], data.issueComments, pulls, owner, true, data.coverage).byPull;
+  return merged.map(m => [tied.get(m.number), corrections?.get(m.number) ?? null]);
+}
+
+test("bug and correction listings may express the same owner and filing time differently", () => {
+  assert.deepEqual(shared(both, { user: { login: "Example" }, created_at: opposing.at }), [[1, 1], [0, 0]]);
+  assert.deepEqual(shared({ ...both, login: "other" }, { user: { login: "other" } }), [[0, 0], [0, 0]]);
+});
+
+for (const change of [{ login: null, comments: 1 }, { login: "other" }, { comments: 1 }, { body: "" }, { at }]) {
+  test(`both readings of one filing need consistent ${Object.keys(change).join(" and ")}`, () => {
+    assert.deepEqual(shared({ ...both, ...change }), [[null, null], [null, null]]);
+  });
+}
+
 test("unlinked bugs affect only earlier merges", () => {
   const unlinked = { ...bug, body: "" };
   assert.deepEqual(escaped([unlinked]), [null, 0]);

@@ -30,6 +30,7 @@ import { asPosted } from "./review-writers.mjs";
 import { timeOf } from "./moment.mjs";
 import { named as reviewHeads } from "./review-stands.mjs";
 import { WORKFLOW, gitTree, setOf } from "./power.mjs";
+import { uncommented } from "./yaml-keys.mjs";
 import { pricesFrom } from "./replay-results.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -87,8 +88,22 @@ export function powerOf(tree, ordinary = false) {
 // or a distinct literal path such as core/README.md. Keep ./README.md and ambiguous uses.
 const ordinaryPower = tree => powerOf(tree, true);
 function usesGuide(text, file) {
-  return text.split("\n").some(line => !line.trimStart().startsWith("#") &&
-    (line.match(/[\w./$-]+/gu) ?? []).some(word => word.includes(file) && !/^(?:[\w-]+\/)+[\w-]+\.md$/u.test(word)));
+  let block = null, quote = "";
+  for (const line of text.split(/\r\n?|\n/u)) {
+    const column = line.search(/\S/u);
+    if (column < 0) continue;
+    if (block && column <= block.column) block = null;
+    // A hash inside a continued quote or literal value is data. In a run
+    // script still ignore comments, just as on a single command line.
+    const code = block && !block.run ? line : uncommented(quote + line);
+    if ((code.match(/[\w./$-]+/gu) ?? []).some(word => word.includes(file) && !/^(?:[\w-]+\/)+[\w-]+\.md$/u.test(word))) return true;
+    if (block) continue;
+    const pair = /^(\s*(?:-\s+)?)([\w.-]+):\s+(.*)$/u.exec(code);
+    const value = quote ? code : pair?.[3] ?? "";
+    if (pair && /^[|>][1-9+-]{0,2}$/u.test(value)) block = { column: pair[1].length, run: pair[2] === "run" };
+    quote = /^(?:"(?:[^"\\]|\\.)*\\?|'(?:[^']|'')*)$/u.test(value) ? value[0] : "";
+  }
+  return false;
 }
 
 // Points 10 and 11 keep every path in KEPT out. All arms check both trees.
