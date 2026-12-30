@@ -132,14 +132,14 @@ export function setAdviserFixture(dir) {
 async function readCmd(argv, get) {
   const got = await caseAndDir(argv, "--read");
   if (!got) return;
-  const { memoOf, sealOf, Unreadable } = await import("./staged/scratch.mjs"), { unplaced } = await import("./staged.mjs");
+  const { memoOf, sealOf } = await import("./staged/scratch.mjs"), { readCase, unplaced } = await import("./staged.mjs");
   const dir = fs.existsSync(got.dir) && fs.realpathSync(got.dir);
   if (!dir || !fs.existsSync(path.join(sealOf(dir), "meta.json"))) return fail(own`${got.dir} holds no case set by --set. Mend: give the folder the case was set in`);
   const meta = memoOf(dir, "meta"), current = removalOf(got.c, ruleTexts(rules(ROOT, { agents: true })));
   if (!current || !removed(got.c, meta) || !same(meta.removal, current))
     return fail(own`${got.dir} lacks proof that ${got.c.name} was set with its current rules taken out. Mend: set it with \`node scripts/pruning.mjs --set ${got.c.name} <a new folder>\` and read only a qualified run`);
-  let v;
-  try { v = got.c.read(dir); } catch (e) { if (!(e instanceof Unreadable)) throw e; v = { pass: false, why: `its repositories could not be read: ${e.message}` }; }
+  const v = readCase(got.c, dir, argv);
+  if (!v) return;
   const record = readRecord(), p = open(record, get("--model"));
   (p.without ??= {})[got.c.name] = { verdict: v.pass ? "pass" : "fail", why: unplaced(v.why), removal: meta.removal };
   writeRecord(record);
