@@ -6,7 +6,6 @@
 //   node tests/manifest-reads-test.mjs
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { constants } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONFIRM, factsOf, kindsOfProject, markGap, markGaps, modulesOf, moduleNames, notes, placed, placeOf, slotTable, toConfirm, toolSigns, toolsUsed, toPlace } from "../scripts/manifest-reads.mjs";
@@ -21,6 +20,7 @@ import modules from "../scripts/steps/160-the-modules-a-project-takes.mjs";
 import { writable } from "../scripts/step-writers.mjs";
 import { REPORTS, writersAsked } from "../scripts/sync.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
+import { processFailure } from "./scratch-core-test.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, more = "") => { count++; if (!cond) { failed++; console.error(`FAIL: ${what}${more ? `\n${more}` : ""}`); } };
@@ -228,15 +228,8 @@ ok(m.taken.has("a.md") && m.taken.has("b.md") && m.notTaken.get("g.md") === "no 
   ok(core.includes("game-design.md") && core.includes("claude.md") && core.includes("work-flow.md") && !core.some(n => !n.endsWith(".md")), "the core's modules are read from its folders", core.join());
 }
 
-// A collection error can accompany an expected exit and even matching output (#3459).
-function failure(result, expected, valid = () => true) {
-  if (result.error) {
-    const { code } = result.error;
-    return `process error ${typeof code === "string" && Object.hasOwn(constants.errno, code) ? code : "unknown"}`;
-  }
-  if (result.signal) return "terminated by signal";
-  if (result.status === expected && valid(result)) return "";
-  return `exit ${result.status}\n${JSON.stringify([result.stdout, result.stderr])}`;
+function failure(result, expected, valid) {
+  return processFailure(result, expected, r => JSON.stringify([r.stdout, r.stderr]), valid);
 }
 for (const status of [0, 1]) {
   ok(failure({ status, error: { code: "EPERM" } }, status) === "process error EPERM", `a process error overrides exit ${status}`);
