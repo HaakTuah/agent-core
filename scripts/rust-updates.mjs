@@ -4,7 +4,8 @@ import path from "node:path";
 import { ownText } from "./own-read.mjs";
 
 export const RUST_TEMPLATE = "dependabot-rust.yml.tmpl";
-const names = new Set(["Cargo.toml", "Cargo.lock", "rust-toolchain", "rust-toolchain.toml"]);
+const targetNames = { cargo: ["Cargo.toml"], "rust-toolchain": ["rust-toolchain", "rust-toolchain.toml"] };
+const names = new Set(["Cargo.lock", ...Object.values(targetNames).flat()]);
 const folder = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/u;
 
 // A lock can flag a missing manifest, but only manifests and toolchains name
@@ -34,7 +35,22 @@ export function rustFiles(root, files, regular = file => ownText(path.join(root,
     } else pins.set(dir, file);
   }
   for (const dir of locks) if (!cargo.has(dir)) gaps.add("Cargo.lock without Cargo.toml beside it");
-  return { cargo, pins, gaps };
+  return { cargo, pins, gaps, inputs };
+}
+
+// An omitted path may be unreadable or beyond the cutoff. Only its absence
+// from the project's Git listing lets a changed policy retire its coverage.
+export function keepsRustTargets(previous, proposed, inputs) {
+  for (const [ecosystem, files] of Object.entries(targetNames)) {
+    const folders = updates => updates.filter(u => u["package-ecosystem"] === ecosystem)
+      .flatMap(u => u.directories ?? [u.directory]);
+    const kept = new Set(folders(proposed));
+    for (const dir of folders(previous)) {
+      const prefix = dir === "/" ? "" : dir.slice(1) + "/";
+      if (!kept.has(dir) && files.some(file => inputs.has(prefix + file))) return false;
+    }
+  }
+  return true;
 }
 
 // A discovery gap needs review even with the exact kit file or a declared custom policy.

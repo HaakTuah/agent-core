@@ -53,7 +53,7 @@ import { DEFAULT, MANIFEST, readCore } from "./core-path.mjs";
 import { MIB } from "./own-read.mjs";
 import { workflowPaths } from "./kit-paths.mjs";
 import { DEPENDABOT, TEMPLATES, absentPolicy, kitChange } from "./kit-files.mjs";
-import { settingsDiffer } from "./rust-versions.mjs";
+import { inheritedPolicy } from "./rust-versions.mjs";
 import { EVERY_TOOL, TOOL_PARTS } from "./kit-tool-parts.mjs";
 import { gone } from "./kit-skills.mjs";
 import { configs, plain, project } from "./steps.mjs";
@@ -319,7 +319,7 @@ function check(p, base) {
   let reported = false;
   for (const [to, want, defer] of kit) {
     if (!changed.includes(to) || p.differences.some(l => l.includes(`"${to}"`))) continue;
-    const verdict = judged(p, base, to, want, render, before, defer);
+    const verdict = judged(p, base, to, want, render, before, defer, k.o.rust);
     if (!verdict) continue;
     reported = true;
     if (verdict !== "stale") process.exitCode = 1;
@@ -356,7 +356,7 @@ function matchesTarget(to, now, want, render) {
 // Of one file the pull request changed, `to`, the kit writing `want`: null where it is no file or part the core
 // marks or is as the core writes it; "stale" where it stood otherwise on the base and the pull request left the part
 // as it was, or did not bring the file back (reported, never failed); else "wrong".
-function judged(p, base, to, want, render, before, defer) {
+function judged(p, base, to, want, render, before, defer, rust) {
   const now = p.read(to, true);
   if (now === null) return to === DEPENDABOT && inTree(p, "HEAD", to) ? "unreadable" : null;
   if (!ours(to, now)) return null;
@@ -367,16 +367,16 @@ function judged(p, base, to, want, render, before, defer) {
   if (was === null) return matches && !inTree(p, base, to) ? null : "wrong";
   if (matches && lf(was) === lf(now)) return null;
   if (BLOCKS.includes(to)) return part(was) === part(now) ? "stale" : "wrong";
-  return priorDrift(to, was, want, before);
+  return priorDrift(to, was, now, want, before, rust);
 }
 
 // Only an existing, marked file can have a difference inherited from the base.
-function priorDrift(to, was, want, before) {
+function priorDrift(to, was, now, want, before, rust) {
   if (!ours(to, was) || lf(was) === lf(want)) return "wrong";
   const prior = usesProject(to) ? before(to) : { text: want };
-  if (typeof prior?.text !== "string") return "wrong";
-  const stale = prior.defer ? settingsDiffer(was, prior.text) : lf(was) !== lf(prior.text);
-  return stale ? "stale" : "wrong";
+  if (typeof prior?.text !== "string" || lf(was) === lf(prior.text)) return "wrong";
+  if (to === DEPENDABOT && (rust || prior.defer) && !inheritedPolicy(was, now, prior, rust)) return "wrong";
+  return "stale";
 }
 
 // Only a changed workflow or update policy that the kit cannot verify needs the

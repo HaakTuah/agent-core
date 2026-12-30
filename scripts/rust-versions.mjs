@@ -6,7 +6,7 @@ import { coreText, ownText } from "./own-read.mjs";
 import { copyOf } from "./core-path.mjs";
 import { gitPaths, LARGE_LIST, listArgs } from "./shape-files.mjs";
 import { fill, TEMPLATES } from "./kit-files.mjs";
-import { RUST_TEMPLATE, rustBlocks, rustFiles } from "./rust-updates.mjs";
+import { RUST_TEMPLATE, keepsRustTargets, rustBlocks, rustFiles } from "./rust-updates.mjs";
 import { installed, notInstalled } from "./packages.mjs";
 import { parseToml } from "./toml.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
@@ -43,12 +43,16 @@ function policy(text) {
   return data.version === 2 && Array.isArray(data.updates) && data.updates.every(updateEntry) ? data.updates : null;
 }
 
-// A retained policy can have different targets for every ecosystem. Only a
-// difference independent of discovery, such as an edited schedule, proves drift.
-export function settingsDiffer(held, rendered) {
+// An old difference only excuses a change that preserves Rust coverage.
+// On a partial base, the retained targets may differ from the render by design,
+// so require a separate settings difference such as an edited schedule.
+export function inheritedPolicy(held, proposed, prior, rust) {
   try {
-    const previous = policy(held), expected = policy(rendered);
-    if (!previous || !expected) return false;
+    const previous = policy(held), current = policy(proposed);
+    if (!previous || !current || (rust && !keepsRustTargets(previous, current, rust.inputs))) return false;
+    if (!prior.defer) return true;
+    const expected = policy(prior.text);
+    if (!expected) return false;
     const settings = ({ directory: _directory, directories: _directories, ...rest }) => rest;
     return expected.some(update => {
       const old = previous.find(u => u["package-ecosystem"] === update["package-ecosystem"]);

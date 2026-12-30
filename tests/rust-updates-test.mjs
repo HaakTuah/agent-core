@@ -334,6 +334,32 @@ const crate = name => {
   fs.mkdirSync(path.join(repo, name), { recursive: true });
   save(name + "/Cargo.toml", "[workspace]\n");
 };
+// An older schedule difference says nothing about losing a still-present target.
+for (const name of ["aa", "bb", "cc"]) crate(name);
+applyKit();
+const scheduled = get(bot).replaceAll('day: "monday"', 'day: "tuesday"');
+assert.notEqual(scheduled, get(bot));
+for (const partial of [false, true]) {
+  if (partial) save("Cargo.lock", "version = 4\n");
+  save(bot, scheduled);
+  commit("existing change to update day");
+  save(bot, scheduled + "# retained\n");
+  commit("keep all three targets");
+  const comment = compare("HEAD^");
+  assert.equal(comment.status, 0, comment.out);
+  assert.match(comment.out, /reported, not failed/u);
+  assert.equal(comment.out.includes("Rust updates incomplete"), partial);
+  save(bot, get(bot).replace('"/bb",', ""));
+  assert.deepEqual(parseYaml(get(bot)).updates[1].directories, ["/aa", "/cc"]);
+  commit("omit a covered crate");
+  refused("HEAD~2");
+  fs.unlinkSync(path.join(repo, "bb/Cargo.toml"));
+  commit("remove the crate itself");
+  const removal = compare("HEAD~3");
+  assert.equal(removal.status, 0, removal.out);
+  crate("bb");
+}
+for (const file of ["aa/Cargo.toml", "bb/Cargo.toml", "cc/Cargo.toml", "Cargo.lock"]) fs.unlinkSync(path.join(repo, file));
 for (let n = 0; n < 255; n++) crate("many/x" + String(n).padStart(3, "0"));
 for (const count of [255, 256]) {
   if (count === 256) crate("many/x255");
