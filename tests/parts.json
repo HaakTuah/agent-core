@@ -257,8 +257,8 @@
     "tests/names-test.mjs": "rest",
     "tests/links-test.mjs": "third",
     "tests/copies-tools-test.mjs": "rest",
-    "tests/copies-values-test.mjs": "third",
-    "tests/copies-values-list-test.mjs": "third",
+    "tests/copies-values-test.mjs": "scans",
+    "tests/copies-values-list-test.mjs": "scans",
     "tests/copies-tests-test.mjs": "third",
     "tests/copies-parts-test.mjs": "writes",
     "tests/copies-rust-adoption-test.mjs": "tools",
@@ -270,8 +270,8 @@
     "tests/steps-test.mjs": "steps",
     "tests/steps-slots-test.mjs": "steps",
     "tests/steps-batch-test.mjs": "steps",
-    "tests/steps-fresh-test.mjs": "fresh",
-    "tests/fresh-config-paths-test.mjs": "fresh",
+    "tests/steps-fresh-test.mjs": "scans",
+    "tests/fresh-config-paths-test.mjs": "sync",
     "tests/steps-vendored-test.mjs": "fresh",
     "tests/steps-own-configs-test.mjs": "steps",
     "tests/steps-checks-run-test.mjs": "steps",
@@ -317,6 +317,10 @@
     "tests/offline-fix-test.mjs": "second",
     "tests/reading-hook-test.mjs": "third",
     "tests/applies-test.mjs": "third",
-    "tests/read-total-test.mjs": "third"
+    "tests/read-total-test.mjs": "third",
+    "tests/converge-config-paths-test.mjs": "sync",
+    "tests/converge-inputs-test.mjs": "sync",
+    "tests/holders-named-test.mjs": "scans",
+    "tests/mutation-advice-test.mjs": "scans"
   }
 }
