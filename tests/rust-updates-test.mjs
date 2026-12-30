@@ -339,6 +339,67 @@ for (const name of ["aa", "bb", "cc"]) crate(name);
 applyKit();
 const scheduled = get(bot).replaceAll('day: "monday"', 'day: "tuesday"');
 assert.notEqual(scheduled, get(bot));
+// A changed file must cover new inputs even if the old schedule stays.
+const onlyA = scheduled.replace(',"/bb","/cc"', "");
+const withoutC = scheduled.replace(',"/cc"', "");
+assert.deepEqual(parseYaml(onlyA).updates[1].directories, ["/aa"]);
+assert.deepEqual(parseYaml(withoutC).updates[1].directories, ["/aa", "/bb"]);
+const advisory = base => {
+  const result = compare(base);
+  assert.equal(result.status, 0, result.out);
+  assert.match(result.out, /reported, not failed/u);
+};
+for (const name of ["bb", "cc"]) fs.unlinkSync(path.join(repo, name, "Cargo.toml"));
+save(bot, onlyA);
+commit("one crate on Tuesday");
+crate("bb");
+crate("cc");
+commit("two new crates without a policy edit");
+assert.equal(compare("HEAD^").status, 0);
+save(bot, withoutC);
+commit("update only one new crate");
+refused("HEAD~2");
+save(bot, withoutC + "# old omission\n");
+commit("keep an earlier omission");
+advisory("HEAD^");
+save(bot, scheduled);
+commit("include both new crates on Tuesday");
+advisory("HEAD~4");
+save("rust-toolchain", "1.90.0\n");
+save(bot, scheduled + "# no pin updates\n");
+commit("omit the first toolchain");
+refused("HEAD^");
+fs.unlinkSync(path.join(repo, "rust-toolchain"));
+
+// Keep one target on a separate schedule. Settings on its neighbours
+// cannot stand in for its own, even when all directory names remain.
+const cargoStart = scheduled.indexOf('  - package-ecosystem: "cargo"');
+const last = scheduled.slice(cargoStart).replace('directories: ["/aa","/bb","/cc"]', 'directory: "/cc"');
+const split = withoutC + last.replace('"tuesday"', '"monday"');
+const restrict = setting => split.replace('directory: "/cc"', 'directory: "/cc"\n    ' + setting);
+const elsewhere = restrict('target-branch: "other"');
+assert.equal(parseYaml(elsewhere).updates[2]["target-branch"], "other");
+for (const partial of [false, true]) {
+  if (partial) save("Cargo.lock", "version = 4\n");
+  save(bot, split);
+  commit("existing split schedule");
+  save(bot, elsewhere);
+  commit("redirect one target");
+  refused("HEAD^");
+  save(bot, elsewhere + "# same branch\n");
+  commit("keep an earlier branch restriction");
+  advisory("HEAD^");
+  save(bot, elsewhere + last);
+  commit("restore default branch alongside another branch");
+  advisory("HEAD^");
+  save(bot, elsewhere);
+  commit("remove only default branch coverage");
+  refused("HEAD^");
+  save(bot, restrict("open-pull-requests-limit: 0"));
+  commit("disable proposals for one target");
+  refused("HEAD~5");
+}
+fs.unlinkSync(path.join(repo, "Cargo.lock"));
 for (const partial of [false, true]) {
   if (partial) save("Cargo.lock", "version = 4\n");
   save(bot, scheduled);

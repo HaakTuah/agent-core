@@ -1,6 +1,7 @@
 // #278. Give Dependabot the actual directories, never a glob or an inferred workspace.
 // Its Cargo updater reads the dependency graph. The kit needs only the files' locations.
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { ownText } from "./own-read.mjs";
 
 export const RUST_TEMPLATE = "dependabot-rust.yml.tmpl";
@@ -38,16 +39,49 @@ export function rustFiles(root, files, regular = file => ownText(path.join(root,
   return { cargo, pins, gaps, inputs };
 }
 
-// An omitted path may be unreadable or beyond the cutoff. Only its absence
-// from the project's Git listing lets a changed policy retire its coverage.
-export function keepsRustTargets(previous, proposed, inputs) {
+// Compare the request for each directory independently of grouping and day
+// of the week. Only the kit or an unchanged request proves coverage here.
+function request({ directory: _directory, directories: _directories, schedule: { day: _day, ...schedule }, ...rest }) {
+  return { ...rest, schedule };
+}
+
+function requests(updates, ecosystem) {
+  const targets = new Map();
+  for (const entry of updates) {
+    if (entry["package-ecosystem"] !== ecosystem) continue;
+    const settings = request(entry);
+    for (const dir of entry.directories ?? [entry.directory]) {
+      if (!targets.has(dir)) targets.set(dir, []);
+      targets.get(dir).push(settings);
+    }
+  }
+  return targets;
+}
+
+function retained(previous, proposed, kit) {
+  if (!proposed) return false;
+  if (kit && proposed.some(next => isDeepStrictEqual(next, kit))) return true;
+  // Another branch can coexist with a default branch request but cannot replace it.
+  const defaults = previous.filter(old => old["target-branch"] === undefined);
+  return (defaults.length ? defaults : previous).every(old => proposed.some(next => isDeepStrictEqual(next, old)));
+}
+
+export function keepsRustTargets(previous, proposed, inputs, prior, expected) {
   for (const [ecosystem, files] of Object.entries(targetNames)) {
-    const folders = updates => updates.filter(u => u["package-ecosystem"] === ecosystem)
-      .flatMap(u => u.directories ?? [u.directory]);
-    const kept = new Set(folders(proposed));
-    for (const dir of folders(previous)) {
+    const needed = requests(previous, ecosystem), now = requests(proposed, ecosystem);
+    // The kit renders one entry per ecosystem. A newly required directory
+    // has no earlier omission or restriction to inherit.
+    const matches = entry => entry["package-ecosystem"] === ecosystem;
+    const before = prior.find(matches), current = expected.find(matches);
+    const template = current ?? before, kit = template && request(template);
+    const existing = new Set(before?.directories);
+    for (const dir of current?.directories ?? []) {
+      if (!existing.has(dir)) needed.set(dir, [kit]);
+    }
+    // Even beyond the cutoff, only a removal from the Git listing retires a target.
+    for (const [dir, old] of needed) {
       const prefix = dir === "/" ? "" : dir.slice(1) + "/";
-      if (!kept.has(dir) && files.some(file => inputs.has(prefix + file))) return false;
+      if (files.some(file => inputs.has(prefix + file)) && !retained(old, now.get(dir), kit)) return false;
     }
   }
   return true;

@@ -46,18 +46,16 @@ function policy(text) {
 // An old difference only excuses a change that preserves Rust coverage.
 // On a partial base, the retained targets may differ from the render by design,
 // so require a separate settings difference such as an edited schedule.
-export function inheritedPolicy(held, proposed, prior, rust) {
+export function inheritedPolicy(held, proposed, prior, rust, want) {
   try {
     const previous = policy(held), current = policy(proposed);
-    if (!previous || !current || (rust && !keepsRustTargets(previous, current, rust.inputs))) return false;
+    const expected = policy(prior.text), required = policy(want);
+    if (!previous || !current || !expected || !required) return false;
+    if (rust && !keepsRustTargets(previous, current, rust.inputs, expected, required)) return false;
     if (!prior.defer) return true;
-    const expected = policy(prior.text);
-    if (!expected) return false;
     const settings = ({ directory: _directory, directories: _directories, ...rest }) => rest;
-    return expected.some(update => {
-      const old = previous.find(u => u["package-ecosystem"] === update["package-ecosystem"]);
-      return old && !isDeepStrictEqual(settings(old), settings(update));
-    });
+    return expected.some(update => previous.some(old => old["package-ecosystem"] === update["package-ecosystem"]
+      && !isDeepStrictEqual(settings(old), settings(update))));
   } catch { return false; } // Neither an unreadable policy nor an unavailable parser proves old drift.
 }
 

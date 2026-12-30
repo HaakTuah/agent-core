@@ -375,7 +375,7 @@ function priorDrift(to, was, now, want, before, rust) {
   if (!ours(to, was) || lf(was) === lf(want)) return "wrong";
   const prior = usesProject(to) ? before(to) : { text: want };
   if (typeof prior?.text !== "string" || lf(was) === lf(prior.text)) return "wrong";
-  if (to === DEPENDABOT && (rust || prior.defer) && !inheritedPolicy(was, now, prior, rust)) return "wrong";
+  if (to === DEPENDABOT && (rust || prior.defer) && !inheritedPolicy(was, now, prior, rust, want)) return "wrong";
   return "stale";
 }
 
