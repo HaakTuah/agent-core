@@ -5,9 +5,10 @@
 // template's text comes from whoever calls it, as the kit reads it from the commit the manifest pins, and the fresh
 // comparison (fresh.mjs), through which the one process (converge.mjs) takes the kit's files, renders them here too.
 
-import { RUST_TEMPLATE, rustBlocks } from "./rust-updates.mjs";
+import { RUST_TEMPLATE, rustAdvice, rustBlocks } from "./rust-updates.mjs";
 import { CORE } from "./core-address.mjs";
-import { MARK, marked } from "./core-owned.mjs";
+import { MARK, converged, marked } from "./core-owned.mjs";
+import { own } from "./own-mend.mjs";
 import { NO_TESTS, lineOf } from "./mutation-tools.mjs";
 import { onNeed, skillFiles } from "./kit-skills.mjs";
 import { TOOL_PARTS } from "./kit-tool-parts.mjs";
@@ -15,6 +16,7 @@ import { kindsLine, leftOut, moduleOf } from "./reading.mjs";
 import { PAGE, PARTS } from "./outline.mjs";
 
 export const TEMPLATES = "setup/template";
+export const DEPENDABOT = ".github/dependabot.yml";
 // What stops the kit, with the message it prints: a template left unfilled here, an option or a project the run refuses.
 export class Failure extends Error {}
 export const fail = msg => { throw new Failure(msg); };
@@ -49,7 +51,7 @@ export const FILES = [
   ["copies.json.tmpl", "checks/copies.json"],
   ["shape.json.tmpl", "checks/shape.json"],
   ["licences-audit.json.tmpl", "checks/licences-audit.json"],
-  ["dependabot.yml.tmpl", ".github/dependabot.yml"],
+  ["dependabot.yml.tmpl", DEPENDABOT],
   ["issue-bug.md.tmpl", ".github/ISSUE_TEMPLATE/bug_report.md"],
   ["issue-idea.md.tmpl", ".github/ISSUE_TEMPLATE/feature_request.md"],
   ["workflows/core.yml.tmpl", ".github/workflows/core.yml"],
@@ -116,8 +118,9 @@ export const GAME_ROWS = [
   ["where rules are taught", "where a player learns the rules, such as the help screen's file"],
 ];
 
-// Every file the kit writes for these options, as [path, text], before the copy of the core: the templates' files, and,
-// where `core` gives the core's own files at the same commit ({ list, read, out }, as kit-skills.mjs `onNeed` takes
+// Every file the kit writes before the copy of the core, as [path, text, optional reason to defer replacement].
+// The templates' files and, where `core` gives the core's own files at the same commit
+// ({ list, read, out }, as kit-skills.mjs `onNeed` takes
 // them; `out` the modules the project leaves out, else those the manifest written here leaves out), each tool's file for
 // each module read on need (#1116, point 1), a tool's own form only where the project uses the tool. `read` gives a template's text by its name under setup/template/ (the
 // program reads it from the pinned commit).
@@ -134,16 +137,33 @@ export function files(o, pin, moduleNames, read, core = null) {
   const written = FILES.filter(([, , when]) => !when || when(o)).map(([template, to]) => {
     let text = fill(read(template), words);
     // (Dependabot's own part for each installer the project named, after the part every project has)
-    if (to === ".github/dependabot.yml") {
-      text += packageUpdates(words, o.rust, read);
-    }
+    const updates = to === DEPENDABOT;
+    if (updates) text += packageUpdates(words, o.rust, read);
     if (to === ".github/workflows/core.yml" && o.private) text = oneJob(text, o);
     if (READY_ONLY.includes(to) && o.private) text = readyOnly(text);
-    return [to, marked(to) ? `${MARK}\n${text}` : text];
+    const entry = [to, marked(to) ? `${MARK}\n${text}` : text];
+    if (updates && o.rust?.gaps.size) {
+      entry.push(own`${rustAdvice(o.rust).join(". ")}. Mend: review every ecosystem for missing or stale targets. Fix the Rust inputs in a full checkout, stage intended removals and rerun sync, or remove the kit mark and declare this file in core-manifest.md's "Differences" on the owner's word.`);
+    }
+    return entry;
   });
   if (!core) return written;
   const out = core.out ?? leftOut(written.find(([to]) => to === "core-manifest.md")?.[1]);
   return [...written, ...skillFiles(onNeed(core.list, core.read, out, fail), o.tools ?? new Set())];
+}
+
+// Git can still hold a project's own policy outside the sparse checkout.
+export function absentPolicy(to, listed) {
+  if (to === DEPENDABOT && listed?.includes(to)) return own`is listed by Git but unavailable. Mend: restore it in a full checkout and rerun sync`;
+}
+
+// Keep the candidate for comparisons. Only an existing kit file needs protection
+// from a partial replacement. A project's own file keeps its ownership message.
+export function kitChange([to, want, defer], now, ...args) {
+  const result = converged(to, now, want, ...args);
+  if (!defer || now === null || result.left) return result;
+  const kept = result.text === undefined ? "kept" : "differs from the kit's partial result and was kept";
+  return { left: `${kept}. ${defer}` };
 }
 
 function packageUpdates(words, rust, read) {

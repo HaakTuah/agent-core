@@ -810,6 +810,18 @@ ok(/base=\$\(git rev-parse HEAD\)/u.test(proveRun) && !proveRun.includes(".base.
     "successful Node setup exposes matching outcome and conclusion to the network steps (#733)");
   const events = ["pull_request", "push", "schedule", "workflow_dispatch"];
   const suiteSteps = tests.jobs.suites.steps;
+  // The sign's baseline needs the locked type checkers even on a cold runner (#3393).
+  const runParts = afterNode.suites.findIndex(s => s.run?.includes("scripts/tests-run.mjs"));
+  const earlyTypes = afterNode.suites.slice(0, runParts).filter(s => s.run === "node scripts/printer.mjs node scripts/install.mjs types");
+  const typeMismatches = [];
+  for (const [i, rows] of [suites.pull, ...suites].entries()) for (const matrix of rows) {
+    const event_name = events[i];
+    const needsTypes = matrix.parts.split(" ").some(part => ["projects", "writes", "starter"].includes(part));
+    if (earlyTypes.filter(s => afterSetup(s, { event_name, matrix }, "success", {})).length !== Number(needsTypes))
+      typeMismatches.push({ event_name, matrix });
+  }
+  ok(runParts >= 0 && !typeMismatches.length, "only projects, writes and starter install types once before the suites run (#3393)",
+    `Mend: check the install.mjs types condition before tests-run.mjs in tests.yml. ${JSON.stringify(typeMismatches)}`);
   // #733, point 9. tests-run.mjs needs the network marker to route these files. It cannot tell whether the step runs.
   const networkFiles = ["tests/init-dotnet-test.mjs", "tests/npm-mend-test.mjs", "tests/nuget-fetch-test.mjs", "tests/nuget-gate-network-test.mjs"];
   const networkRows = rows => rows.filter(x => x.suite === NETWORK || x.parts.split(" ").includes("network"));

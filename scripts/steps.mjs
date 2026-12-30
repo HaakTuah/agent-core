@@ -38,6 +38,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { differencesOf } from "./manifest-reads.mjs";
 import { FOLDER as NOTES_FOLDER, NOTES } from "./sync-notes.mjs";
 import { READ_MOST, ownFiles } from "./own-files.mjs";
+import { LARGE_LIST, gitPaths } from "./shape-files.mjs";
 import { named, setupFiles } from "./mutation-tools.mjs";
 import { selectionRuns, strengthNamed } from "./step-checks-tests.mjs";
 import { readNothing, saidOf } from "./read-nothing.mjs";
@@ -63,9 +64,27 @@ export { callers } from "./step-checks-ready.mjs";
 // The entries' leads, in the order the notes hold them: "12 November 2026, builders named by role" (sync-notes.mjs).
 export { leads } from "./sync-notes.mjs";
 
+// Keep the names Git can hide even from a clean status (skip-worktree and
+// assume-unchanged). An ordinary deletion still leaves the working list.
+function checkout(root) {
+  const skipped = new Set();
+  const paths = gitPaths(["ls-files", "-v", "-z", "--cached", "--others", "--exclude-standard"], root, LARGE_LIST);
+  const names = paths.map(row => {
+    const file = row.slice(2);
+    if (!row.startsWith("H ") && !row.startsWith("? ")) skipped.add(file);
+    return file;
+  });
+  const inventory = ownFiles(root, names);
+  // safe() accepts an absent path but rejects a dangling or unreadable entry.
+  for (const f of inventory.missing) if (!skipped.has(f) && !inventory.safe(f)) skipped.add(f);
+  return { ...inventory, skipped: [...skipped] };
+}
+
 // The project at `root`, as the checks read it: its files as git lists them (committed or not, ignored ones left out),
 // a file's text (null where it is not there), its manifest's slots and differences, and its workflows' YAML.
-export function project(root, { listed, read, safe, unread } = ownFiles(root)) {
+/** @param {ReturnType<typeof ownFiles> & { skipped?: string[] }} [inventory] */
+export function project(root, inventory = checkout(root)) {
+  const { listed, read, safe, unread, skipped = [] } = inventory;
   const manifest = read("core-manifest.md") ?? "";
   const differences = differencesOf(manifest);
   const workflows = Object.fromEntries(listed.filter(f => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f)).map(f => {
@@ -74,7 +93,7 @@ export function project(root, { listed, read, safe, unread } = ownFiles(root)) {
     try { yaml = parseYaml(text); } catch { /* (a workflow this reader cannot read: a check that needs it says so) */ }
     return [f.slice(".github/workflows/".length), { text, yaml }];
   }));
-  return { root, files: listed, read, safe, unread, manifest, differences, workflows };
+  return { root, files: listed, skipped, read, safe, unread, manifest, differences, workflows };
 }
 
 // Where the project's run of each check finds its config, and its calls to the core's workflows: check-configs.mjs,

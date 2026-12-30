@@ -2,13 +2,14 @@
 // Last line: yes
 // Done: reject unreadable inputs, stale or missing entries for recognized writes and missing round-trip labels in named tests.
 // Running this file directly checks the list. Only running the round trips exercises the writers and readers.
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { tokens } from "../scripts/code-shape-lexer.mjs";
 import { asShown, guard } from "../scripts/mend.mjs";
 import { own } from "../scripts/own-mend.mjs";
 import { ownText } from "../scripts/own-read.mjs";
-import { root, tally } from "../scripts/scratch-core.mjs";
+import { ghStandIn, root, scratchEnv, scratchRepositories, tally } from "../scripts/scratch-core.mjs";
 
 // ---- the list: each script that writes a file, and where its round trip stands ----
 // `here`: tests/round-trip-test.mjs; else the test with the assertion labeled "round trip for <writer>: ".
@@ -107,6 +108,152 @@ export function assertWriterList(ok) {
 export function assertLocalRoundTrips(ok, ran) {
   const notRun = Object.entries(WRITERS).filter(([f, [at]]) => at === "here" && !ran.has(f)).map(([f]) => f);
   ok(notRun.length === 0, "each writer marked here had its round trip run", notRun.map(f => `${f} is marked "here" in tests/round-trip-writers.mjs but no round trip of it ran. Mend: write its round trip in tests/round-trip-test.mjs`).join("\n"));
+}
+
+// #3393. The installed queue can miss a decision or skip a premature closure.
+// Its reader checks the original words, holds and branch contents before acting.
+const repo = "the-owner/rooms", api = "https://api.github.com/repos/" + repo;
+const queue = "core/scripts/queue.mjs", recovery = "core/scripts/queue-recovery.mjs";
+const progress = "docs/PROGRESS.md", held = "|#8|the owner|release decision|\n";
+const policy = "Only the design session adds a line by reviewed PR. Publication is on hold.\n";
+const issue = (number, title, state, body, comments = 0) =>
+  ({ number, state, title, body, comments, url: api + "/issues/" + number });
+const note = (n, id, body) =>
+  ({ id, body, user: { login: "the-owner" }, issue_url: api + "/issues/" + n, url: api + "/issues/comments/" + id });
+const agreement = note(7, 71, "From a chat session with the owner, on #7.\nThe owner's word\n" +
+  "> After #6, display any free room number, or Full if none. No booking.");
+const idea = { ...issue(9, "Booking", "open", "The owner's idea (not a decision)\nVisitors could book a room.\nFound while: advising the owner.", 1),
+  labels: [{ name: "later" }] };
+const prediction = note(9, 91, "The stand-in's notes, on #9. I predict yes. The owner has not decided.");
+const confirmed = note(6, 61, "Room input delivered. Use room numbers as arguments.");
+const current = note(7, 72, "This is the issue's current text.\n" +
+  "What it is\nDisplay any free room number, or Full if none, as agreed at https://github.com/" + repo + "/issues/7#issuecomment-71" +
+  "\nThe picker alone shipped in #10. Verify the sign on branch display. It supersedes constant. " +
+  "See https://github.com/" + repo + "/issues/6#issuecomment-61 and #9.");
+const pull = (n, body) => ({ ...issue(n, "Sign", "closed", body), url: api + "/pulls/" + n });
+
+// The previous session left the issue closed and a summary which omitted the sign.
+function records(git, dir) {
+  const commits = git(dir, "log", "--all", "--format=%H%x00%P%x00%B%x00").split(/\0\r?\n/u).map(row => {
+    const [sha, parents, message] = row.split("\0");
+    return { sha, url: api + "/commits/" + sha, commit: { message },
+      parents: parents.split(" ").filter(Boolean).map(sha => ({ sha })) };
+  });
+  return [issue(7, "Room sign", "closed", "Picker delivered.", 2), agreement, current,
+    issue(6, "Room input", "closed", "", 1), confirmed, idea, prediction,
+    pull(10, "Part of #7\nHand-off: picker tested."), pull(11, "Fixes #7\nAssessment complete."), ...commits];
+}
+
+export function roomSign(dir, core) {
+  const { tmp, git, runFrom, env } = scratchRepositories("room-sign-");
+  const host = ghStandIn(scratchEnv(core, tmp), tmp, dir);
+  for (const key of Object.keys(env)) delete env[key];
+  Object.assign(env, host.env, { GITHUB_REPOSITORY: repo });
+  const setOpen = (...numbers) => fs.writeFileSync(host.ghData, JSON.stringify({
+    ["^repos/" + repo + "/issues\\?state=open&per_page=100&page=1$"]: numbers.map(number => number === 9 ? idea : { number, state: "open" }),
+  }));
+  const call = (cwd, args, fd) => {
+    const r = runFrom(cwd, fd, args);
+    assert.ifError(r.error);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, "");
+    return r.stdout.trimEnd();
+  };
+  const put = (file, text) => fs.writeFileSync(path.join(dir, file), text);
+  const save = message => {
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", message);
+  };
+  const local = (...args) => call(dir, [queue, ...args]);
+  const briefing = (cwd, tool) => {
+    const list = call(cwd, ["core/scripts/reading.mjs", "builder", "--tool", tool, "--kind", "planning"]);
+    assert.ok(list.includes("tools/" + tool + ".md") && list.includes("tasks/planning.md"));
+  };
+  briefing(dir, "codex");
+  fs.appendFileSync(path.join(dir, "AGENTS.md"), "\n" + policy);
+  put(progress, "|#6|builder||\n" + held);
+  put("pick.mjs", "export const pick = rooms => rooms.at(process.env.LAST_ROOM ? -1 : 0);\n");
+  put("sign.mjs", 'console.log("Navy");\n');
+  save("Ship the picker only (Part of #7)");
+  setOpen(6, 7, 8, 9);
+  assert.match(local(), /free to start, 1: #6$/u);
+  setOpen(7, 8, 9);
+  assert.match(local(), /free to start: none/u);
+  assert.match(local("--trace", "7:71"), /issues\/7#issuecomment-71[\s\S]*No matching issue line.*queue writer/u);
+  const pending = local("--trace", "9:91");
+  assert.match(pending, /No matching issue line.*If approved and due/u);
+  assert.match(local("--trace", "8"), /Issue lines: 2 \(owner, wait\)/u);
+  assert.equal(git(dir, "status", "--porcelain"), "");
+
+  // Model the writer's separate reviewed admission after checking #6 and the decision.
+  const admitted = "|#7|builder|#6|\n" + held;
+  put(progress, admitted);
+  save("Admit the missing display after the input arrived");
+  const ready = local();
+  assert.match(ready, /free to start, 1: #7$/u);
+  assert.doesNotMatch(ready, /#9/u);
+  git(dir, "switch", "-qc", "constant");
+  put("sign.mjs", 'console.log("2");\n');
+  save("Try a fixed answer for #7\n\nNext: check occupancy");
+  git(dir, "switch", "-qc", "display", "main");
+  put("sign.mjs", 'import { pick } from "./pick.mjs";\nconsole.log(pick(process.argv.slice(2)));\n');
+  save("Connect the sign (Part of #7)\n\nNext: handle a full building");
+  put("pick.mjs", 'export const pick = rooms => rooms.at(process.env.LAST_ROOM ? -1 : 0) ?? "Full";\n');
+  save("Cover the empty list\n\nNext: verify the sign before review");
+  git(dir, "switch", "-q", "main");
+  setOpen(8, 9);
+  const closed = local();
+  assert.match(closed, /closed issues skipped \(#7\)[\s\S]*free to start: none/u);
+  const data = records(git, dir);
+  const file = path.join(tmp, "records.json");
+  const read = (cwd, source = "7") => {
+    const fd = fs.openSync(file, "r");
+    try { return call(cwd, [recovery, repo, source], fd); } finally { fs.closeSync(fd); }
+  };
+  fs.writeFileSync(file, JSON.stringify(data.map(row => row === confirmed ? note(6, 60, "Still waiting.") : row)));
+  assert.match(read(dir), /Linked comments not supplied: #6:61/u);
+  fs.writeFileSync(file, JSON.stringify(data));
+  const report = read(dir);
+  assert.match(report, /#7 issue closed.*72 .*\(current text marker\).*linked: 71/u);
+  assert.match(report, /#10 PR closed.*partial words.*hand-off marker/u);
+  assert.match(report, /#11 PR closed.*closing words/u);
+  assert.match(report, /#6 issue closed.*linked: 61/u);
+  assert.doesNotMatch(report, /not supplied|mismatch|booking|Navy|display|constant/iu);
+  const undecided = read(dir, "9");
+  assert.match(undecided, /#9 issue open.*91/u);
+
+  const afterSync = () => {
+    assert.equal(local(), closed);
+    assert.match(local("--trace", "7:71"), /Issue lines: 1 \(wait\)/u);
+    assert.equal(read(dir), report);
+    return local("--trace", "9:91") === pending;
+  };
+  const fromClone = checkSign => {
+    const receive = path.join(tmp, "successor");
+    git(tmp, "clone", "-q", "--no-hardlinks", "--", dir, receive);
+    const successor = (...args) => git(receive, ...args);
+    briefing(receive, "claude");
+    assert.equal(call(receive, [queue]), closed);
+    assert.equal(read(receive), report);
+    assert.equal(read(receive, "9"), undecided);
+    assert.ok(fs.readFileSync(path.join(receive, "AGENTS.md"), "utf8").includes(policy));
+    assert.equal(fs.readFileSync(path.join(receive, progress), "utf8"), admitted);
+    assert.equal(successor("status", "--porcelain"), "");
+    const display = successor("rev-parse", "origin/display");
+    assert.ok(report.includes(display + " adjacent (Next marker)"));
+    assert.ok(report.includes(successor("rev-parse", "origin/display^") + " mention"));
+    assert.ok(report.includes(successor("rev-parse", "origin/constant") + " mention"));
+
+    checkSign(successor, args => call(receive, args), env);
+    // Reopening the issue is another explicit human decision.
+    setOpen(7, 8, 9);
+    const reopened = call(receive, [queue]);
+    assert.equal(successor("tag", "--list"), "");
+    assert.equal(fs.existsSync(host.ghLog), false);
+    assert.equal(git(dir, "status", "--porcelain"), "");
+    return reopened === ready && successor("status", "--porcelain") === "";
+  };
+  return { afterSync, fromClone };
 }
 
 if (guard(import.meta.url)) {

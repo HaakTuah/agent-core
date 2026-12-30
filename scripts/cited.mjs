@@ -19,7 +19,7 @@ import { codexs } from "./review-codex.mjs";
 import { WRITERS } from "./review-writers.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
-import { sinceIncluding } from "./moment.mjs";
+import { sinceIncluding, timeOf } from "./moment.mjs";
 import { own } from "./own-mend.mjs";
 
 export const HEADING = "The rules each role cites";
@@ -91,15 +91,40 @@ export function citedIn(text, { leads, numbered }) {
   return out;
 }
 
+// A repeated closure can displace a merge even if the repeated PR never merged.
+// Only an explicit null establishes that a closure was not a merge.
+function collectMerges(rows, numbers, pulls, start, end) {
+  if (!Array.isArray(rows) || rows.length > 100) throw new Error("invalid pull request page");
+  for (const p of rows) {
+    const { number, merged_at } = p;
+    if (!Number.isSafeInteger(number) || number < 1 || numbers.has(number)) throw new Error("invalid or repeated pull request number");
+    numbers.add(number);
+    if (merged_at === null) continue;
+    const merged = timeOf(merged_at);
+    if (merged === null) throw new Error("invalid pull request merge status");
+    if (merged >= start && merged < end) pulls.push(p);
+  }
+}
+
+// A bounded sample can serve the existing readers. A share needs a complete window.
+export function mergeWindow(repo, from, to, gh = ghApi, sample = false) {
+  const pulls = [], numbers = new Set();
+  const start = timeOf(from), end = timeOf(to);
+  if (!sample && (start === null || end === null)) throw new Error("invalid merge window");
+  const older = sample ? p => String(p.updated_at) < from : p => (timeOf(p.updated_at) ?? Infinity) < start;
+  for (let page = 1; page <= 50; page++) {
+    const answer = gh(`repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`);
+    const rows = parseBounded(answer || (sample ? "[]" : ""));
+    if (sample) pulls.push(...rows.filter(p => p.merged_at && p.merged_at >= from && p.merged_at < to));
+    else collectMerges(rows, numbers, pulls, start, end);
+    if (rows.length < 100 || rows.every(older)) return { pulls, numbers, complete: true };
+  }
+  return { pulls, numbers, complete: false };
+}
+
 // The pull requests of `repo` merged from `from` to `to` (ISO times), as GitHub lists them.
 export function mergedIn(repo, from, to, gh = ghApi) {
-  const out = [];
-  for (let page = 1; page <= 50; page++) {
-    const rows = parseBounded(gh(`repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`) || "[]");
-    out.push(...rows.filter(p => p.merged_at && p.merged_at >= from && p.merged_at < to));
-    if (rows.length < 100 || rows.every(p => String(p.updated_at) < from)) break;
-  }
-  return out;
+  return mergeWindow(repo, from, to, gh, true).pulls;
 }
 
 // The month after a month ("2026-12" gives "2027-01").

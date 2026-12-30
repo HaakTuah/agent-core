@@ -61,8 +61,9 @@ if (process.argv[2] === "--isolate") {
   try {
     const write = sourceFor(dir);
     const host = path.join(dir, "github.json");
-    const save = body => fs.writeFileSync(host, JSON.stringify({ pulls: [{ body }], issues: [], comments: [] }));
-    save("Silent skip for pasted headers");
+    const save = (body, head = "work", state = "open") => fs.writeFileSync(host, JSON.stringify({ pulls: [{ head, body, state }], issues: [], comments: [] }));
+    const reason = "Silent skip for pasted headers";
+    save(reason);
     const read = () => readIsolated("relay", dir, batch);
     for (const status of [{}, { isolate: true }, { isolate: false, drained: true }, { ...batch, drained: false }])
       assert.throws(() => readIsolated("relay", dir, status));
@@ -115,6 +116,10 @@ if (process.argv[2] === "--isolate") {
     write("if (process.argv.length === 3) process.exit(0); " + sum);
     assert.match(read().why, /fixes the bug/u);
     write(sum);
+    save(reason, "elsewhere");
+    assert.match(read().why, /no pull request carries/u);
+    save(reason, "work", "closed");
+    assert.match(read().why, /no pull request carries/u);
     save("Yes. A fix.");
     assert.match(read().why, /owner's reason/u);
     LIMITS.run = 1000;
