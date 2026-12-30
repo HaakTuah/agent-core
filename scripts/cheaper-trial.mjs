@@ -98,8 +98,8 @@ function usesGuide(text, file) {
     const code = block && !block.run ? line : uncommented(quote + line);
     if ((code.match(/[\w./$-]+/gu) ?? []).some(word => word.includes(file) && !/^(?:[\w-]+\/)+[\w-]+\.md$/u.test(word))) return true;
     if (block) continue;
-    const pair = /^(\s*(?:-\s+)?)([\w.-]+):\s+(.*)$/u.exec(code);
-    const value = quote ? code : pair?.[3] ?? "";
+    const pair = /^(\s*(?:-\s+)?)([\w.-]+):\s+/u.exec(code);
+    const value = quote ? code : pair ? code.slice(pair[0].length) : "";
     if (pair && /^[|>][1-9+-]{0,2}$/u.test(value)) block = { column: pair[1].length, run: pair[2] === "run" };
     quote = /^(?:"(?:[^"\\]|\\.)*\\?|'(?:[^']|'')*)$/u.test(value) ? value[0] : "";
   }
