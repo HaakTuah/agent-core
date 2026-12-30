@@ -52,7 +52,7 @@ import { READ_MOST } from "./own-files.mjs";
 import { DEFAULT, MANIFEST, readCore } from "./core-path.mjs";
 import { MIB } from "./own-read.mjs";
 import { workflowPaths } from "./kit-paths.mjs";
-import { TEMPLATES, kitChange } from "./kit-files.mjs";
+import { DEPENDABOT, TEMPLATES, absentPolicy, kitChange } from "./kit-files.mjs";
 import { EVERY_TOOL, TOOL_PARTS } from "./kit-tool-parts.mjs";
 import { gone } from "./kit-skills.mjs";
 import { configs, plain, project } from "./steps.mjs";
@@ -136,7 +136,7 @@ function target(p, to) {
   if (outside(to)) return { why: "lies outside the project, where the manifest places it: never written" };
   const link = linked(p.root, to);
   if (link) return { why: `stands under the link ${link}, which the process never writes through` };
-  try { fs.lstatSync(path.join(p.root, to)); } catch { return { now: null }; }
+  try { fs.lstatSync(path.join(p.root, to)); } catch { return { now: null, why: absentPolicy(to, p.skipped) }; }
   const now = p.read(to, true);
   return now === null ? { why: "is no regular file the process can read: left as it is" } : { now };
 }
@@ -315,13 +315,28 @@ function check(p, base) {
   const { kit } = kits(p, null, k), render = workflowPaths(p);
   let standing;
   const before = to => (standing ??= baseTargets(p.root, base, k.o.private)).get(to);
-  const read = kit.filter(([to]) => changed.includes(to) && !p.differences.some(l => l.includes(`"${to}"`))).map(([to, want]) => [to, judged(p, base, to, want, render, before)]);
-  const wrong = read.filter(([, j]) => j === "wrong").map(([to]) => to);
-  // (each path as text alone, where the manifest places it; #1348)
-  for (const [to] of read.filter(([, j]) => j === "stale")) console.log(`${asText(to)}: ${BLOCKS.includes(to) ? "the core's part of it" : "the core's file"} stood otherwise than the core writes it before this pull request, which ${BLOCKS.includes(to) ? "left that part as it was" : "did not bring it nearer"}: reported, not failed. Mend, in a task: run \`node ${copyAt(p)}scripts/converge.mjs --write\` and commit what it writes.`);
-  for (const to of wrong) console.log(own`FAIL ${asText(to)}: ${BLOCKS.includes(to) ? "the core's part of it" : "the core's file"} is not as the core writes it for this project at its pin. Mend: run \`node ${copyAt(p)}scripts/converge.mjs --write\`, which writes it again, and commit it; or, to keep the change as the project's own, ${BLOCKS.includes(to) ? "write it outside the core's part" : `${SKILLS.test(to) ? "" : "take out its first line, the core's mark, and "}name the file in core-manifest.md's "Differences" on the owner's word`}.`);
-  if (wrong.length) process.exitCode = 1;
-  else console.log("the core's files and parts the pull request changed are as the core writes them");
+  let reported = false;
+  for (const [to, want, defer] of kit) {
+    if (!changed.includes(to) || p.differences.some(l => l.includes(`"${to}"`))) continue;
+    const verdict = judged(p, base, to, want, render, before, defer);
+    if (!verdict) continue;
+    reported = true;
+    if (verdict === "wrong") process.exitCode = 1;
+    console.log(finding(p, to, verdict, defer));
+  }
+  if (!reported) console.log("the core's files and parts the pull request changed are as the core writes them");
+}
+
+// Each path as text alone, where the manifest places it. Use the writer's own
+// repair when it would keep a policy even after another run with --write.
+function finding(p, to, verdict, defer) {
+  if (defer) {
+    const reason = verdict === "wrong" ? `FAIL ${asText(to)}: the kit cannot verify this marked policy`
+      : `${asText(to)}: the core's file stood otherwise before this pull request: reported, not failed`;
+    return `${reason}. ${defer}`;
+  }
+  if (verdict === "stale") return `${asText(to)}: ${BLOCKS.includes(to) ? "the core's part of it" : "the core's file"} stood otherwise than the core writes it before this pull request, which ${BLOCKS.includes(to) ? "left that part as it was" : "did not bring it nearer"}: reported, not failed. Mend, in a task: run \`node ${copyAt(p)}scripts/converge.mjs --write\` and commit what it writes.`;
+  return own`FAIL ${asText(to)}: ${BLOCKS.includes(to) ? "the core's part of it" : "the core's file"} is not as the core writes it for this project at its pin. Mend: run \`node ${copyAt(p)}scripts/converge.mjs --write\`, which writes it again, and commit it; or, to keep the change as the project's own, ${BLOCKS.includes(to) ? "write it outside the core's part" : `${SKILLS.test(to) ? "" : "take out its first line, the core's mark, and "}name the file in core-manifest.md's "Differences" on the owner's word`}.`;
 }
 
 const ours = (to, text) => BLOCKS.includes(to) ? blockOf(text) !== null : SKILLS.test(to) || (marked(to) && /^# The core's file:/u.test(text));
@@ -329,23 +344,33 @@ const ours = (to, text) => BLOCKS.includes(to) ? blockOf(text) !== null : SKILLS
 // Of one file the pull request changed, `to`, the kit writing `want`: null where it is no file or part the core
 // marks or is as the core writes it; "stale" where it stood otherwise on the base and the pull request left the part
 // as it was, or did not bring the file back (reported, never failed); else "wrong".
-function judged(p, base, to, want, render, before) {
+function judged(p, base, to, want, render, before, defer) {
   const now = p.read(to, true), block = BLOCKS.includes(to);
   if (now === null || !ours(to, now)) return null;
   const expected = render(to, want);
-  if (block ? lf(blockOf(now)) === blockOf(want) : expected !== null && lf(now) === lf(expected)) return null;
+  const matches = block ? lf(blockOf(now)) === blockOf(want) : expected !== null && lf(now) === lf(expected);
+  if (matches && !defer) return null;
   const was = atBase(p, base, to), part = t => lf(blockOf(t) ?? "");
-  if (was === null) return "wrong";
+  // A partial candidate can be created but never substituted. A failed blob
+  // read alone is not evidence that the base had no policy.
+  if (was === null) return matches && !gitExec(["ls-tree", "-z", "--end-of-options", base, "--", to],
+    { cwd: p.root, stdio: ["ignore", "pipe", "ignore"] }).length ? null : "wrong";
+  if (matches && lf(was) === lf(now)) return null;
   if (block) return part(was) === part(now) ? "stale" : "wrong";
+  return priorDrift(to, was, want, before);
+}
+
+// Only an existing, marked file can have a difference inherited from the base.
+function priorDrift(to, was, want, before) {
   if (!ours(to, was) || lf(was) === lf(want)) return "wrong";
   const prior = usesProject(to) ? before(to) : want;
   const stale = typeof prior === "string" && lf(was) !== lf(prior);
   return stale ? "stale" : "wrong";
 }
 
-// Only a changed workflow or update policy that disagrees with the kit needs the
+// Only a changed workflow or update policy that the kit cannot verify needs the
 // base's own calls, file types and manifest. Never use the new paths to judge old drift.
-const usesProject = to => to.startsWith(".github/workflows/") || to === ".github/dependabot.yml";
+const usesProject = to => to.startsWith(".github/workflows/") || to === DEPENDABOT;
 function baseTargets(root, base, priv) {
   const listed = gitExec(["ls-tree", "-r", "-z", "--name-only", "--end-of-options", base], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
   const place = placeAt(base), read = readAt(base, place, { bound: READ_MOST });

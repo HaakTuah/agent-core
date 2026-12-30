@@ -31,6 +31,10 @@ import { hostSays, linkedAway, projectOf, scratch, scratchDir, tally } from "../
   const first = propose(listed).text, lock = [...listed, "x001/Cargo.lock"];
   assert.equal(parseYaml(first).updates[1].directories.length, 255);
   assert.equal(propose(lock).text, first, "the first write still covers every known directory");
+  const pair = propose([...listed.slice(1), "z/rust-toolchain", "z/rust-toolchain.toml"]);
+  assert.equal(pair.rust.pins.size, 0);
+  assert.match([...pair.rust.gaps].join(" "), /both toolchain files.*more than 256/u);
+  assert.doesNotMatch(pair.text, /rust-toolchain/u);
   fs.writeFileSync(file, first);
   const locked = propose(lock);
   assert.equal(locked.text, undefined, "a lock file must not displace a crate on repeat setup");
@@ -147,6 +151,33 @@ for (const item of ["<input>", "null", "[]", "{}", "{package-ecosystem: 1}", "{p
 write(bot, initial);
 git(dir, "add", "-A");
 git(dir, "commit", "-qm", "first setup");
+converge();
+assert.equal(read(bot), initial);
+// This member shares the root lock. The worktree can omit it without a deletion.
+const member = "crates/lib/Cargo.toml", originalMember = read(member);
+git(dir, "sparse-checkout", "set", "--no-cone", "/*", "!/" + member);
+assert.equal(git(dir, "ls-files", "-t", "--", member), "S " + member);
+assert.ok(!fs.existsSync(path.join(dir, member)));
+for (let i = 0; i < 2; i++) {
+  assert.match(converge(), /Rust updates incomplete.*checkout/u);
+  assert.equal(read(bot), initial);
+}
+git(dir, "sparse-checkout", "set", "--no-cone", "/*", "!/" + bot);
+assert.match(converge(), /dependabot.yml is listed by Git but unavailable/u);
+assert.ok(!fs.existsSync(path.join(dir, bot)));
+git(dir, "sparse-checkout", "disable");
+assert.doesNotMatch(converge(), /Rust updates incomplete/u);
+assert.equal(read(bot), initial);
+git(dir, "update-index", "--assume-unchanged", member);
+fs.unlinkSync(path.join(dir, member));
+assert.match(converge(), /Rust updates incomplete/u);
+assert.equal(read(bot), initial);
+git(dir, "update-index", "--no-assume-unchanged", member);
+assert.equal(kind(project(dir)).o.rust.gaps.size, 0);
+git(dir, "rm", "-q", member);
+converge();
+assert.deepEqual(updates()[3].directories, ["/", "/tools/cli"]);
+write(member, originalMember);
 converge();
 assert.equal(read(bot), initial);
 // A project already holding the previous marked config gains both updates, preserving its own pins.
@@ -271,6 +302,7 @@ const applyKit = () => {
 const refused = base => {
   const { status, out } = compare(base);
   ok(status === 1 && out.includes("FAIL " + bot) && mended(out, { from: projectOf() }), "new drift fails against " + base, out);
+  return out;
 };
 const setup = run(repo, script, "--owner", "example", "--versions", "--no-verdict");
 assert.equal(setup.status, 0, setup.out);
@@ -299,6 +331,37 @@ ok(inherited.status === 0 && /dependabot.yml: .*stood otherwise.*reported, not f
 
 save(bot, activated);
 commit("restore policy");
+// A lock alone leaves no known targets. The resulting plain candidate is valid
+// for a first policy, but cannot replace an existing one.
+fs.unlinkSync(path.join(repo, "Cargo.toml"));
+fs.unlinkSync(path.join(repo, "rust-toolchain"));
+save("Cargo.lock", "version = 4\n");
+const edited = activated.replace("weekly", "monthly");
+save(bot, edited);
+commit("change the schedule with incomplete discovery");
+assert.match(refused("HEAD^"), /Rust updates incomplete.*Mend: .*Fix.*rerun/u);
+assert.match(applyKit(), /Rust updates incomplete/u);
+assert.equal(get(bot), edited);
+save(bot, plain);
+commit("match the partial candidate");
+refused("HEAD~2");
+const prior = compare("HEAD^");
+assert.equal(prior.status, 0, prior.out);
+assert.match(prior.out, /reported, not failed.*Rust updates incomplete/u);
+fs.unlinkSync(path.join(repo, bot));
+commit("no policy yet");
+applyKit();
+assert.equal(get(bot), plain);
+commit("first policy with known targets");
+const added = compare("HEAD^");
+assert.equal(added.status, 0, added.out);
+save("Cargo.toml", "[workspace]\n");
+save("rust-toolchain", "1.90.0\n");
+fs.unlinkSync(path.join(repo, "Cargo.lock"));
+applyKit();
+assert.equal(get(bot), activated);
+commit("complete discovery and regenerate the policy");
+assert.equal(compare("HEAD^").status, 0);
 fs.unlinkSync(path.join(repo, "Cargo.toml"));
 save(bot, plain);
 commit("drop Cargo but omit toolchain updates too");

@@ -50,7 +50,7 @@ import { gitExec } from "./git-entry.mjs";
 import { LIST as MUTATION, leftFor, readProject, rowFor, setUp, setupFiles } from "./mutation-tools.mjs";
 import { Refused } from "./shape-config.mjs";
 import { RUST_TEMPLATE, rustAdvice, rustFiles } from "./rust-updates.mjs";
-import { BUILD, BUILD_FORM, KINDS_HEADER, Failure, TEMPLATES, VERSIONS, VERSIONS_START, fail, files, kitChange, licences, sizes, startOf, withTool } from "./kit-files.mjs";
+import { BUILD, BUILD_FORM, KINDS_HEADER, Failure, TEMPLATES, VERSIONS, VERSIONS_START, absentPolicy, fail, files, kitChange, licences, sizes, startOf, withTool } from "./kit-files.mjs";
 import { own } from "./own-mend.mjs";
 import { firstTypes, TYPE_FILES } from "./kit-types.mjs";
 guardProcess();
@@ -202,7 +202,11 @@ function writeKit(o, here, pin, out, held) {
   const written = [], left = [];
   for (const entry of out) {
     const [to, text] = entry;
-    if (!there(to)) { write(to, text); written.push(to); continue; }
+    if (!there(to)) {
+      const why = absentPolicy(to, held);
+      if (why) { left.push(`${to} ${why}`); continue; }
+      write(to, text); written.push(to); continue;
+    }
     const r = kitChange(entry, readOwn(path.join(here, to), { root: here }));
     if (r.text !== undefined) { write(to, r.text, "w"); written.push(to); }
     if (r.left) left.push(`${to} ${r.left}`);

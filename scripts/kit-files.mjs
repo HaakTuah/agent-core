@@ -16,6 +16,7 @@ import { kindsLine, leftOut, moduleOf } from "./reading.mjs";
 import { PAGE, PARTS } from "./outline.mjs";
 
 export const TEMPLATES = "setup/template";
+export const DEPENDABOT = ".github/dependabot.yml";
 // What stops the kit, with the message it prints: a template left unfilled here, an option or a project the run refuses.
 export class Failure extends Error {}
 export const fail = msg => { throw new Failure(msg); };
@@ -50,7 +51,7 @@ export const FILES = [
   ["copies.json.tmpl", "checks/copies.json"],
   ["shape.json.tmpl", "checks/shape.json"],
   ["licences-audit.json.tmpl", "checks/licences-audit.json"],
-  ["dependabot.yml.tmpl", ".github/dependabot.yml"],
+  ["dependabot.yml.tmpl", DEPENDABOT],
   ["issue-bug.md.tmpl", ".github/ISSUE_TEMPLATE/bug_report.md"],
   ["issue-idea.md.tmpl", ".github/ISSUE_TEMPLATE/feature_request.md"],
   ["workflows/core.yml.tmpl", ".github/workflows/core.yml"],
@@ -136,19 +137,24 @@ export function files(o, pin, moduleNames, read, core = null) {
   const written = FILES.filter(([, , when]) => !when || when(o)).map(([template, to]) => {
     let text = fill(read(template), words);
     // (Dependabot's own part for each installer the project named, after the part every project has)
-    const updates = to === ".github/dependabot.yml";
+    const updates = to === DEPENDABOT;
     if (updates) text += packageUpdates(words, o.rust, read);
     if (to === ".github/workflows/core.yml" && o.private) text = oneJob(text, o);
     if (READY_ONLY.includes(to) && o.private) text = readyOnly(text);
     const entry = [to, marked(to) ? `${MARK}\n${text}` : text];
     if (updates && o.rust?.gaps.size) {
-      entry.push(own`${rustAdvice(o.rust).join(". ")}. Mend: review every ecosystem for missing or stale targets. Fix the Rust inputs and rerun sync, or remove the kit mark and declare this file in core-manifest.md's "Differences" on the owner's word.`);
+      entry.push(own`${rustAdvice(o.rust).join(". ")}. Mend: review every ecosystem for missing or stale targets. Fix the Rust inputs in a full checkout, stage intended removals and rerun sync, or remove the kit mark and declare this file in core-manifest.md's "Differences" on the owner's word.`);
     }
     return entry;
   });
   if (!core) return written;
   const out = core.out ?? leftOut(written.find(([to]) => to === "core-manifest.md")?.[1]);
   return [...written, ...skillFiles(onNeed(core.list, core.read, out, fail), o.tools ?? new Set())];
+}
+
+// Git can still hold a project's own policy outside the sparse checkout.
+export function absentPolicy(to, listed) {
+  if (to === DEPENDABOT && listed?.includes(to)) return own`is listed by Git but unavailable. Mend: restore it in a full checkout and rerun sync`;
 }
 
 // Keep the candidate for comparisons. Only an existing kit file needs protection

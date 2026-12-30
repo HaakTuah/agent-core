@@ -22,15 +22,15 @@ export function rustFiles(root, files, regular = file => ownText(path.join(root,
     const parts = file.split("/"), name = parts.pop();
     if (++count > 256) { gaps.add("more than 256 Rust inputs"); break; }
     if (file.length > 256 || !parts.every(part => folder.test(part)) || !regular(file)) {
-      gaps.add("use plain Rust files and simple relative paths up to 256 characters");
+      gaps.add("use plain Rust files and simple relative paths up to 256 characters in a full checkout");
       continue;
     }
     const dir = "/" + parts.join("/");
     if (name === "Cargo.toml") cargo.add(dir);
     else if (name === "Cargo.lock") locks.add(dir);
-    else if (pins.has(dir)) {
+    // The other name can be past the read limit. Neither pin is unambiguous.
+    else if (inputs.has(name === "rust-toolchain" ? file + ".toml" : file.slice(0, -5))) {
       gaps.add("both toolchain files in one folder, keep just rust-toolchain.toml");
-      pins.delete(dir);
     } else pins.set(dir, file);
   }
   for (const dir of locks) if (!cargo.has(dir)) gaps.add("Cargo.lock without Cargo.toml beside it");

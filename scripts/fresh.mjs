@@ -81,7 +81,7 @@ const nugetCalled = p => { try { return !!call(p, "nuget.yml") || folded(p, "nug
 const SKIPPED = new Set(["docs/PROGRESS.md"]); // (the progress file: the project's own from its first task)
 
 // The project's own files: neither the core's copy, at the path its manifest names (core-path.mjs), nor an install's.
-const ownFiles = p => { const at = copyAt(p); return p.files.filter(f => !f.startsWith(at) && !f.split("/").includes("node_modules")); };
+const ownFiles = (p, files = p.files) => { const at = copyAt(p); return files.filter(f => !f.startsWith(at) && !f.split("/").includes("node_modules")); };
 
 // The folder of the signature check: as its calls pass it; where none calls it, or that cannot be read, the lock
 // file's, `lock` (the differences say why it was not read: configs, in check-configs.mjs).
@@ -96,7 +96,8 @@ const nugetFolder = (named, built) => named ? named[1].replace(/(?<!\/)\/+$/, ""
 
 // As with the workflow options, leave the project's options alone where this does not apply.
 function rustKind(p, files) {
-  const rust = rustFiles(p.root, files, p.regular);
+  const held = p.skipped?.length ? files.concat(ownFiles(p, p.skipped)) : files;
+  const rust = rustFiles(p.root, held, p.regular);
   return rust.cargo.size || rust.pins.size || rust.gaps.size ? { rust } : {};
 }
 
