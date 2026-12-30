@@ -23,7 +23,7 @@ import { holders } from "./holders.mjs";
 import { ROOT, takenRules } from "./rules.mjs";
 import { LANGUAGES } from "./shape-readers.mjs";
 import { fillable, folderOf } from "./mutation-tools.mjs";
-import { codeListed, offBy, parseConfig, where } from "./shape.mjs";
+import { codeListed, offBy, parseFields, where } from "./shape.mjs";
 import { strykers } from "./stryker.mjs";
 import { measuredFiles, toolOf } from "./strength.mjs";
 import { cargoConfig } from "./cargo-config.mjs";
@@ -155,7 +155,7 @@ const licenceWhy = root => {
 function seenOf(manifest, read) {
   const at = where(manifest), text = read(at);
   let config = null;
-  if (text !== null) try { config = parseConfig(text, at); } catch { /* (the shape check fails on it itself) */ }
+  if (text !== null) try { config = parseFields(text, at); } catch { /* (the shape check fails on it itself) */ }
   return { at, text, config };
 }
 

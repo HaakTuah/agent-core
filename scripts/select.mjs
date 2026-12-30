@@ -36,7 +36,7 @@ import { DEFAULT, MANIFEST, OWN, readCore } from "./core-path.mjs";
 import { asText, loggedAlone } from "./guards.mjs";
 import { Late, hurry } from "./hurry.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
-import { notLinked, parseConfig, standing, where } from "./shape.mjs";
+import { notLinked, parseFields, standing, where } from "./shape.mjs";
 import { rustSelection, selection } from "./select-reach.mjs";
 import { pinMovesOnly } from "./select-copy.mjs";
 import { git, passedWhole } from "./select-passed.mjs";
@@ -110,7 +110,7 @@ function baseOf() {
 function configOf(at) {
   try {
     const text = ownText(notLinked(at), { linked: false });
-    return text === null ? null : parseConfig(text, at);
+    return text === null ? null : parseFields(text, at);
   } catch { return null; }
 }
 

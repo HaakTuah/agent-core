@@ -15,7 +15,7 @@
 //   node core/scripts/weakened.mjs                 each line, by its file, against where HEAD left origin/main
 //                                                  (with none, a merge commit against its first parent)
 //   node core/scripts/weakened.mjs --base <ref>    against where HEAD left <ref>, a base other than origin/main
-import { configOf } from "./shape-config.mjs";
+import { baseConfigOf } from "./shape-config.mjs";
 import { where } from "./shape-files.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
@@ -140,7 +140,7 @@ export function baseOf(dir = ".", ref = null) {
 
 // The shape reader may default a malformed declaration to [] without schema validation.
 // Only an omitted or genuinely empty list is evidence that no tests were named.
-export function testConfig(text, at, read = configOf) {
+export function testConfig(text, at, read = baseConfigOf) {
   try {
     const raw = JSON.parse(text), config = read(raw, at);
     if (raw.tests !== undefined && (!Array.isArray(raw.tests) || raw.tests.length !== config.tests.length)) return null;
