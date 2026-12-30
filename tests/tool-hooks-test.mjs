@@ -2715,6 +2715,40 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
     "the class rule's refusal names its mend; an editor's setting before a step that opens none and a push in a field's text go through; a setting that follows submodules, in any spelling, is read",
     [`${told.status} ${told.stderr}`, ...[...subs, ...free, ...still].map(([c, r]) => `${c}: ${r.status} ${r.stderr}`)].join(" / "));
 }
+
+// #3450: keep the other clock outside the timed read. Report only the form number and
+// the result check alongside both durations, never the command or the returned object.
+function timedReads(cases, read, result, limit, { threadCPU = false, label = "result matches" } = {}) {
+  return `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => {
+    const cpuTime = () => {
+      const { user, system } = process.threadCpuUsage();
+      return (user + system) / 1_000;
+    };
+    let cpu;
+    try {
+      if (process.threadCpuUsage) {
+        cpuTime();
+        cpu = cpuTime;
+      }
+    } catch (error) {
+      if (error.code !== "ERR_OPERATION_FAILED") throw error;
+    }
+    const byCPU = ${threadCPU} && cpu;
+    const now = byCPU || Date.now, other = byCPU ? Date.now : cpu;
+    let form = 0;
+    const check = (c, i) => {
+      const start = other?.(), t = now(), y = ${read};
+      const taken = now() - t, also = other ? other() - start : "unavailable";
+      const matches = ${result}, pass = taken < ${limit} && matches;
+      form++;
+      if (!pass) console.error("form", form, "${label}:", matches, "wall (ms):", byCPU ? also : taken,
+        "thread CPU (ms):", byCPU ? taken : also, "limit: <", ${limit}, "ms", byCPU ? "thread CPU" : "wall");
+      return pass;
+    };
+    process.stdout.write(${cases});
+  })`;
+}
+
 {
   // (twice the longest command the hook reads, 120 KB of words, read in a moment in a process of its own; read word by
   // word against every later word, it took seconds)
@@ -2730,7 +2764,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   const parts = [["-x ", "git "], ["fd -x ", "git "], ["find -exec ", "git "], ["xargs ", "git "], ["", "git -C "], ['x $(y) "find -exec ', "git -C "],
     ['x $(y) "fd -x ', "git "], ["find ", "-ok "], ["find ", "-ok -/git "]];
   const shapes = `${JSON.stringify([...parts, ["gh api x", "$(a)"], ["", "gh api x`a`"]])}.map(([s, w]) => (s + w.repeat(16_000)).slice(0, 65_000) + "; git commit -m x")`;
-  const many = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${shapes}.map(c => { const t = Date.now(), y = m.commits(c); return Date.now() - t < 1_000 && y; }).join()))`],
+  const many = spawnSync(process.execPath, ["-e", timedReads(`${shapes}.map(check).join()`, "m.commits(c)", "y", 1_000)],
     // Allow all eleven one-second budgets plus four seconds for startup and loading the hook on slow runners (#2607).
     { encoding: "utf8", timeout: 15_000 });
   ok(many.stdout === Array(11).fill(true).join() && !many.signal, "a part of many gits or many -ok at the longest the hook reads, after an xargs, a find's -exec or an fd's -x, or a gh api call of many substitutions, is read in a moment", `${many.stdout} ${many.signal} ${many.stderr}`);
@@ -2738,14 +2772,14 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   // shell's arguments are read on only to the one that settles them)
   const cut = ["sh 2>&1 ", "sh >&2 ", "sh &>x ", "bash x 2>&1 ", "sh >|x "], loneForms = ["sh 2> ", "sh < "];
   const chained = `${JSON.stringify(cut)}.map(s => s.repeat(16_000).slice(0, 65_000) + " commit")`;
-  const shells = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${chained}.map(c => { const t = Date.now(), y = m.commits(c); return Date.now() - t < 1_000 && y; }).join()))`],
+  const shells = spawnSync(process.execPath, ["-e", timedReads(`${chained}.map(check).join()`, "m.commits(c)", "y", 1_000)],
     { encoding: "utf8", timeout: 5_000 });
   ok(shells.stdout === Array(5).fill(true).join() && !shells.signal, "many shells in parts a redirection cut, at the longest the hook reads, are read in a moment", `${shells.stdout} ${shells.signal} ${shells.stderr}`);
   // (many words each with a redirection joined to its end, at the longest the hook reads: where in each word the first
   // such sign stands is marked once, as the word is read, where reading each word's start again for each sign took
   // seconds)
   const joinedRuns = `${JSON.stringify(["echo ", "git log ", "x "])}.map(s => s + "/a>".repeat(21_000))`;
-  const joinedRead = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${joinedRuns}.map((c, i) => { const t = Date.now(), y = m.mainMoveOf(c, process.cwd()); return Date.now() - t < 1_000 && Boolean(y) === (i === 1); }).join()))`],
+  const joinedRead = spawnSync(process.execPath, ["-e", timedReads(`${joinedRuns}.map(check).join()`, "m.mainMoveOf(c, process.cwd())", "Boolean(y) === (i === 1)", 1_000)],
     { encoding: "utf8", timeout: 5_000 });
   ok(joinedRead.stdout === Array(3).fill(true).join() && !joinedRead.signal, "many words each with a redirection joined to its end, at the longest the hook reads, are read in a moment", `${joinedRead.stdout} ${joinedRead.signal} ${joinedRead.stderr}`);
   // (many shells in one part, each `-o` followed by a redirection or by nothing: each shell's options are read once,
@@ -2765,7 +2799,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   // whether the word holds anything else is marked as each character joins it, where reading the whole word again at
   // each sign took seconds)
   const signRuns = `${JSON.stringify(["&>", ">&", "<&", "&<", "1&>", "2>&1", ">&1"])}.map(s => ("true " + s.repeat(22_000)).slice(0, 64_000) + "; git update-ref refs/remotes/origin/main HEAD")`;
-  const signRead = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write(${signRuns}.map(c => { const t = Date.now(), y = m.mainMoveOf(c, process.cwd()); return Date.now() - t < 1_000 && Boolean(y); }).join()))`],
+  const signRead = spawnSync(process.execPath, ["-e", timedReads(`${signRuns}.map(check).join()`, "m.mainMoveOf(c, process.cwd())", "Boolean(y)", 1_000)],
     { encoding: "utf8", timeout: 15_000 });
   ok(signRead.stdout === Array(7).fill(true).join() && !signRead.signal, "one long word of redirection signs and digits alone, of 44,000 characters or more, is read in a moment and the guarded step after it refused", `${signRead.stdout} ${signRead.signal} ${signRead.stderr}`);
   // (a reading past its own budget is told apart from one that read the command, in each reader, so that the hook refuses
@@ -2854,7 +2888,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   // text took 37 seconds, past the hook's 30, after which the tool runs the command unread; read, its more than 32
   // commits are refused)
   const input = `${`git commit -F - ${"<<a ".repeat(16)}\n${"a\n".repeat(16)}`.repeat(570)}cd /x; git commit -qm y`;
-  const lines = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => { const c = require("node:fs").readFileSync(0, "utf8"), t = Date.now(), r = m.commitOf(c); process.stdout.write(String(Date.now() - t < 3_000 && r?.places.length > 32)); })`],
+  const lines = spawnSync(process.execPath, ["-e", timedReads('String(check(require("node:fs").readFileSync(0, "utf8")))', "m.commitOf(c)", "y?.places.length > 32", 3_000)],
     { input, encoding: "utf8", timeout: 20_000 });
   ok(input.length > 64_000 && lines.stdout === "true" && !lines.signal, "many lines each of a commit's message on its input in sixteen here-documents, at the longest the hook reads, are read in a moment", `${lines.stdout} ${lines.signal} ${lines.stderr}`);
   // (a command with no "commit" has no length cap, so each form above is read in a moment at four times that length too,
@@ -2862,30 +2896,9 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
   // runs the command unread)
   const forms = [["echo ", "a "], ["env ", "-i "], ["sh ", ">&2 2> sh "], ["sh -s ", ">&2 2> sh -s "], ...parts, ...[...cut, ...loneForms, "xargs sh ", "parallel -k sh "].map(s => ["", s])];
   const uncapped = `${JSON.stringify(forms)}.map(([s, w]) => (s + w.repeat(65_536)).slice(0, 262_144) + " status")`;
-  const far = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => {
-    // Measure the synchronous read on its own thread. Older Node versions and platforms without
-    // thread CPU accounting still use the original wall clock.
-    const cpuTime = () => {
-      const { user, system } = process.threadCpuUsage();
-      return (user + system) / 1_000;
-    };
-    let now = Date.now, clock = "wall";
-    try {
-      if (process.threadCpuUsage) {
-        cpuTime();
-        now = cpuTime;
-        clock = "thread CPU";
-      }
-    } catch (error) {
-      if (error.code !== "ERR_OPERATION_FAILED") throw error;
-    }
-    process.stdout.write(${uncapped}.map((c, i) => {
-      const t = now(), y = m.commitOf(c)?.named ?? null;
-      const taken = now() - t, pass = taken < 2_000 && y === null;
-      if (!pass) console.error("form", i + 1, "took", taken, "ms", clock, "time, named is null:", y === null);
-      return pass;
-    }).join());
-  })`],
+  // Use wall time here only where Node or the platform lacks thread CPU accounting.
+  const far = spawnSync(process.execPath, ["-e", timedReads(`${uncapped}.map(check).join()`, "m.commitOf(c)?.named ?? null", "y === null", 2_000,
+    { threadCPU: true, label: "named is null" })],
     // Keep the wall-clock watchdog of two seconds per form plus four seconds for startup.
     { encoding: "utf8", timeout: forms.length * 2_000 + 4_000 });
   ok(far.stdout === Array(forms.length).fill(true).join() && !far.signal, "each form, four times the longest the hook reads, with no commit, which no cap holds, is read in a moment", `${far.stdout} ${far.signal} ${far.error?.code} ${far.stderr}`);
@@ -3248,7 +3261,7 @@ ok(heard("git commit -m $'\\x67h\\160_x\\u0041\\U00000042\\ca\\n\\q\\''") === "g
       fill("orchestrator\\nrole: ", "a"), fill("orchestrator ", "you are orchestrat" + "a".repeat(21) + " "), fill("orchestrator ", "you are reviewer's "), fill("", "you are a builder "),
       fill("orchestrator ", "x role:" + g), fill("orchestrator ", ["you are", g, "to", g, "be", g, w, g, w, g, w, g, w, g, "x "].join("")), fill("orchestrator ", "you are the the the as a an "),
       fill("orchestrator ", ["you are", "_".repeat(m.ROLE_RUN), "to", "_".repeat(m.ROLE_RUN), "be", "_".repeat(m.ROLE_RUN), w, "_".repeat(m.ROLE_RUN), w, "_".repeat(m.ROLE_RUN), w, "_".repeat(m.ROLE_RUN), w, "_".repeat(m.ROLE_RUN), "x "].join(""))]]; }`;
-  const slow = spawnSync(process.execPath, ["-e", `import("${new URL("../scripts/tool-hooks.mjs", import.meta.url).href}").then(m => process.stdout.write((${runs})(m).flatMap((set, i) => set.map(b => { const t = Date.now(), y = m.builderOf(b); return Date.now() - t < 5_000 && y === (i === 0); })).join()))`],
+  const slow = spawnSync(process.execPath, ["-e", timedReads(`(${runs})(m).flatMap((set, i) => set.map(b => check(b, i))).join()`, "m.builderOf(c)", "y === (i === 0)", 5_000)],
     { encoding: "utf8", timeout: 120_000 });
   ok(slow.stdout === Array(40).fill(true).join() && !slow.signal, "a first message shaped to make the role's patterns try again and again, short or as long as a line may be, is read within 5 s each: as no builder's, or, with a builder's role at every mark, as a builder's", `${slow.stdout} ${slow.signal} ${slow.stderr}`);
   // (the record: the brief is the first message with words, a note of the tool's own and a tool's answer passed over; the

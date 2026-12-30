@@ -264,6 +264,11 @@ ok(open(r, null, "2026-11-02").at === "2026-11-02" && r.prunings.length === 3, "
   fs.writeFileSync(agentsFile, source.replace("Fresh rule** holds", "Fresh rule** changed"));
   ok(rejected({}), "a rule changed since setup cannot be labelled with the result");
   fs.writeFileSync(agentsFile, source);
+  // #3452: even after the removal was verified, an unresolved reading supplies no evidence.
+  const reader = path.join(cut, "scripts/staged/stop.mjs"), original = fs.readFileSync(reader, "utf8");
+  fs.writeFileSync(reader, original.replace('pass: true, why: "synthetic"', 'pass: null, why: "needs judgment"'));
+  ok(rejected({}), "pruning records no pass or failure for an undecided reading");
+  fs.writeFileSync(reader, original);
   const read = command("--read"), record = facade.readRecord(cut);
   const report = text => list({ all: rulesOf("AGENTS.md", text), cases: [sample], record: rec(record.prunings.at(-1)), numbers: { [key]: "findings; outcome: robust; rare harm" },
     named: {}, steps: {}, starts: new Set(), joined: () => 30 }).join("\n");
