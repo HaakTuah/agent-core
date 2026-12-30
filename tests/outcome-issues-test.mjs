@@ -4,6 +4,7 @@ import { tally, root } from "../scripts/scratch-core.mjs";
 import { MEASURES, lines, measure, outcomesFrom, windowOf } from "../scripts/outcomes.mjs";
 import * as reader from "../scripts/outcomes-read.mjs";
 import { counts } from "../scripts/pruning-read.mjs";
+import { changes, removalOf, step } from "../scripts/pruning-questions.mjs";
 import { issueFacts, reconcile } from "../scripts/outcome-issues.mjs";
 import { attemptLines, correctionEvidence } from "../scripts/usage-attempts.mjs";
 
@@ -145,6 +146,31 @@ const agreed = await prune([filing, filing], [declared, declared]);
 ok(agreed.direct.misread === 1 && agreed.direct.failed === 1 && agreed.corrections["rule missing"] === 1
   && agreed.numbers[key] === 1 && agreed.prevented[key] === 1, "pruning counts a repeated issue, note and cited rule once");
 const start = "2026-10-01T02:00:00+02:00", end = "2026-10-01T16:00:00-04:00";
+const ruleLine = "\nRule: " + key;
+const preventive = { ...declared, body: declared.body + ruleLine + ruleLine };
+const older = { ...issue, created_at: "2026-09-30T23:59:59Z" };
+const fromNote = await prune([older], [preventive, preventive]);
+ok(fromNote.direct.misread === 0 && fromNote.corrections["rule missing"] === 1 && fromNote.prevented[key] === 1,
+  "a repeated owner correction on an older issue contributes its preventive evidence once");
+const staged = { name: "example", holds: [key], inPart: [] }, texts = new Map([[key, "A rule"]]);
+const without = { example: { verdict: "pass", removal: removalOf(staged, texts) } };
+const action = (record, harm) => step(pruning.all[0], {
+  changes: changes({ key, checks: [], runs: [], cases: [staged], harm, now: { ...record, without }, texts }),
+  reaches: { answer: "yes" }, cost: { where: "need", bugs: 0, rounds: 0, seconds: 0 },
+}).step;
+ok(action(fromNote, false) === "stays" && action(fromNote, true) === "goes"
+  && action(await prune([older], [declared]), false) === "goes",
+  "the note keeps an ordinary rule despite a passing case, while rare harm still uses that case alone");
+for (const [parent, comment, expected] of [
+  [issue, preventive, 1], [filing, preventive, 2], [older, { ...preventive, created_at: start }, 1],
+  [issue, { ...preventive, created_at: end }, 0], [{ ...issue, user: outsider }, preventive, 1],
+  [issue, { ...preventive, user: outsider }, 0], [issue, { ...note, body: note.body + ruleLine }, 0],
+  [issue, { ...note, body: "<!--\nCorrection: misread\n-->" + ruleLine }, 0],
+  [empty, preventive, 0], [{ ...issue, state_reason: "not_planned" }, preventive, 0], [{ ...issue, pull_request: {} }, preventive, 0],
+]) {
+  const result = await prune([parent], [comment]);
+  ok((result.prevented[key] ?? 0) === expected, "each eligible correction contributes at its own time", JSON.stringify([parent, comment]));
+}
 for (const [created_at, expected, bounds] of [
   [at("00"), 1], ["2026-10-01T00:00:00.000Z", 1], ["2026-09-30T20:00:00-04:00", 1],
   ["2026-10-01T19:59:59.999Z", 1], ["2026-10-01T20:00:00.000Z", 0], [end, 0],
@@ -176,6 +202,21 @@ for (const conflictAt of [0, 1, 2]) {
 }
 const priorPost = { ...note, id: 9, body: "Discussion" };
 const revisit = { ...declared, issue_url: "repos/" + repo + "/issues/2" };
+for (const pass of [1, 2]) {
+  for (const [why, change, consistent] of [
+    ["withdrawn link", { body: "Correction: rule missing" }], ["new kind", { body: issue.body + "\n" + note.body }],
+    ["new citation", { body: preventive.body }], ["different author", { user: outsider }], ["different time", { created_at: at("05") }],
+    ["same evidence", { body: "Additional detail\n" + declared.body, created_at: "2026-10-01T06:00:00+02:00" }, true],
+  ]) {
+    let seen = 0, result, error;
+    const fallback = host([issue], [declared]);
+    const gh = route => route.includes("/issues/comments?")
+      ? JSON.stringify([++seen === pass ? { ...revisit, ...change } : revisit]) : fallback(route);
+    try { result = await counts({ ...pruning, gh }); } catch (e) { error = e; }
+    ok(consistent ? seen === 2 && result?.direct.failed === 1 : /correction coverage incomplete/iu.test(error?.message),
+      "a second observation of the same comment on listing " + pass + " — " + why, error?.message);
+  }
+}
 for (const [why, change] of [
   ["sampled PR ID assigned to the correction", { id: priorPost.id }],
   ["missing ID", { id: undefined }], ["zero ID", { id: 0 }], ["unlisted ID", { id: 13 }],
@@ -314,6 +355,23 @@ ok(costLine(pricedText).includes("At the last") && carry(pricedText).includes(on
 const fixedCost = records => reader.fixedRows(mixedTimes, window, records).find(r => r.key === "uncorrected").text;
 ok(fixedCost([]) === oneTask && fixedCost([{ at: "2026-10-20T00:00:00Z", pull: 1, kind: "misread" }]).includes("every priced task corrected"),
   "empty history is valid and a definite later correction counts beyond the two-week failure window");
+const history = { at: at("04"), pull: 1, kind: "misread" };
+for (const date of [null, undefined, "invalid", [at("04")], "2026-02-30T00:00:00Z", "2026-11-31T01:00:00Z"]) {
+  const unknown = { ...history, at: date };
+  const rows = reader.fixedRows(mixedTimes, window, [unknown]);
+  const value = key => rows.find(r => r.key === key).text;
+  const text = lines({ rows, first, previous: pricedText }).join("\n");
+  ok(["uncorrected", "failed", "misread", "corrected"].every(k => value(k).includes("total unknown"))
+    && value("missing").startsWith("0 (± 0)") && value("cost").includes("2 answers")
+    && !costLine(text).includes("At the") && !carry(text).includes("not corrected after"),
+    "an unreadable historical date leaves affected measures and comparisons unknown — " + date, value("uncorrected"));
+  ok(fixedCost([{ ...unknown, pull: 99 }]) === oneTask && fixedCost([unknown, history]).includes("every priced task corrected")
+    && reader.fixedRows(mixedTimes, window, [history, unknown]).find(r => r.key === "failed").text.includes("100%"),
+    "an unrelated target or independent correction settles merge membership — " + date);
+}
+ok([at("00"), "2026-09-30T21:00:00-04:00"].every(date => fixedCost([{ ...history, at: date }]) === oneTask)
+  && fixedCost([{ ...history, at: null, pull: null, possiblePulls: [1, 4] }]).includes("total unknown"),
+  "earlier and simultaneous history stay separate from an undated disputed target");
 const direct = reconcile(issueFacts([linkedIssue]).groups, [note, { ...rival, body: rival.body + "\nCorrection: looks wrong" }], owner).evidence;
 ok(direct.records.map(c => c.pull).join() === "1,4", "explicit filing and note targets override any competing fallback");
 

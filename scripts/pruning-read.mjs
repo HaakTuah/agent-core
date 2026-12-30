@@ -3,8 +3,10 @@
 // citations, picks, bugs and corrections of the span since the last pruning. pruning.mjs, beside this file, says what each is for and exports the names it exported before the split.
 import fs from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { noteIndex } from "./outcome-issues.mjs";
-import { KINDS, NUMBER } from "./outcomes.mjs";
+import { KINDS, NUMBER, noteDeclaration, same } from "./outcomes.mjs";
+import { rulesIn } from "./review-comments.mjs";
 import { sinceIncluding, timeOf } from "./moment.mjs";
 import { DIRECT } from "./pruning-record.mjs";
 import { ROOT } from "./rules.mjs";
@@ -94,7 +96,7 @@ export async function findingsOf({ repo, from, to, owner, gh, directReview, chec
   const pulls = new Set(merged.map(m => m.number)), out = new Map();
   const userOf = c => ({ login: c.user?.login, type: c.user?.type });
   const issueComments = pagesOf(route("issues/comments"), gh, c => {
-    checkIssueComment?.(c?.id, c?.issue_url);
+    checkIssueComment?.(c);
     const issue = numberOf(c?.issue_url);
     const ours = typeof c?.user?.login === "string" && c.user.login.toLowerCase() === owner.toLowerCase();
     if (ours && owner) directReview?.(issue, c);
@@ -126,7 +128,7 @@ export async function findingsOf({ repo, from, to, owner, gh, directReview, chec
 // `prevented`, by rule key, the corrections of the span from the owner's account, not closed as not planned, whose
 // text names it on a line "Rule:".
 export async function questionsOf({ from, to, owner, filings, all, files, merged, bugs, findings }) {
-  const { listed } = await import("./reading.mjs"), { ruleOf, rulesIn } = await import("./review-record.mjs");
+  const { listed } = await import("./reading.mjs"), { ruleOf } = await import("./review-record.mjs");
   const picked = {};
   for (const m of merged) for (const f of new Set((listed(m.body) ?? []).map(f => f.replace(/^core\//u, "")))) picked[f] = (picked[f] ?? 0) + 1;
   const ours = ownIn({ from, to, owner });
@@ -159,12 +161,35 @@ function within({ from, to }, value) {
 // For each path of `files`, the numbers of the bugs `filed` that name it in their title or text.
 const bugsNaming = (filed, files) => Object.fromEntries(files.map(f => [f, filed.filter(b => `${b.title ?? ""}\n${b.body ?? ""}`.includes(f)).map(b => b.number)]));
 
+// Compare the declaration, so unrelated edits and equivalent instants can agree.
+function declaration(at, body) {
+  const { pull, kind } = noteDeclaration(body);
+  return { at: timeOf(at), pull, kind, rules: kind ? new Set(rulesIn(body)) : null };
+}
+
+function sameNote(prior, c, owner) {
+  const login = c.user?.login;
+  if (typeof login !== "string" || !login.trim()) return false;
+  if (!same(login, owner)) return !prior;
+  const body = c.body ?? "";
+  return prior && typeof body === "string" && isDeepStrictEqual(prior, declaration(c.created_at, body));
+}
+
 // The outcomes' direct measures and the corrections of each kind, from `from` to `to`, as outcomes-read.mjs reads
 // them: { direct: { key: count }, corrections: { kind: count } }. Read whole, with no budget: the look's job has one
 // for its five minutes, and a reading it cuts short would count what it left unread as none; a pruning runs once in
 // two months, in a session.
 async function outcomesOf({ repo, from, to, owner, gh }) {
-  const { read } = await import("./outcomes-read.mjs"), w = bounds(from, to), index = noteIndex();
+  const { read } = await import("./outcomes-read.mjs"), w = bounds(from, to);
+  const declarations = new Map(), noteFilings = [];
+  const index = noteIndex((issue, notes) => {
+    for (const note of notes) {
+      const facts = declaration(note.at, note.body);
+      declarations.set(note.id, facts);
+      // A correction inherits the issue's eligibility, but has its own author, date and citations.
+      if (facts.kind) noteFilings.push({ state_reason: issue.state_reason, user: note.user, created_at: note.at, body: note.body });
+    }
+  });
   const data = read(repo, w.from, w.to, owner, gh, { calls: Infinity, ms: Infinity }, index);
   const inSpan = data.correctionEvidence.records.filter(c => within(w, c.at));
   if (data.correctionEvidence.incomplete || inSpan.some(c => c.unknownKind)) throw new Error("Correction coverage incomplete. Retry with a complete issue and comment listing before recording the span");
@@ -174,14 +199,16 @@ async function outcomesOf({ repo, from, to, owner, gh }) {
   const direct = Object.fromEntries(DIRECT.map(m => [m.key, m.key === "misread" ? corrections.misread : m.of(data, w).n]));
   // Later repository listings include unsampled threads. Check before author and month filters.
   const verified = new Set(data.filings.map(i => i.number));
-  function checkIssueComment(id, url) {
+  function checkIssueComment(c) {
+    const id = c?.id, url = c?.issue_url;
     const prior = index.issueOf(id);
     const issue = typeof url === "string" ? Number(/(?:^|\/)issues\/([1-9]\d*)$/u.exec(url)?.[1]) : null;
-    if (issue !== prior && (verified.has(prior) || verified.has(issue))) {
-      throw new Error("Correction coverage incomplete. Retry with consistent comment identities");
+    if (!verified.has(prior) && !verified.has(issue)) return;
+    if (issue !== prior || !sameNote(declarations.get(id), c, owner)) {
+      throw new Error("Correction coverage incomplete. Retry with consistent comment identities and declarations");
     }
   }
-  return { heads: data.heads, direct, corrections, filings: data.filings, checkIssueComment };
+  return { heads: data.heads, direct, corrections, filings: data.filings.concat(noteFilings), checkIssueComment };
 }
 
 // The steps that failed on a pull request from `from` to `to`, each "<workflow>#<step's name>": { step: count }, read

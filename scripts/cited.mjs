@@ -114,7 +114,7 @@ export function texts(repo, month, gh = ghApi, checkIssueComment) {
   let comments = 0;
   for (const route of ["issues/comments", "pulls/comments"]) {
     const inMonth = c => {
-      if (route === "issues/comments") checkIssueComment?.(c.id, c.issue_url);
+      if (route === "issues/comments") checkIssueComment?.(c);
       return c.created_at >= from && c.created_at < to ? c : null;
     };
     for (const c of pagesOf(`repos/${repo}/${route}?since=${since}&sort=created&direction=asc`, gh, inMonth)) {

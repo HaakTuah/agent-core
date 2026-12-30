@@ -61,6 +61,8 @@ function inheritedLink(notes) {
   return targets.length > 1 ? { pull: null, possiblePulls: targets.sort((a, b) => a - b) } : { pull: targets[0] ?? null };
 }
 
+export const noteDeclaration = body => ({ pull: broughtBy(body), kind: kindOf(body) });
+
 // Each owner's issue and each owner note declaring a kind counts separately. Only on
 // complete threads may a record inherit a link from the issue or newest owner note.
 export function corrections(issues, comments, owner, infer = true) {
@@ -68,7 +70,7 @@ export function corrections(issues, comments, owner, infer = true) {
   for (const i of issues) {
     if (!labelled(i, LABEL) || i.pull_request) continue;
     const notes = comments.filter(c => c.issue === i.number && same(c.login, owner))
-      .map(c => ({ at: c.at, pull: broughtBy(c.body), kind: kindOf(c.body) }));
+      .map(c => ({ at: c.at, ...noteDeclaration(c.body) }));
     const filed = same(i.user?.login, owner), explicit = filed ? broughtBy(i.body) : null;
     const link = infer && explicit === null ? inheritedLink(notes) : { pull: explicit };
     if (filed) out.push(filing(i, link));
@@ -122,19 +124,44 @@ function rate(results) {
   return { n, text: `${counted(n)} of ${read.length}, ${pct(n, read.length)}${missing}` };
 }
 function perTen(d, w, kinds) {
-  const records = d.corrections.filter(c => within(c.at, w));
-  if (kinds.includes("does not work") && records.some(c => c.unknownKind)) return { n: null, text: "correction kind unread, total unknown" };
-  const t = tasks(d, w).length, c = records.filter(c => kinds.includes(c.kind)).length;
+  let c = 0;
+  for (const record of d.corrections) {
+    const unknown = record.unknownKind && kinds.includes("does not work");
+    if (!unknown && !kinds.includes(record.kind)) continue;
+    const at = timeOf(record.at);
+    if (at === null) return { n: null, text: "correction time unread, total unknown" };
+    if (!(at >= w.from && at < w.to)) continue;
+    if (unknown) return { n: null, text: "correction kind unread, total unknown" };
+    c++;
+  }
+  const t = tasks(d, w).length;
   return { n: c, text: `${counted(c)} of ${t} merged, ${t ? Math.round((1000 * c) / t) / 100 : "none"} for every ten` };
 }
 const spanOf = v => ({ n: v.length, text: v.length ? `${hours(median(v))} (of ${v.length})` : "none" });
-const disputedLink = "correction link disputed, total unknown";
+
+// A definite correction settles a task even if another record lacks a time or a unique target.
+const uncertainCorrection = "correction time or link uncertain, total unknown";
+function corrected(records, number, inWindow) {
+  let result = false;
+  for (const c of records) {
+    if (c.pull !== number && !c.possiblePulls?.includes(number)) continue;
+    const at = timeOf(c.at);
+    if (at === null) result = null;
+    else if (inWindow(at)) {
+      if (c.pull === number) return true;
+      result = null;
+    }
+  }
+  return result;
+}
+
 function failed(d, w) {
   let disputed = false;
   const results = tasks(d, w).map(p => {
-    const after = x => ms(x) >= ms(p.when) && ms(x) - ms(p.when) <= DAYS * 24 * HOUR;
-    if (d.corrections.some(c => c.pull === p.number && after(c.at))) return true;
-    const hit = v => v.of === p.number && after(v.when);
+    const start = ms(p.when), after = at => at >= start && at - start <= DAYS * 24 * HOUR;
+    const correction = corrected(d.corrections, p.number, after);
+    if (correction) return true;
+    const hit = v => v.of === p.number && after(ms(v.when));
     let result = false;
     for (const r of d.reverts) {
       if (!r.versions) {
@@ -144,24 +171,23 @@ function failed(d, w) {
         if (r.versions.some(hit)) result = null;
       }
     }
-    if (d.corrections.some(c => c.possiblePulls?.includes(p.number) && after(c.at))) {
+    if (correction === null) {
       disputed = true;
       return null;
     }
     return result;
   });
   const got = rate(results);
-  return disputed ? { n: null, text: `${counted(got.n)} observed, ${disputedLink}` } : got;
+  return disputed ? { n: null, text: `${counted(got.n)} observed, ${uncertainCorrection}` } : got;
 }
 function cost(d, w, uncorrected = false) {
   const t = tasks(d, w), p = t.filter(x => x.took);
   if (!p.length) return { n: 0, text: `none priced, of ${t.length}` };
   const sum = k => p.reduce((s, x) => s + x.took[k], 0);
   // A reply can supply the link later. Use the correction's own time to decide whether it followed the merge.
-  const after = (correction, task) => ms(correction.at) > ms(task.when);
-  const remaining = uncorrected ? p.filter(x => !d.corrections.some(c => c.pull === x.number && after(c, x))) : p;
-  if (uncorrected && remaining.some(x => d.corrections.some(c => c.possiblePulls?.includes(x.number) && after(c, x)))) return { n: null, text: disputedLink };
-  const n = remaining.length;
+  const results = uncorrected ? p.map(x => corrected(d.corrections, x.number, at => at > ms(x.when))) : [];
+  if (results.includes(null)) return { n: null, text: uncertainCorrection };
+  const n = p.length - results.filter(Boolean).length;
   return { n, text: n ? `${big(sum("answers") / n)} answers, ${big(sum("out") / n)} output tokens (of ${p.length} priced${uncorrected ? `, ${n} not corrected` : ""})` : `none, every priced task corrected` };
 }
 function commitSample(d, w) {

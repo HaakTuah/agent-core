@@ -36,14 +36,15 @@ export function issueFacts(issues) {
 
 // PR discussions and issues share comment IDs. Keep only the thread number for each
 // ID, including those seen on a page before the budget interrupted a longer read.
-export function noteIndex() {
+// Pruning also compares the verified owner notes with later repository listings.
+export function noteIndex(onVerified = undefined) {
   const threads = new Map(), shared = new Set();
   function add(issue, number) {
     if (!id(number)) return;
     if (threads.has(number) && threads.get(number) !== issue) shared.add(number);
     threads.set(number, issue);
   }
-  return { add, shared, issueOf: number => threads.get(number) };
+  return { add, shared, issueOf: number => threads.get(number), onVerified };
 }
 
 // Withhold disputed copies before selecting authors or inferring links.
@@ -86,7 +87,7 @@ function thread(issue, comments, owner, missed) {
   const found = corrections([issue], notes, owner, !incomplete);
   // Older callers also inspect unnumbered notes in the listing. Never use these in measures.
   const raw = anonymous.length ? corrections([issue], [...notes, ...anonymous], owner, false) : found;
-  return { found, raw, invalid, incomplete };
+  return { found, raw, invalid, incomplete, notes };
 }
 
 export function reconcile(groups, comments, owner, missed = new Set(), index) {
@@ -103,7 +104,10 @@ export function reconcile(groups, comments, owner, missed = new Set(), index) {
     }
     const got = thread(rows[0], notesOf(number), owner, missed.has(number));
     if (got.incomplete) incomplete = true;
-    else filings.push(rows[0]);
+    else {
+      filings.push(rows[0]);
+      index?.onVerified?.(rows[0], got.notes);
+    }
     if (got.invalid) invalidOrConflicting++;
     else records.push(...got.found);
     observed.push(...got.found);
