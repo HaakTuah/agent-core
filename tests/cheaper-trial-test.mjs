@@ -1,10 +1,11 @@
 // Tests of #2463's arms (cheaper-trial.mjs): what a pull request costs at a family's prices, what runs with power as the
 // arms read it and which pull requests are plain, a pull request's kind and group in the builders' arms, the reviewer
 // its posted reviews name and what they cost, the blockers Codex found, whether a cost is
-// lower, and the printout of where an arm stands. Node's own modules only; the calls to git and gh are the program's
+// lower, and the printout of where an arm stands. Uses the core's installed YAML reader. The calls to git and gh are the program's
 // own and are not made here.
 //
 //   node tests/cheaper-trial-test.mjs
+import { installed } from "../scripts/packages.mjs";
 import { setOf } from "../scripts/power.mjs";
 import { ARMS, EARLY, KEPT, REVIEWER_ARM, armCosts, armGroupOf, armsPrint, boundOf, builderRow, cheaperKind, dollarsOf, lowerOf, missedOf, plain, powerOf, reviewerOf, reviewerRow, reviewsOf as readReviews } from "../scripts/cheaper-trial.mjs";
 import { NO_COST } from "../scripts/pr-cost.mjs";
@@ -17,6 +18,8 @@ import { cost as helperCost, line as helperLine } from "../scripts/session-cost.
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+ok(installed("yaml"), "the workflow fixtures use the core's locked YAML reader");
 
 // the cost in dollars, at the one family its cost line names
 const prices = pricesFrom("opus:5,6,0.5,25/sonnet:3,4,0.3,15/haiku:1,1,0.1,5");
@@ -198,7 +201,7 @@ for (const kind of ["bug fix", "tests"]) {
   ok(mentioned(kind, "README.md")?.kind === kind, `${kind} can update a guide mentioned only in a comment or by a different path`);
   ok(mentioned(kind, "README.md", "# See README.md")?.kind === kind,
     `${kind} keeps a guide named in a trailing comment after another input`);
-  ok(mentioned(kind, "README.md", "./README.md") === null && mentioned(kind, "README.md", '\n        "./README.md"') === null
+  ok(mentioned(kind, "README.md", "./README.md") === null && mentioned(kind, "README.md", '\n          "./README.md"') === null
     && mentioned(kind, "scripts/gate.mjs") === null
     && mentioned(kind, "package.json") === null, `${kind} keeps workflow inputs, executables and settings excluded`);
 }
@@ -210,6 +213,21 @@ for (const value of ['"core/README.md\n            # ./README.md"', "|\n        
   const workflow = guideTree("node gate\n        env:\n          INPUT: " + value);
   ok(powerOf(workflow, true).has("README.md"), `a hash in a continued workflow value is content: ${value}`);
 }
+const optionGuide = guideTree('|\n          node scripts/gate.mjs --title="Build #123" ./README.md');
+const optionComment = guideTree('|\n          node scripts/gate.mjs --title="Build #123" core/README.md # ./README.md');
+const inputGuide = (key, value) => guideTree("node gate\n        env:\n          " + key + ": " + value);
+const literalGuide = "|\n            core/README.md # ./README.md";
+for (const key of ["INPUT", '"INPUT"', "'INPUT'"]) {
+  for (const value of [literalGuide, '"core/README.md\n            # ./README.md"', ">-\n            # README.md"]) {
+    ok(powerOf(inputGuide(key, value), true).has("README.md"), `a real guide input survives equivalent ${key} keys and ${value}`);
+  }
+  ok(!powerOf(inputGuide(key, '"core/README.md" # README.md'), true).has("README.md"),
+    `a trailing comment on ${key} is outside the value`);
+}
+ok(powerOf(optionGuide, true).has("README.md") && !powerOf(optionComment, true).has("README.md"),
+  "a hash inside a shell option leaves a later argument visible and a real trailing comment excluded");
+ok(powerOf(guideTree("|\n          tool --title='Build #123' ./README.md"), true).has("README.md"),
+  "an alternative command and a single quoted option still take a real guide argument");
 ok(mentioned("scripts", "README.md") === null && mentioned("reviews", "README.md") === null,
   "the scripts and reviewer arms keep their own exclusions");
 const [build, review] = trialRows(two[1]);
@@ -363,10 +381,47 @@ for (const [kind, arm] of Object.entries({ ...ARMS, ...REVIEWER_ARM })) {
       "an inline workflow comment cannot hide the fifth escape and allow a switch");
     ok(withWorkflow(guideTree(nested + "./README.md # read it")).includes("moves to Haiku"),
       "a real guide input excludes this fix from the ordinary comparison");
+    const tenth = workflow => bugRow(41, "Built by Haiku at high.", 1, 0, ["scripts/count.mjs", "README.md"], [workflow]);
+    const stops = workflow => report([...rows.filter((p, i) => i < 9 || i >= WANTED && i < WANTED + 10)
+      .map(p => ({ ...p, blocking: Number(p.group === arm[0]) })), tenth(workflow)].filter(Boolean)).includes("Stops early:");
+    for (const workflow of [optionGuide, inputGuide('"INPUT"', literalGuide)]) {
+      ok(tenth(workflow) === null && withWorkflow(workflow).includes("moves to Haiku"),
+        "a workflow input stays outside the ordinary fix comparison");
+      ok(!stops(workflow), "an excluded guide input cannot supply a tenth observation for a stop");
+    }
+    ok(stops(optionComment) && held(withWorkflow(optionComment)),
+      "a real trailing shell comment preserves the tenth observation and fifth escape");
+    const misindented = guideTree(nested + '\n        "./README.md"');
+    const continued = guideTree(nested + '\n          "./README.md"');
+    ok(tenth(continued) === null && withWorkflow(continued).includes("moves to Haiku"),
+      "a real continued argument excludes the guide fix");
+    ok(held(withWorkflow(misindented)) && !stops(misindented),
+      "an invalid continuation can neither remove the fifth escape nor add a tenth blocker");
+    const unread = guideTree('"unfinished # README.md');
+    ok(held(withWorkflow(unread)) && !stops(unread), "unread workflow eligibility cannot establish a switch or a stop");
     ok(held(plus("Built by Haiku.")) && held(plus("Haiku at high or at medium.")) && held(plus("Built at high.")),
       "missing or conflicting assignments cannot hide that escape from the decision", plus("Built by Haiku."));
     ok(["Haiku at medium.", "Opus.", "Built at low."].every(first => plus(first).includes("moves to Haiku")),
       "a known model or effort outside both groups rules out the PR");
+    const codex = "Builder: Codex, requested gpt-6.3-astra at high. Effective model and effort unknown.";
+    for (const opening of [codex, "Codex builder. Requested `gpt-6.3-astra` at high. Effective model, effort and usage unknown. No helpers.",
+      "Codex builder `sample`. Requested `gpt-6.3-astra` at high with fresh context. Effective model, effort and usage unknown."]) {
+      const outside = bugRow(41, opening, 0, 1);
+      ok(outside.group === null && outside.excluded && plus(opening).includes("moves to Haiku"),
+        "an explicit Codex builder is outside the compared groups regardless of the request: " + opening);
+    }
+    const helper = codex + " Helper: Claude Code, requested Haiku at high.";
+    ok(bugRow(41, helper, 0, 1).group === null && bugRow(41, "Built by Haiku at high. Codex reviewed.", 0, 1).group === arm[0],
+      "a helper cannot supply a builder and a Codex review cannot displace one");
+    for (const first of ["Requested Haiku at high.", "Helper: Haiku at high.", "Builder: Claude Code, requested Haiku at high.",
+      codex + " Built by Haiku at high.", codex + "\nBuilder: Haiku at high.", "> " + codex, "Reviewed by Codex at high."]) {
+      const ambiguous = bugRow(41, first, 0, 1);
+      ok(ambiguous.group === null && !ambiguous.excluded && held(plus(first)),
+        "a request, secondary role or conflicting declaration leaves this escape unresolved: " + first);
+    }
+    const distinct = reconciled([...bugs, bugRow(41, codex, 0, 1), bugRow(42, "Built at high.", 0, 1)]);
+    ok(held(distinct) && distinct.includes("Outside the comparison: #41") && distinct.includes("In neither group (no unambiguous model and effort match): #42"),
+      "the report separates known exclusions from unresolved assignments");
     ok(reconciled([...bugs, { ...build, group: null }]).includes("moves to Haiku"), "an unknown assignment affects only its own kind");
     const uncertain = bugRow(41, "Built by Haiku.", 0, 1);
     ok(reconciled([...bugs.map(p => ({ ...p, blocking: Number(p.group === arm[0]) })), uncertain]).includes("Stops early:"),

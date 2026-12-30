@@ -137,9 +137,12 @@ function trialBugs(list, comments, coverage) {
     coverage = index.complete;
   }
   const records = [];
-  for (const [number, listed] of Map.groupBy(list, b => b.number)) {
+  const groups = Map.groupBy(list, b => b.number);
+  // A later listing can name a dual-labelled filing omitted by the first.
+  for (const [number, filing] of coverage.disputedBugs ?? []) if (!groups.has(number)) groups.set(number, [filing]);
+  for (const [number, listed] of groups) {
     const first = listed[0], versions = coverage.conflicts?.get(number) ?? listed;
-    if (validId(number) && identical(listed) && coverage(first) && (first.body === null || readable(first.body))) {
+    if (!coverage.disputedBugs?.has(number) && validId(number) && identical(listed) && coverage(first) && (first.body === null || readable(first.body))) {
       records.push(first);
       continue;
     }
@@ -367,6 +370,26 @@ function issueIndex(issues, disputed) {
   return { visit, complete };
 }
 
+// Compare each listing with the other listing's labels only when available.
+// A disputed bug does not invalidate an independently confirmed correction.
+function membership(issues, filings, coverage) {
+  const bugs = new Set(issues.map(i => i.number)), fixed = new Set(filings.map(i => i.number));
+  const disputed = new Map();
+  let consistent = true;
+  for (const issue of issues) {
+    if (issue.labels === undefined) continue; // earlier callers supplied the bug listing alone
+    if (!Array.isArray(issue.labels) || !issue.labels.includes("bug")) disputed.set(issue.number, issue);
+    if (!Array.isArray(issue.labels) || issue.labels.includes("correction") !== fixed.has(issue.number)) consistent = false;
+  }
+  for (const issue of filings) {
+    if (Array.isArray(issue.labels) && issue.labels.includes("bug") !== bugs.has(issue.number)) {
+      disputed.set(issue.number, issue);
+    }
+  }
+  coverage.disputedBugs = disputed;
+  return consistent;
+}
+
 // Share the single comment scan. An unread correction listing must not become a clean history.
 export function reviewThreads(repo, all, issues, owner, withCorrections, read = pages) {
   let correctionIssues = null;
@@ -377,8 +400,10 @@ export function reviewThreads(repo, all, issues, owner, withCorrections, read = 
         issue => issue.pull_request ? null : issue);
     } catch { /* Keep the other measures and report correction coverage as unknown. */ }
   }
-  const filings = (correctionIssues ?? []).map(i => ({ number: i.number, comments: i.comments, at: i.created_at, login: i.user?.login, body: i.body }));
+  const filings = (correctionIssues ?? []).map(i => ({ number: i.number, comments: i.comments, at: i.created_at,
+    login: i.user?.login, body: i.body, labels: i.labels }));
   const threads = commentsOf(repo, all, [...issues, ...filings], owner, read, undefined, withCorrections);
+  if (withCorrections && !membership(issues, filings, threads.coverage)) correctionIssues = null;
   if (correctionIssues?.some(i => !threads.coverage(i) || !recordLogin(i.user?.login)
       || !Array.isArray(i.labels) || !i.labels.includes("correction") || i.body !== null && !readable(i.body))) correctionIssues = null;
   return { ...threads, correctionIssues };
@@ -398,7 +423,8 @@ export function gather(since, by, fail, withCorrections = false) {
   if (!merged.length) fail("no merged pull request found on the default branch's first-parent line");
   const owner = by ?? repo.split("/")[0];
   const labelled = pages(`repos/${repo}/issues?state=all&labels=bug`,
-    ".[] | {number, comments, at: .created_at, login: .user.login, body, pull: (.pull_request != null)} | @json").filter(b => !b.pull); // (pull requests are taken out after paging, so that a page's length is still GitHub's own)
+    ".[] | {number, comments, at: .created_at, login: .user.login, body, pull: (.pull_request != null)"
+    + (withCorrections ? ", labels: [.labels[].name]" : "") + "} | @json").filter(b => !b.pull); // (pull requests are taken out after paging, so that a page's length is still GitHub's own)
   // For trials followUp checks each filing against the selected merges. Keeping
   // both versions here prevents a disputed date from hiding an in-range filing.
   const issues = withCorrections ? labelled : labelled.filter(b => !since || timeOf(b.at) === null || b.at >= `${since}T00:00:00Z`);

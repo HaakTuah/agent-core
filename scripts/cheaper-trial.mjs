@@ -16,7 +16,8 @@
 // Then, kind by kind, the verdicts, whether the cost is lower, and where the arm stands (armsPrint): it waits for WANTED
 // merged on each model and stops early where the cheaper's blocking findings, or the blockers it missed, read worse
 // after EARLY of its own (points 2 and 6).
-// It reads; it writes nothing. Git, gh and Node's own modules.
+// Read only. Git, gh, Node's own modules and the core's existing YAML reader.
+// Without that reader a guide's workflow use can remain unknown.
 //
 //   node core/scripts/cheaper-trial.mjs [--reviewers] [--since YYYY-MM-DD] [--prices <family>:<in>,<written>,<read>,<out>[/...]] [--owner login]
 import { DAY, grid, reading, withInputTotal } from "./core-cost.mjs";
@@ -30,7 +31,9 @@ import { asPosted } from "./review-writers.mjs";
 import { timeOf } from "./moment.mjs";
 import { named as reviewHeads } from "./review-stands.mjs";
 import { WORKFLOW, gitTree, setOf } from "./power.mjs";
-import { uncommented } from "./yaml-keys.mjs";
+import { installed, loadSync } from "./packages.mjs";
+import { parseYaml } from "./parse-yaml.mjs";
+import { uncommented } from "./step-commands.mjs";
 import { pricesFrom } from "./replay-results.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -78,44 +81,61 @@ const sideOf = (group, arm) => group === arm[0] ? "high" : group === arm[1] ? "l
 // be read), and a file a workflow names; not a file that joins the set only for a seed beside it ("runs"), which would
 // leave the arm no script. The reviewers' arm keeps out power.mjs's whole set (setOf), what runs with power.
 export function powerOf(tree, ordinary = false) {
-  const why = new Map(), flows = tree.paths.filter(f => WORKFLOW.test(f)).map(f => tree.read(f) ?? "");
+  const why = new Map(), flows = tree.paths.filter(f => WORKFLOW.test(f)).map(f => tree.read(f));
   setOf(tree, why);
-  const named = f => flows.some(text => text.includes(f) && (!ordinary || !guide.test(f) || usesGuide(text, f)));
-  return new Set([...[...why].filter(([, from]) => from !== "runs").map(([f]) => f), ...tree.paths.filter(named)]);
+  const guides = ordinary && tree.paths.some(f => guide.test(f)) ? flows.map(guideInputs) : [];
+  const named = f => ordinary && guide.test(f) ? guides.some(set => set?.has(f)) : flows.some(text => text?.includes(f));
+  const power = new Set([...[...why].filter(([, from]) => from !== "runs").map(([f]) => f), ...tree.paths.filter(named)]);
+  return guides.includes(null) ? Object.assign(power, { unreadGuides: true }) : power;
 }
 
-// Only ordinary fixes and test reworks can include a root guide. Ignore a comment
-// or a distinct literal path such as core/README.md. Keep ./README.md and ambiguous uses.
 const ordinaryPower = tree => powerOf(tree, true);
-function usesGuide(text, file) {
-  let block = null, quote = "";
-  for (const line of text.split(/\r\n?|\n/u)) {
-    const column = line.search(/\S/u);
-    if (column < 0) continue;
-    if (block && column <= block.column) block = null;
-    // A hash inside a continued quote or literal value is data. In a run
-    // script still ignore comments, just as on a single command line.
-    const code = block && !block.run ? line : uncommented(quote + line);
-    if ((code.match(/[\w./$-]+/gu) ?? []).some(word => word.includes(file) && !/^(?:[\w-]+\/)+[\w-]+\.md$/u.test(word))) return true;
-    if (block) continue;
-    const pair = /^(\s*(?:-\s+)?)([\w.-]+):\s+/u.exec(code);
-    const value = quote ? code : pair ? code.slice(pair[0].length) : "";
-    if (pair && /^[|>][1-9+-]{0,2}$/u.test(value)) block = { column: pair[1].length, run: pair[2] === "run" };
-    quote = /^(?:"(?:[^"\\]|\\.)*\\?|'(?:[^']|'')*)$/u.test(value) ? value[0] : "";
-  }
-  return false;
+
+// Adjacent merges usually share most workflows. Keep results for a bounded set
+// of recent texts, not the parsed documents.
+const recent = new Map();
+function guideInputs(text) {
+  if (text == null) return null;
+  if (recent.has(text)) return recent.get(text);
+  if (!installed("yaml", { install: false })) return null;
+  if (recent.size >= 32) recent.delete(recent.keys().next().value);
+  const inputs = readGuides(text);
+  recent.set(text, inputs);
+  return inputs;
+}
+
+// Read the actual scalar values, including quoted keys and continued values.
+// Only a run block contains command lines whose shell comments can be ignored.
+function readGuides(text) {
+  try {
+    const { doc } = parseYaml(text, { strict: true, withSource: true }), found = new Set();
+    loadSync("yaml").visit(doc, { Scalar(key, node, path) {
+      if (typeof node.value !== "string") return;
+      const run = key === "value" && path.at(-1)?.key?.value === "run" && path.at(-4)?.key?.value === "steps";
+      const value = run && node.type?.startsWith("BLOCK_") ? node.value.split("\n").map(uncommented).join("\n") : node.value;
+      for (const word of value.match(/[\w./$-]+/gu) ?? []) {
+        if (/^(?:[\w-]+\/)+[\w-]+\.md$/u.test(word)) continue;
+        for (const name of ["README.md", "QUEUE.md"]) if (word.includes(name)) found.add(name);
+      }
+    } });
+    return found;
+  } catch { return null; }
 }
 
 // Points 10 and 11 keep every path in KEPT out. All arms check both trees.
 export function plain(paths, powers, kind = "scripts") {
   const excluded = kind === "scripts" ? KEPT : reserved;
-  return paths.length > 0 && paths.every(f => !excluded.test(f) && !powers.some(set => set.has(f)));
+  if (!paths.length || paths.some(f => excluded.test(f) || powers.some(set => set.has(f)))) return false;
+  return paths.some(f => guide.test(f)) && powers.some(set => set.unreadGuides) ? null : true;
 }
 
 // The kind of a pull request in the builders' arms: kindOf's, else "scripts" where `isPlain()` holds; a line "Trial
 // kind: neither" puts it in none.
-export const cheaperKind = (body, bugIssues, changed, isPlain) => kindOf(body, bugIssues, changed)
-  ?? (lines(body).some(l => /^Trial kind: neither\s*$/u.test(l.trim())) || !isPlain() ? null : "scripts");
+export function cheaperKind(body, bugIssues, changed, isPlain, disputedBugs = undefined) {
+  const kind = kindOf(body, bugIssues, changed, disputedBugs);
+  if (kind !== null) return kind;
+  return lines(body).some(l => /^Trial kind: neither\s*$/u.test(l.trim())) || !isPlain() ? null : "scripts";
+}
 
 // The group of `arm` a pull request stands in, when its model and effort match exactly one entry.
 export function armGroupOf(model, effort, arm) {
@@ -130,6 +150,23 @@ function excludedBuilder(model, effort, arm) {
     const [family, level] = entry.split(" at ");
     return model !== null && model !== family || effort !== null && effort !== level;
   });
+}
+
+// These opening roles identify a builder outside the Claude comparison. A
+// request names no effective setting, and a helper cannot supply the builder.
+const otherBuilder = new RegExp(`(?:^|\\. )(?:Builder:|Built by |(?:${MODELS.join("|")}|Claude Code|Codex) builder\\b)`, "mu");
+function builderAssignment(body, arm) {
+  const first = lines(body).find(line => line.trim()) ?? "";
+  const visible = seen(body).trimStart();
+  const codex = /^(?:Builder: Codex,|Codex builder(?: `[A-Za-z0-9_-]{1,40}`)?\.)(?: |$)/u.exec(first);
+  if (codex) {
+    return { group: null, excluded: !otherBuilder.test(visible.slice(codex[0].length)) };
+  }
+  if (/(?:^|\. )(?:(?:Builder:|Built by) Codex\b|Codex builder\b)/mu.test(visible)) return { group: null, excluded: false };
+  const [before] = first.split(/\b(?:[Rr]equested |Helper: |Reviewer: )/u, 1);
+  const declaration = before === first ? body : before;
+  const model = builderOf(declaration, MODELS), effort = effortOf(declaration);
+  return { group: armGroupOf(model, effort, arm), excluded: excludedBuilder(model, effort, arm) };
 }
 
 // The reviewer a posted review names on a line of its own ("Reviewer: Sonnet at high."), or null where none or two.
@@ -234,6 +271,16 @@ function totalOf({ dollars, counterpart }, proof) {
 
 const FOLLOW_UP = [["corrections", "corrections"], ["counterpart", "other role ($)"], ["total", "end-to-end cost"]];
 
+// List confirmed exclusions separately from assignments that still need evidence.
+function unmatchedLines(pulls, arms) {
+  const out = [];
+  const outside = pulls.filter(p => p.excluded === true && !p.unverified);
+  const none = pulls.filter(p => p.unverified || p.excluded !== true && !arms[p.kind]?.includes(p.group));
+  if (outside.length) out.push("", `Outside the comparison: ${outside.map(p => `#${p.number}`).join(", ")}`);
+  if (none.length) out.push("", `In neither group (no unambiguous model and effort match): ${none.map(p => `#${p.number}`).join(", ")}`);
+  return out;
+}
+
 // Include follow-up even for older callers supplying only #2463's original measures.
 // The optional map is keyed by PR number, independent of the host posts. The CLI has only host data.
 // Callers supplying reviewer rows must reconcile the distinct misses separately, including later rounds.
@@ -263,8 +310,7 @@ export function armsPrint(title, pulls, arms, measures, decide, early, reconcile
     const bounds = [...a, ...b].some(p => p.bound) ? " (price bounds)" : "";
     out.push(`- ${kind}, ${cheap} against ${dear}: ${quality.map(key => `${name(key)} ${said[key]}`).join("; ")}; role cost ${costs.dollars}${bounds}; end-to-end cost ${costs.total}. ${state}`);
   }
-  const none = pulls.filter(p => p.unverified || !arms[p.kind]?.includes(p.group));
-  if (none.length) out.push("", `In neither group (no unambiguous model and effort match): ${none.map(p => `#${p.number}`).join(", ")}`);
+  out.push(...unmatchedLines(pulls, arms));
   return out.join("\n");
 }
 
@@ -289,15 +335,19 @@ const plainMerge = (m, of, kind) => plain(pathsOf(m), [setAt(m.sha, of), setAt(`
 // One merged pull request `m` as an arm reads it, or null where it is of no kind of the arms; `read` is readAll's.
 export function builderRow(m, read, prices, changed = changedAt, eligible = plainMerge) {
   const body = read.bodies.get(m.number);
-  // A missing description could close a bug or override the kind inferred from changed paths.
-  if (typeof body !== "string" || !body.trim()) return eligible(m, ordinaryPower, null) ? { number: m.number, kind: null, group: null } : null;
-  const kind = cheaperKind(body, read.bugSet, changed(m), () => true);
-  if (!kind || !eligible(m, kind === "scripts" ? powerOf : ordinaryPower, kind)) return null;
+  // A disputed classification or unread workflow cannot fill a group or be silently excluded.
+  const kind = typeof body === "string" && body.trim()
+    ? cheaperKind(body, read.bugSet, changed(m), () => true, read.coverage?.disputedBugs) : undefined;
+  if (kind === null) return null;
+  const included = eligible(m, kind === "scripts" ? powerOf : ordinaryPower, kind ?? null);
+  if (included === false) return null;
+  if (kind === undefined) return { number: m.number, kind: null, group: null };
+  const { group, excluded } = builderAssignment(body, ARMS[kind]);
+  if (!included) return { number: m.number, kind, group: null, excluded };
   const { reviews: _reviews, cost, ...measures } = measuresOf(m, read);
-  const model = builderOf(body, MODELS), effort = effortOf(body), group = armGroupOf(model, effort, ARMS[kind]);
   const [comments, , owner] = read.of(m);
   const review = reviewsOf(comments, owner, m.when);
-  return { number: m.number, kind, group, excluded: excludedBuilder(model, effort, ARMS[kind]),
+  return { number: m.number, kind, group, excluded,
     ...measures, ...armCosts(cost, review.cost, prices, sideOf(group, ARMS[kind])) };
 }
 export function reviewerRow(m, read, prices, eligible = plainMerge) {

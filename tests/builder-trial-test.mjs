@@ -313,6 +313,64 @@ for (const change of [{ login: null, comments: 1 }, { login: "other" }, { commen
   });
 }
 
+const dual = { ...both, labels: ["bug", "correction"] };
+const projection = { ...correction, comments: 0, created_at: after, labels: ["correction", "bug"] };
+const justCorrection = { ...projection, labels: ["correction"] };
+const justBug = { ...dual, labels: ["bug"] };
+function membership(filings, corrections) {
+  const data = read([], [], corrections, filings);
+  const pulls = new Map(merged.map(m => [m.number, m]));
+  const tied = bugs(filings, data.issueComments, pulls, owner, true, data.coverage).byPull;
+  const observed = correctionCounts(data);
+  const kind = (tests, suffix = "") => builderRow(merged[0], { ...data, tied, corrections: observed,
+    bodies: new Map([[number, "Haiku at high.\nFixes #30" + suffix]]), bugSet: new Set([3, ...filings.map(i => i.number)]) },
+    null, () => ({ tests, all: 10 }), () => true)?.kind;
+  return { escaped: tied.get(number), corrected: observed?.get(number) ?? null, kind };
+}
+
+for (const [name, filings, corrections] of [["dual", [dual], [projection]], ["bug", [justBug], []],
+  ["correction", [], [justCorrection]], ["unavailable correction listing", [dual], null]]) {
+  test(`retain genuine ${name} evidence without inventing the other label`, () => {
+    const { escaped, corrected, kind } = membership(filings, corrections);
+    assert.equal(escaped, filings.length);
+    assert.equal(corrected, corrections?.length ?? null);
+    assert.equal(kind(9), filings.length ? "bug fix" : "tests");
+    assert.equal(kind(1), filings.length ? "bug fix" : "scripts");
+  });
+}
+
+for (const [name, filings, corrections] of [["absent from the bug listing", [], [projection]],
+  ["absent from the correction labels", [dual], [justCorrection]]]) {
+  test(`a bug ${name} leaves the escape and inferred kind uncertain`, () => {
+    const { escaped, corrected, kind } = membership(filings, corrections);
+    assert.equal(corrected, 1);
+    assert.equal(kind(9, "\nTrial kind: tests"), "tests");
+    assert.equal(kind(1, "\nCloses #3"), "bug fix");
+    assert.deepEqual([escaped, kind(1), kind(9)], [null, null, null]);
+  });
+}
+
+test("a disputed correction label leaves an independently established bug intact", () => {
+  for (const [filings, corrections] of [[[dual], []], [[justBug], [projection]]]) {
+    const { escaped, corrected, kind } = membership(filings, corrections);
+    assert.deepEqual([escaped, corrected, kind(1)], [1, null, "bug fix"]);
+  }
+});
+
+test("a missing dual-labelled bug cannot turn an uncertain comparison into a switch", () => {
+  const kind = "bug fix", arm = ARMS[kind];
+  const compare = observed => {
+    const rows = arm.flatMap((group, side) => Array.from({ length: 20 }, (_, i) => ({ group, kind, number: number + 20 * side + i,
+      blocking: side, findings: side, rounds: 1 + side, bugs: side ? Number(i < 4) : i ? 0 : observed.escaped,
+      corrections: side ? 1 : i ? 0 : observed.corrected, dollars: 1 + side, counterpart: 1 })));
+    const proof = new Map(rows.map(p => [p.number, { complete: true, disjoint: true, additionalDollars: 0 }]));
+    return armsPrint("Trial", rows, { [kind]: arm }, [], [], "blocking", proof);
+  };
+  assert.match(compare(membership([], [justCorrection])), /Done: moves/u);
+  assert.match(compare(membership([dual], [projection])), /Inconclusive:/u);
+  assert.match(compare(membership([], [projection])), /Inconclusive:/u);
+});
+
 test("unlinked bugs affect only earlier merges", () => {
   const unlinked = { ...bug, body: "" };
   assert.deepEqual(escaped([unlinked]), [null, 0]);

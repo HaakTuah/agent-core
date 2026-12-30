@@ -81,11 +81,13 @@ export function builderOf(body, names = BUILDERS) {
 
 // The kind of a pull request's work, from its description, the issues labelled `bug` (a Set of their numbers) and the
 // lines it changes ({ tests, all }): "bug fix", "tests" or null.
-export function kindOf(body, bugIssues, changed) {
+// Undefined means the two listings disagree on a label needed for this choice.
+export function kindOf(body, bugIssues, changed, disputedBugs = undefined) {
   const said = lines(body).map(l => /^Trial kind: (bug fix|tests|neither)\s*$/u.exec(l.trim())?.[1]).filter(Boolean).at(-1);
   if (said) return said === "neither" ? null : said;
   const fixes = lines(body).flatMap(l => [...l.matchAll(/\b(?:Fix(?:e[sd])?|Close[sd]?|Resolve[sd]?) #([1-9]\d{0,8})\b/giu)].map(m => Number(m[1])));
-  if (fixes.some(n => bugIssues.has(n))) return "bug fix";
+  if (fixes.some(n => bugIssues.has(n) && !disputedBugs?.has(n))) return "bug fix";
+  if (fixes.some(n => disputedBugs?.has(n))) return undefined;
   return changed && changed.all > 0 && changed.tests * 2 > changed.all ? "tests" : null;
 }
 
@@ -248,7 +250,8 @@ function measuredRounds(events, m, read) {
 
 // One merged pull request `m` as the trial reads it, or null where it is of neither kind.
 function trialRow(m, mode, read) {
-  const body = read.bodies.get(m.number) ?? "", kind = kindOf(body, read.bugSet, changedAt(m));
+  const body = read.bodies.get(m.number) ?? "", kind = kindOf(body, read.bugSet, changedAt(m), read.coverage?.disputedBugs);
+  if (kind === undefined) return { number: m.number, kind: null, group: null };
   if (!kind) return null;
   const { reviews: _reviews, cost: _cost, ...measures } = measuresOf(m, read);
   return { number: m.number, kind, group: groupOf({ model: builderOf(body), effort: effortOf(body) }, mode), ...measures };
