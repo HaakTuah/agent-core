@@ -158,7 +158,7 @@ function corrected(records, number, inWindow) {
 function failed(d, w) {
   let disputed = false;
   const results = tasks(d, w).map(p => {
-    const start = ms(p.when), after = at => at >= start && at - start <= DAYS * 24 * HOUR;
+    const start = ms(p.when), after = at => at > start && at - start <= DAYS * 24 * HOUR;
     const correction = corrected(d.corrections, p.number, after);
     if (correction) return true;
     const hit = v => v.of === p.number && after(ms(v.when));

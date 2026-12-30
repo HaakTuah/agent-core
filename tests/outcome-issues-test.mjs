@@ -356,6 +356,40 @@ const fixedCost = records => reader.fixedRows(mixedTimes, window, records).find(
 ok(fixedCost([]) === oneTask && fixedCost([{ at: "2026-10-20T00:00:00Z", pull: 1, kind: "misread" }]).includes("every priced task corrected"),
   "empty history is valid and a definite later correction counts beyond the two-week failure window");
 const history = { at: at("04"), pull: 1, kind: "misread" };
+// The filing time decides follow-up even when later replies first supply the target.
+const periodEnd = "2026-11-01T00:00:00Z";
+for (const [created_at, after, inTwoWeeks] of [
+  ["2026-10-01T00:59:59.999Z", false, false], [pull.merged_at, false, false], ["2026-09-30T21:00:00-04:00", false, false],
+  ["2026-10-01T01:00:00.001Z", true, true], ["2026-10-15T00:59:59.999Z", true, true],
+  ["2026-10-15T01:00:00Z", true, true], ["2026-10-15T01:00:00.001Z", true, false], [periodEnd, true, false],
+]) {
+  for (const disputed of [false, true]) {
+    const notes = [note, disputed ? rival : { ...rival, body: note.body }].map(c => ({ ...c, created_at: "2026-11-01T02:00:00Z" }));
+    const gh = host([{ ...partial, created_at }], notes);
+    const data = reader.read(repo, window.from, window.to, owner, gh);
+    data.merged[0].took = mixedTimes.merged[0].took;
+    const result = await counts({ ...pruning, to: periodEnd, gh });
+    const failure = inTwoWeeks ? (disputed ? null : 1) : 0;
+    const activity = after && created_at !== periodEnd;
+    ok(row(data, "failed").text.includes(failure === null ? "total unknown" : failure ? ", 100%" : ", 0%")
+      && result.direct.failed === failure && result.direct.misread === Number(created_at !== periodEnd)
+      && row(data, "uncorrected").text.includes(after ? (disputed ? "total unknown" : "every priced task corrected") : oneTask)
+      && linked(data).includes("period — " + Number(activity && !disputed) + ".") && linked(data).includes("total unknown") === (activity && disputed),
+      "failure, pruning, cost and activity agree on the start and retain their own ends at " + created_at + (disputed ? " disputed" : " definite"));
+  }
+  const undo = { ...pull, number: 5, user: { login: "dependabot[bot]" }, title: 'Revert "x"', body: "Reverts " + repo + "#1", merged_at: created_at };
+  const data = gather([], { pulls: [pull, undo] });
+  ok(row(data, "failed").text.includes(inTwoWeeks ? ", 100%" : ", 0%"), "a revert must follow the merge within two weeks at " + created_at);
+}
+const tied = { ...history, at: pull.merged_at }, missingTime = { ...history, at: null };
+for (const records of [[tied, missingTime], [missingTime, tied]]) {
+  for (const when of [pull.merged_at, at("04")]) {
+    const rows = reader.fixedRows({ ...mixedTimes, reverts: [{ of: 1, when }] }, window, records);
+    ok(rows.find(r => r.key === "failed").text.includes(when === pull.merged_at ? "total unknown" : ", 100%")
+      && rows.find(r => r.key === "uncorrected").text.includes("total unknown"),
+      "only a later independent revert can settle failure beside a tie and an undated correction");
+  }
+}
 for (const date of [null, undefined, "invalid", [at("04")], "2026-02-30T00:00:00Z", "2026-11-31T01:00:00Z"]) {
   const unknown = { ...history, at: date };
   const rows = reader.fixedRows(mixedTimes, window, [unknown]);
