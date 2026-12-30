@@ -574,7 +574,7 @@ export function dueIssue({ manifest, at, repo }, read = () => readGit(gitIn(ROOT
       `A release's trial is due (\`node scripts/release-due.mjs\`; AGENTS.md, "One batch, then one release"). ${d.said}`,
       "",
       RECORD_HOLD,
-      "A task the orchestrator gives a lane: a builder at the strongest tier tries the release on " + target + ", from the brief `node scripts/trial-brief.mjs <that commit>` prints, and records it with `node scripts/release.mjs --trial` in a pull request of its own (core-changes/releases.md, \"Each release is tried on core fixtures first\"). Merging the qualifying record closes this issue and starts the release workflow (#2355). The lines that merge after the commit tried go to the next batch.",
+      "The orchestrator assigns a builder at the strongest tier to try the release on " + target + ", from the brief `node scripts/trial-brief.mjs <that commit>` prints, and prepare the record with `node scripts/release.mjs --trial`. Only after activation and qualification submit the record alone in its own pull request (core-changes/releases.md, \"Each release is tried on core fixtures first\"). Merging the qualifying record closes this issue and starts the release workflow (#2355). The lines that merge after the commit tried go to the next batch.",
     ].join("\n"),
   };
 }

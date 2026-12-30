@@ -5,45 +5,77 @@ of either, or takes the core's review or state report: the kinds `trial` and `au
 the paths `own-look.yml`, `release*`, `trial-*`,
 `state-report.mjs`, `core-cost.mjs`, `evidence.mjs`, `staged-rates.mjs` and `EVIDENCE.md`.
 
-- **Release decisions.** From Release 12 onwards, work autonomously within approved objectives
-  and safeguards. Follow [the owner's decision of 21 December 2026](https://github.com/HaakTuah/agent-core/issues/2965#issuecomment-7922018054).
-  Only a new, direct, explicit decision by the owner personally naming the change and consequences
-  can postpone a central objective or move it to another release, remove or materially weaken
-  a release objective, redefine success to lower the ambition, substitute a materially
-  narrower experiment or implementation, accept an unresolved or inconclusive result for a
-  requirement, waive a material criterion or allow release without its central purpose.
-  Nothing changes it. No agent, stand-in, successor or automation can decide this. Delegation
-  (#699), permission to continue or publish, silence, difficulty, time or resource pressure,
-  the exceptions for 10 and 11 (#2474, #2537) and #692's inconclusive route grant no such authority.
-  - Give each proposed concession its own prominent request, separate from routine approvals
-    ("Owner decisions", `tasks/tools.md`). State the original objective, remaining gap, why,
-    attempts, credible alternatives, exact concession, effects on the release and long-term vision,
-    and recommendation. Continue productive authorised work. If none remains, preserve the hand-off,
-    report the precise blocker and stop unnecessary spending. Invent no work.
-  - Release 12 must deliver [The idea](../README.md#the-idea), still outstanding after 11 (#3193).
-    Test every obligation against one framework across models, providers and generations.
-    As capability grows, require less instruction, assistance and correction with the same
-    protections. Have the owner review the complete inventory, dispositions and options.
-    Show what can be automatic, what needs timely
-    guidance or judgment, and what actually works. Check early, preserve independent scrutiny
-    and compare representative outcomes, total cost, quality and uncertainty against alternatives.
-    Counts, reading size and ordinary qualification cannot prove net value.
-  - At planning and after any change of session, tool or context, recover the dated decisions at
-    source. Carry them and remaining holds into briefs and hand-offs. Distinguish proposals from
-    approved criteria and observed results. Explicit owner approval of measurable acceptance
-    criteria for 12, design selection after owner review and final acceptance of the outcome
-    are separate decisions. Never infer one from another.
+- **Release decisions.** From Release 12 work autonomously within approved objectives and
+  safeguards. [H, 30 December 2026](https://github.com/HaakTuah/agent-core/issues/3193#issuecomment-8221382347)
+  settled prospective authority. No routine owner review remains. It chose no schedule,
+  accepted no candidate and lifted no hold.
+  - Only the [owner's new, direct, explicit decision](https://github.com/HaakTuah/agent-core/issues/2965#issuecomment-7922018054)
+    naming the change and consequences can postpone or move a central objective,
+    drop or materially weaken an objective, lower success criteria, substitute a materially
+    narrower trial or implementation, accept unresolved or inconclusive results in place of
+    requirements, waive material criteria or permit release without its central purpose.
+    Nothing changes it. No agent, stand-in, successor, automation, delegation (#699), permission
+    to continue or publish, silence, difficulty, time or resource pressure, past exception
+    (#2474, #2537) or #692 inconclusive route can grant this.
+  - Separately and prominently request each concession ("Owner decisions", `tasks/tools.md`).
+    Give objective, gap, causes, attempts, alternatives, exact concession, release and long-term
+    effects and recommendation. Continue authorised work. If none remains, hand over, report
+    the precise blocker and stop needless spending. Invent no work.
+    Reserve for the owner material purpose changes, weaker protections, retirement of distinct
+    duties, new material exclusions, unresolved risk or material disagreement, exceptions,
+    expansion and new spend. Hold only affected steps. Unless urgent, wait for a voluntary
+    check-in. Keep #3324 separate. No maintenance exception follows.
+  - At planning, delegation and session, tool or context changes, recover decisions at source.
+    Pass on authority, holds and remaining work. H governs the [eight criteria and clarifications](https://github.com/HaakTuah/agent-core/issues/3193#issuecomment-7930033985),
+    [reversible trial](https://github.com/HaakTuah/agent-core/issues/3193#issuecomment-7941478157)
+    and [amendments](https://github.com/HaakTuah/agent-core/issues/3193#issuecomment-8221262435).
+    Distinguish decisions, proposals and results ([optional evidence](../reports/2026-12-30-development-evidence.md)).
+  - [Implementation choice is delegated](https://github.com/HaakTuah/agent-core/issues/2965#issuecomment-8221445074)
+    within the [full brief](https://github.com/HaakTuah/agent-core/issues/2965#issuecomment-8221310162).
+    Test [The idea](../README.md#the-idea) across models, providers and generations.
+    Require less intervention as capability grows under one policy at equal protection.
+    Prefer safe defaults, prevention and timely checks. Keep fallback and independent judgment.
+  - Deliver reliable results and developer control first, then cheaper offline repair and
+    independent first review, then feature and upgrade generalisation. Use 12, 13 and 14
+    only if earlier use of the first alone warrants extra qualification, adoption and support
+    costs. Else combine the first two in 12 and extend in 13. Independently verify and freeze
+    the mapping before candidate assessment. Obligations follow outcomes.
+  - In 12 complete and retain the navigable inventory for owner inspection. Eligible independent
+    readers verify and decide ordinary dispositions. Challenge exclusions and verify installed
+    effects. Complete reasonable controls on delivered paths and affected protected operations
+    before shipping. Assign and bound the rest through completion. No material uncontrolled risk
+    may wait. Finish the trial and full independent #259 audit on the frozen batch before publication.
+  - Apply H's A–F, economics and stops. Predeclare and independently challenge terms before
+    scoring. Independent assessment sets material reading minima in advance. One-third less
+    startup and one-quarter less task reading remain targets. Preserve #692's open questions
+    and separate December follow-up. No extra comparative runs, spend, live experiments, migration,
+    compulsory proofs, tracker or permission changes.
   Reason: a passing trial cannot settle an architectural judgment. Held by nothing yet.
 - **A release is cut on the owner's word** (#2355). By default the `release` workflow
   (`.github/workflows/release.yml`) cuts each due batch after its trial passes, subject to
   "Release decisions" and all existing holds. The owner tags nothing by hand.
-  For Release 12, #3193 supersedes automatic authority under #2355, #1413 and #2413. Hold every
-  new cut and the trial record's merge even if a mistaken tag takes the next number.
-  Only after the owner's explicit personal final acceptance of
-  the architectural outcome, lift the block by a separate authorised, independently reviewed PR
-  citing that exact decision. Keep every ordinary gate. Neither a manual start nor a retry lifts
-  the block. Old runs retain their event's code and trial input.
-  It cuts only where every check on the commit it stands on has passed and, once the staged cases hold
+  From 12, #3193 overrides automatic authority under #2355, #1413 and #2413. Hold submission
+  and merge of publishing trial records and every new cut, even on mistaken tags, manual
+  starts and retries. Old runs keep their event's code and input.
+  - The owner authorised a separate PR to prepare, implement, independently review and
+    conditionally activate the transition.
+    Keep both holds until independent verification and all applicable conditions pass.
+    Never test with a real marker or publication.
+  - For each selected release (G12, G13 and G14 if selected) require, before the record,
+    an eligible independent primary judgment under criterion 8 and separate independent concurrence
+    on purpose, criteria, limitations and results. Exclude authors of the proposal, design,
+    implementation and controlling tests. Readers must be independent of each other.
+    Readers cannot independently challenge evidence they shaped.
+  - Enforce at submission, merge and publication. Bind verified direct owner authority,
+    reviewed terms, mapping, exclusions, accepted predecessor for each later release, candidate,
+    delivered tree, inputs, environment, evidence and attempts. Distinguish payload, record
+    commit and tag target. A shared login or issue parser cannot establish authority. Refresh affected
+    proof on change. Stop on doubt, revocation, stale proof, missing judgment or material discrepancy.
+  - After verified activation publish the exact accepted result automatically once all gates
+    pass. Keep reviews, stops, migration, final Windows upgrades after the trigger, attachment
+    deadlines and reporting. No other release authority follows.
+
+  The workflow cuts only where every check on the commit it stands on has passed and, once the staged cases hold
   a release ("Staged cases hold what no check reads"), no case failed in its last run: the tag `release-N` on that
   commit, never moved or deleted afterwards; where one does not hold, it cuts nothing and says the mend in its run. The
   one condition that changes it: while the owner's stop switch, the branch `agents-stop`, stands on the core's
@@ -109,8 +141,8 @@ the paths `own-look.yml`, `release*`, `trial-*`,
     with a project's own workflows and live services such as the host's dependency review.
   - Give `node scripts/release.mjs --trial <commit> --adoption <file>` the measure below. Keep the file
     outside every repository. The script records the commit, day, adoption, fixture count, run and attempt
-    in `reports/release-trial.json`. Submit that record alone in its own PR only once every applicable
-    step in the release issue passes. For hand-off apply "Recovering work" in
+    in `reports/release-trial.json`. Writing it grants no submission authority. Submit that record
+    alone in its own PR only once the holds above clear and all applicable issue steps pass. For hand-off apply "Recovering work" in
     `tasks/hosts.md`. Keep private evidence private.
   - The writer and the cut require one successful push run of the core's `tests.yml` on that commit
     of `main`, with all five Linux upgrade jobs and their upgrade steps passed in the same attempt.

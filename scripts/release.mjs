@@ -43,7 +43,7 @@ import { NOTES, OWN, RELEASE, asksBetween, fetchCore, held, inBare, namedRelease
 import { atRelease } from "./staged.mjs";
 import { cutWay, shipped } from "./release-way.mjs";
 import { own } from "./own-mend.mjs";
-import { TRIAL, trial, trialAt } from "./release-trial.mjs";
+import { RECORD_HOLD, TRIAL, trial, trialAt } from "./release-trial.mjs";
 import { verifyFixtures } from "./trial-fixtures.mjs";
 import { fullRun } from "./full-tests.mjs";
 import { started } from "./started.mjs";
@@ -177,7 +177,7 @@ export function tagged({ name, sha, tip }, head, headRuns, dir) {
 // #3193. Every new cut follows release-11. A mistaken tag can take the next number on either path.
 const ownerHold = name => Number(RELEASE.exec(name)?.[1]) < 12
   ? null
-  : own`${name} is not cut: the owner reserves explicit final acceptance of the Release 12 architectural outcome. Mend: Only after that decision, lift the hold by independently reviewed PR under core-changes/releases.md (#3193).`;
+  : own`${name} is not cut: ${RECORD_HOLD} Mend: Keep both holds. Implement the authorised transition in a separate independently reviewed PR under core-changes/releases.md.`;
 const preview = (name, sha) => ownerHold(name) ?? `${older(name, sha)}\nNot cut: the workflow tries the cut when the trial record merges on main.`;
 
 // The stop switch still succeeds without cutting. Otherwise keep each check's failure and mend.

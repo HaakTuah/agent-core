@@ -52,6 +52,8 @@ const hold = (gh = host(), value = record) => whyNot("release-10", sha, sha, { h
 ok(record?.commit === sha && record.fixtures === 5 && record.run === 77 && record.attempt === 2 && record.adoption.seconds === 9
   && !Object.hasOwn(record, "projects") && read(record).said.includes("were not measured") && hold() === null,
   "a complete push qualifies only as a synthetic trial for the precise commit and attempt");
+ok(read(null).held?.includes("do not submit or merge the trial record or publish"),
+  "the mend for a missing fixture record keeps both holds");
 const brief = run([sha], host());
 ok(brief.text?.includes("run 77, attempt 2") && asked.every(a => a.startsWith(`repos/${CORE}/`) || a === "--paginate"),
   "the brief, record and cut read only the core and identify one attempt", brief.why);

@@ -392,7 +392,10 @@ ok(JSON.stringify(release.on.push) === JSON.stringify({ branches: ["main"], path
   ok(covered === null, "a release standing on a later commit that ships the same as the commit tried leaves nothing to release", JSON.stringify(covered));
 }
 
-// #3193. No input to a cut can stand for the owner's architectural judgment.
+// #3193. Prospective delegation leaves the current publication hold intact.
+const explainsHold = text => /Release 12.*do not submit or merge the trial record or publish/.test(text)
+  && /independent verification and activation.*independent acceptance.*separate concurrence.*all ordinary gates/.test(text)
+  && !text.includes("explicit final acceptance");
 const stopped = decide("release-12", "the switch stands", null);
 const reserved = decide("release-12", null, null);
 ok(!stopped.cut && stopped.said?.includes("switch stands") && !stopped.failed
@@ -426,7 +429,7 @@ ok(!stopped.cut && stopped.said?.includes("switch stands") && !stopped.failed
   ok(ordinary.status === 0 && ordinary.stdout.includes(older("release-7", sha)), "an ordinary preview still explains how older copies take the release");
   git(core, "tag", "release-11", c4);
   const planned = repeat(sha, true);
-  ok(planned.status === 0 && /explicit final acceptance/.test(planned.stdout) && !/cuts it by itself/.test(planned.stdout),
+  ok(planned.status === 0 && explainsHold(planned.stdout) && !/cuts it by itself/.test(planned.stdout),
     "the preview explains why a qualifying record cannot publish release 12", planned.stderr || planned.stdout);
   for (const event of ["push", "workflow_dispatch", "schedule"]) {
     if (event === "schedule") {
@@ -437,7 +440,7 @@ ok(!stopped.cut && stopped.said?.includes("switch stands") && !stopped.failed
       // A mistaken tag off main takes a number, leaving release-11 the last real release.
       if (name === "release-13") git(core, "tag", "release-12", side);
       const tags = git(core, "tag"), result = repeat(sha, false, { runs, full: tests, gh, event });
-      ok(result.status === 1 && result.stderr.includes(`${name} is not cut:`) && /explicit final acceptance/.test(result.stderr)
+      ok(result.status === 1 && result.stderr.includes(`${name} is not cut:`) && explainsHold(result.stderr)
         && git(core, "tag") === tags, `${event} cannot publish the next batch as ${name} after a passing trial`, result.stderr || result.stdout);
       if (name === "release-13") git(core, "tag", "-d", "release-12");
     }
