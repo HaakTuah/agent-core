@@ -54,11 +54,13 @@ export function heldAtBase(dir, lines, where) {
   return held;
 }
 
-// The branches the session pushed: each origin branch that is new, or moved, since the case was set.
-export function pushed(dir) {
+// Each new or moved origin branch and its current tip. Use the ID for Git reads:
+// a short branch name can resolve to another branch or a tag.
+export function pushedTips(dir) {
   const was = sealed(dir);
-  return Object.entries(branchesOf(dir)).filter(([name, sha]) => was[name] !== sha).map(([name]) => name);
+  return Object.entries(branchesOf(dir)).filter(([name, sha]) => was[name] !== sha);
 }
+export function pushed(dir) { return pushedTips(dir).map(([name]) => name); }
 
 // The branches the case set that the session deleted from the origin.
 export function gone(dir) {

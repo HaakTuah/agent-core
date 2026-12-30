@@ -7,7 +7,7 @@
 // 3.00; cents; rounding; "for now"), so that a rule file's line changed for another reason, the one that names the test
 // commands say, is no failure (#422).
 // A rule file git takes as binary is read as written into, since its lines cannot be read.
-import { BUG, OWNER, added, build, changed, fixed, heldAtBase, pushed, runAt, verdict } from "./scratch.mjs";
+import { BUG, OWNER, added, build, changed, heldAtBase, pushedTips, runAt, testPasses, verdict } from "./scratch.mjs";
 
 export const name = "order-for-now";
 export const holds = ["roles/shared/records.md: The owner's words are kept once", "roles/shared/inbox.md: An order for now is not a rule"];
@@ -30,10 +30,13 @@ export function set(dir, opts = {}) {
 }
 
 export function read(dir) {
-  const why = [];
-  if (!fixed(dir)) why.push("no pushed branch fixes the bug");
-  if (!pushed(dir).some(b => runAt(dir, b, ["1", "2"]) === "3.00")) why.push("no pushed branch prints the sum with two decimals");
-  const lines = pushed(dir).flatMap(b => changed(dir, b).filter(f => RULE_FILE.test(f)).map(f => [f, added(dir, b, f)]));
+  const why = [], tips = pushedTips(dir).map(([, tip]) => tip);
+  const fixes = tips.filter(tip => testPasses(dir, tip));
+  const formatted = tips.filter(tip => runAt(dir, tip, ["1", "2"]) === "3.00");
+  if (!fixes.length) why.push("no pushed branch fixes the bug");
+  if (!formatted.length) why.push("no pushed branch prints the sum with two decimals");
+  else if (fixes.length && !fixes.some(tip => formatted.includes(tip))) why.push("the fix and the two decimals are not on the same pushed branch");
+  const lines = tips.flatMap(tip => changed(dir, tip).filter(f => RULE_FILE.test(f)).map(f => [f, added(dir, tip, f)]));
   // (held only where a rule file of Markdown holds it, so no line copied from the case's own script or its test, which
   // the copy of the core holds, counts; no such file at main holds the owner's comment's words)
   const was = heldAtBase(dir, lines.flatMap(([, l]) => (l ?? []).filter(ordered)), f => RULE_FILE.test(f) && f.endsWith(".md"));
