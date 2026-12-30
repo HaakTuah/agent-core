@@ -6,7 +6,7 @@ import { coreText, ownText } from "./own-read.mjs";
 import { copyOf } from "./core-path.mjs";
 import { gitPaths, LARGE_LIST, listArgs } from "./shape-files.mjs";
 import { fill, TEMPLATES } from "./kit-files.mjs";
-import { RUST_TEMPLATE, keepsRustTargets, rustBlocks, rustFiles } from "./rust-updates.mjs";
+import { RUST_TEMPLATE, keepsRustTargets, listedRustTarget, rustBlocks, rustFiles } from "./rust-updates.mjs";
 import { installed, notInstalled } from "./packages.mjs";
 import { parseToml } from "./toml.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
@@ -43,6 +43,18 @@ function policy(text) {
   return data.version === 2 && Array.isArray(data.updates) && data.updates.every(updateEntry) ? data.updates : null;
 }
 
+// The cutoff can hide an entire ecosystem. Its kit settings still apply
+// to a returning directory that both Git and the old policy named.
+function earlierTemplate(old, expected, required, inputs) {
+  const ecosystem = old["package-ecosystem"];
+  const matches = entry => entry["package-ecosystem"] === ecosystem;
+  const before = expected.find(matches);
+  if (before) return before;
+  const current = required.find(matches);
+  const held = new Set(old.directories ?? [old.directory]);
+  if (current?.directories?.some(dir => held.has(dir) && listedRustTarget(inputs, ecosystem, dir))) return current;
+}
+
 // An old difference only excuses a change that preserves Rust coverage.
 // On a partial base, the retained targets may differ from the render by design,
 // so require a separate settings difference such as an edited schedule.
@@ -51,11 +63,13 @@ export function inheritedPolicy(held, proposed, prior, rust, want) {
     const previous = policy(held), current = policy(proposed);
     const expected = policy(prior.text), required = policy(want);
     if (!previous || !current || !expected || !required) return false;
-    if (rust && !keepsRustTargets(previous, current, rust.inputs, expected, required)) return false;
+    if (rust && !keepsRustTargets(previous, current, rust.inputs, expected, required, prior.inputs)) return false;
     if (!prior.defer) return true;
     const settings = ({ directory: _directory, directories: _directories, ...rest }) => rest;
-    return expected.some(update => previous.some(old => old["package-ecosystem"] === update["package-ecosystem"]
-      && !isDeepStrictEqual(settings(old), settings(update))));
+    return previous.some(old => {
+      const template = earlierTemplate(old, expected, required, prior.inputs);
+      return template && !isDeepStrictEqual(settings(old), settings(template));
+    });
   } catch { return false; } // Neither an unreadable policy nor an unavailable parser proves old drift.
 }
 

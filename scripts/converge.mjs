@@ -389,7 +389,7 @@ function baseTargets(root, base, priv) {
   const p = { ...project(root, { listed, read }), copyPath, regular: file => place(file) === file };
   const k = kind(p, { private: priv }), render = workflowPaths(p);
   return new Map(fresh(p, undefined, { kitOnly: true, k }).filter(([to]) => usesProject(to))
-    .map(([to, text, defer]) => [to, { text: render(to, text), defer }]));
+    .map(([to, text, defer]) => [to, { text: render(to, text), defer, inputs: k.o.rust?.inputs }]));
 }
 
 // The file `to` as the base holds it, or null where it holds none.

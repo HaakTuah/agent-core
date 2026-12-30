@@ -66,8 +66,15 @@ function retained(previous, proposed, kit) {
   return (defaults.length ? defaults : previous).every(old => proposed.some(next => isDeepStrictEqual(next, old)));
 }
 
-export function keepsRustTargets(previous, proposed, inputs, prior, expected) {
-  for (const [ecosystem, files] of Object.entries(targetNames)) {
+// Both inventories include the paths beyond the read limit. A request
+// alone can predate the first real input in its directory.
+export function listedRustTarget(inputs, ecosystem, dir) {
+  const prefix = dir === "/" ? "" : dir.slice(1) + "/";
+  return Object.hasOwn(targetNames, ecosystem) && targetNames[ecosystem].some(file => inputs?.has(prefix + file));
+}
+
+export function keepsRustTargets(previous, proposed, inputs, prior, expected, priorInputs) {
+  for (const ecosystem of Object.keys(targetNames)) {
     const needed = requests(previous, ecosystem), now = requests(proposed, ecosystem);
     // The kit renders one entry per ecosystem. A newly required directory
     // has no earlier omission or restriction to inherit.
@@ -76,12 +83,13 @@ export function keepsRustTargets(previous, proposed, inputs, prior, expected) {
     const template = current ?? before, kit = template && request(template);
     const existing = new Set(before?.directories);
     for (const dir of current?.directories ?? []) {
-      if (!existing.has(dir)) needed.set(dir, [kit]);
+      if (existing.has(dir)) continue;
+      if (needed.has(dir) && listedRustTarget(priorInputs, ecosystem, dir)) continue;
+      needed.set(dir, [kit]);
     }
     // Even beyond the cutoff, only a removal from the Git listing retires a target.
     for (const [dir, old] of needed) {
-      const prefix = dir === "/" ? "" : dir.slice(1) + "/";
-      if (files.some(file => inputs.has(prefix + file)) && !retained(old, now.get(dir), kit)) return false;
+      if (listedRustTarget(inputs, ecosystem, dir) && !retained(old, now.get(dir), kit)) return false;
     }
   }
   return true;

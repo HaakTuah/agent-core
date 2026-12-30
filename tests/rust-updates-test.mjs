@@ -443,6 +443,60 @@ for (const count of [255, 256]) {
   if (count === 255) {
     fs.unlinkSync(path.join(repo, "many/rust-toolchain"));
     fs.unlinkSync(path.join(repo, "many/rust-toolchain.toml"));
+  } else {
+    // Git still lists the last crate when the render stops one directory early.
+    const recovered = message => {
+      commit(message);
+      const result = compare("HEAD^");
+      ok(result.status === 0 && /reported, not failed/u.test(result.out), message, result.out);
+    };
+    const labelled = complete.replace('package-ecosystem: "cargo"', 'package-ecosystem: "cargo"\n    labels: ["rust"]');
+    save(bot, labelled);
+    assert.match(applyKit(), /Rust updates incomplete/u);
+    assert.equal(get(bot), labelled);
+    commit("keep labels with one more input than the scan reads");
+    fs.unlinkSync(path.join(repo, "many/a/Cargo.toml"));
+    save(bot, labelled + "# retained\n");
+    recovered("keep labels when the extra input goes away");
+
+    crate("many/a");
+    const timed = last.replace('"/cc"', '"/many/x255"').replace('day: "tuesday"', 'day: "tuesday"\n      time: "09:00"');
+    const earlier = complete.replace(',"/many/x255"', "") + timed;
+    assert.equal(parseYaml(earlier).updates[2].schedule.time, "09:00");
+    save(bot, earlier);
+    commit("the unprobed crate has its own update time");
+    fs.unlinkSync(path.join(repo, "many/x000/Cargo.toml"));
+    const restored = earlier.replace('"/many/x000"', '"/many/a"');
+    save(bot, restored);
+    recovered("cover the extra crate and keep the last crate's time");
+    save(bot, restored.replace('directory: "/many/x255"', 'directory: "/many/x255"\n    target-branch: "other"'));
+    commit("redirect the recovered crate");
+    refused("HEAD~2");
+    save(bot, restored.slice(0, -timed.length));
+    commit("omit the recovered crate");
+    refused("HEAD~3");
+
+    // This ecosystem had no entry in the partial render. Its old settings
+    // and either toolchain name still count, independently of the Cargo file.
+    const pinFile = "many/x255/rust-toolchain";
+    const withPin = complete.replace('"/many/x000"', '"/many/a"') +
+      '  - package-ecosystem: "rust-toolchain"\n    directory: "/many/x255"\n    schedule: {interval: weekly}\n    labels: ["pins"]\n';
+    save(bot, withPin.replace('labels: ["pins"]', 'target-branch: "other"'));
+    commit("prelist a redirected toolchain before it exists");
+    save(pinFile, "1.90.0\n");
+    commit("add the pin beyond the cutoff");
+    fs.unlinkSync(path.join(repo, "many/a/Cargo.toml"));
+    save(bot, get(bot).replace('"/many/a",', ""));
+    recovered("retain a listed toolchain request as discovery recovers");
+    refused("HEAD~2");
+    crate("many/a");
+    save(bot, withPin);
+    commit("a labelled toolchain is the only settings difference");
+    fs.unlinkSync(path.join(repo, pinFile));
+    save(pinFile + ".toml", '[toolchain]\nchannel = "1.90.0"\n');
+    fs.unlinkSync(path.join(repo, "many/a/Cargo.toml"));
+    save(bot, withPin.replace('"/many/a",', ""));
+    recovered("keep toolchain labels across the cutoff and a pin rename");
   }
 }
 fs.rmSync(path.join(repo, "many"), { recursive: true });
