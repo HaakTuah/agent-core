@@ -40,12 +40,26 @@ export function issueFacts(issues) {
   return result;
 }
 
+// A comment ID belongs to one issue across the whole listing. Withhold every disputed
+// copy before checking authors or inferring links. Keep other notes in their original order.
+export function noteListings(comments) {
+  const byIssue = Map.groupBy(comments, c => c.issue), shared = new Set();
+  for (const [number, rows] of Map.groupBy(comments, c => c.id)) {
+    if (id(number) && rows.some(c => c.issue !== rows[0].issue)) shared.add(number);
+  }
+  return issue => {
+    const rows = byIssue.get(issue) ?? [], notes = rows.filter(c => !shared.has(c.id));
+    return { versions: Map.groupBy(notes, c => c.id), conflict: notes.length !== rows.length };
+  };
+}
+
 // The listing counts every author, but only the owner's declarations can supply evidence.
-function threadNotes(comments, owner) {
-  const versions = Map.groupBy(comments, c => c.id), notes = [], anonymous = [];
-  let invalid = false, unread = false, count = 0;
+function threadNotes({ versions, conflict }, owner) {
+  const notes = [], anonymous = [];
+  let invalid = conflict, unread = false, count = 0;
   for (const [number, rows] of versions) {
     if (id(number)) count++;
+    else if (number !== undefined) invalid = true;
     if (rows.some(c => typeof c.login !== "string" || !c.login.trim())) { unread = true; continue; }
     if (!rows.some(c => same(c.login, owner))) continue;
     const note = rows[0];
@@ -61,12 +75,11 @@ function threadNotes(comments, owner) {
 // A thread read in full may supply an inferred link. In the rest, keep explicit links and kinds.
 function thread(issue, comments, owner, missed) {
   const { notes, anonymous, invalid, unread, count } = threadNotes(comments, owner);
-  // Zero requires no lookup. Otherwise compare unique note IDs to the declared total, when supplied.
   const login = issue.user?.login;
   const readable = typeof login === "string" && login.trim() && timeOf(issue.created_at) !== null
     && (issue.body === null || issue.body === undefined || typeof issue.body === "string");
   if (!readable) issue = { ...issue, user: null, body: "" };
-  const incomplete = !readable || invalid || unread || missed || (issue.comments !== 0 && issue.comments !== undefined && issue.comments !== count);
+  const incomplete = !readable || invalid || unread || missed || (issue.comments !== undefined && issue.comments !== count);
   const found = corrections([issue], notes, owner, !incomplete);
   // Older callers also inspect unnumbered notes in the listing. Never use these in measures.
   const raw = anonymous.length ? corrections([issue], [...notes, ...anonymous], owner, false) : found;
@@ -74,7 +87,7 @@ function thread(issue, comments, owner, missed) {
 }
 
 export function reconcile(groups, comments, owner, missed = new Set()) {
-  const byIssue = Map.groupBy(comments, c => c.issue);
+  const notesOf = noteListings(comments);
   const records = [], observed = [], raw = [];
   let invalidOrConflicting = 0, incomplete = false;
   for (const [number, rows] of groups) {
@@ -85,7 +98,7 @@ export function reconcile(groups, comments, owner, missed = new Set()) {
       if (rows.some(i => i && labelled(i, LABEL))) invalidOrConflicting++;
       continue;
     }
-    const got = thread(rows[0], byIssue.get(number) ?? [], owner, missed.has(number));
+    const got = thread(rows[0], notesOf(number), owner, missed.has(number));
     if (got.incomplete) incomplete = true;
     if (got.invalid) invalidOrConflicting++;
     else records.push(...got.found);

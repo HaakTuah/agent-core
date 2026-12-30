@@ -3,7 +3,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { seen } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
-import { identicalVersions } from "./outcome-issues.mjs";
+import { identicalVersions, noteListings } from "./outcome-issues.mjs";
 import { LABEL, corrections, labelsOf, same } from "./outcomes.mjs";
 import { combinedDeclaration } from "./review-assessment.mjs";
 import { blockingOf, otherOf, postedKind } from "./review-comments.mjs";
@@ -124,13 +124,14 @@ export function requestedOf(body, reviewer = false) {
 // Complete-list callers verified all authors before selecting owner notes. Preserve missing
 // dates so they can distinguish an unknown follow-up on a named merge from an unlinked one.
 export function correctionEvidence(issues, comments, owner) {
-  const byIssue = Map.groupBy(comments, c => c.issue);
+  const notesOf = noteListings(comments);
   const threads = [], notes = [];
   let invalidOrConflicting = 0;
   for (const [number, rows] of Map.groupBy(issues, i => i.number)) {
     if (!rows.some(i => !i.pull_request && labelsOf(i).includes(LABEL))) continue;
-    const groups = [...Map.groupBy(byIssue.get(number) ?? [], c => c.id).values()].filter(g => g.some(c => same(c.login, owner)));
-    if (!itemId(number) || !identicalVersions(rows) || groups.some(g => !itemId(g[0].id) || !identicalVersions(g))) {
+    const { versions, conflict } = notesOf(number);
+    const groups = [...versions.values()].filter(g => g.some(c => same(c.login, owner)));
+    if (conflict || !itemId(number) || !identicalVersions(rows) || groups.some(g => !itemId(g[0].id) || !identicalVersions(g))) {
       invalidOrConflicting++;
       continue;
     }

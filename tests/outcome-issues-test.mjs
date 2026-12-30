@@ -36,7 +36,7 @@ const host = (issues, notes = []) => route => {
   if (route.includes("/actions/runs?")) return '{"workflow_runs":[]}';
   if (route.includes("/issues?")) return JSON.stringify(issues);
   if (route.includes("/pulls?")) return JSON.stringify([pull]);
-  if (route.includes("/issues/2/comments?")) return JSON.stringify(notes);
+  if (/\/issues\/[23]\/comments\?/u.test(route)) return JSON.stringify(notes);
   return "[]";
 };
 const report = (issues, calls, previous) => reader.report({ repo, month, root, previous, gh: host(issues, [note]), budget: { calls, ms: 60000 } }).join("\n");
@@ -125,7 +125,7 @@ const filing = { ...issue, body: issue.body + "\nRule: " + key };
 const agreed = await prune([filing, filing], [declared, declared]);
 ok(agreed.direct.misread === 1 && agreed.direct.failed === 1 && agreed.corrections["rule missing"] === 1
   && agreed.numbers[key] === 1 && agreed.prevented[key] === 1, "pruning counts a repeated issue, note and cited rule once");
-for (const issues of [[issue, empty], [empty, issue], [partial], [{ ...issue, labels: [null] }]]) {
+for (const issues of [[issue, other], [issue, empty], [empty, issue], [partial], [{ ...issue, labels: [null] }]]) {
   let error;
   try { await prune(issues, [declared]); } catch (e) { error = e; }
   ok(/correction coverage incomplete/iu.test(error?.message), "pruning refuses a partial correction census", error?.message);
@@ -158,6 +158,31 @@ const budgeted = notes => reconcile(listings.groups, notes, owner, new Set()).ev
 ok(listings.threads.join() === "2" && budgeted([ownerNote]).incomplete && budgeted([ownerNote]).records[1].pull === null
   && !budgeted([ownerNote, outsider]).incomplete && budgeted([ownerNote, outsider]).records[1].pull === 1,
   "the budgeted listing still needs every author before inheriting links");
+
+for (const pair of [[issue, other], [other, issue]]) {
+  const text = report(pair, 12, known), rows = affectedRows(text);
+  ok(/Linked post-merge.*period — 0\..*records read — 2\./u.test(text) && !affected.test(carry(text))
+    && rows.length === 7 && rows.every(l => l.includes("incomplete") && !l.includes("At the")),
+    "one note ID on two issues cannot link either filing or enter public totals", line(text, "Linked post-merge"));
+}
+const trio = [{ ...issue, body: note.body }, { ...other, body: "Brought in by: #9" }, { ...issue, number: 4 }];
+const shared = [ownerNote, { ...ownerNote, issue: 3 }, { ...ownerNote, issue: 4, id: 1 }];
+for (const data of [correctionEvidence(trio, shared, owner), reconcile(issueFacts(trio).groups, shared, owner).evidence]) {
+  ok(data.invalidOrConflicting === 2 && data.records.length === 2 && data.records.every(c => c.pull === null)
+    && (!data.observed || data.observed.length === 4),
+    "a note cannot inherit two links, and an unrelated thread stands", JSON.stringify(data));
+}
+const separate = reconcile(issueFacts(trio).groups, [ownerNote, { ...shared[1], id: 2 }, shared[2]], owner).evidence;
+ok(!separate.incomplete && separate.records.map(c => c.pull).join() === "1,1,9,9,,",
+  "distinct IDs with the same text inherit their own links");
+const zero = issueFacts([{ ...issue, number: 0 }, { ...issue, number: 1 }]);
+ok(zero.threads.join() === "1" && reconcile(zero.groups, [], owner).evidence.invalidOrConflicting === 1,
+  "issue zero is neither evidence nor a lookup");
+ok(budgeted([ownerNote, { ...ownerNote, id: 0 }]).invalidOrConflicting === 1, "note zero cannot fill the count");
+const none = issueFacts([{ ...issue, comments: 0 }]), extra = reconcile(none.groups, [note], owner).evidence;
+ok(!none.threads.length && extra.incomplete && extra.records[0].pull === null
+  && reconcile(none.groups, [{ ...outsider, id: 0 }], owner).evidence.incomplete,
+  "a note contradicts a zero count and cannot justify fallback");
 
 // Shift a merge from page two to the front while listing by update. Each stable view
 // has thirty fixes among sixty merges. Mixing pages repeats only the unmerged item.
