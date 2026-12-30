@@ -94,7 +94,21 @@ export function lockHolds(lock, name) {
 // the languages of more than one tool, or of one the list knows none for, is measured in its main language, that of the
 // tool whose languages hold the most of its files, and `rest` names the others, not measured (#1247, point 5); where
 // two lead with as many files, none, since its main language cannot be told.
-export function rowFor({ code, tests, rust = code?.some(rustPath), rustTestGap = false, runner, locked = false, plain = true, copy = DEFAULT }) {
+export function rowFor(project) {
+  return adviceFor(project).row;
+}
+
+// A test gap defers a new installation. The exact generated command can still be active,
+// so its package needs the same check and repair as before, including runner and lock requirements.
+function adviceFor(project, line = undefined) {
+  const row = configured(project);
+  if (project.rustTestGap && row.tool === "Stryker") {
+    return { row: { none: noStrykerTests(project.copy ?? DEFAULT) }, retained: line === lineOf(row) ? row : null };
+  }
+  return { row, retained: null };
+}
+
+function configured({ code, tests, rust = code?.some(rustPath), runner, locked = false, plain = true, copy = DEFAULT }) {
   if (!tests) return { none: rust ? rustTests(copy) : noTests(copy) };
   if (!code.length) return { none: noCode(copy) };
   const groups = new Map();
@@ -108,7 +122,7 @@ export function rowFor({ code, tests, rust = code?.some(rustPath), rustTestGap =
   if (!toolFor(lead.languages[0])) return { none: `its code holds files ending ${lead.key}, of a language the core's list gives no mutation tool for (\`${copy}scripts/mutation-tools.json\`)` };
   const tool = LIST.tools[lead.key], rest = ranked.slice(1).flatMap(g => g.languages).sort();
   if (tool.none) return { none: tool.none };
-  const ran = runWith(lead.key, tool, { runner, locked, plain, copy, rustTestGap });
+  const ran = runWith(lead.key, tool, { runner, locked, plain, copy });
   return ran.none ? ran : { tool: lead.key, command: tool.command.replaceAll("{copy}", copy).replaceAll("{runner}", ran.words), ...(rest.length ? { rest } : {}) };
 }
 
@@ -116,8 +130,7 @@ export function rowFor({ code, tests, rust = code?.some(rustPath), rustTestGap =
 // with no runners, or { none } where it runs none of the project's runner's, the test script gives the runner words
 // each test's run would lose (--globals, say), or the runner is one the project installs and its root's npm lock file
 // does not hold it (#1274).
-function runWith(key, tool, { runner, locked, plain, copy, rustTestGap }) {
-  if (key === "Stryker" && rustTestGap) return { none: noStrykerTests(copy) };
+function runWith(key, tool, { runner, locked, plain, copy }) {
   if (!tool.runners) return { words: "" };
   const how = tool.runners[runner ?? "node"], told = `its tests run by \`${runner}\` (package.json's test script)`;
   if (!how) return { none: `${told}, and the core runs ${key} only on tests run by ${Object.values(tool.runners).map(r => `\`${r.named}\``).join(" or ")} (\`${copy}scripts/stryker.mjs\`)` };
@@ -185,6 +198,8 @@ export function folderOf(command) {
   return words.some(w => /(?:^|\/)scripts\/stryker\.mjs$/u.test(w)) && at >= 0 && words[at + 1] ? words[at + 1] : null;
 }
 
+const lockCommand = tool => `npm install --package-lock-only --ignore-scripts --prefix ${tool.folder}`;
+
 // What is left to do for the tool the row names, `has(f)` whether the project holds a file, `config` its licence
 // check's config (null where none can be read) and `at` that config's path, as the project's licence check is given it
 // (null where it cannot be read: #1247, point 3): the lock file, the config's entries for it, for the npm config and for
@@ -197,7 +212,7 @@ export function leftFor(tool, has, config = null, at = "checks/licences.json", c
   const lock = `${tool.folder}/package-lock.json`, npmrc = `${tool.folder}/.npmrc`, names = (key, f) => Array.isArray(config?.[key]) && config[key].includes(f);
   const data = (tool.data ?? []).filter(n => !names("data", n)), it = at ? `the licence check's config (${at})` : "the config the project's licence check is given";
   const left = [];
-  if (!has(lock)) left.push(`commit ${tool.folder}/package.json with its lock file, written from it with no install scripts by npm install --package-lock-only --ignore-scripts --prefix ${tool.folder}`);
+  if (!has(lock)) left.push(`commit ${tool.folder}/package.json with its lock file, written from it with no install scripts by ${lockCommand(tool)}`);
   if (!names("lockfiles", lock)) left.push(`name ${lock} under "lockfiles" in ${it}, so that check reads the licence of every package it installs (floor rule 10)`);
   // (an audit of the project's own that reads its lock files, a workflow's npm audit say, which the core cannot read
   // exactly, is named while the lock joins, since it reads the tool's packages from then on: #1265, point 3)
@@ -241,8 +256,10 @@ export function readProject(root, manifest, read = setupFiles(root).read) {
   const copy = copyOf(root), own = f => !f.startsWith(copy);
   const files = measuredFiles(config, root, LARGE_LIST);
   const code = files.code.filter(own), testPaths = [...files.tests].filter(own), tests = testPaths.length > 0;
-  // Git may list missing Rust test paths. Stryker needs a matching test file on disk.
-  const rustTestGap = testPaths.some(rustPath) && !strykers([], testsListed(config, root, LARGE_LIST).filter(own)).code.length;
+  // The runner reads test text only where the combined pathspecs also admit the file.
+  // Keep setup's listing bound and check the file and its parents on disk.
+  const combined = { tests: [...config.code, ...config.tests] };
+  const rustTestGap = testPaths.some(rustPath) && !strykers([], testsListed(combined, root, LARGE_LIST)).code.some(f => own(f) && files.tests.has(f));
   const json = read("package.json"), runner = testRunner(json), how = LIST.tools.Stryker.runners[runner];
   // Inline tests need no separate test file, even outside the configured code.
   const rust = !tests && rustPaths(root, copy, LARGE_LIST).size > 0;
@@ -255,15 +272,18 @@ export function setupFiles(root) {
   return { ...ownFiles(root, paths, gitPaths), paths };
 }
 
+const couldBeGenerated = (now, line) => now.command && line?.includes(SOURCE);
+
 // Step 810 leaves missing rows to 420 and respects project choices. It checks generated rows and package
 // versions even with the shape check off. No tests and no code both mean there is nothing to measure yet.
 export function named(p) {
   const now = toolOf(p.manifest), line = p.manifest.split(/\r?\n/u).find(l => l.includes(ROW));
-  if (!now || (!fillable(p.manifest) && !(now.command && line?.includes(SOURCE)))) return null;
+  if (!now || (!fillable(p.manifest) && !couldBeGenerated(now, line))) return null;
   const read = p.read ?? setupFiles(p.root).read;
   const project = readProject(p.root, p.manifest, read);
   if (!project) throw new Refused(SHAPE_UNREAD);
-  const row = rowFor(project), yet = reason => /^no (?:tests|code) yet/u.test(reason ?? "");
+  const { row: suggestion, retained } = adviceFor(project, line);
+  const row = retained ?? suggestion, yet = reason => /^no (?:tests|code) yet/u.test(reason ?? "");
   const name = "tool" in row ? row.tool : undefined, tool = LIST.tools[name], list = tool?.folder && `${tool.folder}/package.json`, write = writeAt(project.copy);
   if (line === lineOf(row)) return list ? listNamed(read(list), list, name, write) : null;
   if (!fillable(p.manifest) || (yet(row.none) && yet(now.none))) return null;
@@ -274,10 +294,10 @@ export function named(p) {
 // project's own): null where it names the tool at the list's version, else the mend, `write` the writer's command.
 function listNamed(text, list, name, write) {
   const tool = LIST.tools[name];
-  if (text === null) return ownMend`The manifest's row *mutation tool* names ${name} from the core's list, and ${list}, the package list it is installed from, is not there as a file of the project's own. Mend: run \`${write}\`, which writes it, and do what it prints as left to do`;
+  if (text === null) return ownMend`The manifest's row *mutation tool* names ${name} from the core's list, and ${list}, the package list it is installed from, is not there as a file of the project's own. Mend: run \`${write}\`, which writes it, refresh any existing lock file with \`${lockCommand(tool)}\`, and do what it prints as left to do`;
   let version;
   try { version = JSON.parse(text)?.devDependencies?.[tool.package]; } catch { version = undefined; }
-  return version === tool.version ? null : ownMend`${list} names ${tool.package} at ${version ?? "no version"}, where the core's list gives ${tool.version}. Mend: take ${list} out and run \`${write}\`, which writes it at the list's version and overrides, then write its lock file afresh as it prints`;
+  return version === tool.version ? null : ownMend`${list} names ${tool.package} at ${version ?? "no version"}, where the core's list gives ${tool.version}. Mend: take ${list} out and run \`${write}\`, which writes it at the list's version and overrides, then write its lock file afresh with \`${lockCommand(tool)}\``;
 }
 
 // The manifest's path, reached through no link (shape.mjs, notLinked: floor rule 13), as { at }, or { fail } with its mend.
@@ -321,6 +341,10 @@ async function writeRow({ manifest, files, copy }, row, busy) {
     }
   }
   console.log(now === manifest ? `${MANIFEST} holds that row already.` : `${MANIFEST}: the row written.`);
+  return writeTool(files, copy, row, busy);
+}
+
+async function writeTool(files, copy, row, busy) {
   const { written: made, blocked } = setUp(".", row, copy), tool = LIST.tools[row.tool], { p, at, config } = await licencesOf(files);
   for (const f of made) console.log(f.endsWith("package.json") ? `${f}: written, ${tool.package} at ${tool.version}.` : `${f}: written, no install script and no release under a week old.`);
   if (tool?.folder) {
@@ -357,10 +381,16 @@ async function main(argv) {
   const { fail, advice, manifest, files, project: p } = result;
   if (fail) { console.error(`FAIL: ${fail}`); return 1; }
   if (advice) { console.log(`Not read, so no row is given and nothing written: ${advice}`); return 0; }
-  const row = rowFor(p);
-  const listed = lineOf(row);
   const write = argv[0] === "--write";
   const line = manifest.split(/\r?\n/u).find(l => l.includes(ROW));
+  const { row, retained } = adviceFor(p, line);
+  const listed = lineOf(row);
+  if (retained) {
+    console.log(readOf(p));
+    console.log(`For a new setup the list gives: ${listed}`);
+    console.log(`${MANIFEST} keeps its existing ${retained.tool} command. Its package list still applies.`);
+    return write ? writeTool(files, p.copy, retained, busy) : 0;
+  }
   if (!fillable(manifest) && line !== listed) {
     console.log(`This is the project's own mutation setting. It stays in ${MANIFEST}.`);
     if (write) {
