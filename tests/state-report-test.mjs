@@ -120,6 +120,15 @@ ok(JSON.stringify(share([{ branch: "dependabot/npm/x", files: ["package.json"], 
       !countsFrom(text.replace("product 1", "product 2"), false, new Set()).includes("supplied task") &&
       !countsFrom(text.replace("task unknown", "task 0%"), false, new Set()).includes("supplied task"),
       "reject extra prose, inconsistent totals and false precision in a supplied task summary");
+    const decisions = pulls.map(({ number, merge_commit_sha: sha }) => ({
+      number, sha, ...(number <= 3 ? { pr: 1 } : { task: 700 }),
+      purpose: ["sync", "upkeep", "upkeep", "product", "product", "product"][number - 1],
+    }));
+    const direct = report(read(JSON.stringify({ version: 1, repo, merges: decisions })));
+    ok(asked.length === 21 && [direct, countsFrom(direct, false, new Set())].every(line =>
+      line.includes("50% (sync 1, upkeep 2, update 0, product 3, mixed 0, unknown 0)") &&
+      line.includes("declared purpose per merge") && line.includes("unverified") && !line.includes("700")),
+      "the report and handback count merges by declared purpose, with no lookup or disclosure of either origin");
     pulls[0].merge_commit_sha = "a".repeat(40);
     paths[0] = [{ status: "renamed", filename: "core/new.js" }];
     paths[1] = [{ filename: null }];

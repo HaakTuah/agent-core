@@ -23,7 +23,7 @@
 import path from "node:path";
 import { HEADING as CITED, citedFrom, mergedIn } from "./cited.mjs";
 import { CORE } from "./core-address.mjs";
-import { classify, coreShare, fileGroup, taskCounts, taskReader } from "./core-cost.mjs";
+import { classify, coreShare, fileGroup, purposeNote, taskCounts, taskReader } from "./core-cost.mjs";
 import { HEADING as OUTCOMES, outcomesFrom } from "./outcomes.mjs";
 import { pinOf } from "./core-moved.mjs";
 import { baselineReading, configOf, named, reading, rulesOf } from "./dose.mjs";
@@ -151,7 +151,7 @@ function taskLine(month, all, t) {
 function mergeCounts(month, m) {
   if (!m) return [`- merged in ${month}: not read (the merge list could not be read).`];
   const tasks = m.tasks ?? { ...taskCounts(), unknown: m.all };
-  return [`- ${taskLine(month, m.all, tasks)}.`,
+  return [`- ${taskLine(month, m.all, tasks)}.`, `- ${purposeNote}.`,
     `- changes in ${month}: copy ${m.sync}, rules ${m.upkeep}, other ${m.own}, mixed paths ${m.mixed ?? 0}, empty ${m.empty ?? 0}, unread ${m.unread ?? 0}, bot ${m.update}.`];
 }
 
@@ -301,7 +301,7 @@ function waitsFrom(text) {
 function suppliedTasks(m) {
   const [all, sync, upkeep, update, product, mixed, unknown] = m.slice(2).map(Number);
   const line = taskLine(m[1], all, { sync, upkeep, update, product, mixed, unknown });
-  return all === sync + upkeep + update + product + mixed + unknown && m[0] === `- ${line}.` ? line : null;
+  return all === sync + upkeep + update + product + mixed + unknown && m[0] === `- ${line}.` ? `${line}. ${purposeNote}` : null;
 }
 const COUNT_FORMS = [
   [/^- copy: ([0-9a-f]{40}|not read)(?:, (\d{1,9}) commits behind the core's main)?\.$/, (m, named) => `copy${named && m[1] !== "not read" ? ` ${m[1]}` : ""}${m[2] ? ` ${m[2]} commits behind the core's main` : m[1] === "not read" ? " not read" : ""}`],

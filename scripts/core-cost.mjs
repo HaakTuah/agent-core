@@ -3,9 +3,11 @@
 // subject. Other merges are invisible. Reject shallow gaps (#1027). --split groups before or from a UTC day.
 // --tasks reads existing task decisions from private stdin, never titles, labels or branches.
 //   {"version":1,"repo":"owner/project","merges":[{"number":42,"sha":"<40 lowercase hex>","task":17,"purpose":"upkeep"}]}
-// Use the PR number, merge commit and originating issue number in that repo. Purposes are
-// sync, upkeep (including setup for a sync), product, update, mixed or unknown. Omit missing
-// decisions. The join checks identity only. Nothing here verifies an outcome or grants an exemption.
+// Match each merged PR by number and sha in that repo. Give exactly one origin in the same
+// repo: "task" for a separate issue or "pr" for a decision on a pull request. For example,
+// use "pr":15 for both PR 15's requested sync and PR 16's licence adjustment for that sync.
+// Purposes are sync, upkeep (including setup for a sync), product, update, mixed or unknown.
+// Omit missing decisions. Matching a merge proves neither the source nor the purpose.
 // --cost reads descriptions via gh. Session totals give coverage alone. Only historical PR shares
 // (#1051) supply estimates. --cap always covers 14 days ending at the newest merge, regardless
 // of --since (tasks/moves.md). --pulls sums the PRs named. Both imply --cost.
@@ -59,15 +61,16 @@ const taskError = "Unreadable or conflicting task evidence. Mend: supply one ver
 const positive = n => Number.isSafeInteger(n) && n > 0;
 const purposes = ["product", "sync", "upkeep", "update", "mixed", "unknown"];
 const noTask = _merge => "unknown";
+export const purposeNote = "Shares count one declared purpose per merge. Task links and outcomes are unverified";
 
 function validDecision(row) {
-  return positive(row?.number) && positive(row.task) && row.task !== row.number && aCommit(row.sha) &&
+  return positive(row?.number) && (positive(row.task) || positive(row.pr)) && aCommit(row.sha) &&
     purposes.includes(row.purpose) && Object.keys(row).length === 4;
 }
 
 function taskInput(repo, text) {
   if (typeof text !== "string" || Buffer.byteLength(text) > MIB || !uniqueJson(text, 3)) throw new Error(taskError);
-  const { value, invalid } = parseWireCounts(text, new Set(["version", "number", "task"]));
+  const { value, invalid } = parseWireCounts(text, new Set(["version", "number", "task", "pr"]));
   if (value.version !== 1 || invalid?.has(value) || Object.keys(value).length !== 3 ||
     typeof value.repo !== "string" || value.repo.length > 140 || !REPO.test(value.repo) ||
     value.repo.toLowerCase() !== repo?.toLowerCase() || !Array.isArray(value.merges) || value.merges.length > 5000) throw new Error(taskError);
@@ -79,14 +82,17 @@ function taskInput(repo, text) {
 export function taskReader(repo, text) {
   if (text === undefined) return noTask;
   const { merges, invalid } = taskInput(repo, text);
-  const byNumber = new Map(), bySha = new Map();
+  const byNumber = new Map(), bySha = new Map(), issues = new Set();
   for (const row of merges) {
     if (!validDecision(row) || invalid?.has(row)) throw new Error(taskError);
     if (byNumber.has(row.number) && !isDeepStrictEqual(byNumber.get(row.number), row)) throw new Error(taskError);
     if (bySha.has(row.sha) && bySha.get(row.sha) !== row.number) throw new Error(taskError);
     byNumber.set(row.number, row);
     bySha.set(row.sha, row.number);
+    if (row.task) issues.add(row.task);
   }
+  // Issues and pull requests share a number space, even across separate decisions.
+  if (merges.some(row => issues.has(row.number) || issues.has(row.pr))) throw new Error(taskError);
   return ({ number, sha }) => {
     const row = byNumber.get(number);
     return row && row.sha === sha ? row.purpose : "unknown";
@@ -373,7 +379,7 @@ function showTable(merged, split, purposeOf, supplied, cost) {
   const rows = table(merged, groupOf, purposeOf);
   if (split) rows.sort((a, b) => a.key.startsWith("before") ? -1 : 1);
   console.log(print(rows, cost));
-  console.log(supplied ? "Purposes come from supplied tasks. A mixed or unknown purpose leaves the core share unknown. No outcome was verified."
+  console.log(supplied ? `${purposeNote}. A mixed or unknown purpose leaves the core share unknown.`
     : "Task purposes and core share unknown. Supply existing task decisions with --tasks on stdin (see core-cost.mjs).");
   console.log("Path groups describe changes. Bot updates count separately. Other lines include edits outside the copy and rule paths in mixed changes.");
   if (cost) console.log("\nAnswers and output tokens are medians of historical PR estimates (sample size in brackets). A reported share may include unrelated work or omit work. Scoped only means a session or thread reading with no allocation. A core task is a sync or other upkeep.");

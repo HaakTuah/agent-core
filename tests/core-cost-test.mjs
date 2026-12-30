@@ -117,12 +117,28 @@ const recast = table(history, week, taskReader(repo.toUpperCase(), tasks([
 ok(recast[1].tasks?.mixed === 1 && recast[1].tasks.unknown === 1 && recast[1].tasks.product === 1 &&
   recast[1].took.own[0]?.answers === 5 && recast[1].took.core.length === 1 && recast[1].took.core[0].answers === 30 &&
   !print(recast, true).includes("%"), "mixed tasks and stale SHAs leave the share unknown, with prices grouped only by exact task evidence");
+// #2043. The licence adjustment, requested sync and setup all came from the decision on PR 15.
+const direct = [16, 15, 17].map((number, i) => ({ number, sha: "bac"[i].repeat(40),
+  pr: 15, purpose: number === 15 ? "sync" : "upkeep" }));
+const fromPR = taskReader(repo, tasks(direct));
+const changes = direct.map(({ number, sha }) => ({ number, sha, kind: "own", lines: 1 }));
+const byPR = table(changes, () => "Nov", fromPR);
+ok(byPR[0].own === 3 && byPR[0].tasks.sync === 1 && byPR[0].tasks.upkeep === 2 && print(byPR, false).includes("100%"),
+  "three merges can have distinct purposes from a single PR decision without a separate issue");
+ok(fromPR({ ...changes[1], sha: changes[0].sha }) === "unknown" && fromPR({ ...changes[1], number: 18 }) === "unknown",
+  "the originating PR alone cannot match a stale merge or a missing decision");
 const first = decisions[0], badRow = props => tasks([{ ...first, ...props }]);
+const directRow = pr => badRow({ task: undefined, pr });
+ok(taskReader(repo, directRow(1))(history[0]) === "product" && taskReader(repo, badRow({ task: 5 }))(history[0]) === "product",
+  "a product change may originate on the PR itself or in a separate issue");
 const one = taskReader(repo, tasks([first, first]));
 ok(one(history[0]) === "product" && one({ ...history[0], number: 2 }) === "unknown" &&
   one({ ...history[0], sha: null }) === "unknown" && one({ ...history[0], sha: "a".repeat(40) }) === "unknown",
   "a repeated identical decision joins once, only to the same pull request and merge");
 const bad = ["", null, [], "[]", "{", tasks([]).replace('"version":1', '"version":2'), tasks([]).replace(repo, "other/repo"),
+  badRow({ pr: 15 }), directRow(0), directRow("15"), directRow(null), directRow(1e17),
+  directRow(15).replace('"pr":15', '"pr":15.0000000000000001'), tasks([...direct, { ...direct[1], pr: 16 }]),
+  tasks([direct[0], { ...first, task: 15 }]), tasks([{ ...first, task: 16 }, direct[0]]),
   tasks([]).replace(repo, "../some"), tasks([]).replace(repo, "a/" + "b".repeat(139)),
   tasks([]).replace('"version":1', '"version":2,"version":1'), tasks([null]), tasks([first, { ...first, number: 2 }]),
   tasks([first, { ...first, task: 102 }]), tasks([first, { ...first, sha: "a".repeat(40) }]),
@@ -242,6 +258,8 @@ ok(bad.every(input => {
       return readFileSync(output, "utf8");
     };
     const plain = runReport(), supplied = runReport("--tasks");
+    ok(supplied.includes("declared purpose per merge") && supplied.includes("unverified"),
+      "the weekly report distinguishes supplied purposes from verified tasks and outcomes");
     ok(/week of 2026-11-23 +3 +0 +1 +2 .*100%/u.test(supplied) && /week of 2026-11-30 +1 +1 .* 0%/u.test(supplied) &&
       !supplied.includes(repo) && !supplied.includes(evidence[0].sha) && !plain.includes("%") && plain.includes("--tasks"),
       "the plain git command accepts historical evidence privately and shows no share without it", supplied + plain);
