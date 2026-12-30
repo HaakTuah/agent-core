@@ -5,7 +5,6 @@
 //   node tests/holders-test.mjs
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { constants } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { KEY, LAST_NUMBERED } from "../scripts/archive.mjs";
@@ -16,6 +15,7 @@ import { installed } from "../scripts/packages.mjs";
 import { shapeFaults } from "../scripts/schemas.mjs";
 import { projectIn, text } from "../scripts/holders-scratch.mjs";
 import { loadedBy, scratchDir } from "../scripts/scratch-core.mjs";
+import { processFailure } from "./scratch-core-test.mjs";
 
 // (the file's form is read by ajv, which the core's install brings; without it the cases that read the form could only
 // fail on a message they never get, among the lines of the cases that ran, so the test stops and says what it lacks, #905)
@@ -138,13 +138,8 @@ const stillOf = key => still.wrong.filter(w => w.includes(`gives "${key}" the nu
 ok(["1. A rule of a paragraph", "A rule inside it", "2. The next one", "The second numbered"].every(k => stillOf(`tasks/x.md: ${k}`).length === 1) && still.wrong.length === 4 && mended(still.wrong.map(w => `FAIL ${w}`).join("\n")),
   "\"check fires\" fails where the rule is held by the audit, by what describes, by a staged case or by nothing, saying the mend; held by a check, whole or in part, or with another number, it passes", still.wrong.join("\n"));
 
-function failure({ error, signal, status, stdout, stderr }, expected, validOutput) {
-  if (error) {
-    const { code } = error;
-    return `process error ${typeof code === "string" && Object.hasOwn(constants.errno, code) ? code : "unknown"}`;
-  }
-  if (signal) return "terminated by signal";
-  return status === expected && validOutput(stdout, stderr) ? "" : `exit ${status}\n${stdout}${stderr}`;
+function failure(result, expected, validOutput) {
+  return processFailure(result, expected, r => `${r.stdout}${r.stderr}`, r => validOutput(r.stdout, r.stderr));
 }
 for (const status of [0, 1]) {
   const denied = { status, error: { code: "EPERM" }, stdout: "", stderr: "" };
