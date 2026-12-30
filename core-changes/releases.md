@@ -107,8 +107,9 @@ the paths `own-look.yml`, `release*`, `trial-*`,
   trial's record merging on `main`, the daily run where a cut was held, or the owner's start by hand. A fix the trial finds moves the trial to a newer commit, whose
   record then names it. It does not mean that a tag is ever moved, that a check passed on a later commit stands for the
   commit tried, that anything that ships goes out untried, or that a release is cut on a
-  merge alone or from a commit whose push's checks failed (floor rule 12); nor that a login or secret is made for the
-  cut, which waits for the owner's yes (`floor/topics/accounts.md`).
+  merge alone or from a commit whose push's checks failed (floor rule 12).
+  The workflow creates no login or secret. Creating either for the cut requires the owner's approval
+  (#2413, `floor/topics/accounts.md`).
   Reason: while the cut had to be on `main`'s newest commit, merging stopped for the length of a trial, or the trial ran
   again on a newer commit; and release 9's tag, refused on a commit whose workflows `main` had changed since, was left to
   the owner (#2413). Held by `tests/release-test.mjs`, for the commit read, the refusals, the tag's commit and the step that reads it,

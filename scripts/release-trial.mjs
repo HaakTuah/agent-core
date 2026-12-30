@@ -175,10 +175,10 @@ function formed(r) {
 }
 
 export const RECORD = "node scripts/release.mjs --trial <the commit tried> --adoption <the measure>";
-const again = "follow `node scripts/trial-brief.mjs <the commit tried>` for `" + RECORD + "`. " + RECORD_HOLD;
+const again = "follow `node scripts/trial-brief.mjs <the commit tried>` and record the fixture trial locally with `" + RECORD + "`. " + RECORD_HOLD;
 
-// Historical trials stood for the tried commit and changes to the record alone. Keep their
-// original holds on failures and lost measurements (#1257, #1263) separate from fixture checks.
+// Historical trials covered the tried commit and record-only changes.
+// Preserve #1257 and #1263 holds. Retry only on core fixtures.
 export function historicalTrialAt(sha, git, from = sha) {
   let r = null;
   try { r = JSON.parse(git(["show", `${from}:${TRIAL}`])); } catch { /* (not there, or not read) */ }
