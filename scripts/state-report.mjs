@@ -7,8 +7,8 @@
 // for each rule the reviews found twice or each finding a reviewer named a missing check on one (#1120) and the step that adds the rounds of review the pull requests took (#477), both
 // read by review-record.mjs, the step that adds the merge line's measure (merge-line.mjs, beside this file; #702), beside it the wait from ready to merge (merge-wait.mjs, beside this file; #2217), which GitHub's job reads, and in the core the step that writes the evidence page again (evidence.mjs, beside this file; #1114). In a project it ends with its counts for the core,
 // counts and conclusions only: the commit its copy holds and how far behind the core's main that is, the steps of a
-// release not done, and of the pull requests merged the month before, how many were the core's upkeep (core-cost.mjs,
-// beside this file, sorts them). Use --projects only to report permitted, voluntarily shared existing counts:
+// release not done, and of the pull requests merged the month before, the path groups and any supplied
+// task purposes (core-cost.mjs). Use --projects only to report permitted, voluntarily shared existing counts:
 // the repositories the account gh answers for can reach that hold a manifest naming this core, as the owner's or a
 // collaborator's (an organisation's that is neither is not read), and any other whose manifest's row *shares its
 // counts* says `yes`, each with the counts from its own newest state report, the rules its roles cited among them; a project of another owner, and a private
@@ -21,9 +21,9 @@
 //   node scripts/state-report.mjs --projects --repo o/n ...  the same, of the repositories named alone (where gh may
 //                                                            not list the account's, as in a cloud session)
 import path from "node:path";
-import { HEADING as CITED, citedFrom, mergedIn } from "./cited.mjs";
+import { HEADING as CITED, citedFrom, mergeWindow } from "./cited.mjs";
 import { CORE } from "./core-address.mjs";
-import { classify } from "./core-cost.mjs";
+import { classify, coreShare, fileGroup, purposeNote, taskCounts, taskReader } from "./core-cost.mjs";
 import { HEADING as OUTCOMES, outcomesFrom } from "./outcomes.mjs";
 import { pinOf } from "./core-moved.mjs";
 import { baselineReading, configOf, named, reading, rulesOf } from "./dose.mjs";
@@ -31,6 +31,7 @@ import { unreachedReaders } from "./shape-readers.mjs";
 import { notInstalled } from "./packages.mjs";
 import { baselineOf } from "./strength.mjs";
 import { ghApi, pagesOf } from "./labels.mjs";
+import { FILES_MOST } from "./look-order.mjs";
 import { counts as holderCounts, heldThere, ownHolders, report as holdersReport, shareLine } from "./holders.mjs";
 import { said as pruningSaid } from "./pruning.mjs";
 import { readNothing } from "./read-nothing.mjs";
@@ -133,14 +134,26 @@ function measured({ core, measures, shape: shaped, previous, wait = null }) {
   return [core ? "- None: in the core's own repository no baseline may stand." : "- None: no measure keeps a baseline here yet."];
 }
 
-// The pull requests merged in `month` (`pulls`, each { branch, files, ours }) sorted as core-cost.mjs sorts them.
+// File and branch evidence, independent of the supplied purpose.
 export function share(pulls, rules) {
   const by = { sync: 0, upkeep: 0, update: 0, own: 0 };
-  for (const p of pulls) by[classify(p.branch, p.files, rules, p.ours)]++;
+  for (const { branch, files, ours } of pulls) {
+    const group = files ? fileGroup(classify(branch, files, rules, ours), files, rules) : "unread";
+    by[group] = (by[group] ?? 0) + 1;
+  }
   return { all: pulls.length, ...by };
 }
 
-const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : "none merged");
+function taskLine(month, all, t) {
+  return `merged in ${month}: ${all}, core share by supplied task ${coreShare(t, all)} (sync ${t.sync}, upkeep ${t.upkeep}, update ${t.update}, product ${t.product}, mixed ${t.mixed}, unknown ${t.unknown})`;
+}
+
+function mergeCounts(month, m) {
+  if (!m) return [`- merged in ${month}: not read (the merge list could not be read).`];
+  const tasks = m.tasks ?? { ...taskCounts(), unknown: m.all };
+  return [`- ${taskLine(month, m.all, tasks)}.`, `- ${purposeNote}.`,
+    `- changes in ${month}: copy ${m.sync}, rules ${m.upkeep}, other ${m.own}, mixed paths ${m.mixed ?? 0}, empty ${m.empty ?? 0}, unread ${m.unread ?? 0}, bot ${m.update}.`];
+}
 
 // The rules of the floor and the modules by what holds them, as holders.mjs reads them now; null where it cannot.
 const heldNow = () => { try { return holdersReport(); } catch { return null; } };
@@ -205,24 +218,40 @@ export function body({ core, month, measures, shape: shaped = null, wait = null,
   if (counts) lines.push("", `**${COUNTS}**`,
     `- copy: ${counts.pin ?? "not read"}${counts.behind === null ? "" : `, ${counts.behind} commits behind the core's main`}.`,
     `- steps not done: ${counts.steps ?? "not read"}.`,
-    counts.merged ? `- merged in ${before(month)}: ${counts.merged.all}, the core's share ${pct(counts.merged.sync + counts.merged.upkeep, counts.merged.all)} (sync ${counts.merged.sync}, upkeep ${counts.merged.upkeep}, update ${counts.merged.update}, own ${counts.merged.own}).`
-      : `- merged in ${before(month)}: not read (the token here may not read pull requests).`,
+    ...mergeCounts(before(month), counts.merged),
     heldLine(counts.held));
   return lines.join("\n");
 }
 
-// A project's counts for the core, read through gh: the copy's commit and how far behind the core's main it is, and the
-// pull requests merged in the month before `month` with the files each changed. Each part that cannot be read is null.
-export function readCounts({ repo, manifest, month, steps, gh = ghApi }) {
+// Git's --no-renames counts both paths. A missing side cannot establish the file group.
+function changedFiles(repo, pull, gh) {
+  try {
+    let count = 0;
+    const files = pagesOf(`repos/${repo}/pulls/${pull.number}/files`, gh, f => {
+      if (++count >= FILES_MOST) throw new Error("possibly truncated file list");
+      const renamed = f.status === "renamed" || (f.status === undefined && f.previous_filename !== undefined);
+      return renamed ? [f.previous_filename, f.filename] : [f.filename];
+    }).flat();
+    if (pull.changed_files !== undefined && pull.changed_files !== count) return null;
+    return files.every(f => typeof f === "string" && f.length && f.length <= 4096) ? files : null;
+  } catch { return null; }
+}
+
+// `tasks` accepts the same optional private JSON text as core-cost --tasks. The scheduled
+// look supplies none. The merge list and file evidence are still useful without it.
+export function readCounts({ repo, manifest, month, steps, gh = ghApi, tasks = undefined }) {
+  const purposeOf = taskReader(repo, tasks);
   const pin = pinOf(manifest ?? "");
-  let behind = null, merged = null;
+  let behind = null, merged = null, range;
   try { if (pin) behind = Number(gh(`repos/${CORE}/compare/${pin}...main`, "--jq", ".ahead_by").trim()); } catch { /* (not read) */ }
   if (!Number.isFinite(behind)) behind = null;
-  try {
-    const pulls = mergedIn(repo, `${before(month)}-01T00:00:00Z`, `${month}-01T00:00:00Z`, gh)
-      .map(p => ({ number: p.number, branch: p.head?.ref ?? "", ours: String(p.head?.repo?.full_name ?? "").toLowerCase() === repo.toLowerCase() }));
-    for (const p of pulls) p.files = pagesOf(`repos/${repo}/pulls/${p.number}/files`, gh).map(f => f.filename);
-    merged = share(pulls, ruleFiles(undefined, undefined, { tools: true }));
+  try { range = mergeWindow(repo, `${before(month)}-01T00:00:00Z`, `${month}-01T00:00:00Z`, gh); } catch { /* (not read) */ }
+  // A closed PR can contradict an issue origin even if it never merged.
+  if (tasks !== undefined && range) for (const number of range.numbers) purposeOf({ number });
+  if (range?.complete) try {
+    const pulls = range.pulls.map(p => ({ number: p.number, sha: p.merge_commit_sha, files: changedFiles(repo, p, gh),
+      branch: p.head?.ref ?? "", ours: p.head?.repo?.full_name?.toLowerCase() === repo.toLowerCase() }));
+    merged = { ...share(pulls, ruleFiles(undefined, undefined, { tools: true })), tasks: taskCounts(pulls, purposeOf) };
   } catch { /* (not read) */ }
   return { pin, behind, steps, merged, held: heldHere(manifest) };
 }
@@ -267,22 +296,50 @@ function waitsFrom(text) {
 // outcomesFrom, which lets through its own measures' names and words alone); null where none is in its form. The commit its copy holds is kept
 // only where `named` (the owner's public project).
 // (each count's whole-line form, and what is written anew from it; `named`, whether the copy's commit is kept)
+function suppliedTasks(m) {
+  const [all, sync, upkeep, update, product, mixed, unknown] = m.slice(2).map(Number);
+  const line = taskLine(m[1], all, { sync, upkeep, update, product, mixed, unknown });
+  return all === sync + upkeep + update + product + mixed + unknown && m[0] === `- ${line}.` ? `${line}. ${purposeNote}` : null;
+}
+function historicalPaths(m) {
+  const [sync, upkeep, update, own] = m.slice(4).map(Number), all = Number(m[2]);
+  if (sync + upkeep + update + own !== all || m[3] !== coreShare({ sync, upkeep }, all)) return null;
+  return `merged in ${m[1]}: ${all}, the core's share ${m[3]} (sync ${sync}, upkeep ${upkeep}, update ${update}, own ${own}) [historical path estimate, task purpose unknown]`;
+}
+/** @type {[RegExp, (match: RegExpExecArray, named: boolean) => string | null, ("merged" | "changes")?][]} */
 const COUNT_FORMS = [
   [/^- copy: ([0-9a-f]{40}|not read)(?:, (\d{1,9}) commits behind the core's main)?\.$/, (m, named) => `copy${named && m[1] !== "not read" ? ` ${m[1]}` : ""}${m[2] ? ` ${m[2]} commits behind the core's main` : m[1] === "not read" ? " not read" : ""}`],
   [/^- steps not done: (\d{1,6}|not read)\.$/, m => `steps not done: ${m[1]}`],
+  [/^- merged in (\d{4}-\d\d): (\d{1,6}), core share by supplied task (?:\d{1,3}%|none merged|unknown) \(sync (\d{1,6}), upkeep (\d{1,6}), update (\d{1,6}), product (\d{1,6}), mixed (\d{1,6}), unknown (\d{1,6})\)\.$/u, suppliedTasks, "merged"],
+  [/^- changes in (\d{4}-\d\d): copy (\d{1,6}), rules (\d{1,6}), other (\d{1,6}), mixed paths (\d{1,6}), empty (\d{1,6}), unread (\d{1,6}), bot (\d{1,6})\.$/u,
+    m => `changes in ${m[1]}: copy ${m[2]}, rules ${m[3]}, other ${m[4]}, mixed paths ${m[5]}, empty ${m[6]}, unread ${m[7]}, bot ${m[8]}`, "changes"],
   [/^- merged in (\d{4}-\d\d): (\d{1,6}), the core's share (\d{1,3}%|none merged) \(sync (\d{1,6}), upkeep (\d{1,6}), update (\d{1,6}), own (\d{1,6})\)\.$/,
-    m => `merged in ${m[1]}: ${m[2]}, the core's share ${m[3]} (sync ${m[4]}, upkeep ${m[5]}, update ${m[6]}, own ${m[7]})`],
-  [/^- merged in (\d{4}-\d\d): not read /, m => `merged in ${m[1]}: not read`],
+    historicalPaths, "merged"],
+  [/^- merged in (\d{4}-\d\d): not read /, m => `merged in ${m[1]}: not read`, "merged"],
   [/^- rules held by a check: the project's own (\d{1,6}) of (\d{1,6}), the core's (\d{1,6}) of (\d{1,6})\.$/, m => `rules held by a check: its own ${m[1]} of ${m[2]}, the core's ${m[3]} of ${m[4]}`],
   [/^- rules held by a check: not read\.$/, () => "rules held by a check: not read"],
 ];
-export function countsFrom(text, named, known = new Set(rules().map(r => r.key)), open = named) {
-  const part = String(text ?? "").split(`**${COUNTS}**`)[1] ?? "";
-  const out = [];
-  for (const line of part.split(/\r?\n/)) {
-    const said = COUNT_FORMS.map(([form, write]) => { const m = form.exec(line); return m && write(m, named); }).find(Boolean);
-    if (said) out.push(said);
+// Keep the two accounts of the same merges together, even when their lines arrive apart.
+function countLines(part, named) {
+  const out = [], months = new Map();
+  for (const line of part.split(/\r?\n/)) for (const [form, write, kind] of COUNT_FORMS) {
+    const m = form.exec(line);
+    if (!m) continue;
+    const said = write(m, named);
+    if (!kind) { out.push(said); break; }
+    const month = m[1], total = kind === "merged" ? m[2] && Number(m[2]) : m.slice(2).reduce((sum, n) => sum + Number(n), 0);
+    if (!months.has(month)) months.set(month, { at: out.length, total });
+    const row = months.get(month);
+    if (!said || row.total !== total || (row[kind] && row[kind] !== said)) row.conflict = true;
+    row[kind] = said;
+    out[row.at] = row.conflict ? `merged in ${month}: not read` : [row.merged, row.changes].filter(Boolean).join("; ");
+    break;
   }
+  return out;
+}
+export function countsFrom(text, named, known = new Set(rules().map(r => r.key)), open = named) {
+  const parts = String(text ?? "").split(`**${COUNTS}**`, 3);
+  const out = parts.length === 2 ? countLines(parts[1], named) : [];
   out.push(...waitsFrom(text));
   const cited = citedFrom(text, known);
   if (cited) out.push(cited);

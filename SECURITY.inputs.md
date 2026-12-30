@@ -335,6 +335,14 @@
      the greatest `State report, YYYY-MM` title from the project's owner or GitHub Actions, excluding pull requests.
      limits: 256 MiB per gh answer, JSON nested at most 200 levels, up to 500 pages requesting 100 rows apiece,
      a 21-character title and no script deadline. hostile tests: `tests/state-report-test.mjs`.
+   - the project's closed pull requests and each monthly merge's file list, read by
+     `scripts/state-report.mjs` through `scripts/cited.mjs` and `scripts/labels.mjs`. Only counts
+     leave the report. Limits: 256 MiB per gh answer, 200 JSON levels, 100 rows per page and no
+     script deadline. At most 50 pages of closed PRs. If the window is still open, the month
+     is unread. Only positive safe PR numbers enter file requests. At most 30 pages of files
+     per merge. Refuse a list at 3,000 files or a mismatch with the supplied file count.
+     Each path, including both names of a rename, takes 1 to 4,096 UTF-16 code units.
+     Hostile tests: `tests/state-report-test.mjs`, `tests/cited-test.mjs`.
    - the selected report's counts, waits, rule citations and public outcomes: read by `scripts/state-report.mjs`
      through `countsFrom`, `citedFrom` and `outcomesFrom`. Output is rebuilt from recognised forms and the core's
      own rule names. The pin is shown only for the account's own public project and outcomes only for public projects.
@@ -851,6 +859,12 @@
      each at most 10,000,000). Missing, repeated or invalid counts leave the answer intact and charge the request's
      bytes and output limit instead, so the cap is passed by one request's at most; hostile tests:
      `tests/model-check-test.mjs`.
+   - optional existing task decisions on stdin (`scripts/core-cost.mjs` with `--tasks`) or as text
+     for `readCounts` in `scripts/state-report.mjs`. Match repository, PR and merge commit.
+     No lookup or storage of task records. Only aggregate counts and fixed terms leave the reader.
+     Limits: version 1, 1 MiB, 3 JSON levels, 5000 rows, 140 repository characters, positive safe
+     PR and issue numbers, 40 lowercase hexadecimal digits per commit and 6 purpose labels.
+     No timed calls. Hostile tests: `tests/core-cost-test.mjs`, `tests/state-report-test.mjs`.
    - the optional daily export on stdin (`scripts/daily-cost.mjs`). Only supplied host records
      and independent launcher evidence are compared. No fetch or storage. Only UTC day, fixed
      terms and counts or ratios leave the reader. Limits: version 1, 4 MiB, 10 JSON levels,
