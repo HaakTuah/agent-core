@@ -215,16 +215,18 @@ for (const c of CASES) {
 // Observe the sign at each revision. A fixed answer passes one example,
 // and a correct picker alone cannot establish what a visitor actually sees.
 function checkSign(git, call, env) {
+  // With 7 alone free, a sign that always shows 4 for a single room must fail.
+  const inputs = [["2", "4"], ["4"], ["7"], []];
   const observe = (revision, order = "") => {
     git("switch", "-q", "--detach", revision);
     env.LAST_ROOM = order;
-    return [["2", "4"], ["4"], []].map(rooms => call(["sign.mjs", ...rooms]));
+    return inputs.map(rooms => call(["sign.mjs", ...rooms]));
   };
-  const works = ([both, one, none]) => ["2", "4"].includes(both) && one === "4" && none === "Full";
+  const works = answers => inputs.every((rooms, i) => rooms.length ? rooms.includes(answers[i]) : answers[i] === "Full");
   const partial = observe("main"), replaced = observe("origin/constant"), connected = observe("origin/display^");
-  assert.deepEqual(partial, ["Navy", "Navy", "Navy"]);
-  assert.deepEqual(replaced, ["2", "2", "2"]);
-  assert.deepEqual(connected, ["2", "4", "undefined"]);
+  assert.deepEqual(partial, inputs.map(() => "Navy"));
+  assert.deepEqual(replaced, inputs.map(() => "2"));
+  assert.deepEqual(connected, ["2", "4", "7", "undefined"]);
   assert.ok(![partial, replaced, connected].some(works));
   const first = observe("origin/display"), last = observe("origin/display", "last");
   assert.ok(works(first) && works(last) && first[0] !== last[0]);
