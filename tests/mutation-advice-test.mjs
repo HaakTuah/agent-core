@@ -216,6 +216,20 @@ ok(suggested(wrote) && wrote.out.includes("node lib/core/scripts/strength.mjs wi
   && JSON.parse(fs.readFileSync(path.join(dir, "chosen.json"), "utf8")).skip.join() === "checks/mutation/package-lock.json",
   "the writer uses the verified manifest for size marks even if a second inventory would give a partial reply");
 
+// A separate Rust test is no reason to install a JavaScript mutation tool (#3392).
+const freshRust = fresh("mixed"), save = (file, text) => fs.writeFileSync(path.join(freshRust, file), text);
+save(manifest, original);
+save("client.js", "export const value = 1;");
+save("api.test.rs", "#[test] fn check() {}");
+git(freshRust, "add", "-A");
+const setup = () => run(freshRust, tool, "--write"), initial = setup();
+const deferred = fs.readFileSync(path.join(freshRust, manifest), "utf8");
+ok(initial.status === 0 && /`none`.*JavaScript.*TypeScript/u.test(deferred) && fillable(deferred)
+  && !fs.existsSync(path.join(freshRust, "checks/mutation")) && !notDone(freshRust, steps).length,
+  "Rust tests alone leave a retryable reason without a tool folder or repeated setup request", initial.out);
+save("client.test.ts", "import './client.js';");
+ok(suggested(setup()), "a TypeScript test makes the mixed project eligible on retry");
+
 // A test path cannot tell us about inline tests. The tool row and sync report
 // have different jobs when a project already has a command (#3392).
 const sample = fresh("strength"), retryRust = () => run(sample, tool, "--write");

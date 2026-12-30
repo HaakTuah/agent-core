@@ -28,10 +28,10 @@ import { coreText } from "./own-read.mjs";
 import { notLinked, parseFields, where } from "./shape.mjs";
 import { started } from "./started.mjs";
 import { measuredFiles, toolOf } from "./strength.mjs";
-import { gitPaths, LARGE_LIST, listArgs } from "./shape-files.mjs";
+import { gitPaths, LARGE_LIST, listArgs, testsListed } from "./shape-files.mjs";
 import { Refused } from "./shape-config.mjs";
 import { rustPath, rustPaths } from "./rust-source.mjs";
-import { installIn } from "./stryker.mjs";
+import { installIn, strykers } from "./stryker.mjs";
 import { parseBounded } from "./guards.mjs";
 import { npmEntries } from "./npm-lock.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -43,6 +43,7 @@ const MANIFEST = "core-manifest.md";
 const writeAt = copy => `node ${copy}scripts/mutation-tools.mjs --write`;
 const noTests = copy => `no tests yet; the tool is named from the core's list once there are (\`${writeAt(copy)}\`)`;
 const rustTests = copy => `no tests yet identified by file path. Inline Rust tests and documentation examples may exist. The core lists no Rust mutation tool. Recheck after adding test files (\`${writeAt(copy)}\`)`;
+const noStrykerTests = copy => `Git lists Rust test paths. No configured JavaScript or TypeScript test files found on disk. Recheck after adding one (\`${writeAt(copy)}\`)`;
 const noCode = copy => `no code yet in a language the core knows by its ending; the tool is named from the core's list once there is (\`${writeAt(copy)}\`)`;
 const oldKit = copy => `no tests yet; the builder who adds the first names the tool here (\`${copy}tasks/code-shape.md\`)`;
 export const NO_TESTS = noTests(DEFAULT);
@@ -93,7 +94,7 @@ export function lockHolds(lock, name) {
 // the languages of more than one tool, or of one the list knows none for, is measured in its main language, that of the
 // tool whose languages hold the most of its files, and `rest` names the others, not measured (#1247, point 5); where
 // two lead with as many files, none, since its main language cannot be told.
-export function rowFor({ code, tests, rust = code?.some(rustPath), runner, locked = false, plain = true, copy = DEFAULT }) {
+export function rowFor({ code, tests, rust = code?.some(rustPath), rustTestGap = false, runner, locked = false, plain = true, copy = DEFAULT }) {
   if (!tests) return { none: rust ? rustTests(copy) : noTests(copy) };
   if (!code.length) return { none: noCode(copy) };
   const groups = new Map();
@@ -107,7 +108,7 @@ export function rowFor({ code, tests, rust = code?.some(rustPath), runner, locke
   if (!toolFor(lead.languages[0])) return { none: `its code holds files ending ${lead.key}, of a language the core's list gives no mutation tool for (\`${copy}scripts/mutation-tools.json\`)` };
   const tool = LIST.tools[lead.key], rest = ranked.slice(1).flatMap(g => g.languages).sort();
   if (tool.none) return { none: tool.none };
-  const ran = runWith(lead.key, tool, { runner, locked, plain, copy });
+  const ran = runWith(lead.key, tool, { runner, locked, plain, copy, rustTestGap });
   return ran.none ? ran : { tool: lead.key, command: tool.command.replaceAll("{copy}", copy).replaceAll("{runner}", ran.words), ...(rest.length ? { rest } : {}) };
 }
 
@@ -115,7 +116,8 @@ export function rowFor({ code, tests, rust = code?.some(rustPath), runner, locke
 // with no runners, or { none } where it runs none of the project's runner's, the test script gives the runner words
 // each test's run would lose (--globals, say), or the runner is one the project installs and its root's npm lock file
 // does not hold it (#1274).
-function runWith(key, tool, { runner, locked, plain, copy }) {
+function runWith(key, tool, { runner, locked, plain, copy, rustTestGap }) {
+  if (key === "Stryker" && rustTestGap) return { none: noStrykerTests(copy) };
   if (!tool.runners) return { words: "" };
   const how = tool.runners[runner ?? "node"], told = `its tests run by \`${runner}\` (package.json's test script)`;
   if (!how) return { none: `${told}, and the core runs ${key} only on tests run by ${Object.values(tool.runners).map(r => `\`${r.named}\``).join(" or ")} (\`${copy}scripts/stryker.mjs\`)` };
@@ -137,7 +139,7 @@ export function fillable(manifest) {
   if (now.none === undefined) return false;
   if (!now.none) return true;
   const copy = readCore(manifest).path;
-  return [noTests, rustTests, noCode, oldKit].some(reason => reason(DEFAULT) === now.none || (copy && reason(copy) === now.none))
+  return [noTests, rustTests, noStrykerTests, noCode, oldKit].some(reason => reason(DEFAULT) === now.none || (copy && reason(copy) === now.none))
     || Object.values(LIST.tools).some(t => t.none === now.none) || GIVEN.some(r => r.test(now.none));
 }
 
@@ -238,11 +240,13 @@ export function readProject(root, manifest, read = setupFiles(root).read) {
   if (!config) return null;
   const copy = copyOf(root), own = f => !f.startsWith(copy);
   const files = measuredFiles(config, root, LARGE_LIST);
-  const code = files.code.filter(own), tests = [...files.tests].some(own);
+  const code = files.code.filter(own), testPaths = [...files.tests].filter(own), tests = testPaths.length > 0;
+  // Git may list missing Rust test paths. Stryker needs a matching test file on disk.
+  const rustTestGap = testPaths.some(rustPath) && !strykers([], testsListed(config, root, LARGE_LIST).filter(own)).code.length;
   const json = read("package.json"), runner = testRunner(json), how = LIST.tools.Stryker.runners[runner];
   // Inline tests need no separate test file, even outside the configured code.
   const rust = !tests && rustPaths(root, copy, LARGE_LIST).size > 0;
-  return { code, tests, rust, runner, packaged: json !== null, locked: Boolean(how?.locked) && lockHolds(read("package-lock.json"), how.locked), plain: !how?.plain || how.plain.includes(scriptOf(json)), copy };
+  return { code, tests, rust, rustTestGap, runner, packaged: json !== null, locked: Boolean(how?.locked) && lockHolds(read("package-lock.json"), how.locked), plain: !how?.plain || how.plain.includes(scriptOf(json)), copy };
 }
 
 // A partial inventory could hide the manifest or config before the configured paths are even read.
@@ -332,7 +336,8 @@ async function writeRow({ manifest, files, copy }, row, busy) {
 export function readOf(p) {
   const languages = [...new Set(p.code.map(languageOf))].sort();
   const ran = p.runner ? `, the tests run by ${p.runner}` : p.packaged ? ", the tests run by no script of package.json's" : "";
-  return `Read: ${p.code.length} files of code (${languages.join(", ") || "none"}), ${p.tests ? "tests" : p.rust ? "no matching test files" : "no tests"}${ran}.`;
+  const tests = p.rustTestGap ? "test paths in Git" : p.tests ? "tests" : p.rust ? "no matching test files" : "no tests";
+  return `Read: ${p.code.length} files of code (${languages.join(", ") || "none"}), ${tests}${ran}.`;
 }
 
 async function main(argv) {
