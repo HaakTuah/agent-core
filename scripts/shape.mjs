@@ -82,7 +82,7 @@
 //                                                     workflow took (date +%s) against the suite's mark
 // Run from the project's root, by the copies workflow (.github/workflows/copies.yml) on every pull request; in the
 // core by its size workflow. Reads only, but for the baseline it writes when told; git and Node's own modules.
-import { isObject, KIT, parseConfig, refuse, Refused, TEMPLATE, unchecked } from "./shape-config.mjs";
+import { ENTRANCE_MEND, isObject, KIT, parseBaseConfig, parseConfig, parseFields, refuse, Refused, TEMPLATE, unchecked } from "./shape-config.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { auditRecord } from "./audit-record.mjs";
 import { spawnSync } from "node:child_process";
@@ -105,11 +105,11 @@ import { ParserFailed } from "./parser.mjs";
 import { fileURLToPath } from "node:url";
 import { guard, saysMend } from "./mend.mjs";
 import { isFile, markOf, own as ownMend, ownParts } from "./own-mend.mjs";
-import { stepOutput } from "./step-output.mjs";
+import { PROPOSE, stepOutput } from "./step-output.mjs";
 guardProcess();
 // (the manifest as the project's rules: none in the core's own repository, whatever manifest stands at its root, which reads AGENTS.md; #1842)
 const rulesManifest = () => coreItself() ? null : manifestText("core-manifest.md");
-export { KIT, MARKS, DOMAINS, OUTWARD, LONG, plainPath, parseConfig } from "./shape-config.mjs";
+export { KIT, MARKS, DOMAINS, OUTWARD, LONG, plainPath, parseConfig, parseFields } from "./shape-config.mjs";
 export { groupOf, fileOf, readerOf, unclaimed, parseBaseline } from "./shape-baseline.mjs";
 export { survey } from "./shape-survey.mjs";
 export { codeListed, outsideCopy, standing, standingAt, notLinked, where, scanMend, offBy } from "./shape-files.mjs";
@@ -279,8 +279,36 @@ function unwritten(self, base) {
 function baseFiles(base, named) {
   const own = where((coreItself() ? null : base.show("core-manifest.md")) ?? andHidden(".", "AGENTS.md", base.show("AGENTS.md"), base.show));
   const at = named !== null && base.show(named) !== null ? named : own; // (a config newly named is compared with the old)
-  const config = base.show(at), baseline = config === null ? null : tolerant(() => parseConfig(config, base.name).baseline);
+  const config = base.show(at), baseline = config === null ? null : tolerant(() => parseBaseConfig(config, base.name).baseline);
   return { at, config, baseline: baseline === null ? null : base.show(baseline) };
+}
+
+// The declaration, not a listing or a reason supplied in the change, proves what stood before.
+// On a push compare HEAD and its first parent where available. A shallow checkout can still
+// prove that a declaration and a readable baseline were committed together before a local edit.
+function precedents(base, named, proposing) {
+  const local = name => ({ name, show: file => tolerant(() => git(["show", name + ":" + file], { maxBuffer: BOUND })) });
+  const read = files => tolerant(() => parseBaseConfig(files.config, files.at).conflicts);
+  const before = baseFiles(base ?? local("HEAD"), named);
+  // During sync the committed project itself is the base for the step's proposed listing.
+  if (base || proposing) return [read(before)];
+  if (tolerant(() => git(["rev-parse", "--verify", "--quiet", "HEAD^1"]))) {
+    return [read(before), read(baseFiles(local("HEAD^1"), named))];
+  }
+  if (!tolerant(() => parseBaseline(before.baseline, "HEAD", ""))) return [null];
+  return [read(before)];
+}
+
+function projectConfig(at, base, named, command) {
+  const config = parseFields(readOwn(at, { bound: BOUND }), at);
+  if (!config.conflicts.size) return config;
+  const proposing = ["--write", "--first"].includes(command) && process.execArgv.includes(PROPOSE);
+  const earlier = coreItself() ? [null] : precedents(base, named, proposing);
+  for (const [id, what] of config.conflicts) {
+    if (!earlier.every(old => old?.has(id))) refuse(`${at}: ${what}`, ENTRANCE_MEND);
+    console.log(ownMend`${opener("warning")}${at}: ${what} (already in ${base?.name ?? "the local commit"}). Mend: ${ENTRANCE_MEND}`);
+  }
+  return config;
 }
 
 // The base as the verdict reads it: its name, its config and baseline as its own rules place them, and its files as
@@ -302,7 +330,7 @@ function previousSource(config, at, text, found, head = null) {
   if (!last) return null;
   const rev = isDeepStrictEqual(last.texts, found.texts) ? "HEAD^1" : "HEAD";
   const show = file => tolerant(() => git(["show", rev + ":" + file], { maxBuffer: BOUND }));
-  if (show(config.baseline) !== text || !tolerant(() => sameConfig(parseConfig(show(at), at), config))) return null;
+  if (show(config.baseline) !== text || !tolerant(() => sameConfig(parseBaseConfig(show(at), at), config))) return null;
   if (rev === "HEAD" && head) return head.found();
   const prior = rev === "HEAD" ? last : tolerant(() => standingAt(rev, config));
   return prior && survey(prior.texts, config, prior.tests);
@@ -388,7 +416,7 @@ function main(argv) {
   if (isOff(named, rest, base)) return 0;
   const at = configAt(named, self, base);
   if (at === null) return unwritten(self, base);
-  const config = parseConfig(readOwn(at, { bound: BOUND }), at);
+  const config = projectConfig(at, base, named, rest[0]);
   unchecked();
   if (rest[0] === "--suite") return suite(config, at, self, rest.slice(1));
   const command = { "--first": first, "--write": write }[rest[0] ?? ""];

@@ -30,7 +30,7 @@ import { deliveryOf, firstReadyIn, history, json, readyStart, refuse, Refused, t
 import { reviewEvents } from "./review-comments.mjs";
 import { rulesOf } from "./dose.mjs";
 import { notLinked, where } from "./shape-files.mjs";
-import { MERGE_WAIT, parseConfig } from "./shape-config.mjs";
+import { MERGE_WAIT, parseFields } from "./shape-config.mjs";
 import { readOwn } from "./own-read.mjs";
 import { started } from "./started.mjs";
 import { own } from "./own-mend.mjs";
@@ -200,7 +200,7 @@ export function split(p, span, owner) {
 export function markOf(root, manifest, key = "mergeWait", fallback = MERGE_WAIT) {
   try {
     const where_ = where(rulesOf(manifest, root).rules);
-    return fs.existsSync(notLinked(where_, root)) ? parseConfig(readOwn(path.join(root, where_), { root }), where_)[key] : fallback;
+    return fs.existsSync(notLinked(where_, root)) ? parseFields(readOwn(path.join(root, where_), { root }), where_)[key] : fallback;
   } catch { return fallback; }
 }
 

@@ -12,11 +12,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { notLinked, offBy, parseConfig, scanMend, where } from "../scripts/shape.mjs";
 import { BOUND, standing } from "../scripts/shape-files.mjs";
+import { shapeWritten } from "../scripts/step-checks-shape.mjs";
+import { configOf as measured } from "../scripts/dose.mjs";
+import { markOf as mergeMark } from "../scripts/merge-wait.mjs";
+import { setupConfig } from "../scripts/mutation-tools.mjs";
+import { PROPOSE, proposed } from "../scripts/step-output.mjs";
 import { fileURLToPath } from "node:url";
 import { mended as mendedFrom } from "../scripts/mend.mjs";
 import { checkout, copied, OWN_SCRIPT } from "../scripts/core-path-scratch.mjs";
 import { projectOf, removeScratch, root, scratchDir, tally } from "../scripts/scratch-core.mjs";
-import { config, csLong, long, same, two, fn, nested, loose, listed, stale, dn, paired, pairs } from "../scripts/shape-scratch.mjs";
+import { config, csLong, long, same, two, fn, nested, loose, listed, stale, dn, paired, pairs, lostBaseline } from "../scripts/shape-scratch.mjs";
 
 const { ok, done } = tally();
 const mended = output => mendedFrom(output, { from: projectOf() }); // its mends name the copy's paths (`node core/scripts/...`), as a project's session reads them
@@ -353,6 +358,89 @@ if (process.platform !== "win32") { // (a link is made without a privilege only 
   ok(deeper.status === 1 && lists.status === 0 && yet.status === 1 && [deeper, yet].every(x => mended(x.out) && /1 function passes/.test(x.out) && /src\/s\.js#tall/.test(x.out)) && unlisted
     && twice.every(([status, text, after]) => status === 0 && after.status === 0 && text === twice[0][1]) && JSON.parse(twice[0][1]).listed["function: src/a.js#tall"].lines === 80,
   "a breach the base held under a higher mark, nested deeper as the mark is lowered, fails as new, and --write told the base lists it in no mended entry's place; --write reads what a baseline covers as the check does, so one it wrote, of a breach in a moved one's place, it writes the same again", `${deeper.out}\n${lists.out}\n${yet.out}\n${twice.map(([, text, after]) => `${text}\n${after.out}`).join("\n")}`);
+}
+
+// An old conflict stays visible until repaired, even in jobs which only run a named suite.
+{
+  const at = "checks/entrances.json", file = "checks/entrances-baseline.json";
+  const project = { root: dir, manifest: `| *shape check* | \`${at}\` |\n`, read: f => fs.readFileSync(path.join(dir, f), "utf8") };
+  const outer = "lib/index.js", inner = "lib/sub/index.js";
+  const declare = (entrance, owner = "inner") => put(at, config({ code: ["lib"], baseline: file, systems: {
+    outer: { paths: ["lib/"], entrance }, [owner]: { paths: ["lib/sub/"], entrance: inner },
+  }, suites: { quick: 30 }, tests: ["spec"], wait: 123, "merge-wait": 9 }));
+  const suite = ["--suite", "quick", "--", process.execPath, "-e", "console.log('SUITE_RAN')"];
+  const both = () => ["", "HEAD"].flatMap(SHAPE_BASE => [[], suite].map(args => ({ ...run([at, ...args], { SHAPE_BASE }), suite: args.length > 0 })));
+  const refused = cases => cases.every(x => x.status === 1 && mended(x.out) && /"outer".*"entrance".*"inner"/u.test(x.out) && !x.out.includes("SUITE_RAN"));
+  declare(inner);
+  const first = run([at, "--first"]);
+  ok(first.status === 1 && mended(first.out) && /"outer".*"entrance".*"inner"/u.test(first.out) && !fs.existsSync(path.join(dir, file)),
+    "a new declaration cannot start with an unowned entrance", first.out);
+  const earlier = git("rev-parse", "HEAD").trim();
+  put(file, lostBaseline);
+  git("add", at, file);
+  git("commit", "-qm", "old overlapping systems and empty baseline", "--", at, file);
+  const propose = SHAPE_BASE => spawnSync(process.execPath, [PROPOSE, script, at, "--write"], {
+    cwd: dir, stdio: ["ignore", "pipe", "pipe", "pipe"], env: { ...process.env, SHAPE_BASE },
+  });
+  const original = project.read(at), change = propose(""), proposal = proposed(change.output?.[3], file);
+  const blocked = propose(earlier);
+  declare(inner + ".extra");
+  const pending = propose("");
+  put(at, original);
+  ok(change.status === 0 && proposal?.includes("entrance: lib/sub/index.js") && project.read(file) === lostBaseline &&
+    [blocked, pending].every(x => x.status === 1 && !x.output[3]?.length),
+  "the sync writer proposes a listing for the latest committed declaration only and respects an explicit base", String(change.stderr));
+  put(file, proposal ?? lostBaseline);
+  const posted = run([at], { SHAPE_BASE: "HEAD" }), prior = run([at], { SHAPE_BASE: earlier });
+  ok(posted.status === 0 && prior.status === 1 && mended(prior.out) && prior.out.includes('"entrance"'),
+    "a sync can post the listing, but a new declaration and a listing together fail", posted.out + prior.out);
+  put(file, lostBaseline);
+  put("lib/README.md", "Unchanged declarations.\n");
+  git("add", "lib/README.md");
+  git("commit", "-qm", "the sync without a listing", "--", "lib/README.md");
+  const needs = shapeWritten(project);
+  const write = () => run([at, "--write"]);
+  const legacy = both();
+  ok(legacy.every(x => x.status === 0 && /"outer".*"entrance".*"inner".*Mend:/u.test(x.out) && x.suite === x.out.includes("SUITE_RAN")),
+    "a sync reports the same old conflict and checks code or runs the suite, with and without a base", JSON.stringify(legacy));
+  ok(measured(project.manifest, dir).config.wait === 123 && mergeMark(dir, project.manifest) === 9 &&
+    setupConfig(dir, project.manifest, project.read)?.tests[0] === "spec",
+  "the dose, wait marks and mutation setup keep the old project's fields");
+  put(".git/shallow", git("rev-parse", "HEAD"));
+  try {
+    const old = run([at]), started = run([at, ...suite]);
+    declare(inner, "third");
+    const changed = run([at]), stopped = run([at, ...suite]);
+    ok(old.status === 0 && /Mend:/u.test(old.out) && started.out.includes("SUITE_RAN") &&
+      [changed, stopped].every(x => x.status === 1 && /"outer".*"third"/u.test(x.out) && !x.out.includes("SUITE_RAN")),
+    "a shallow checkout can prove the old declaration but rejects a new owner", JSON.stringify([old, started, changed, stopped]));
+  } finally { fs.unlinkSync(path.join(dir, ".git/shallow")); }
+  declare(inner);
+  const result = write(), saved = project.read(file);
+  ok(needs?.includes("--write") && !needs.includes("--first") && result.status === 0 && shapeWritten(project) === null &&
+    Object.keys(JSON.parse(saved).listed).length === 1 && saved.includes("entrance: lib/sub/index.js") && both().every(x => x.status === 0),
+  "the sync step requires and recognizes the exact old entrance in the existing baseline", JSON.stringify([needs, result, saved]));
+  git("add", file);
+  git("commit", "-qm", "list existing conflict", "--allow-empty", "--", file);
+  declare("lib/sub/extra.js");
+  const changed = both();
+  ok(refused(changed) && write().status === 1 && project.read(file) === saved, "a different conflict cannot claim or overwrite the old entry", JSON.stringify(changed));
+  declare(outer);
+  const repair = both();
+  ok(repair.every(x => x.status === 0), "repair passes before the next baseline write", JSON.stringify(repair));
+  git("add", at, file);
+  git("commit", "-qm", "repair before lowering", "--", at, file);
+  declare(inner);
+  const returned = both();
+  ok(refused(returned) && write().status === 1 && project.read(file) === saved,
+    "a stale listing does not cover a recurrence", JSON.stringify(returned));
+  git("add", at);
+  git("commit", "-qm", "reintroduced entrance", "--", at);
+  const pushed = run([at]);
+  ok(pushed.status === 1 && mended(pushed.out) && write().status === 1 && project.read(file) === saved,
+    "a push without an explicit base checks its first parent even when the old listing stands", pushed.out);
+  declare(outer);
+  ok(write().status === 0 && !project.read(file).includes("entrance: "), "--write retires repaired declarations");
 }
 
 // a suite held to its time
