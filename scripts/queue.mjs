@@ -16,6 +16,7 @@
 //   node core/scripts/queue.mjs           the open lines in order, and every line free to start: each that waits on
 //                                         no open line whose code it needs, with the open lines it merges after
 //   node core/scripts/queue.mjs --trace ISSUE[:COMMENT]   locate a decision's possible lines locally, without gh
+//   node core/scripts/queue-recovery.mjs OWNER/REPO ISSUE   trace with related records already in hand on stdin
 //   node core/scripts/queue.mjs --clear   takes out the line of each closed issue, in the pull request that changes
 //                                         the file
 //   node core/scripts/queue.mjs --check   on a pull request that changes the file: fails where a line of a closed issue
