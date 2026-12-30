@@ -403,8 +403,58 @@ for (const [kind, arm] of Object.entries({ ...ARMS, ...REVIEWER_ARM })) {
     ok(withWorkflow(guideTree(nested + "./README.md # read it")).includes("moves to Haiku"),
       "a real guide input excludes this fix from the ordinary comparison");
     const tenth = workflow => bugRow(41, "Built by Haiku at high.", 1, 0, ["scripts/count.mjs", "README.md"], [workflow]);
-    const stops = workflow => report([...rows.filter((p, i) => i < 9 || i >= WANTED && i < WANTED + 10)
-      .map(p => ({ ...p, blocking: Number(p.group === arm[0]) })), tenth(workflow)].filter(Boolean)).includes("Stops early:");
+    const stopsWith = last => report([...rows.filter((p, i) => i < 9 || i >= WANTED && i < WANTED + 10)
+      .map(p => ({ ...p, blocking: Number(p.group === arm[0]) })), last].filter(Boolean)).includes("Stops early:");
+    const stops = workflow => stopsWith(tenth(workflow));
+    const haiku = "Built by Haiku at high", outside = "Built by Opus at high";
+    for (const first of ["Built on Haiku at high.", "Haiku built it, at high.",
+      "Built by a builder session on Haiku at high, started by the orchestrator, for #3."]) {
+      const entry = bugRow(41, first, 1, 0);
+      ok(entry.group === arm[0] && stopsWith(entry) && held(plus(first)),
+        "historical declarations count in both decisions: " + first);
+    }
+    for (const first of ["Reviewed on Opus at high.", "Opus reviewed it, at high.", "Built on Haiku at high?",
+      "Requested a builder session on Opus at high, started by the orchestrator, for #3."]) {
+      const entry = bugRow(41, first, 1, 0);
+      ok(entry.group === null && !entry.excluded && !stopsWith(entry) && held(plus(first)),
+        "similar prose supplies no observation or exclusion: " + first);
+    }
+    for (const [other, separator] of [["Built by Sonnet at high", ".  "], [outside, ".\n "], ["Built at low", ".\n   "],
+      ["Fixes #3 (a builder on Sonnet at high)", ". "], ["Fixes #3, on Opus at High", ".\t "],
+      ["Builder: Codex", ".  "], ["Builder: Codex", ", "], ["Builder: Codex, requested high", ".\n  "]]) {
+      for (const first of [haiku + separator + other + ".", other + separator + haiku + "."]) {
+        const entry = bugRow(41, first, 1, 0);
+        ok(entry.group === null && !entry.excluded && held(plus(first)) && !stopsWith(entry),
+          "conflicting claims cannot decide the switch or the stop: " + first);
+      }
+    }
+    for (const first of ["Builder: Codex, Builder: Haiku at high.", "Built by Haiku. Built at high.", "Built at high. Builder: Haiku.",
+      "Fixes #3. Built by Haiku at high."]) {
+      const entry = bugRow(41, first, 1, 0);
+      ok(entry.group === null && !entry.excluded && held(plus(first)) && !stopsWith(entry),
+        "a later declaration cannot resolve an incomplete or disputed opening: " + first);
+    }
+    for (const rest of ["Builder: Haiku.", "Built at high.", "Builder: Haiku at high.", "Reviewed by Opus at low.",
+      "Fixes #3 (a builder on Haiku).", "> Built by Opus.", "    Builder: Opus.", "```\nBuilder: Opus.\n```",
+      "Example: `Fixes #3. Builder: Opus.`"]) {
+      const first = haiku + ".\n" + rest, entry = bugRow(41, first, 1, 0);
+      ok(entry.group === arm[0] && held(plus(first)) && stopsWith(entry), "a confirmation or example keeps the tenth blocker: " + rest);
+    }
+    ok(plus(outside + ".  Reviewed by Haiku at high.").includes("moves to Haiku"),
+      "a separate reviewer leaves the builder outside the comparison");
+    for (const quote of ["'", '"']) {
+      const start = "|\n          node scripts/gate.mjs --title=" + quote + "Build\n          ";
+      const input = guideTree(start + "#123" + quote + " ./README.md");
+      const comment = guideTree(start + "more" + quote + " core/README.md # ./README.md");
+      ok(powerOf(input, true).has("README.md") && tenth(input) === null && !stops(input) && withWorkflow(input).includes("moves to Haiku"),
+        "the guide follows a multiline quoted option whose second line starts with a hash: " + quote);
+      ok(plain(["scripts/count.mjs", "README.md"], [powerOf(comment, true)], kind) && stops(comment) && held(withWorkflow(comment)),
+        "after the quote closes, a real trailing comment preserves the tenth blocker and fifth escape: " + quote);
+    }
+    const afterComment = guideTree("|\n          tool # 'ignored\n          tool ./README.md");
+    ok(tenth(afterComment) === null, "a comment cannot hide a later command's guide");
+    const openQuote = guideTree('|\n          tool --title="Build\n          #123 ./README.md');
+    ok(!stops(openQuote) && held(withWorkflow(openQuote)), "unfinished shell quoting cannot settle guide eligibility");
     for (const workflow of [optionGuide, inputGuide('"INPUT"', literalGuide)]) {
       ok(tenth(workflow) === null && withWorkflow(workflow).includes("moves to Haiku"),
         "a workflow input stays outside the ordinary fix comparison");

@@ -30,7 +30,8 @@ import { kindOf as correctionKind, same } from "./outcomes.mjs";
 import { reviewCounts } from "./review-comments.mjs";
 import { commitOf, roundHeads } from "./review-rounds.mjs";
 import { correctionEvidence } from "./usage-attempts.mjs";
-import { aCommit, seen } from "./guards.mjs";
+import { aCommit } from "./guards.mjs";
+import { linesOf } from "./pr-head.mjs";
 import { timeOf } from "./moment.mjs";
 import { started } from "./started.mjs";
 import { pages } from "./stand-in-record.mjs";
@@ -70,16 +71,18 @@ export const MODELS = ["Haiku", "Sonnet", "Opus", "Fable"];
 const role = new RegExp(`^(?:Builder:|Built by |(?:${MODELS.join("|")}|Claude Code|Codex) builder\\b)`, "iu");
 const ambiguous = Object.freeze({ model: null, effort: null, codex: false });
 
-// Earlier builders named the assignment beside the issue number.
-function opening(first) {
-  const issue = /^(?:Fixes|Closes|Resolves|Builds|Part of|From a builder session, on) #[1-9]\d{0,8}(?: \((?:a (?:rule )?)?([^()]+)\)|, (on .+))$/iu.exec(first);
-  return issue ? issue[1] ?? issue[2] : first;
+// Earlier builders named the assignment beside the issue number or the session.
+function assignment(text) {
+  const issue = /^(?:Fixes|Closes|Resolves|Builds|Part of|From a builder session, on) #[1-9]\d{0,8}(?: \((?:a (?:rule )?)?([^()]+)\)|, (on .+))$/iu.exec(text);
+  if (issue) return issue[1] ?? issue[2];
+  const session = /^Built by a builder session on ([a-z]+ at [a-z]+)(?:, started by the orchestrator, for #[1-9]\d{0,8})?$/iu.exec(text);
+  return session?.[1] ?? text.replace(/^([a-z]+) built it, at /iu, "$1 at ");
 }
 
 function declaration(text) {
   // A named tool identifies an outside builder without giving its effective settings.
-  if (/^(?:Builder: Codex(?:, |$)|Codex builder(?: `[A-Za-z0-9_-]{1,40}`)?$|Built by Codex$)/u.test(text)) return { ...ambiguous, codex: true };
-  const match = /^(?:(?:Built by|Builder:|on|builder on) )?([a-z]+)(?: builder(?: session)?| built this(?: PR)?)?(?: at (low|medium|high|xhigh|max))?$/iu.exec(text);
+  if (/^(?:Builder: Codex(?:, requested [^,]+)?|Codex builder(?: `[A-Za-z0-9_-]{1,40}`)?|Built by Codex)$/u.test(text)) return { ...ambiguous, codex: true };
+  const match = /^(?:(?:Built by|Built on|Builder:|on|builder on) )?([a-z]+)(?: builder(?: session)?| built this(?: PR)?)?(?: at (low|medium|high|xhigh|max))?$/iu.exec(text);
   if (!match) return null;
   const effort = match[2]?.toLowerCase() ?? null;
   if (/^Built at /iu.test(text)) return { model: null, effort, codex: false };
@@ -87,21 +90,19 @@ function declaration(text) {
   return model ? { model, effort, codex: false } : null;
 }
 
-// Only the first statement can assign the builder. Later declarations can dispute it.
-function disputes(rest, claim) {
-  const statements = lines(rest).filter(l => !/^[\s>]/u.test(l)).flatMap(l => l.split(/\.(?:\s|$)/u));
-  return statements.some(text => {
-    const other = declaration(text);
-    if (!other) return role.test(text);
-    return other.model !== claim?.model || other.effort !== claim?.effort || other.codex !== claim?.codex;
-  });
+// Keep the opening's place even if it is a quote or code. The one code span
+// a declaration can use is a builder's name. A comma can introduce another role.
+function statements(body) {
+  const first = lines(body).findIndex(line => line.trim()) + 1;
+  const visible = linesOf(body, span => /^`[A-Za-z0-9_-]{1,40}`$/u.test(span))
+    .filter(({ prose, text }) => prose.trim() && !/^ {0,3}(?:\t| {4})/u.test(text));
+  const parts = visible.flatMap(({ text }) => text.trim().replace(/[ \t]+/gu, " ").split(/\.(?: |$)|, (?=Builder:|Built (?:at|by|on) )/iu));
+  if (visible[0]?.at !== first) parts.unshift("");
+  return parts.map(assignment);
 }
 
-export function builderEvidence(body) {
-  const line = lines(body).find(l => l.trim()) ?? "";
-  const [first] = line.trimEnd().split(/\.(?:\s|$)/u, 1);
-  const text = opening(first), claim = declaration(text);
-  if (disputes(seen(body).trimStart().slice(first.length), claim)) return ambiguous;
+function opening(text, body) {
+  const claim = declaration(text);
   if (claim?.model || claim?.codex) return claim;
   // A share can identify the family beside unrelated prose. It cannot
   // decide between alternatives such as "Opus or Sonnet".
@@ -109,6 +110,18 @@ export function builderEvidence(body) {
   if (role.test(text) || choices.length > 1 && choices.every(declaration)) return ambiguous;
   const family = familiesOf(body);
   return { model: MODELS.includes(family) ? family : null, effort: claim?.effort ?? null, codex: false };
+}
+
+// Only the opening assigns. Later claims can confirm or dispute the fields
+// they name, never supply a missing model or effort.
+export function builderEvidence(body) {
+  const [first, ...rest] = statements(body), claim = opening(first, body);
+  const others = rest.map(declaration);
+  if (others.some((other, i) => !other && role.test(rest[i]))) return ambiguous;
+  const all = [claim, ...others];
+  const builders = new Set(all.map(c => c?.codex ? "Codex" : c?.model).filter(Boolean));
+  const efforts = new Set(all.map(c => c?.effort).filter(Boolean));
+  return builders.size > 1 || efforts.size > 1 ? ambiguous : claim;
 }
 
 export const effortOf = body => builderEvidence(body).effort;

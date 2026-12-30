@@ -7,18 +7,38 @@ import { evaluates } from "./check-runs-read.mjs";
 import { Unread } from "./workflow-calls.mjs";
 import { rootOf, plainPath, unplaced } from "./step-paths.mjs";
 
-// A shell's line without its comment: a "#" that starts a word, outside quotes and outside an expression of GitHub's.
-export function uncommented(line) {
-  for (let i = 0, quote = ""; i < line.length; i++) {
+// The first "#" starting a word outside quotes and expressions of GitHub's.
+// Stop at a comment, the end, or an unfinished quote or expression (null).
+function commentAt(line, start) {
+  let quote = "";
+  for (let i = start; i < line.length; i++) {
     const c = line[i];
     if (quote === "'") { if (c === "'") quote = ""; }
     else if (quote === '"') { if (c === "\\") i++; else if (c === '"') quote = ""; }
-    else if (line.startsWith("${{", i)) { const end = line.indexOf("}}", i); if (end < 0) break; i = end + 1; }
+    else if (line.startsWith("${{", i)) { const end = line.indexOf("}}", i); if (end < 0) return null; i = end + 1; }
     else if (c === "\\") i++;
     else if (c === "'" || c === '"') quote = c;
-    else if (c === "#" && (i === 0 || /\s/u.test(line[i - 1]))) return line.slice(0, i);
+    else if (c === "#" && (i === 0 || /\s/u.test(line[i - 1]))) return i;
   }
-  return line;
+  return quote ? null : line.length;
+}
+// A single line may end inside a quote. Keep the whole fragment in that case.
+export function uncommented(line) {
+  return line.slice(0, commentAt(line, 0) ?? line.length);
+}
+// Quotes may span lines of a run block. Only a comment ends at the next newline.
+export function uncommentedRun(run) {
+  let text = "", start = 0;
+  while (start < run.length) {
+    const at = commentAt(run, start);
+    if (at === null) return null;
+    text += run.slice(start, at);
+    start = run.indexOf("\n", at);
+    if (start < 0) break;
+    text += "\n";
+    start++;
+  }
+  return text;
 }
 // The commands of a step's `run:`, each a list of its words as { text, dynamic }, as bash reads them, on the parser
 // the core installs (bash-commands.mjs, beside this file, says what a command and a word are). Where the parser cannot

@@ -33,7 +33,7 @@ import { named as reviewHeads } from "./review-stands.mjs";
 import { WORKFLOW, gitTree, setOf } from "./power.mjs";
 import { installed, loadSync } from "./packages.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
-import { uncommented } from "./step-commands.mjs";
+import { uncommentedRun } from "./step-commands.mjs";
 import { pricesFrom } from "./replay-results.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -113,7 +113,8 @@ function readGuides(text) {
     loadSync("yaml").visit(doc, { Scalar(key, node, path) {
       if (typeof node.value !== "string") return;
       const run = key === "value" && path.at(-1)?.key?.value === "run" && path.at(-4)?.key?.value === "steps";
-      const value = run && node.type?.startsWith("BLOCK_") ? node.value.split("\n").map(uncommented).join("\n") : node.value;
+      const value = run && node.type?.startsWith("BLOCK_") ? uncommentedRun(node.value) : node.value;
+      if (value === null) throw new Error("Unfinished run block");
       for (const word of value.match(/[\w./$-]+/gu) ?? []) {
         if (/^(?:[\w-]+\/)+[\w-]+\.md$/u.test(word)) continue;
         for (const name of ["README.md", "QUEUE.md"]) if (word.includes(name)) found.add(name);

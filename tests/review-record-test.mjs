@@ -432,6 +432,33 @@ ok(/second trial of #767, of effort alone/.test(second) && /Sonnet at medium and
 
 const effortRow = (number, body) => row(number, "bug fix", groupOf({ model: builderOf(body), effort: effortOf(body) }, "effort"), null);
 const medium = Array.from({ length: 19 }, (_, i) => effortRow(i + 1, "Sonnet at medium."));
+const effortReport = body => trialPrint("o/r", "2026-12-01", [...medium, effortRow(20, body)], "effort");
+for (const [first, model, effort] of [["Built on Sonnet at medium.", "Sonnet", "medium"], ["Built on Sonnet at high.", "Sonnet", "high"],
+  ["Built by a builder session on Opus at high, started by the orchestrator, for #2545.", "Opus", "high"],
+  ["Sonnet built it, at high.", "Sonnet", "high"]]) {
+  ok(builderOf(first) === model && effortOf(first) === effort && effortReport(first).includes(model === "Sonnet" ? "built 20 of the 20" : "built 19 of the 20"),
+    "the historical opening identifies its builder and effort: " + first);
+  ok(builderOf("Builder: Sonnet at low. " + first) === null && effortOf("Builder: Sonnet at low. " + first) === null,
+    "the same historical declaration can contradict an opening: " + first);
+}
+for (const first of ["Reviewed on Sonnet at medium.", "Requested a builder session on Opus at high, started by the orchestrator, for #2545.",
+  "Sonnet reviewed it, at high.", "Sonnet built it, at high or low.", "Built on Sonnet at high?", "Built on Sonnet at medium would save time.",
+  'Example: "Built on Sonnet at medium."', "> Sonnet built it, at high."]) {
+  ok(builderOf(first) === null && effortOf(first) === null && effortReport(first).includes("built 19 of the 20"),
+    "similar wording supplies no historical declaration: " + first);
+}
+for (const other of ["Sonnet at high", "Built at high", "Part of #4 (a builder on Opus)", "From a builder session, on #3 (Sonnet at high)"]) {
+  for (const first of ["Sonnet at medium.  " + other, other + ".\n  Sonnet at medium"]) {
+    ok(builderOf(first) === null && effortOf(first) === null && effortReport(first).includes("built 19 of the 20"),
+      "disputed declarations leave the effort trial short in either order: " + first);
+  }
+}
+for (const extra of ["Builder: Sonnet.", "Built at medium.", "Fixes #4, on Sonnet at medium.", "> Sonnet at high."]) {
+  ok(effortReport("Sonnet at medium.\n" + extra).includes("built 20 of the 20"),
+    "compatible evidence keeps the twentieth effort observation: " + extra);
+}
+ok(effortOf("Sonnet. Built at high.") === null && builderOf("Built at high. Builder: Sonnet.") === null,
+  "a later statement cannot fill in a missing opening field");
 for (const mention of ["Reviewed by Sonnet at medium.", "Helper: Sonnet at high.", "Requested Opus at high.",
   "> Built by Sonnet at medium.", "Example: `Sonnet at medium`.", "Compare Opus at high.", "Sonnet at high would be cheaper."]) {
   const report = trialPrint("o/r", "2026-12-01", [...medium, effortRow(20, mention)], "effort");
@@ -439,6 +466,9 @@ for (const mention of ["Reviewed by Sonnet at medium.", "Helper: Sonnet at high.
     "mentioning a model supplies neither a builder nor the twentieth effort observation: " + mention);
 }
 const ownShare = cost("Opus, Sonnet") + " This pull request: 4 answers (Sonnet); tokens in 1, cache written 2, cache read 3, out 4.";
+ok(effortReport("Built at medium. Builder: Sonnet.\n" + ownShare).includes("built 20 of the 20")
+  && effortReport("Built at medium. Builder: Opus.\n" + ownShare).includes("built 19 of the 20"),
+  "a compatible confirmation preserves a validated family but a conflict prevents attribution");
 const byOther = "Reviewed by Opus at high.\n" + ownShare;
 ok(builderOf(byOther) === "Sonnet" && effortOf(byOther) === null && effortRow(20, byOther).group === null,
   "the PR share can still identify the family, never the reviewer's effort");
