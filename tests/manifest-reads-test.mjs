@@ -20,6 +20,7 @@ import modules from "../scripts/steps/160-the-modules-a-project-takes.mjs";
 import { writable } from "../scripts/step-writers.mjs";
 import { REPORTS, writersAsked } from "../scripts/sync.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
+import { processFailure } from "./scratch-core-test.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, more = "") => { count++; if (!cond) { failed++; console.error(`FAIL: ${what}${more ? `\n${more}` : ""}`); } };
@@ -227,9 +228,26 @@ ok(m.taken.has("a.md") && m.taken.has("b.md") && m.notTaken.get("g.md") === "no 
   ok(core.includes("game-design.md") && core.includes("claude.md") && core.includes("work-flow.md") && !core.some(n => !n.endsWith(".md")), "the core's modules are read from its folders", core.join());
 }
 
+function failure(result, expected, valid) {
+  return processFailure(result, expected, r => JSON.stringify([r.stdout, r.stderr]), valid);
+}
+for (const status of [0, 1]) {
+  ok(failure({ status, error: { code: "EPERM" } }, status) === "process error EPERM", `a process error overrides exit ${status}`);
+  ok(failure({ status, signal: "SIGTERM" }, status) === "terminated by signal", `a signal overrides exit ${status}`);
+}
+
+function checkNode(command, args, cwd, expected, what, valid) {
+  const result = spawnSync(process.execPath, args, { cwd, encoding: "utf8" });
+  const problem = failure(result, expected, valid);
+  ok(!problem, what, `${command}: ${problem}`);
+}
+function checkCore(dir, expected, what, valid) {
+  checkNode("manifest-reads.mjs --core", [path.join(dir, "scripts/manifest-reads.mjs"), "--core"], undefined, expected, what, valid);
+}
+
 const core = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // The kit sees index paths too deep to check out. Holding every prefix of this one takes over 130 MiB (#2443).
-const deep = spawnSync(process.execPath, ["--max-old-space-size=64", "--input-type=module", "-e", `
+checkNode("node --max-old-space-size=64 (toolsUsed)", ["--max-old-space-size=64", "--input-type=module", "-e", `
   import assert from "node:assert/strict";
   import { toolsUsed } from "./scripts/manifest-reads.mjs";
   const dir = "d/".repeat(12000);
@@ -237,9 +255,7 @@ const deep = spawnSync(process.execPath, ["--max-old-space-size=64", "--input-ty
   assert.deepEqual(used(".agents/rules/a.md"), ["antigravity.md"]);
   assert.deepEqual(used("GEMINI.md"), ["antigravity.md"]);
   assert.deepEqual(used("other.md"), []);
-`], { cwd: core, encoding: "utf8" });
-ok(deep.status === 0,
-  "the kit recognises tool files on deep index paths within a 64 MiB heap", deep.stdout + deep.stderr);
+`], core, 0, "the kit recognises tool files on deep index paths within a 64 MiB heap");
 
 function copyFixture(to, folders) {
   for (const d of folders) fs.cpSync(path.join(core, d), path.join(to, d), { recursive: true, filter: d === ".packages" ? parserLeftOut : undefined });
@@ -253,56 +269,60 @@ try {
   fs.copyFileSync(path.join(core, "README.md"), path.join(root, "core/README.md"));
   const git = (...a) => execFileSync("git", a, { cwd: root, stdio: "ignore" });
   git("init", "-q");
-  const start = (modules, more = "") => { fs.writeFileSync(path.join(root, "core-manifest.md"), manifest(modules, more)); return spawnSync(process.execPath, ["core/scripts/manifest-reads.mjs"], { cwd: root, encoding: "utf8" }); };
-  let r = start("`how-to-work.md`, `inbox.md`");
-  ok(r.status === 0 && /^note core-manifest.md: core\/tools\/codex\.md is neither/m.test(r.stdout) && !/no row for/.test(r.stdout) && /nothing fails over them/.test(r.stdout), "in a project it prints each note and exits 0, and asks no slot for a row", r.stdout + r.stderr);
+  const write = (modules, more = "") => fs.writeFileSync(path.join(root, "core-manifest.md"), manifest(modules, more));
+  const check = (what, valid) => checkNode("core/scripts/manifest-reads.mjs", ["core/scripts/manifest-reads.mjs"], root, 0, what, valid);
+  write("`how-to-work.md`, `inbox.md`");
+  check("in a project it prints each note and exits 0, and asks no slot for a row",
+    r => /^note core-manifest.md: core\/tools\/codex\.md is neither/m.test(r.stdout) && !/no row for/.test(r.stdout) && /nothing fails over them/.test(r.stdout));
   const others = moduleNames(core).filter(f => f !== "game-design.md").map(f => `\`${f}\``).join(", ");
-  r = start(others, "Not taken: `game-design.md` (no game here).\n");
-  ok(r.status === 0 && /^ok /m.test(r.stdout), "a list of each module but one left out with its reason has no note", r.stdout + r.stderr);
-  r = start("all");
-  ok(r.status === 0 && /^ok /m.test(r.stdout), "a game that takes all, with no row, has no note: each slot is read or has a default", r.stdout + r.stderr);
-  r = start("`how-to-work.md`\r::error title=x::y");
-  ok(r.status === 0 && !/[\r]/.test(r.stdout) && !/^::/m.test(r.stdout) && /^note /m.test(r.stdout), "a control character in the manifest's text never starts a line of the log, so no workflow command is made of it", JSON.stringify(r.stdout.slice(0, 300)));
+  write(others, "Not taken: `game-design.md` (no game here).\n");
+  check("a list of each module but one left out with its reason has no note",
+    r => /^ok /m.test(r.stdout));
+  write("all");
+  check("a game that takes all, with no row, has no note: each slot is read or has a default",
+    r => /^ok /m.test(r.stdout));
+  write("`how-to-work.md`\r::error title=x::y");
+  check("a control character in the manifest's text never starts a line of the log, so no workflow command is made of it",
+    r => !/[\r]/.test(r.stdout) && !/^::/m.test(r.stdout) && /^note /m.test(r.stdout));
   fs.rmSync(path.join(root, "core-manifest.md")); fs.mkdirSync(path.join(root, "core-manifest.md"));
-  r = spawnSync(process.execPath, ["core/scripts/manifest-reads.mjs"], { cwd: root, encoding: "utf8" });
-  ok(r.status === 0 && /^note the manifest could not be read against the modules \(core-manifest\.md stands but/m.test(r.stdout), "a manifest that stands but cannot be read is said so, never read as one that takes nothing", r.stdout + r.stderr);
+  check("a manifest that stands but cannot be read is said so, never read as one that takes nothing",
+    r => /^note the manifest could not be read against the modules \(core-manifest\.md stands but/m.test(r.stdout));
   fs.rmdirSync(path.join(root, "core-manifest.md"));
-  r = spawnSync(process.execPath, ["core/scripts/manifest-reads.mjs"], { cwd: root, encoding: "utf8" });
-  ok(r.status === 0 && /^note the manifest could not be read/m.test(r.stdout) && !r.stdout.includes(root) && !r.stdout.includes(fs.realpathSync(root)), "no manifest at all is a note, never a failure, naming the file from the project's root, never by its place on this machine", r.stdout + r.stderr);
+  check("no manifest at all is a note, never a failure, naming the file from the project's root, never by its place on this machine",
+    r => /^note the manifest could not be read/m.test(r.stdout) && !r.stdout.includes(root) && !r.stdout.includes(fs.realpathSync(root)));
 } finally {
   removeScratch(root);
 }
 
 // the core's own repository
-const self = spawnSync(process.execPath, [path.join(core, "scripts/manifest-reads.mjs"), "--core"], { encoding: "utf8" });
-ok(self.status === 0, "each slot of the core's own README carries its mark", self.stderr);
+checkCore(core, 0, "each slot of the core's own README carries its mark");
 { // the core's own, with a slot's mark taken out: fails, saying its mend
   const dir = scratchDir("manifest-reads-core-");
   try {
     copyFixture(dir, ["scripts", ".packages"]);
     fs.writeFileSync(path.join(dir, "README.md"), fs.readFileSync(path.join(core, "README.md"), "utf8").replace(/^(\| \*large file\* \|[^|\n]*\|)[^|\n]*\|$/m, "$1 |"));
     execFileSync("git", ["init", "-q"], { cwd: dir, stdio: "ignore" });
-    const r = spawnSync(process.execPath, [path.join(dir, "scripts/manifest-reads.mjs"), "--core"], { encoding: "utf8" });
-    ok(r.status === 1 && /\*large file\* carries none of the three marks/.test(r.stderr) && mended(r.stderr), "the core's README with a slot's mark taken out fails, saying its mend", r.stdout + r.stderr);
+    checkCore(dir, 1, "the core's README with a slot's mark taken out fails, saying its mend",
+      r => /\*large file\* carries none of the three marks/.test(r.stderr) && mended(r.stderr));
     const slots = path.join(dir, "scripts/slots.json");
-    const check = rows => {
+    const check = (rows, expected, what, valid) => {
       fs.writeFileSync(slots, JSON.stringify(rows));
-      return spawnSync(process.execPath, [path.join(dir, "scripts/manifest-reads.mjs"), "--core"], { encoding: "utf8" });
+      checkCore(dir, expected, what, valid);
     };
     fs.writeFileSync(path.join(dir, "README.md"), README(ROWS));
     fs.writeFileSync(path.join(dir, "scripts/a.mjs"), "");
     const rows = [{ names: ["owner's account"], mark: "read", detail: "the repository's own account (`scripts/a.mjs`)" },
       { names: ["follows"], mark: "choice", default: "the releases" },
       { names: ["big file", "tiny file"], mark: "cannot be read", detail: "no script reads a game's names", default: "the module's own words" }];
-    ok(check(rows).status === 0, "the core checks the definitions with the human table, including a shared row");
-    const changed = check(rows.with(1, { ...rows[1], default: "main" }));
-    ok(changed.status === 1 && changed.stderr.includes("*follows* differs") && mended(changed.stderr), "a valid default out of step with the reference fails with its mend", changed.stderr);
-    const bad = check(rows.with(1, { names: ["follows"], mark: "choice" }));
-    ok(bad.status === 1 && /default in slot row 2/.test(bad.stderr) && mended(bad.stderr), "a missing default fails despite a sound human table, saying the row and its mend", bad.stderr);
-    const hidden = check(rows.with(0, { ...rows[0], detail: rows[0].detail + "; left out, unknown" }));
-    ok(hidden.status === 1 && /default in slot row 1/.test(hidden.stderr) && mended(hidden.stderr), "putting a reader's fallback in its description cannot hide it from the resolver", hidden.stderr);
-    const gone = check(rows.with(0, { ...rows[0], detail: "`scripts/gone.mjs`" }));
-    ok(gone.status === 1 && gone.stderr.includes("scripts/slots.json: *owner's account*") && gone.stderr.includes("gone.mjs") && mended(gone.stderr), "an absent reader named only by the definitions fails with its mend", gone.stderr);
+    check(rows, 0, "the core checks the definitions with the human table, including a shared row");
+    check(rows.with(1, { ...rows[1], default: "main" }), 1, "a valid default out of step with the reference fails with its mend",
+      r => r.stderr.includes("*follows* differs") && mended(r.stderr));
+    check(rows.with(1, { names: ["follows"], mark: "choice" }), 1, "a missing default fails despite a sound human table, saying the row and its mend",
+      r => /default in slot row 2/.test(r.stderr) && mended(r.stderr));
+    check(rows.with(0, { ...rows[0], detail: rows[0].detail + "; left out, unknown" }), 1, "putting a reader's fallback in its description cannot hide it from the resolver",
+      r => /default in slot row 1/.test(r.stderr) && mended(r.stderr));
+    check(rows.with(0, { ...rows[0], detail: "`scripts/gone.mjs`" }), 1, "an absent reader named only by the definitions fails with its mend",
+      r => r.stderr.includes("scripts/slots.json: *owner's account*") && r.stderr.includes("gone.mjs") && mended(r.stderr));
   } finally { removeScratch(dir); }
 }
 
@@ -314,15 +334,13 @@ ok(self.status === 0, "each slot of the core's own README carries its mark", sel
     let linked = true;
     try { fs.symlinkSync("elsewhere.md", path.join(dir, "README.md")); } catch { linked = false; } // (a platform that makes no link)
     execFileSync("git", ["init", "-q"], { cwd: dir, stdio: "ignore" });
-    const run = () => spawnSync(process.execPath, [path.join(dir, "scripts/manifest-reads.mjs"), "--core"], { encoding: "utf8" });
-    let r;
     if (linked) {
-      r = run();
-      ok(r.status === 1 && /README\.md is no regular file/.test(r.stderr) && mended(r.stderr), "the core's README that is a link fails, saying its mend, rather than read through it", r.stdout + r.stderr);
+      checkCore(dir, 1, "the core's README that is a link fails, saying its mend, rather than read through it",
+        r => /README\.md is no regular file/.test(r.stderr) && mended(r.stderr));
     } else console.log("ok   (not run here: this platform makes no link)");
     fs.rmSync(path.join(dir, "README.md"), { force: true }); fs.mkdirSync(path.join(dir, "README.md"));
-    r = run();
-    ok(r.status === 1 && /README\.md is no regular file/.test(r.stderr) && mended(r.stderr), "and so does one that is a folder", r.stdout + r.stderr);
+    checkCore(dir, 1, "and so does one that is a folder",
+      r => /README\.md is no regular file/.test(r.stderr) && mended(r.stderr));
   } finally { removeScratch(dir); }
 }
 
