@@ -1,6 +1,6 @@
 // Tests of #2463's arms (cheaper-trial.mjs): what a pull request costs at a family's prices, what runs with power as the
 // arms read it and which pull requests are plain, a pull request's kind and group in the builders' arms, the reviewer
-// its posted reviews name and what they cost, the blockers Codex found that the reviewer missed, whether a cost is
+// its posted reviews name and what they cost, the blockers Codex found, whether a cost is
 // lower, and the printout of where an arm stands. Node's own modules only; the calls to git and gh are the program's
 // own and are not made here.
 //
@@ -26,6 +26,10 @@ ok(dollarsOf(took, "Opus", prices) === 36.5 && dollarsOf(took, "Haiku", prices) 
 ok(dollarsOf(took, "Opus, Sonnet", prices) === null && dollarsOf(took, "", prices) === null && dollarsOf(took, "Fable", prices) === null
   && dollarsOf(null, "Opus", prices) === null && dollarsOf(took, "Opus", null) === null,
   "two families with no side, none, a family with no price, no cost or no prices: not priced, never guessed");
+for (const invalid of [null, "3", -1, Infinity, 1e6, undefined]) {
+  const bad = new Map([["opus", [invalid, 6, 0.5, 25]]]);
+  ok(dollarsOf(took, "Opus", bad) === null, "a caller must provide four valid rates for a price");
+}
 const atOpus = dollarsOf(took, "Opus", prices), atSonnet = dollarsOf(took, "Sonnet", prices);
 ok(dollarsOf(took, "Opus, Sonnet", prices, "high") === Math.max(atOpus, atSonnet)
   && dollarsOf(took, "Opus, Sonnet", prices, "low") === Math.min(atOpus, atSonnet) && atOpus !== atSonnet,
@@ -154,6 +158,9 @@ const pricedPrimary = direct("primary-reader", "Effects", line(5));
 ok([primary, focused, pricedPrimary].every(c => combinedPost(c.body, ["scripts/example.mjs"]))
   && reviewsOf([pricedPrimary], OWNER).cost?.answers === 5, "a direct primary reviewer can report one attributable session");
 const different = reviewsOf([primary, focused], OWNER);
+ok(reviewsOf([focused], OWNER).group === null && reviewsOf([{ ...primary, updated_at: merged }, focused], OWNER).group === null
+  && reviewsOf([primary, { ...focused, body: focused.body.replace("Sonnet", "Opus") }], OWNER).group === "Sonnet at high",
+  "only an original primary can establish a direct reviewer assignment");
 ok(different.group === "Sonnet at high" && different.cost === null && reviewsOf([focused], OWNER).cost === null,
   "a focused reviewer's session cannot price a same-head primary review at the same model and effort");
 ok(reviewsOf([pricedPrimary, direct("other-reader", "Effects")], OWNER).cost === null
@@ -170,7 +177,7 @@ function trialRows(comment) {
   const read = { of: () => [[comment], [], OWNER], commitsOf: () => null, tied: new Map(),
     bodies: new Map([[41, "Sonnet at medium.\n" + share]]), bugSet: new Set(),
     corrections: new Map([[41, 2]]), took: new Map([[41, reading(share).own]]) };
-  return [builderRow(merge, read, prices, () => ({ tests: 1, all: 1 })), reviewerRow(merge, read, prices, () => true)];
+  return [builderRow(merge, read, prices, () => ({ tests: 1, all: 1 }), () => true), reviewerRow(merge, read, prices, () => true)];
 }
 const [build, review] = trialRows(two[1]);
 ok(build.group === "Sonnet at medium" && review.group === "Sonnet at high"
@@ -203,11 +210,11 @@ for (const invalid of [stated + "\n" + NO_COST, stated.replace("3 answers", "11 
 ok(dollarsOf({ ...took, read: null }, "Sonnet", prices) === null && dollarsOf({ ...took, out: undefined }, "Sonnet", prices) === null,
   "missing counts cannot be priced as zero");
 
-// the blockers missed
+// Codex's own blockers, including those the reviewer may also have found
 const r = (got, blocked, points) => ({ got, blocked, points });
 ok(missedOf({ codexCode: r(true, "yes", 2), codexSecurity: r(true, "no", 0) }) === 2 && missedOf({ codexCode: r(true, "no", 0), codexSecurity: r(false, null, 0) }) === 0
   && missedOf({ codexCode: r(true, "unread", 0), codexSecurity: r(true, "yes", 1) }) === null && missedOf({ codexCode: r(false, null, 0), codexSecurity: r(false, null, 0) }) === null,
-  "the blockers missed are Codex's blocking points; unread where Codex ran unread, or did not run");
+  "Codex's blocking points are counted separately; unread where Codex ran unread, or did not run");
 
 // whether the cost is lower, and the printout
 ok(lowerOf([1, 1.2, 0.9], [5, 5.5, 4.8]).startsWith("lower, by ") && lowerOf([5, 5.1], [5, 5.2]) === "inconclusive"
@@ -260,10 +267,11 @@ function bugRow(number, first, loss, bugs) {
   const head = number.toString(16).padStart(40, "0"), revision = number.toString(16).padStart(40, "f");
   const comments = [by(OWNER, `Code review: ${head}\nReviewer: Sonnet at high.\nBlocking findings: ${loss}.\nNo other finding.\n${line(5)}`)];
   if (loss) comments.push(by(OWNER, `Design check: ${revision}\nNo finding.`));
-  const read = { of: () => [comments, [], OWNER], commitsOf: () => [{ sha: head }, { sha: revision }],
+  const read = { of: () => [comments, [], OWNER], heads: new Map([[number, revision]]),
+    commitsOf: () => [{ sha: head, at: before, parents: [{ sha: A }] }, { sha: revision, at: merged, parents: [{ sha: head }] }],
     bodies: new Map([[number, first + "\nTrial kind: bug fix"]]), bugSet, tied: new Map([[number, bugs]]),
     corrections: new Map([[number, loss]]), took: new Map([[number, { ...mixed, out: 0, families: loss ? "Sonnet" : "Haiku" }]]) };
-  return { ...builderRow({ number, when: merged }, read, prices, () => few), total: 8 + loss };
+  return { ...builderRow({ number, when: merged }, read, prices, () => few, () => true), total: 8 + loss };
 }
 
 // Every arm must clear every measure on the same merged PRs. Include old callers that know only role costs.
@@ -290,6 +298,22 @@ for (const [kind, arm] of Object.entries({ ...ARMS, ...REVIEWER_ARM })) {
   ok(reconciled(rows).includes(`Done: moves to ${arm[0]} (#2463, point 4).`), `${kind} can move on affirmative quality and cost evidence`);
   ok(held(reconciled([...rows, { kind, number: 41, group: null }])),
     `${kind} cannot assume an unmatched row with no assignment evidence was ineligible`);
+  for (const side of [0, 1]) {
+    for (const role of [true, false]) {
+      const share = { ...mixed, families: "Opus, Sonnet" }, single = { ...mixed, out: 0, families: "Haiku" };
+      const prices = new Map([...crossing, ["haiku", [1, 1, 1, 1]]]);
+      const costs = armCosts(role ? share : single, role ? single : share, prices, side ? "low" : "high");
+      const sample = rows.map((p, i) => i === side * WANTED ? { ...p, ...costs } : p);
+      ok(held(reconciled(sample)) && reconciled(sample).includes("mixed-family price bounds")
+        && reconciled(sample.map(p => ({ ...p, bound: false }))).includes("moves to"),
+        `${kind} isolates a single mixed ${role ? "role" : "counterpart"} price on the ${side ? "control" : "candidate"}`);
+    }
+  }
+  ok(held(reconciled([...rows, { kind, number: 41, group: "" }])) && held(reconciled([...rows, { kind, number: 41, group: "Other" }])),
+    `${kind} cannot discard an unknown group`);
+  const proof = new Map(rows.map(p => [p.number, { complete: true, disjoint: true, additionalDollars: 0 }]));
+  ok(held(armsPrint("Trial", rows.map(p => ({ ...p, bugs: null })), { [kind]: arm }, measures, quality.filter(k => k !== "bugs"), early, proof)),
+    `${kind} cannot omit the bug criterion`);
   if (kind === "bug fix") {
     const bugs = rows.map(({ number, group }, i) => bugRow(number, `Built by ${group}.`,
       Number(group === arm[1]), Number(group === arm[1] && i % WANTED < 4)));
@@ -308,6 +332,10 @@ for (const [kind, arm] of Object.entries({ ...ARMS, ...REVIEWER_ARM })) {
     ok(held(warning) && warning.includes("corrections worse"), "an ambiguous cohort can warn of harm without a final decision");
   }
   if (review) {
+    const ten = [...many(EARLY, arm[0], () => 1), ...many(EARLY, arm[1], () => 0)];
+    ok(!run(ten.map((p, i) => ({ ...p, unverified: i === 0 }))).includes("Stops early:")
+      && run([...ten, { ...ten[0], number: 42, unverified: true }]).includes("Stops early:"),
+      "ten verified misses can stop the arm, nine plus one unverified assignment cannot");
     const extra = statement => reconciled([...rows, trialRows(by(OWNER, `Code review: ${A}\nReviewer: ${statement}.`))[1]]);
     ok(held(extra("Sonnet")) && extra("Sonnet at medium").includes("moves to Sonnet"),
       "a reviewer missing effort may belong to the trial, a known different effort cannot");

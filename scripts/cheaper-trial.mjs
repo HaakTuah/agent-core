@@ -2,15 +2,15 @@
 // merged from --since on (by default CHEAPER_SINCE), each kind of work on a cheaper model set against a dearer one, by
 // what builder-trial.mjs, beside this file, reads of each.
 //   The builders' arms (points 1 and 10), ARMS: a pull request's kind is "bug fix" or "tests" as builder-trial.mjs reads
-//   it, else "scripts" where every path it changes stands outside KEPT and outside automated workflows and settings
+//   it, else "scripts". Every kind must stand outside KEPT and outside automated workflows and settings
 //   (powerOf), at the merge and at its parent; its model is the one of MODELS its first line names, else its PR share's alone; and
 //   its effort is the single one its first line names. A pull request belongs to a group only where both match one
 //   entry in its arm. Quality counts for a matched pull request even when its cost is unknown.
 //   With --reviewers, the reviewers' arm (point 11), REVIEWER_ARM: every pull request whose paths all stand outside
-//   KEPT and what runs with power (power.mjs's whole set), whoever built it; its group is the one model and effort every code and security
+//   KEPT and what runs with power (power.mjs's whole set), whoever built it; its group is the one model and effort each primary
 //   review verified as posted by the owner's account by merge names on a line "Reviewer: <model> at <effort>.", and its cost estimated from
-//   one isolated session on one head (reviewsOf); what decides it is the blocking points Codex found, which the reviewer missed
-//   (missedOf), the rounds and the bugs. Both arms also count post-merge corrections.
+//   one isolated session on one head (reviewsOf). Finding totals cannot tell which blockers the primary missed.
+//   A decision needs distinct misses, rounds and bugs. Both arms also count post-merge corrections.
 // Given --prices, role costs are estimates. PR shares and review sessions alone cannot establish end-to-end cost.
 // Then, kind by kind, the verdicts, whether the cost is lower, and where the arm stands (armsPrint): it waits for WANTED
 // merged on each model and stops early where the cheaper's blocking findings, or the blockers it missed, read worse
@@ -49,13 +49,17 @@ export const KEPT = /^(?:\.github|\.claude|setup|floor|roles|tasks|core-changes|
 // The cheaper group is priced high and the dearer low, so a cost reads lower only where it is so however it splits;
 // one that reads not lower on such a bound decides nothing (boundOf).
 function namedIn(families) {
-  const names = (families ?? "").split(", ").map(f => f.replace(/ at (?:low|medium|high|xhigh|max)$/u, ""));
+  if (typeof families !== "string") return [];
+  const names = families.split(", ").map(f => f.replace(/ at (?:low|medium|high|xhigh|max)$/u, ""));
   return names.every(name => MODELS.includes(name)) ? names : [];
 }
 export const boundOf = families => namedIn(families).length > 1;
+const validRates = rates => Array.isArray(rates) && rates.length === 4
+  && [...rates].every(n => Number.isFinite(n) && n >= 0 && n < 1e6);
 export function dollarsOf(took, families, prices, side) {
-  const named = namedIn(families), each = named.map(m => prices?.get(m.toLowerCase()));
-  if (!took || !named.length || each.some(p => !p) || named.length > 1 && !side) return null;
+  if (!(prices instanceof Map)) return null;
+  const named = namedIn(families), each = named.map(m => prices.get(m.toLowerCase()));
+  if (!took || !named.length || !each.every(validRates) || named.length > 1 && !["low", "high"].includes(side)) return null;
   const counts = [took.input, took.written, took.read, took.out];
   if (!counts.every(n => Number.isSafeInteger(n) && n >= 0)) return null;
   const bound = side === "low" ? Math.min : Math.max;
@@ -107,7 +111,7 @@ export function reviewerOf(body) {
 
 // Historical code and security comments omit a reader alias. A direct
 // declaration must identify its primary reader before its cost can count.
-function costReader(body) {
+function primaryReader(body) {
   if (!/^(?:Reader|Focus|Effects):/mu.test(seen(body))) return undefined;
   const declaration = combinedDeclaration(body);
   return declaration && !declaration.focus ? declaration.reader : null;
@@ -120,7 +124,7 @@ function reviewCost(mine) {
     const commits = reviewHeads(body);
     return commits.length === 1 ? commits[0] : undefined;
   }));
-  const readers = new Set(mine.map(c => costReader(c.body)));
+  const readers = new Set(mine.map(c => primaryReader(c.body)));
   if (heads.size !== 1 || heads.has(undefined) || readers.size !== 1 || readers.has(null)) return null;
   let cost = null;
   for (const { body } of mine) {
@@ -138,15 +142,16 @@ export function reviewsOf(comments, owner, mergedAt) {
   const mine = comments.filter(c => String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase() && ["code", "security"].includes(postedKind(c.body)));
   const cutoff = timeOf(mergedAt);
   const original = mine.filter(c => cutoff !== null && asPosted(c) && (timeOf(c.created_at) ?? Infinity) <= cutoff);
-  const named = new Set(original.map(c => reviewerOf(c.body)));
+  const primary = original.filter(c => primaryReader(c.body) !== null);
+  const named = new Set(primary.map(c => reviewerOf(c.body)));
   const group = named.size === 1 ? [...named][0] : null;
   const unverified = original.length !== mine.length;
   return { group, unverified, cost: group && !unverified ? reviewCost(mine) : null };
 }
 
-// The blocking points Codex's reviews found, which the revision's reviewer missed, from perPull's answer: null where
-// neither of Codex's reviews ran or one that ran was not read for them.
-export function missedOf(reviews) {
+// Preserve the historical export for readers of the proxy alone. Overlap and later discoveries are unknown.
+export { codexBlocking as missedOf };
+function codexBlocking(reviews) {
   const ran = ["codexCode", "codexSecurity"].filter(k => reviews[k].got);
   return !ran.length || ran.some(k => reviews[k].blocked === "unread") ? null : ran.reduce((s, k) => s + reviews[k].points, 0);
 }
@@ -156,11 +161,9 @@ export function lowerOf(cheaper, dearer) {
   if (!cheaper.length && !dearer.length) return "not priced";
   const band = interval(cheaper, dearer);
   if (!band) return "inconclusive (too few to tell)";
-  // Unequal sample sizes can put identical decimal prices on opposite sides of zero by accumulation alone.
-  const roundoff = Number.EPSILON * (cheaper.length + dearer.length) * Math.max(mean(cheaper), mean(dearer));
   const amount = Math.abs(band.diff), shown = amount < 0.005 ? amount.toPrecision(2) : amount.toFixed(2);
-  if (band.high < -roundoff) return `lower, by ${shown} a pull request`;
-  if (band.low > roundoff) return `higher, by ${shown} a pull request`;
+  if (band.high < 0) return `lower, by ${shown} a pull request`;
+  if (band.low > 0) return `higher, by ${shown} a pull request`;
   return band.diff === 0 ? "inconclusive (equal observed means)" : "inconclusive";
 }
 
@@ -204,29 +207,34 @@ const FOLLOW_UP = [["corrections", "corrections"], ["counterpart", "other role (
 
 // Include follow-up even for older callers supplying only #2463's original measures.
 // The optional map is keyed by PR number, independent of the host posts. The CLI has only host data.
+// Callers supplying reviewer rows must reconcile the distinct misses separately, including later rounds.
 export function armsPrint(title, pulls, arms, measures, decide, early, reconciled = new Map()) {
   const rows = pulls.map(p => ({ ...p, total: totalOf(p, reconciled.get(p.number)) }));
   const columns = new Map([...measures, ...FOLLOW_UP]), name = key => columns.get(key) ?? key;
-  const quality = [...new Set([...decide, "corrections"])];
+  const of = (kind, group) => rows.filter(p => !p.unverified && p.kind === kind && p.group === group);
+  const kinds = Object.keys(arms);
   const fmt = n => Number.isInteger(n) ? String(n) : n.toFixed(2);
-  const of = (kind, group) => rows.filter(p => p.kind === kind && p.group === group), kinds = Object.keys(arms);
   const out = [title, METHOD, `Means over observed PRs (counts in brackets). Require complete observations on both sides and lower role and end-to-end costs by the same interval test. Stop early for worse ${name(early)} after ${EARLY} measured cheaper PRs.`,
     "Other role is review for builders and build for reviewers. An end-to-end total requires independent evidence of complete, disjoint costs including retries, handoffs, coordination and corrections. Host posts alone leave it unknown.",
-    "Only unedited reviews posted by merge identify reviewers. PR descriptions and corrections reflect the current reading.",
+    "Only original primary reviews posted by merge identify reviewers. PR descriptions and corrections reflect the current reading.",
+    ...(kinds.includes("reviews") ? ["Codex blockers may overlap the primary’s findings. Misses require separate evidence including later rounds."] : []),
     "PRs sharing a task or worker may be correlated. These intervals assume independence and can understate uncertainty.",
-    "An unlinked correction leaves counts for earlier merges unknown. Follow-up and task mix may differ. Missing evidence is shown as a dash.", ""];
+    "Unlinked bugs or corrections leave their counts unknown for earlier merges. Follow-up and task mix may differ. Missing evidence is shown as a dash.", ""];
   out.push(grid([["", "pull requests", ...columns.values()], ...kinds.flatMap(kind => arms[kind].map(group => { const ps = of(kind, group);
     return [`${kind}, ${group}`, String(ps.length), ...[...columns.keys()].map(key => { const v = values(ps, key); return v.length ? `${fmt(mean(v))} (${v.length})` : "-"; })]; }))]));
   for (const kind of kinds) {
     const [cheap, dear] = arms[kind], a = of(kind, cheap), b = of(kind, dear);
+    const stop = kind === "reviews" ? "missed" : "blocking";
+    const required = kind === "reviews" ? [stop] : ["findings", stop];
+    const quality = [...new Set([...decide, ...required, "rounds", "bugs", "corrections"])];
     const said = Object.fromEntries(quality.map(key => [key, compare(a, b, key)]));
     const costs = { dollars: compare(a, b, "dollars", lowerOf), total: compare(a, b, "total", lowerOf) };
-    const unverified = rows.some(p => p.kind === kind && (p.unverified || p.group == null && p.excluded !== true));
-    const state = stateOf(arms[kind], a, b, said, costs, name, early, unverified);
+    const unverified = rows.some(p => p.kind == null || p.kind === kind && (p.unverified || !arms[kind].includes(p.group) && p.excluded !== true));
+    const state = stateOf(arms[kind], a, b, said, costs, name, stop, unverified);
     const bounds = [...a, ...b].some(p => p.bound) ? " (price bounds)" : "";
     out.push(`- ${kind}, ${cheap} against ${dear}: ${quality.map(key => `${name(key)} ${said[key]}`).join("; ")}; role cost ${costs.dollars}${bounds}; end-to-end cost ${costs.total}. ${state}`);
   }
-  const none = pulls.filter(p => p.group === null);
+  const none = pulls.filter(p => p.unverified || !arms[p.kind]?.includes(p.group));
   if (none.length) out.push("", `In neither group (no unambiguous model and effort match): ${none.map(p => `#${p.number}`).join(", ")}`);
   return out.join("\n");
 }
@@ -250,8 +258,12 @@ const pathsOf = m => gitExec(["diff", "--name-only", "-z", "--no-renames", `${m.
 const plainMerge = (m, of) => plain(pathsOf(m), [setAt(m.sha, of), setAt(`${m.sha}^1`, of)]);
 
 // One merged pull request `m` as an arm reads it, or null where it is of no kind of the arms; `read` is readAll's.
-export function builderRow(m, read, prices, changed = changedAt) {
-  const body = read.bodies.get(m.number) ?? "", kind = cheaperKind(body, read.bugSet, changed(m), () => plainMerge(m, powerOf));
+export function builderRow(m, read, prices, changed = changedAt, eligible = plainMerge) {
+  if (!eligible(m, powerOf)) return null;
+  const body = read.bodies.get(m.number);
+  // A missing description could close a bug or override the kind inferred from changed paths.
+  if (typeof body !== "string" || !body.trim()) return { number: m.number, kind: null, group: null };
+  const kind = cheaperKind(body, read.bugSet, changed(m), () => true);
   if (!kind) return null;
   const { reviews: _reviews, cost, ...measures } = measuresOf(m, read);
   const model = builderOf(body, MODELS), effort = effortOf(body), group = armGroupOf(model, effort, ARMS[kind]);
@@ -266,7 +278,7 @@ export function reviewerRow(m, read, prices, eligible = plainMerge) {
   const { group: named, cost, unverified } = reviewsOf(comments, owner, m.when);
   const group = named && REVIEWER_ARM.reviews.includes(named) ? named : null;
   return { number: m.number, kind: "reviews", group, unverified, excluded: named !== null && group === null,
-    missed: missedOf(reviews), rounds, bugs, corrections,
+    missed: null, codexBlocking: codexBlocking(reviews), rounds, bugs, corrections,
     ...armCosts(cost, build, prices, sideOf(group, REVIEWER_ARM.reviews)), answers: cost?.answers ?? null, out: cost?.out ?? null, into: cost?.into ?? null };
 }
 
@@ -278,7 +290,7 @@ function main(args) {
   const rows = read.merged.map(m => (reviewers ? reviewerRow : builderRow)(m, read, prices)).filter(Boolean);
   console.log(reviewers
     ? armsPrint(`The reviewers' arm of #2463 in ${read.repo}, from ${since}: Sonnet against Opus on PRs changing no rule text or code with power. Only one review session on one head, as posted by merge, supplies a cost estimate.`,
-      rows, REVIEWER_ARM, [["missed", "blocking findings missed"], ["rounds", "rounds"], ["bugs", "bugs that reached main"], ...COST], ["missed", "rounds", "bugs"], "missed")
+      rows, REVIEWER_ARM, [["missed", "blocking findings missed"], ["codexBlocking", "Codex blockers"], ["rounds", "rounds"], ["bugs", "bugs that reached main"], ...COST], ["missed", "rounds", "bugs"], "missed")
     : armsPrint(`The builders' arms of #2463 in ${read.repo}, from ${since}: bug fixes and reworks of tests, Haiku against Sonnet; scripts, checks and records, Sonnet against Opus. Costs are estimates from reported PR shares.`,
       rows, ARMS, [["findings", "findings"], ["blocking", "blocking findings"], ["rounds", "rounds"], ["bugs", "bugs that reached main"], ...COST], ["findings", "blocking", "rounds", "bugs"], "blocking"));
 }

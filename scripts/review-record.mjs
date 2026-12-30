@@ -38,7 +38,9 @@
 //
 //   node core/scripts/review-record.mjs [--since YYYY-MM-DD] [--owner login]
 import fs from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import path from "node:path";
+import { timeOf } from "./moment.mjs";
 import { DAY, grid, mergedPulls, repoOf, rulesFor } from "./core-cost.mjs";
 import { recordLogin } from "./guards.mjs";
 import { codexs } from "./review-codex.mjs";
@@ -123,26 +125,64 @@ export function tally(pulls) {
 // The pull requests whose second security review blocked where Codex's read no blocking point (it ran, and was read).
 export const secondFound = pulls => pulls.filter(p => p.reviews.codexSecurity.blocked === "no" && p.reviews.postedSecurity.blocked === "yes").map(p => p.number);
 
+// Repeated pages may echo a record, but two versions of the same ID cannot establish an observation.
+const identical = versions => versions.every(v => isDeepStrictEqual(versions[0], v));
+const validId = id => Number.isSafeInteger(id) && id > 0;
+const readable = body => typeof body === "string" && body.length <= 65_536;
+
+function trialBugs(list, notes) {
+  const records = [];
+  for (const [number, versions] of Map.groupBy(list, b => b.number)) {
+    const replies = Map.groupBy(notes.get(String(number)) ?? [], c => c.id);
+    const disputed = [...replies].some(([id, rows]) => !validId(id) || !identical(rows));
+    // Without a reliable identity or attribution, any of these filings may be an unlinked bug.
+    if (disputed || !validId(number) || !identical(versions)) {
+      for (const { login, at } of versions) records.push({ login, at, body: null, number: null });
+    } else records.push(versions[0]);
+  }
+  return records;
+}
+
 // The bugs, given as { number, at, login, body } with the owner's comments on any issue as { issue, at, login, body }:
 // how many the owner's account filed, which of them are tied to a merged pull request (the newest "Brought in by" of the
 // bug's body and the owner's comments on it, naming a pull request that merged, `merged`: Map of number to
 // { when, kind }, before the bug was filed), by the kind of that pull request, how many of the rest have no such line
 // (`unlined`) and how many name no pull request read that merged before (`unmatched`), and how many other accounts filed;
-// `byPull`, the bugs tied to each pull request, by its number.
-export function bugs(list, comments, merged, owner) {
-  const same = login => String(login ?? "").toLowerCase() === owner.toLowerCase();
+// `byPull`, the bugs tied to each pull request, by its number. A trial needs coverage, including unknowns.
+export function bugs(list, comments, merged, owner, trial = false) {
+  const same = login => typeof login === "string" && login.toLowerCase() === owner.toLowerCase();
   const out = { filed: 0, tied: 0, byKind: Object.fromEntries(KINDS.map(k => [k, 0])), byPull: new Map(), unlined: 0, unmatched: 0, others: 0 };
-  for (const b of list) {
+  const records = [], notes = Map.groupBy(comments.filter(c => same(c.login)), c => String(c.issue));
+  for (const b of trial ? trialBugs(list, notes) : list) {
+    const replies = b.number === null ? [] : notes.get(String(b.number)) ?? [];
     if (!same(b.login)) { out.others++; continue; }
     out.filed++;
-    const named = [{ at: b.at, n: broughtBy(b.body) }, ...comments.filter(c => String(c.issue) === String(b.number) && same(c.login)).map(c => ({ at: c.at, n: broughtBy(c.body) }))]
+    const named = [{ at: b.at, n: broughtBy(b.body) }, ...replies.map(c => ({ at: c.at, n: broughtBy(c.body) }))]
       .filter(x => x.n !== null).sort((a, c) => String(a.at).localeCompare(String(c.at))).at(-1);
+    if (trial) records.push({ at: b.at, pull: named?.n ?? null });
     if (!named) { out.unlined++; continue; }
     const pull = merged.get(named.n);
     if (!pull || !(Date.parse(pull.when) < Date.parse(b.at))) { out.unmatched++; continue; }
     out.tied++; out.byKind[pull.kind]++; out.byPull.set(named.n, (out.byPull.get(named.n) ?? 0) + 1);
   }
+  if (trial) out.byPull = followUp(merged, records);
   return out;
+}
+
+// A missing link can affect any earlier merge, but none on or after that filing.
+export function followUp(merged, records) {
+  const when = new Map([...merged].map(([n, m]) => [n, timeOf(m.when)]));
+  const counts = new Map([...when].map(([n, time]) => [n, time === null ? null : 0]));
+  let lastUnlinked = -Infinity;
+  for (const { pull, at } of records) {
+    const filed = timeOf(at);
+    if (pull === null) lastUnlinked = Math.max(lastUnlinked, filed ?? Infinity);
+    if (!when.has(pull) || counts.get(pull) === null) continue;
+    if (filed === null) counts.set(pull, null);
+    else if (filed > when.get(pull)) counts.set(pull, counts.get(pull) + 1);
+  }
+  for (const [number, time] of when) if (time < lastUnlinked) counts.set(number, null);
+  return counts;
 }
 
 // The part on what was found twice: each rule that stands which two pull requests' findings name, and apart those that
@@ -227,21 +267,57 @@ export function print(repo, since, pulls, t, bug, twice = [], known = null, show
 }
 
 // All merges matter even with --since (foundTwice). Keep the owner notes on bugs and any requested corrections.
-export function commentsOf(repo, all, issues, owner, read = pages, observe) {
+export function commentsOf(repo, all, issues, owner, read = pages, observe, trial = false) {
   const pulls = new Set(all.map(m => m.number)), wanted = new Set([...pulls, ...issues.map(b => b.number)]);
+  const disputed = new Set();
+  const posts = uniqueReviews("issue", disputed), finds = uniqueReviews("pull", disputed);
   const issueComments = read(`repos/${repo}/issues/comments?sort=created&direction=asc`,
     ".[] | {id, issue: (.issue_url | split(\"/\") | last | tonumber), created_at, at: .created_at, updated_at, login: .user.login, user: {login: .user.login, type: .user.type}, body} | @json",
     c => {
       observe?.(c);
-      return (pulls.has(c.issue) && codexs(c)) || (wanted.has(c.issue) && String(c.login ?? "").toLowerCase() === owner.toLowerCase()) ? c : null;
+      const keep = (pulls.has(c.issue) && codexs(c)) || (wanted.has(c.issue) && String(c.login ?? "").toLowerCase() === owner.toLowerCase());
+      return trial && pulls.has(c.issue) ? posts(c, keep) : keep ? c : null;
     });
   const inline = read(`repos/${repo}/pulls/comments?sort=created&direction=asc`,
-    ".[] | {pull: (.pull_request_url | split(\"/\") | last | tonumber), in_reply_to_id, at: .created_at, commit_id, original_commit_id, user: {login: .user.login, type: .user.type}, body} | @json",
-    c => pulls.has(c.pull) && codexFind(c) ? c : null);
-  return { issueComments, inline };
+    ".[] | {id, pull: (.pull_request_url | split(\"/\") | last | tonumber), in_reply_to_id, at: .created_at, commit_id, original_commit_id, user: {login: .user.login, type: .user.type}, body} | @json",
+    c => {
+      if (!pulls.has(c.pull)) return null;
+      const keep = Boolean(codexFind(c));
+      return trial ? finds(c, keep) : keep ? c : null;
+    });
+  if (!disputed.size) return { issueComments, inline };
+  return { issueComments: issueComments.filter(c => !disputed.has(c.issue)), inline: inline.filter(c => !disputed.has(c.pull)) };
 }
 
-const readable = body => typeof body === "string" && body.length <= 65_536;
+// IDs are unique within a channel. Remember a dropped version without retaining its text.
+function uniqueReviews(key, disputed) {
+  const seen = new Map();
+  return (c, keep) => {
+    const row = keep ? c : null;
+    if (keep && (!validId(c.id) || !readable(c.body))) disputed.add(c[key]);
+    if (!seen.has(c.id)) {
+      seen.set(c.id, row);
+      return row;
+    }
+    const previous = seen.get(c.id);
+    if (!isDeepStrictEqual(previous, row)) {
+      if (previous) disputed.add(previous[key]);
+      if (row) disputed.add(row[key]);
+    }
+    return null;
+  };
+}
+
+// Check identity before filtering by author or issue. Outside correction threads remember only the ID.
+function recordNote(c, notes, membership) {
+  if (!validId(c.id)) return !notes;
+  const version = notes ? c : null;
+  if (membership.has(c.id) && !isDeepStrictEqual(membership.get(c.id), version)) return false;
+  membership.set(c.id, version);
+  if (!notes) return true;
+  notes.add(c.id);
+  return recordLogin(c.login) && readable(c.body);
+}
 
 // Share the single comment scan. An unread correction listing must not become a clean history.
 export function reviewThreads(repo, all, issues, owner, withCorrections, read = pages) {
@@ -254,14 +330,10 @@ export function reviewThreads(repo, all, issues, owner, withCorrections, read = 
     } catch { /* Keep the other measures and report correction coverage as unknown. */ }
   }
   // The host's total includes other authors. Check distinct IDs before dropping their comments.
-  const ids = new Map(correctionIssues?.map(i => [i.number, new Map()]));
+  const ids = new Map(correctionIssues?.map(i => [i.number, new Set()])), membership = new Map();
   const threads = commentsOf(repo, all, [...issues, ...correctionIssues ?? []], owner, read, c => {
-    const notes = ids.get(c.issue);
-    if (!notes) return;
-    if (!Number.isSafeInteger(c.id) || c.id <= 0 || !recordLogin(c.login) || !readable(c.body)
-        || notes.has(c.id) && notes.get(c.id) !== c.login) correctionIssues = null;
-    notes.set(c.id, c.login);
-  });
+    if (correctionIssues?.length && !recordNote(c, ids.get(c.issue), membership)) correctionIssues = null;
+  }, withCorrections);
   if (correctionIssues?.some(i => ids.get(i.number).size !== i.comments || !recordLogin(i.user?.login)
       || !Array.isArray(i.labels) || !i.labels.includes("correction") || i.body !== null && !readable(i.body))) correctionIssues = null;
   return { ...threads, correctionIssues };
@@ -282,7 +354,7 @@ export function gather(since, by, fail, withCorrections = false) {
   const owner = by ?? repo.split("/")[0];
   const labelled = pages(`repos/${repo}/issues?state=all&labels=bug`,
     ".[] | {number, at: .created_at, login: .user.login, body, pull: (.pull_request != null)} | @json").filter(b => !b.pull); // (pull requests are taken out after paging, so that a page's length is still GitHub's own)
-  const issues = labelled.filter(b => !since || b.at >= `${since}T00:00:00Z`);
+  const issues = labelled.filter(b => !since || timeOf(b.at) === null || b.at >= `${since}T00:00:00Z`);
   let issueComments, inline, correctionIssues;
   try { ({ issueComments, inline, correctionIssues } = reviewThreads(repo, all, issues, owner, withCorrections)); } catch (e) { return fail(e.message); }
   const threads = Map.groupBy(issueComments, c => c.issue), finds = Map.groupBy(inline, c => c.pull);

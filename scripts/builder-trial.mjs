@@ -25,9 +25,11 @@
 //
 // #2463's arms, which read each pull request as these trials do: cheaper-trial.mjs, beside this file.
 import { DAY, grid, priced, reading, readings } from "./core-cost.mjs";
-import { FIVE, bugs, findingsOf, gather, perPull, reviewEvents } from "./review-record.mjs";
-import { roundsOf } from "./review-rounds.mjs";
+import { FIVE, bugs, findingsOf, followUp, gather, reviewEvents } from "./review-record.mjs";
+import { reviewCounts } from "./review-comments.mjs";
+import { commitOf, roundHeads } from "./review-rounds.mjs";
 import { correctionEvidence } from "./usage-attempts.mjs";
+import { aCommit } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
 import { started } from "./started.mjs";
 import { pages } from "./stand-in-record.mjs";
@@ -47,7 +49,8 @@ export const lines = body => String(body ?? "").replaceAll("\r", "").split("\n")
 // The blocking points of a pull request's reviews (review-record.mjs's perPull, its reviews each counted once: FIVE),
 // null where a review that ran was not read for them, since an unknown is never counted as none; all its findings,
 // blocking and other: review-record.mjs's findingsOf.
-export const blockingOf = reviews => FIVE.some(key => reviews[key].blocked === "unread") ? null : FIVE.reduce((s, key) => s + reviews[key].points, 0);
+export const blockingOf = reviews => !FIVE.some(key => reviews[key].got)
+  || FIVE.some(key => reviews[key].blocked === "unread") ? null : FIVE.reduce((s, key) => s + reviews[key].points, 0);
 
 // The effort a builder's first line names ("on Sonnet at medium"), "low" to "max", or null.
 export const effortOf = body => { const said = [...(lines(body).find(l => l.trim()) ?? "").matchAll(/\bat (low|medium|high|xhigh|max)\b/giu)].map(m => m[1].toLowerCase());
@@ -99,7 +102,7 @@ export function changedOf(numstat) {
 }
 
 export const mean = ns => ns.length ? ns.reduce((s, n) => s + n, 0) / ns.length : null;
-const variance = ns => { const m = mean(ns); return ns.length > 1 ? ns.reduce((s, n) => s + (n - m) ** 2, 0) / (ns.length - 1) : null; };
+const variance = (ns, m) => ns.reduce((s, n) => s + (n - m) ** 2, 0) / (ns.length - 1);
 
 // No positive loss agreed (#2043). Keep #767's approximate two-standard-error band for independent PR means.
 // Its upper end must clear zero strictly. Identical samples (especially no observed rare events) prove no such gain.
@@ -108,8 +111,12 @@ export const METHOD = `Maximum acceptable quality loss: ${MAX_LOSS} per PR. Comp
 
 export function interval(a, b) {
   if (a.length < 2 || b.length < 2 || ![...a, ...b].every(n => Number.isFinite(n) && n >= 0)) return null;
-  const diff = mean(a) - mean(b), width = 2 * Math.sqrt(variance(a) / a.length + variance(b) / b.length);
-  return { diff, low: diff - width, high: diff + width };
+  const first = mean(a), second = mean(b);
+  const diff = first - second, width = 2 * Math.sqrt(variance(a, first) / a.length + variance(b, second) / b.length);
+  // Summation order alone can put an endpoint just across the margin. Treat that uncertainty symmetrically.
+  const roundoff = Number.EPSILON * (a.length + b.length) * Math.max(first, second, width);
+  const endpoint = n => Math.abs(n) <= roundoff ? 0 : n;
+  return { diff, low: endpoint(diff - width), high: endpoint(diff + width) };
 }
 
 const harm = diff => `worse, by ${diff.toFixed(2)} a pull request`;
@@ -153,7 +160,7 @@ export function print(repo, since, pulls, mode = "model") {
       return [`${kind}, ${group}`, String(ps.length), ...MEASURES.map(([key]) => { const v = values(ps, key); return v.length ? `${fmt(mean(v))} (${v.length})` : "-"; })]; }))]));
   out.push("", `Historical criterion of #767. ${first} against ${second}, kind by kind: a measure is worse where ${first}'s mean is above ${second}'s by more than twice the standard error of the difference.`);
   for (const kind of KINDS) out.push(`- ${kind}: ${DECIDE.map(key => `${MEASURES.find(([k]) => k === key)[1]} ${historical(values(of(kind, first), key), values(of(kind, second), key))}`).join("; ")}`);
-  out.push("“No worse within noise” only meant harm was not detected. Linked corrections reflect the current reading. An unlinked correction leaves counts for earlier merges unknown. PR shares leave end-to-end cost unknown, so a new recommendation is inconclusive (#2043).", METHOD);
+  out.push("“No worse within noise” only meant harm was not detected. Linked corrections reflect the current reading. Unlinked bugs and corrections leave their counts unknown for earlier merges. PR shares leave end-to-end cost unknown, so a new recommendation is inconclusive (#2043).", METHOD);
   for (const kind of KINDS) {
     const a = of(kind, first), b = of(kind, second);
     out.push(`- Current test, ${kind}: ${[...DECIDE, "corrections"].map(key => `${key} ${compare(a, b, key)}`).join("; ")}`);
@@ -175,9 +182,33 @@ function options(args, fail) {
 // (perPull's) and what it took (priced's, or null), its findings, blocking ones, rounds, bugs tied to it, and cost.
 export const changedAt = m => changedOf(gitExec(["diff", "--numstat", "--no-renames", `${m.sha}^1`, m.sha], { encoding: "utf8" }));
 export function measuresOf(m, read) {
-  const reviews = perPull(...read.of(m)), commits = read.commitsOf(m.number), cost = read.took.get(m.number) ?? null;
-  return { reviews, cost, findings: findingsOf(reviews), blocking: blockingOf(reviews), rounds: commits ? roundsOf(reviewEvents(...read.of(m)), commits).rounds : null,
-    bugs: read.tied.get(m.number) ?? 0, corrections: read.corrections?.get(m.number) ?? null, answers: cost?.answers ?? null, out: cost?.out ?? null, into: cost?.into ?? null };
+  const given = read.of(m), { reviews, incomplete } = reviewCounts(...given), cost = read.took.get(m.number) ?? null;
+  const blocking = incomplete ? null : blockingOf(reviews), findings = blocking === null ? null : findingsOf(reviews);
+  const rounds = measuredRounds(reviewEvents(...given), read.commitsOf(m.number), read.heads?.get(m.number));
+  return { reviews, cost, findings, blocking, rounds,
+    bugs: read.tied.has(m.number) ? read.tied.get(m.number) : 0, corrections: read.corrections?.get(m.number) ?? null, answers: cost?.answers ?? null, out: cost?.out ?? null, into: cost?.into ?? null };
+}
+
+// GitHub may cut a list at 250 commits. Check for a single history leading to the independently listed head.
+function completeHistory(commits, tip) {
+  if (!Array.isArray(commits) || !commits.length || commits.length >= 250 || commits.at(-1)?.sha !== tip) return false;
+  const ancestors = new Set([tip]);
+  for (const c of commits.toReversed()) {
+    if (!aCommit(c?.sha) || !ancestors.delete(c.sha) || timeOf(c.at) === null || !Array.isArray(c.parents) || !c.parents.length) return false;
+    for (const p of c.parents) {
+      if (!aCommit(p?.sha)) return false;
+      ancestors.add(p.sha);
+    }
+  }
+  return new Set(commits.map(c => c.sha)).size === commits.length;
+}
+
+// An omitted named head must not fall back to another commit by date.
+function measuredRounds(events, commits, tip) {
+  if (!events.length || !completeHistory(commits, tip)) return null;
+  if (events.some(e => e.sha != null ? !commitOf(commits, e.sha) : timeOf(e.at) === null)) return null;
+  const heads = roundHeads(events, commits);
+  return heads.flatMap(h => h.events).length === events.length ? heads.length : null;
 }
 
 // One merged pull request `m` as the trial reads it, or null where it is of neither kind.
@@ -192,34 +223,24 @@ function trialRow(m, mode, read) {
 // An unread or disputed thread could belong to either group. No attribution is safer than a false zero.
 export function correctionCounts({ merged, correctionIssues, issueComments, owner }) {
   if (!correctionIssues) return null;
-  const { records, invalidOrConflicting } = correctionEvidence(correctionIssues, issueComments, owner);
-  if (invalidOrConflicting) return null;
-  const when = new Map(merged.map(m => [m.number, timeOf(m.when)]));
-  const counts = new Map(merged.map(m => [m.number, when.get(m.number) === null ? null : 0]));
-  // The issue itself counts even without a kind. Only notes need a kind (outcomes.mjs).
-  let lastUnlinked = -Infinity;
-  for (const { pull, at } of records) {
-    const filed = timeOf(at);
-    if (pull === null) lastUnlinked = Math.max(lastUnlinked, filed ?? Infinity);
-    if (!when.has(pull) || counts.get(pull) === null) continue;
-    if (filed === null) counts.set(pull, null);
-    else if (filed > when.get(pull)) counts.set(pull, counts.get(pull) + 1);
-  }
-  // A missing link can affect any earlier merge, but none on or after that filing.
-  for (const [number, time] of when) if (time < lastUnlinked) counts.set(number, null);
-  return counts;
+  // A note may inherit an issue link only when the owner supplied that link.
+  const issues = correctionIssues.map(i => i.user?.login?.toLowerCase() === owner.toLowerCase() ? i : { ...i, body: null });
+  const { records, invalidOrConflicting } = correctionEvidence(issues, issueComments, owner);
+  return invalidOrConflicting ? null : followUp(new Map(merged.map(m => [m.number, m])), records);
 }
 
 // What a trial reads of every merged pull request from --since on: gather's answer, the descriptions, what each took
 // (core-cost.mjs's priced), and the bugs labelled and those tied to each.
 export function readAll(since, by, fail) {
   const g = gather(since, by, fail, true);
-  const rows = pages(`repos/${g.repo}/pulls?state=all&sort=created&direction=desc`, ".[] | [.number, (.head.repo.full_name // \"\"), (.body // \"\")] | @json");
+  const rows = pages(`repos/${g.repo}/pulls?state=all&sort=created&direction=desc`, ".[] | [.number, (.head.repo.full_name // \"\"), (.body // \"\"), .head.sha] | @json");
   const bodies = new Map(), pulls = readings(rows, g.repo, Math.min(...g.merged.map(m => m.number)));
+  const heads = new Map();
+  for (const [number, , , head] of rows) heads.set(number, heads.has(number) && heads.get(number) !== head ? null : head);
   const corrections = correctionCounts(g);
   if (!corrections) console.warn("Linked corrections unknown. Check the correction listing and comment history for missing or conflicting records.");
-  return { ...g, bodies, corrections, took: priced(pulls, undefined, bodies),
-    bugSet: new Set(g.labelled.map(b => b.number)), tied: bugs(g.issues, g.issueComments, new Map(g.merged.map(m => [m.number, m])), g.owner).byPull };
+  return { ...g, bodies, heads, corrections, took: priced(pulls, undefined, bodies),
+    bugSet: new Set(g.labelled.map(b => b.number)), tied: bugs(g.issues, g.issueComments, new Map(g.merged.map(m => [m.number, m])), g.owner, true).byPull };
 }
 
 // gather keeps git log's newest-first order, even for several merges on the same day.

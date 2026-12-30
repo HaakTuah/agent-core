@@ -323,9 +323,19 @@ const readTrial = (issues, comments, include = true) => {
 const withNotes = { ...correction, comments: 2 };
 const sample = readTrial([withNotes, { ...withNotes }, { ...correction, number: 32, pull_request: {} },
   { ...correction, number: 33, created_at: trialMerges[0].when }, { ...correction, number: 34, user: { login: "outside" } }],
-  [note, { ...note }, { ...note, id: 32, login: "outside" }, { ...note, issue: 38 }, { ...note, issue: 40 }]);
+  [note, { ...note }, { ...note, id: 32, login: "outside" }, { ...note, issue: 38, id: 33 }, { ...note, issue: 40, id: 34 }]);
 ok(same(sample.observed, [2, 0]) && sample.issueComments.length === 3 && sample.calls.length === 3,
   "one comment scan counts distinct post-merge owner corrections, ignoring PRs, other threads, other accounts and repeated pages");
+for (const issue of [38, 40]) for (const login of [OWNER, "outside"]) {
+  const other = { ...note, issue, login };
+  for (const rows of [[note, other], [other, note]]) {
+    const result = readTrial([{ ...correction, comments: 1 }], rows);
+    ok(same(result.observed, [null, null]) && result.calls.length === 3,
+      `a disputed correction stays unknown when a ${login === OWNER ? "matching" : "different"} author on ${issue === 38 ? "an ignored issue" : "a bug"} appears ${rows[0] === note ? "last" : "first"}`);
+  }
+}
+ok(same(readTrial([{ ...correction, comments: 1 }], [note, { ...note, id: 41, issue: 38 }, { ...note, id: 41, issue: 40 }]).observed, [2, 0]),
+  "an ID dispute outside correction threads leaves their counts intact");
 ok(same(readTrial([{ ...correction, comments: 1 }], [note, { ...note, body: "different" }]).observed, [null, null])
   && same(readTrial(null, []).observed, [null, null]) && same(readTrial([], []).observed, [0, 0]),
   "a failed correction listing or disputed note is unknown, a read empty listing is empty");
