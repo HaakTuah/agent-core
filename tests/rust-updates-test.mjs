@@ -173,19 +173,36 @@ assert.match(check("core/scripts/fresh.mjs"), /dependabot.yml: .*unavailable.*Me
 git(dir, "sparse-checkout", "disable");
 assert.doesNotMatch(converge(), /Rust updates incomplete/u);
 assert.equal(read(bot), initial);
-// Git still lists the member without a special flag. Unlike a real deletion,
-// a dangling link at its path must count as an unreadable manifest.
+// Git for Windows can walk a junction as a directory (#2041). Keep the search
+// for untracked files out of this one-member folder while the link dangles.
+// Git must still list the tracked manifest without a special flag (#3471).
+write("crates/.gitignore", "/lib/\n");
 const atMember = path.join(dir, member);
 fs.unlinkSync(atMember);
 fs.symlinkSync(path.join(dir, "absent"), atMember, "junction");
 assert.ok(!fs.existsSync(atMember));
+assert.equal(git(dir, "ls-files", "-v", "--", member), "H " + member);
 const firstScan = rustFiles(dir, setupFiles(dir).paths);
+assert.ok(firstScan.inputs.has(member));
+assert.ok(!firstScan.cargo.has("/crates/lib"));
 assert.ok(firstScan.gaps.size);
-assert.deepEqual(kind(project(dir)).o.rust.gaps, firstScan.gaps);
+const dangling = project(dir);
+assert.ok(dangling.skipped.includes(member));
+assert.deepEqual(kind(dangling).o.rust.gaps, firstScan.gaps);
 assert.match(converge(), /Rust updates incomplete/u);
 assert.equal(read(bot), initial);
+// A Git diagnostic must instead stop the write before Rust discovery.
+env.GIT_TRACE = "private-warning";
+const warned = run(dir, "core/scripts/converge.mjs", "--write");
+delete env.GIT_TRACE;
+assert.equal(warned.status, 1);
+assert.match(warned.out, /git ls-files may have returned an incomplete project file list/u);
+assert.doesNotMatch(warned.out, /private-warning|Rust updates incomplete/u);
+assert.equal(read(bot), initial);
 fs.unlinkSync(atMember);
+fs.unlinkSync(path.join(dir, "crates/.gitignore"));
 write(member, originalMember);
+assert.deepEqual(kind(project(dir)).o.rust.cargo, held.rust.cargo);
 git(dir, "update-index", "--assume-unchanged", member);
 fs.unlinkSync(path.join(dir, member));
 assert.match(converge(), /Rust updates incomplete/u);
