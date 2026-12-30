@@ -49,7 +49,7 @@ export function settingsDiffer(held, rendered) {
   try {
     const previous = policy(held), expected = policy(rendered);
     if (!previous || !expected) return false;
-    const settings = ({ directory, directories, ...rest }) => rest;
+    const settings = ({ directory: _directory, directories: _directories, ...rest }) => rest;
     return expected.some(update => {
       const old = previous.find(u => u["package-ecosystem"] === update["package-ecosystem"]);
       return old && !isDeepStrictEqual(settings(old), settings(update));
