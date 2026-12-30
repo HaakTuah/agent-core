@@ -386,10 +386,14 @@ function baseTargets(root, base, priv) {
   const listed = gitExec(["ls-tree", "-r", "-z", "--name-only", "--end-of-options", base], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
   const place = placeAt(base), read = readAt(base, place, { bound: READ_MOST });
   const copyPath = readCore(readAt(base, place, { bound: MIB })(MANIFEST)).path ?? DEFAULT;
-  const p = { ...project(root, { listed, read }), copyPath, regular: file => place(file) === file };
+  const p = { ...project(root, { listed, read }), copyPath, regular: place.regular };
   const k = kind(p, { private: priv }), render = workflowPaths(p);
+  // Every listed name protects a current request from removal. Inheriting
+  // earlier settings requires a regular file, even beyond the scan limit.
+  const rust = k.o.rust;
+  const inputs = rust && { has: file => rust.inputs.has(file) && place.regular(file) };
   return new Map(fresh(p, undefined, { kitOnly: true, k }).filter(([to]) => usesProject(to))
-    .map(([to, text, defer]) => [to, { text: render(to, text), defer, inputs: k.o.rust?.inputs }]));
+    .map(([to, text, defer]) => [to, { text: render(to, text), defer, inputs }]));
 }
 
 // The file `to` as the base holds it, or null where it holds none.

@@ -497,6 +497,23 @@ for (const count of [255, 256]) {
     fs.unlinkSync(path.join(repo, "many/a/Cargo.toml"));
     save(bot, withPin.replace('"/many/a",', ""));
     recovered("keep toolchain labels across the cutoff and a pin rename");
+
+    // The same unprobed name and request, once as a link and once as a
+    // regular executable file. Only the latter had a pin to update.
+    const toml = pinFile + ".toml";
+    const redirected = withPin.replace('labels: ["pins"]', 'target-branch: "other"');
+    const pinBlob = git(repo, "rev-parse", "HEAD:" + toml);
+    crate("many/a");
+    save(bot, redirected);
+    git(repo, "add", bot, "many/a/Cargo.toml");
+    for (const mode of ["120000", "100755"]) {
+      git(repo, "update-index", "--cacheinfo", mode + "," + pinBlob + "," + toml);
+      git(repo, "commit", "-qm", "unprobed toolchain with mode " + mode);
+    }
+    fs.unlinkSync(path.join(repo, "many/a/Cargo.toml"));
+    save(bot, redirected.replace('"/many/a",', ""));
+    recovered("an executable pin beyond the cutoff can keep its earlier request");
+    refused("HEAD~2");
   }
 }
 fs.rmSync(path.join(repo, "many"), { recursive: true });
@@ -576,6 +593,31 @@ git(repo, "add", bot);
 git(repo, "update-index", "--cacheinfo", "100644," + git(repo, "hash-object", "-w", "Cargo.toml") + ",Cargo.toml");
 git(repo, "commit", "-qm", "replace link with ordinary manifest and change schedule");
 refused("HEAD^");
+
+// A prelisted request for another branch does not cover the first real
+// input. Nor can that request establish old drift for a new schedule.
+for (const [ecosystem, file] of [["cargo", "Cargo.toml"], ["rust-toolchain", "rust-toolchain"]]) {
+  const header = 'package-ecosystem: "' + ecosystem + '"';
+  const redirected = activated.replace(header, header + '\n    target-branch: "other"');
+  const ordinary = git(repo, "rev-parse", "HEAD:" + file);
+  save(bot, redirected);
+  git(repo, "add", bot);
+  git(repo, "update-index", "--cacheinfo", "120000," + blob + "," + file);
+  git(repo, "commit", "-qm", "prelist another branch for a link at " + file);
+  save(bot, redirected + "# retained\n");
+  git(repo, "add", bot);
+  git(repo, "update-index", "--cacheinfo", "100644," + ordinary + "," + file);
+  git(repo, "commit", "-qm", "replace the link and keep only the other branch");
+  refused("HEAD^");
+  save(bot, activated.replaceAll('day: "monday"', 'day: "tuesday"'));
+  commit("restore default requests but introduce a new schedule");
+  refused("HEAD~2");
+  save(bot, activated);
+  commit("restore the kit for " + file);
+  const restored = compare("HEAD~3");
+  assert.equal(restored.status, 0, restored.out);
+  assert.doesNotMatch(restored.out, /reported, not failed/u);
+}
 
 fs.mkdirSync(path.join(repo, "extra crate"));
 save("extra crate/Cargo.toml", "[workspace]\n");
