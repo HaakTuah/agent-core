@@ -277,10 +277,12 @@ const timed = (n, attempt, start, end, conclusion = "success") => {
     created_at: stamp(attempt === 1 ? 0 : 20), steps: [{ ...interval, name: "B" }] };
 };
 const copy = timed(3, 2, 0, 10);
-const measured = later => runsRead({ repo: "a/b", from: "2026-01-01", to: "2026-01-04", known: new Set([id("B")]), requireTotals: true,
+const strictRun = (jobs, run_attempt = 2) => runsRead({ repo: "a/b", from: "2026-01-01", to: "2026-01-04", known: new Set([id("B")]), requireTotals: true,
   gh: route => JSON.stringify(route.includes("/jobs?")
-    ? { total_count: 4, jobs: [later, timed(1, 1, 0, 10), timed(2, 1, 0, 4, "failure"), timed(4, 2, 20, 26)] }
-    : { total_count: 1, workflow_runs: [{ ...runs[0], run_attempt: 2, conclusion: "success" }] }) });
+    ? { total_count: jobs.length, jobs }
+    : { total_count: 1, workflow_runs: [{ ...runs[0], run_attempt, conclusion: "success" }] }) });
+const original = timed(1, 1, 0, 10), failed = timed(2, 1, 0, 4, "failure"), recovered = timed(4, 2, 20, 26);
+const measured = later => strictRun([later, original, failed, recovered]);
 const counted = measured(copy);
 ok(counted.fired[id("B")] === 1 && counted.ran[id("B")].seconds.join() === "10,4,6",
   "only the copied success is left out, even before its original");
@@ -290,4 +292,49 @@ for (const changed of [{ created_at: null }, { steps: [{ ...copy.steps[0], name:
   try { measured({ ...copy, ...changed }); } catch (e) { error = e; }
   ok(/retry.*--record/iu.test(error?.message), "no recording a doubtful retry as distinct work");
 }
+function refused(rows, reason) {
+  let error;
+  try { strictRun(rows); } catch (e) { error = e; }
+  ok(/--record/u.test(error?.message) && !error.message.includes("private step"), reason);
+}
+for (const field of ["started_at", "completed_at", "status"]) {
+  const changed = { ...copy, [field]: field === "status" ? undefined : null };
+  refused([changed, original, failed, recovered], `a copy without ${field} cannot raise the median`);
+  refused([copy, { ...original, [field]: undefined }, failed, recovered], `no original without ${field}`);
+}
+const withFailure = job => ({ ...job, steps: [{ ...job.steps[0], conclusion: "failure" }] });
+const repeatedFailure = [withFailure(original), withFailure(copy), failed, recovered];
+ok(strictRun(repeatedFailure).fired[id("B")] === 2, "a carried failure inside a successful job counts once");
+refused([withFailure(original), withFailure({ ...copy, started_at: null }), failed, recovered], "no uncertain extra fire");
+refused([{ ...original, started_at: null }, { ...copy, created_at: undefined }], "two missing times cannot hide a duplicate");
+refused([{ ...original, steps: undefined }, copy], "a later result alone cannot be dropped as a known step");
+refused([original, { ...copy, steps: recovered.steps }], "steps outside the matching interval cannot confirm a copy");
+refused([original, { ...copy, steps: [{ ...copy.steps[0], name: "private step" }] }], "refusals keep step text private");
+const elsewhere = job => ({ ...job, head_sha: "d".repeat(40) });
+refused([original, copy, failed, recovered].map(elsewhere), "agreement among jobs cannot override a known run head");
+refused([original, copy, elsewhere(failed), recovered], "an unrelated failure cannot be assigned to this revision");
+refused([failed, elsewhere(recovered)], "a real retry also needs a consistent run head");
+const parallel = { ...original, id: 5, steps: [{ ...original.steps[0], name: "C" }] }, extra = { ...copy, id: 6 };
+refused([original, copy, extra], "an original cannot account for two later IDs in one attempt");
+refused([original, parallel, copy, extra], "the spare parallel original must match");
+ok(strictRun([parallel, original, copy, failed, recovered]).ran[id("B")].seconds.join() === "10,4,6",
+  "a matching candidate among parallel originals suffices");
+ok(strictRun([parallel, original, copy, { ...extra, steps: parallel.steps }]).ran[id("B")].seconds.join() === "10",
+  "two different parallel copies match their own originals");
+ok(strictRun([original, copy, { ...extra, run_attempt: 3 }], 3).ran[id("B")].seconds.join() === "10",
+  "a later attempt may carry the original again");
+ok(strictRun([{ ...original, steps: undefined }, { ...copy, steps: undefined }, failed, recovered]).ran[id("B")].seconds.join() === "4,6",
+  "omitting both optional lists does not affect the measured checks");
+ok(strictRun([original, { ...copy, steps: undefined }]).ran[id("B")].seconds.join() === "10",
+  "the original sample remains when a later list is omitted");
+ok(strictRun([failed, { ...recovered, head_sha: undefined }]).ran[id("B")].seconds.join() === "4,6",
+  "absence of a job head alone is no contradiction");
+const stepOnly = ({ id, run_id, run_attempt, steps }) => ({ id, run_id, run_attempt, steps });
+ok(strictRun([failed, recovered].map(stepOnly)).ran[id("B")].seconds.join() === "4,6",
+  "older step-only rows keep independent executions");
+refused([original, stepOnly(copy)], "a matching timed step with no enclosing metadata cannot be counted again");
+refused([stepOnly(original), { ...copy, created_at: undefined }], "a missing earlier job interval does not prove a rerun");
+refused([original, copy].map(stepOnly), "repeated identical timed steps in different attempts still need proof");
+ok(strictRun([original, parallel, recovered].map(stepOnly)).ran[id("B")].seconds.join() === "10,6",
+  "parallel step-only rows remain valid");
 done("a pruning's step names");

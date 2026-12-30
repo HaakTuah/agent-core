@@ -8,6 +8,7 @@
 //   node scripts/ci-observations.mjs <owner/repo> <pr> < jobs.json
 //   node scripts/ci-observations.mjs <owner/repo> <pr> --runs <run-id> [<run-id> ...]
 //   node scripts/ci-observations.mjs <owner/repo> <pr> --pr
+import { createHash } from "node:crypto";
 import { ghCall } from "./gh-pages.mjs";
 import { aBranch, aCommit, aRepository, parseBounded } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
@@ -40,6 +41,38 @@ function runOf(rows) {
   return ids.size === 1 ? [...ids][0] : null;
 }
 
+function completedStep(step) {
+  return typeof step?.name === "string" && (step.number === undefined || positive(step.number))
+    && (step.status === undefined || step.status === "completed") && conclusions.has(step.conclusion);
+}
+
+// Compare just step identity and results. Hash once per supplied list so parallel candidates
+// never have to scan each other's text. An absent list is optional, an invalid one proves nothing.
+function stepKey(steps, start = -Infinity, end = Infinity) {
+  if (!Array.isArray(steps)) return null;
+  const key = createHash("sha256");
+  for (const step of steps) {
+    if (!completedStep(step)) return null;
+    const { started_at, completed_at } = step.conclusion === "skipped" ? {} : step;
+    const a = timeOf(started_at), b = timeOf(completed_at);
+    if (started_at != null && (a === null || a < start || a > end)
+      || completed_at != null && (b === null || b < (a ?? start) || b > end)) return null;
+    key.update(JSON.stringify([step.name.length, step.number, step.conclusion, a, b])).update(step.name, "utf16le");
+  }
+  return key.digest("hex");
+}
+
+function observeSteps(record, job) {
+  const [, , conclusion, start, end] = record.facts;
+  if (conclusion !== "success" || job.steps === undefined) return;
+  const key = stepKey(job.steps, start, end);
+  if (record.steps === undefined) record.steps = key;
+  else if (record.steps !== key) {
+    record.steps = null;
+    record.ambiguous = true;
+  }
+}
+
 function readJobs(rows, id, run, jobs) {
   let duplicate = false;
   for (const job of rows) {
@@ -58,6 +91,7 @@ function readJobs(rows, id, run, jobs) {
     if (!jobs.has(job.id)) jobs.set(job.id, { facts, conflicting: false });
     const record = jobs.get(job.id);
     if (facts.some((v, i) => v !== record.facts[i])) record.conflicting = true;
+    else observeSteps(record, job);
     if (!run.attempts.has(job.run_attempt)) run.attempts.set(job.run_attempt, new Map());
     run.attempts.get(job.run_attempt).set(job.id, record);
     duplicate ||= run.jobs.has(job.id);
@@ -66,34 +100,85 @@ function readJobs(rows, id, run, jobs) {
   return duplicate;
 }
 
+function timedSuccess({ conflicting, facts: [, , conclusion, start, end] }) {
+  return !conflicting && conclusion === "success" && start !== null && end !== null && end >= start;
+}
+
 // A new job ID can carry an old success (#3474). Require an earlier execution on this head
 // and completion before the new ID was created. A matching interval alone proves nothing.
 function markRetries(run) {
   const earlier = new Map();
   for (const [attempt, records] of ordered(run.attempts)) {
-    for (const [id, record] of records) {
-      const [, , conclusion, start, end, created, head] = record.facts;
-      if (record.conflicting || conclusion !== "success" || start === null || end === null || end < start) continue;
+    const candidates = new Map();
+    for (const record of records.values()) {
+      if (!timedSuccess(record)) continue;
+      record.timedSuccess = true;
+      const [, , , start, end, created, head] = record.facts;
       const key = `${start}/${end}`, prior = earlier.get(key);
       if (prior?.attempt < attempt || created !== null && created > start) {
-        record.originals = originals(prior, record.facts, run);
-        record.ambiguous = !record.originals;
+        record.ambiguous = true;
+        if (canMatch(prior, record, run)) {
+          if (!candidates.has(prior)) candidates.set(prior, []);
+          candidates.get(prior).push(record);
+        }
       } else {
-        if (!prior) earlier.set(key, { attempt, ids: [] });
-        if (head) earlier.get(key).ids.push(id);
+        if (!prior) earlier.set(key, { attempt, count: 0, steps: new Map() });
+        if (head && record.steps !== null) remember(earlier.get(key), record.steps);
       }
     }
+    for (const [prior, copies] of candidates) matchCopies(prior, copies);
   }
 }
 
-function originals(prior, [, attempt, , , end, created, head], run) {
-  if (created !== null && created > end && head && run.heads.size === 1 && prior?.attempt < attempt && prior.ids.length)
-    return prior.ids;
+function remember(prior, key) {
+  prior.count++;
+  prior.steps.set(key, (prior.steps.get(key) ?? 0) + 1);
 }
 
-// The step reader needs all parallel candidates to verify the step results themselves.
+function canMatch(prior, { facts: [, attempt, , , end, created, head], steps }, run) {
+  return created !== null && created > end && head && run.heads.size === 1 && prior?.attempt < attempt && steps !== null;
+}
+
+// An original can be carried once per attempt. Match supplied evidence first, then allow
+// omitted lists to fill the remaining places. No page order can pick a winner.
+function matchCopies(prior, copies) {
+  if (copies.length > prior.count) return;
+  let missing = 0;
+  const claims = new Map();
+  for (const { steps } of copies) {
+    if (steps === undefined) continue;
+    const count = (claims.get(steps) ?? 0) + 1;
+    claims.set(steps, count);
+    if (count > (prior.steps.get(steps) ?? 0)) missing++;
+  }
+  const omitted = prior.steps.get(undefined) ?? 0;
+  if (missing > omitted) return;
+  for (const record of copies) {
+    record.ambiguous = false;
+    record.copied = true;
+    record.unverifiedSteps = (claims.get(record.steps) ?? 0) > (prior.steps.get(record.steps) ?? 0);
+  }
+  // An omitted list can stand for only one set of results, even on later attempts.
+  if (missing) {
+    prior.steps.set(undefined, omitted - missing);
+    for (const [key, count] of claims) prior.steps.set(key, Math.max(count, prior.steps.get(key) ?? 0));
+  }
+}
+
+// A step reader cannot discard results it only saw on a later ID.
 export function retryIntervals(rows) {
-  return readPages([{ page: { jobs: rows } }], []).jobs;
+  const { jobs } = readPages([{ page: { jobs: rows } }], []);
+  // Older samples may have only step results. An identical timed list across attempts
+  // needs an enclosing interval to tell a new execution from a carried one.
+  const unplaced = rows.filter(job => jobs.has(job?.id) && job.conclusion === undefined
+    && Array.isArray(job.steps) && job.steps.some(s => s?.conclusion !== "skipped" && s?.started_at && s.completed_at));
+  if (!unplaced.length) return jobs;
+  for (const job of unplaced) jobs.get(job.id).steps = stepKey(job.steps);
+  for (const [key, group] of Map.groupBy(jobs.values(), record => record.steps)) {
+    if (!key || group.every(record => record.facts[1] === group[0].facts[1])) continue;
+    for (const record of group) if (!record.timedSuccess) record.ambiguous = true;
+  }
+  return jobs;
 }
 
 function readPages(pages, selection) {
@@ -121,13 +206,13 @@ function totalsOf(jobs) {
   const conclusions = new Map();
   let timedJobs = 0, skippedJobs = 0, untimedJobs = 0, conflictingJobs = 0;
   let first = Infinity, last = -Infinity, duration = 0n, copied = 0n, copiedJobs = 0, ambiguousJobs = 0;
-  for (const { facts: [, , conclusion, start, end], conflicting, originals, ambiguous } of jobs.values()) {
+  for (const { facts: [, , conclusion, start, end], conflicting, copied: carried, ambiguous } of jobs.values()) {
     if (conflicting) {
       conflictingJobs++;
       continue;
     }
     if (conclusion) conclusions.set(conclusion, (conclusions.get(conclusion) ?? 0) + 1);
-    if (originals) {
+    if (carried) {
       copiedJobs++;
       copied += BigInt(end - start);
     } else if (conclusion === "skipped") skippedJobs++;

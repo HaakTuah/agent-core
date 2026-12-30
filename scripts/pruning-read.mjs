@@ -12,6 +12,7 @@ import { DIRECT } from "./pruning-record.mjs";
 import { ROOT } from "./rules.mjs";
 import { checkRun, jobsOf, runsOf } from "./pruning-pages.mjs";
 import { retryIntervals } from "./ci-observations.mjs";
+import { aCommit } from "./guards.mjs";
 import { dayOf, shallowGap } from "./shallow.mjs";
 import { readOwn } from "./own-read.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -225,17 +226,24 @@ function requireFinal(run, row, what) {
   if (active(row) || !row.conclusion) throw new Error(`run ${run.id} has no final ${what} result. Retry --record once the run and its jobs finish`);
 }
 
+function checkJob(run, job) {
+  if (aCommit(run.head_sha) && job.head_sha != null && run.head_sha !== job.head_sha)
+    throw new Error(`run ${run.id} has conflicting job revisions. Check the run head before --record`);
+  // With no job metadata, only a finished run with final step results supplies evidence.
+  if (!job.steps?.length || ["status", "conclusion", "created_at", "started_at", "completed_at"].some(key => key in job))
+    requireFinal(run, job, "job");
+}
+
 function stepsIn(run, gh, repo, requireTotals, jobIds) {
   const jobs = jobsOf(repo, run, gh, requireTotals, jobIds);
-  const intervals = retryIntervals(jobs), byId = new Map(jobs.map(job => [job.id, job]));
+  const intervals = retryIntervals(jobs);
   return jobs.flatMap(job => {
-    // With no job metadata, only a finished run with final step results supplies evidence.
-    if ("status" in job || "conclusion" in job || "completed_at" in job || !job.steps?.length) requireFinal(run, job, "job");
+    checkJob(run, job);
     const interval = intervals.get(job.id);
-    if (interval?.originals?.some(id => isDeepStrictEqual(job.steps, byId.get(id).steps))) return [];
-    if (interval?.originals || interval?.ambiguous)
+    const incomplete = run.run_attempt > 1 && job.conclusion === "success" && interval && !interval.timedSuccess;
+    if (interval?.ambiguous || job.steps?.length && (incomplete || interval?.unverifiedSteps))
       throw new Error(`run ${run.id} has uncertain retry intervals. Check job creation times and step results before --record`);
-    return job.steps ?? [];
+    return interval?.copied ? [] : job.steps ?? [];
   });
 }
 

@@ -86,6 +86,59 @@ assert.equal(retry({ started_at: at(20), completed_at: at(30) }).observedJobSeco
 assert.equal(read(page([build, { ...build, id: 5 }, carried])).observedJobSeconds, 20, "parallel jobs survive");
 assert.equal(read([page([build]), page([{ ...build, run_id: 124, id: 5 }])]).observedJobSeconds, 20);
 
+// The times can match even when the earlier execution the steps describe is missing.
+const step = { name: "private step", status: "completed", conclusion: "success", started_at: at(0), completed_at: at(10) };
+const original = { ...build, steps: [step] }, copy = { ...carried, steps: [step] };
+const parallel = { ...original, id: 5, steps: [{ ...step, name: "another step" }] };
+const compare = (...jobs) => read(page([checked, retried, ...jobs]));
+const different = { ...copy, steps: parallel.steps };
+const uncertainTime = result => [result, result.runs[0], result.runs[0].attempts[1]]
+  .map(r => [r.snapshotCoverage, r.observedRowSeconds, r.observedJobSeconds, r.ambiguousJobs]);
+for (const steps of [parallel.steps, [], [{ ...step, conclusion: "failure" }], [{ ...step, completed_at: at(9) }],
+  [{ ...step, started_at: at(20), completed_at: at(26) }], "<tag>", "../x", 42, [null], [{ ...step, number: -1 }]]) {
+  const result = compare(original, { ...copy, steps });
+  assert.deepEqual(uncertainTime(result), [["partial", 30, null, 1], ["partial", 30, null, 1], ["partial", 16, null, 1]]);
+  assert.equal(result.copiedJobs, 0);
+  assert.ok(!JSON.stringify(result).includes("private step"));
+}
+assert.deepEqual(compare(original, copy), once);
+assert.deepEqual(compare(original, carried), once, "an export may omit the later step list");
+assert.deepEqual(compare(build, copy), once, "an export may omit the first step list");
+assert.deepEqual(compare(original, { ...copy, steps: [{ ...step, extra: 1 }] }), once, "irrelevant fields do not identify work");
+const placeholder = { ...step, conclusion: "skipped", completed_at: at(-1) };
+assert.deepEqual(compare({ ...original, steps: [step, placeholder] }, { ...copy, steps: [step, placeholder] }), once,
+  "a skipped step need not have usable times");
+const outside = [{ ...step, started_at: at(20), completed_at: at(26) }];
+assert.equal(compare({ ...original, steps: outside }, { ...copy, steps: outside }).observedJobSeconds, null,
+  "even identical step times cannot fall outside their successful job");
+assert.equal(compare(original, parallel, copy).observedJobSeconds, 30, "one of two earlier executions agrees");
+assert.equal(compare(copy, parallel, original).observedJobSeconds, 30, "the other original can come first");
+const second = { ...copy, id: 6 };
+assert.equal(compare(original, copy, second).observedJobSeconds, null, "one original cannot supply two copies");
+assert.equal(compare(original, parallel, copy, second).observedJobSeconds, null, "the unused parallel does not agree");
+assert.equal(compare(original, parallel, different, second).observedJobSeconds, 30, "two originals can supply two copies");
+assert.equal(compare(original, { ...original, id: 5 }, copy, second).observedJobSeconds, 30);
+assert.equal(compare(original, copy, { ...second, run_attempt: 3 }).observedJobSeconds, 20);
+const third = { ...copy, id: 7, run_attempt: 3 };
+assert.equal(compare(build, copy, third).observedJobSeconds, 20, "later step lists agree on an omitted original");
+assert.deepEqual(compare(build, copy, { ...third, steps: parallel.steps }).runs[0].attempts.map(r => r.observedJobSeconds),
+  [14, 6, null], "one omitted list cannot describe two conflicting executions");
+assert.equal(compare(build, { ...build, id: 5 }, copy, { ...third, steps: parallel.steps }).observedJobSeconds, 30,
+  "separate originals can have different steps");
+assert.deepEqual(compare(original, copy, second, third).runs[0].attempts.map(r => r.observedJobSeconds), [14, null, 0]);
+assert.deepEqual(compare(original, copy, third, { ...third, id: 8 }).runs[0].attempts.map(r => r.observedJobSeconds),
+  [14, 6, null], "an earlier copy cannot become a second original");
+assert.deepEqual(compare(original, copy, different, { ...third, steps: parallel.steps }).runs[0].attempts
+  .map(r => r.observedJobSeconds), [14, null, null], "a contradicted row cannot vouch for another attempt");
+const revised = [page([original, checked, copy, retried]), page([different], 4)];
+assert.deepEqual(read(revised), read(revised.toReversed()), "a conflicting step on another page cannot win by order");
+assert.equal(read(revised).snapshotCoverage, "partial");
+assert.equal(read(revised).observedJobSeconds, null);
+assert.equal(read(revised).observedRowSeconds, 30);
+const changedOriginal = [page([original, parallel, copy, checked, retried]), page([{ ...original, steps: parallel.steps }], 5)];
+assert.deepEqual(read(changedOriginal), read(changedOriginal.toReversed()));
+assert.equal(read(changedOriginal).observedJobSeconds, null);
+
 const pending = job(14, 20, 25, { status: "in_progress", conclusion: null });
 const cancelled = job(15, 50, 50, { conclusion: "cancelled", started_at: null });
 const malformed = job(16, 40, 50, { started_at: "2026-02-30T00:00:00Z" });
@@ -234,6 +287,12 @@ const repeated = run(123, { run_attempt: 2, conclusion: "cancelled" });
 const delivered = () => JSON.stringify(page([build, checked, carried, retried]));
 assert.deepEqual(collect([...baseArgs, "123"], delivered).report, once);
 assert.equal(discover({ list: () => JSON.stringify(workflows([repeated])), jobs: delivered }).report.observedJobSeconds, 20);
+const contradicted = () => JSON.stringify(page([original, checked, different, retried]));
+for (const result of [collect([...baseArgs, "123"], contradicted),
+  discover({ list: () => JSON.stringify(workflows([repeated])), jobs: contradicted })]) {
+  assert.deepEqual(uncertainTime(result.report), [["partial", 30, null, 1], ["partial", 30, null, 1], ["partial", 16, null, 1]]);
+  assert.ok(!JSON.stringify(result).includes("private step"));
+}
 const corrected = run(124, { head_sha: correctedHead, conclusion: "success" });
 const running = run(125, { head_sha: correctedHead, status: "in_progress", conclusion: null });
 const missing = run(126, { run_attempt: 2 });
