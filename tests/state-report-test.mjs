@@ -165,6 +165,24 @@ ok(JSON.stringify(share([{ branch: "dependabot/npm/x", files: ["package.json"], 
         gh: route => route.includes("state=closed") ? JSON.stringify(++pages === 1 ? head : [tail]) : gh(route) });
       return pages === 2 ? report(counts) : "";
     };
+    const at = merged_at => ({ ...pulls[3], merged_at });
+    const boundary = "2026-11-01T00:00:00Z";
+    const one = "1, core share by supplied task 100%", both = "2, core share by supplied task 50%";
+    for (const [time, expected] of [
+      [null, one], ["2026-11-01T00:30:00+01:00", one], [boundary, both], ["2026-11-01T00:00:00.100Z", both],
+      ["2026-12-01T01:10:00+02:00", both], ["2026-12-01T00:00:00Z", one], ["2026-12-01T00:00:00.100Z", one],
+    ]) {
+      const source = report(monthly([pulls[1], at(time)], decisions));
+      ok(source.includes(expected) && handback(source).includes(expected), `the November share uses the merge status at ${time}`);
+    }
+    for (const time of [undefined, false, "2026-11-31T00:00:00Z", "not a time"]) {
+      const requests = asked.length, source = report(monthly([pulls[1], at(time)], decisions));
+      ok(asked.length === requests && [source, handback(source)].every(s => s.includes("merged in 2026-11: not read")),
+        `unreadable merge status (${time}) withholds the month before file requests`);
+    }
+    const opening = Array.from({ length: 100 }, (_, i) => ({ number: i + 100, merged_at: null, updated_at: "2026-11-01T00:00:00.900Z" }));
+    ok(listed(opening, { ...at(boundary), updated_at: boundary }).includes("1, core share by supplied task 0%"),
+      "a full page updated in the opening second cannot hide the next page's product merge");
     for (const [first, last] of [[pulls[1], pulls[3]], [pulls[3], pulls[1]]]) {
       const head = [{ ...first, updated_at: "2026-11-29T12:00:00Z" }, ...closed];
       const tail = { ...last, updated_at: last.merged_at };
@@ -194,13 +212,14 @@ ok(JSON.stringify(share([{ branch: "dependabot/npm/x", files: ["package.json"], 
         } });
       return pages === 50 ? report(counts) : "";
     };
-    const boundary = "2026-11-01T00:00:00Z";
     ok([bounded(boundary), bounded(boundary, null)].every(source =>
       source.includes("merged in 2026-11: not read") && handback(source).includes("merged in 2026-11: not read") &&
       !source.includes("none merged") && !source.includes("100%")),
       "the 50th full page inside the month proves neither a complete denominator nor an empty month");
     ok(bounded("2026-10-31T23:59:59Z").includes("core share by supplied task 100%"),
       "a full last page entirely before the month completes the list at the same bound");
+    ok(bounded("2026-11-01T00:30:00+01:00").includes(one) && bounded("").includes("merged in 2026-11: not read"),
+      "only valid updates earlier than November in UTC can close a full final page");
     ok(["", "{}", JSON.stringify(Array(101).fill({ merged_at: null })), '[{"number":"../files","merged_at":"2026-11-03T00:00:00Z"}]']
       .every(answer => readCounts({ repo, month, manifest: "", steps: 0, gh: () => answer }).merged === null),
       "a missing or oversized page or an invalid merge number cannot establish a monthly total");
