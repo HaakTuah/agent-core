@@ -5,7 +5,12 @@ import { SEMVER } from "./semver.mjs";
 
 export const table = v => v !== null && typeof v === "object" && !Array.isArray(v) && !(v instanceof Date);
 export const visible = s => typeof s === "string" && s.length <= 2048 && !/[^!-~]|[<>"`\\]/u.test(s);
-export const versionOk = version => visible(version) && SEMVER.test(version);
+// Cargo bounds major, minor and patch. Prerelease and build identifiers stay literal.
+const componentsOk = parts => parts.every(n => !/^0\d/u.test(n) && BigInt(n) <= 0xffff_ffff_ffff_ffffn);
+export function versionOk(version) {
+  const parts = visible(version) && SEMVER.exec(version);
+  return Boolean(parts && componentsOk(parts.slice(1, 4)));
+}
 
 const registry = own`Mend: verify the exact registry, trusted index entry and SHA-256 of the original archive against the lock`;
 const git = own`Mend: review the approved remote, pinned revision and source bytes independently`;
@@ -89,7 +94,7 @@ function requirement(version) {
   const parts = SEMVER.exec(number);
   if (!parts && (!equal || !/^\d+(?:\.\d+)?$/u.test(number))) return "other";
   const components = parts ? parts.slice(1, 4) : number.split(".");
-  if (components.some(n => /^0\d/u.test(n) || BigInt(n) > 0xffff_ffff_ffff_ffffn)) return "unread";
+  if (!componentsOk(components)) return "unread";
   if (!parts) return "partial";
   if (!equal) return "bare";
   return number.includes("+") ? "metadata" : "equality";

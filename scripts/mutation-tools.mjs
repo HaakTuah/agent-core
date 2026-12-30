@@ -25,7 +25,7 @@ import { copyOf, DEFAULT, readCore } from "./core-path.mjs";
 import { SHAPE_KIT } from "./reading.mjs";
 import { READ_MOST, ownFiles } from "./own-files.mjs";
 import { coreText } from "./own-read.mjs";
-import { notLinked, parseConfig, where } from "./shape.mjs";
+import { notLinked, parseFields, where } from "./shape.mjs";
 import { started } from "./started.mjs";
 import { measuredFiles, toolOf } from "./strength.mjs";
 import { gitPaths, LARGE_LIST, listArgs } from "./shape-files.mjs";
@@ -228,7 +228,7 @@ export function setupConfig(root, manifest, read) {
   const at = where(manifest), text = read(at);
   try {
     if (text === null && (at !== SHAPE_KIT || fs.lstatSync(notLinked(at, root), { throwIfNoEntry: false }))) return null;
-    return parseConfig(text ?? coreText("setup/template/shape.json.tmpl"), at);
+    return parseFields(text ?? coreText("setup/template/shape.json.tmpl"), at);
   } catch { return null; }
 }
 

@@ -52,7 +52,7 @@ import { asText, logged, loggedAlone, parseBounded, withoutMark } from "./guards
 import { ownParts } from "./own-mend.mjs";
 import { MIB, ownText, readOwn } from "./own-read.mjs";
 import { pathIn } from "./reading.mjs";
-import { notLinked, outsideCopy, parseBaseline, parseConfig, where } from "./shape.mjs";
+import { notLinked, outsideCopy, parseBaseline, parseFields, where } from "./shape.mjs";
 import { Refused as ShapeRefused } from "./shape-config.mjs";
 import { lsFiles } from "./shape-files.mjs";
 import { guard } from "./mend.mjs";
@@ -178,7 +178,7 @@ function project(measuring) {
   const { text, home } = rulesHere(), tool = toolOf(text);
   const configAt = where(text);
   if (!fs.existsSync(unlinked(configAt))) return { tool, home, config: null };
-  const config = parseConfig(readOwn(configAt), configAt);
+  const config = parseFields(readOwn(configAt), configAt);
   const code = measuring && tool?.command ? measuredCode(config) : [];
   return { tool, home, config, code, at: baselineOf(config) };
 }

@@ -3,7 +3,7 @@
 // when a drop might otherwise give credit for their retirement (#3352).
 import { isDeepStrictEqual } from "node:util";
 import { parseBaseline } from "./shape-baseline.mjs";
-import { configOf } from "./shape-config.mjs";
+import { baseConfigOf } from "./shape-config.mjs";
 import { git } from "./shape-files.mjs";
 import { isCode, isPackageFile } from "./shape-readers.mjs";
 import { parseBounded } from "./guards.mjs";
@@ -33,7 +33,7 @@ function snapshots(run, r) {
     if (file === r.config.baseline && (left -= size) < 0) return null;
     const text = run(["cat-file", "blob", id], size);
     const data = parseBounded(text);
-    const value = file === r.at ? measures(configOf(data, file)) : { data, count: parseBaseline(text, file, "", r.config.marks).listed.size };
+    const value = file === r.at ? measures(baseConfigOf(data, file)) : { data, count: parseBaseline(text, file, "", r.config.marks).listed.size };
     cache.set(file, { id, value });
     return value;
   };
