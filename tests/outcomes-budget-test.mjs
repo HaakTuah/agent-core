@@ -108,11 +108,13 @@ ok(BUDGET.calls === CALLS && BUDGET.ms === SECONDS * 1000 && spending(() => "[]"
   const issue = { number: 2, created_at: day(6), labels: ["correction"], user, body: "Correction: misread", comments: 1 };
   const note = { id: 9, created_at: day(7), user, body: "Brought in by: #1\nCorrection: rule missing" };
   const commits = ["a", "b"].map((x, i) => ({ sha: x.repeat(40), parents: [], commit: { committer: { date: day(i ? 4 : 1) } } }));
-  const state = ({ calls = 8, previous = null, issues = [issue], notes = [note], ended = day(3) } = {}) => {
+  const state = ({ calls = 8, previous = null, issues = [issue], notes = [note], discussion = [], inline = [], ended = day(3) } = {}) => {
     const gh = route => {
       if (route.includes("/pulls?")) return JSON.stringify([pull]);
       if (route.includes("/issues?")) return JSON.stringify(issues);
       if (route.includes("/issues/2/comments?")) return JSON.stringify(notes);
+      if (route.includes("/issues/1/comments?")) return JSON.stringify(discussion);
+      if (route.includes("/pulls/1/comments?")) return JSON.stringify(inline);
       if (route.includes("/commits?")) return JSON.stringify(commits);
       if (route.includes("/check-runs?")) return JSON.stringify({ total_count: 1, check_runs: [
         { conclusion: "failure", head_sha: commits[0].sha, completed_at: ended },
@@ -175,6 +177,33 @@ ok(BUDGET.calls === CALLS && BUDGET.ms === SECONDS * 1000 && spending(() => "[]"
   const disputed = full.replace("among the records read — 0", "among the records read — 1");
   ok(!affected.test(outcomesFrom(disputed)) && rows(state({ previous: disputed })).every(l => !l.includes("At the last report")),
     "the old activity count also identifies a report with conflicting records");
+  const post = { ...note, body: "Discussion", user: { login: "other" } };
+  for (const calls of [5, 8]) {
+    const shared = state({ calls, discussion: [post], previous: full });
+    ok(/Linked post-merge.*period — 0\..*records read — 1\./u.test(shared) && !affected.test(outcomesFrom(shared))
+      && rows(shared).every(l => l.includes("incomplete") && !l.includes("At the")),
+      "a sampled discussion contradicts a correction ID even when later sample reads are cut");
+  }
+  const review = { ...note, created_at: day(2), updated_at: day(2), body: "Code review: head\nBlocking findings: 1." };
+  const disputedReview = state({ discussion: [review] });
+  ok(disputedReview.includes("0 original review posts read and 1 unread") && !disputedReview.includes("1 associated with a finding"),
+    "a disputed ID cannot establish an original PR review or a preceding finding");
+  const separate = state({ discussion: [{ ...note, id: 10 }], inline: [post] });
+  ok(/Linked post-merge.*period — 2\./u.test(separate) && affected.test(outcomesFrom(separate)),
+    "equal text on a different ID and an inline comment with the same number leave the link intact");
+  const fallback = { ...issue, comments: 0, body: "Brought in by: #1", labels: ["correction", null] };
+  const disputedKind = state({ issues: [fallback], previous: full });
+  const depends = /does not work|of every kind/u;
+  ok(mending([fallback]).text === yes && /within two weeks.*100%.*At the last/u.test(disputedKind)
+    && /misread.*At the last/u.test(disputedKind) && /Linked post-merge.*unknown/u.test(disputedKind)
+    && rows(disputedKind).filter(l => depends.test(l) && l.includes("unknown") && !l.includes("At the")).length === 2
+    && !depends.test(outcomesFrom(disputedKind)) && !rows(state({ previous: disputedKind })).some(l => depends.test(l) && l.includes("At the last")),
+    "an unread bug label affects only counts relying on the fallback kind", rows(disputedKind));
+  for (const [change, count] of [[{ labels: ["correction"] }, 0], [{ labels: ["correction", null, "bug"] }, 1], [{ body: issue.body }, 1]]) {
+    const text = state({ issues: [{ ...fallback, ...change }] });
+    ok(outcomesFrom(text).includes("of every kind, for every ten merged tasks " + count),
+      "a readable negative, confirmed bug or explicit kind resolves the fallback", rows(text));
+  }
   const repeated = state({ issues: [issue, issue], notes: [note, note] });
   ok(/misread.*: 1 \(± 2\)/u.test(repeated) && /rule was missing.*: 1 \(± 2\)/u.test(repeated) && /every kind, for every ten merged tasks 2 \(± 3\)/u.test(outcomesFrom(repeated)),
     "repeated pages count each issue and note once", rows(repeated));

@@ -1,18 +1,12 @@
 // Issue evidence for the outcomes. A repeated listing need only agree on the facts a measure uses.
 import { isDeepStrictEqual } from "node:util";
 import { timeOf } from "./moment.mjs";
-import { LABEL, corrections, labelsOf, same } from "./outcomes.mjs";
+import { LABEL, corrections, labelled, same } from "./outcomes.mjs";
 
 const id = n => Number.isSafeInteger(n) && n > 0;
 const agreed = values => values.every(v => v === values[0]) ? values[0] : null;
 const completed = i => i.state === "closed" && i.state_reason === "completed";
 export const identicalVersions = rows => rows.every(row => isDeepStrictEqual(rows[0], row));
-
-function labelled(issue, ...names) {
-  const labels = labelsOf(issue);
-  if (names.some(name => labels.includes(name))) return true;
-  return Array.isArray(issue.labels) && labels.every(l => typeof l === "string" && l.trim()) ? false : null;
-}
 
 // Queue membership comes from events, independently of bug status and filing date.
 function duration(rows, result) {
@@ -40,15 +34,24 @@ export function issueFacts(issues) {
   return result;
 }
 
-// A comment ID belongs to one issue across the whole listing. Withhold every disputed
-// copy before checking authors or inferring links. Keep other notes in their original order.
-export function noteListings(comments) {
-  const byIssue = Map.groupBy(comments, c => c.issue), shared = new Set();
-  for (const [number, rows] of Map.groupBy(comments, c => c.id)) {
-    if (id(number) && rows.some(c => c.issue !== rows[0].issue)) shared.add(number);
+// PR discussions and issues share comment IDs. Keep only the thread number for each
+// ID, including those seen on a page before the budget interrupted a longer read.
+export function noteIndex() {
+  const threads = new Map(), shared = new Set();
+  function add(issue, number) {
+    if (!id(number)) return;
+    if (threads.has(number) && threads.get(number) !== issue) shared.add(number);
+    threads.set(number, issue);
   }
+  return { add, shared };
+}
+
+// Withhold disputed copies before selecting authors or inferring links.
+export function noteListings(comments, index = noteIndex()) {
+  const byIssue = Map.groupBy(comments, c => c.issue);
+  for (const c of comments) index.add(c.issue, c.id);
   return issue => {
-    const rows = byIssue.get(issue) ?? [], notes = rows.filter(c => !shared.has(c.id));
+    const rows = byIssue.get(issue) ?? [], notes = rows.filter(c => !index.shared.has(c.id));
     return { versions: Map.groupBy(notes, c => c.id), conflict: notes.length !== rows.length };
   };
 }
@@ -86,9 +89,9 @@ function thread(issue, comments, owner, missed) {
   return { found, raw, invalid, incomplete };
 }
 
-export function reconcile(groups, comments, owner, missed = new Set()) {
-  const notesOf = noteListings(comments);
-  const records = [], observed = [], raw = [];
+export function reconcile(groups, comments, owner, missed = new Set(), index) {
+  const notesOf = noteListings(comments, index);
+  const records = [], observed = [], raw = [], filings = [];
   let invalidOrConflicting = 0, incomplete = false;
   for (const [number, rows] of groups) {
     const membership = agreed(rows.map(i => i && labelled(i, LABEL)));
@@ -100,10 +103,11 @@ export function reconcile(groups, comments, owner, missed = new Set()) {
     }
     const got = thread(rows[0], notesOf(number), owner, missed.has(number));
     if (got.incomplete) incomplete = true;
+    else filings.push(rows[0]);
     if (got.invalid) invalidOrConflicting++;
     else records.push(...got.found);
     observed.push(...got.found);
     raw.push(...got.raw);
   }
-  return { raw, evidence: { records, observed, incomplete, invalidOrConflicting } };
+  return { raw, filings, evidence: { records, observed, incomplete, invalidOrConflicting } };
 }

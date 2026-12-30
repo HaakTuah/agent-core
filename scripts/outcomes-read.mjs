@@ -23,7 +23,7 @@ import { FIRST, LEAST, MONTHS, SAMPLE, growth, lines, measure, same, windowOf } 
 import { ownerOf } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { own as ownMend } from "./own-mend.mjs";
-import { issueFacts, reconcile } from "./outcome-issues.mjs";
+import { issueFacts, noteIndex, reconcile } from "./outcome-issues.mjs";
 import { attemptLines, commitSequence, descriptionRequestGroups, reviewWork } from "./usage-attempts.mjs";
 
 const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d{1,9})\b/giu;
@@ -77,11 +77,15 @@ export function read(repo, from, to, owner = repo.split("/")[0], ghRaw = ghApi, 
   const gh = spending(ghRaw, budget);
   const { pulls, pullGap } = pullList(repo, from, gh);
   const issues = pagesOf(`repos/${repo}/issues?state=all&since=${sinceIncluding(from)}`, gh, row => row ?? {});
-  const notes = n => pagesOf(`repos/${repo}/issues/${n}/comments`, gh, c => ({ issue: n, id: c?.id, at: c?.created_at, created_at: c?.created_at, updated_at: c?.updated_at, login: c?.user?.login, user: c?.user, body: c?.body ?? "" }));
+  const index = noteIndex();
+  const notes = n => pagesOf(`repos/${repo}/issues/${n}/comments`, gh, c => {
+    index.add(n, c?.id);
+    return { issue: n, id: c?.id, at: c?.created_at, created_at: c?.created_at, updated_at: c?.updated_at, login: c?.user?.login, user: c?.user, body: c?.body ?? "" };
+  });
   const events = n => pagesOf(`repos/${repo}/issues/${n}/events`, gh).map(e => ({ event: e.event, at: e.created_at, number: n, label: e.label?.name ?? null }));
   // Keep the PR tips already listed, including unmerged work, for the pruning's direct findings.
   const heads = new Map(pulls.map(p => [p.number, p.head?.sha]));
-  const data = gather({ repo, owner, to, pulls, issues, notes, events, gh }), issueGap = overlap(issues);
+  const data = gather({ repo, owner, to, pulls, issues, notes, events, gh, index }), issueGap = overlap(issues);
   if (issueGap) data.correctionEvidence.incomplete = true;
   return { ...data, heads, pullGap, issueGap };
 }
@@ -91,7 +95,7 @@ const newest = (list, key, n = SAMPLE) => [...list].sort((a, b) => String(b[key]
 // The data the measures read, from what GitHub gave: `notes(n)` and `events(n)` read an item's comments and events,
 // and `gh` the sample's commits and checks; the sample is the SAMPLE newest merged tasks before `to` (ms), and the
 // queue's time is read of the LEAST newest issues closed as done before it. `short` names each part cut short.
-export function gather({ repo, owner, to = Infinity, pulls, issues, notes = () => [], events = () => [], gh = null }) {
+export function gather({ repo, owner, to = Infinity, pulls, issues, notes = () => [], events = () => [], gh = null, index = noteIndex() }) {
   const { groups, byIssue, done, bugs, threads, unread } = issueFacts(issues);
   const { merged, reverts } = merges(repo, pulls, byIssue);
   const parts = {
@@ -102,7 +106,7 @@ export function gather({ repo, owner, to = Infinity, pulls, issues, notes = () =
   const one = {
     corrections: notes,
     queued: i => ({ joined: events(i.number).filter(e => e.event === "labeled" && e.label === "queued").map(e => e.at).sort()[0], done: i.closed_at }),
-    sample: p => sampled(p, { repo, owner, gh, notes, events }),
+    sample: p => sampled(p, { repo, owner, gh, notes, events, index }),
   };
   const keys = Object.keys(parts), keeps = shares(gh, [parts.corrections.length, parts.queued.length, parts.sample.length * EACH]);
   const got = Object.fromEntries(keys.map((k, n) => [k, whileLeft(parts[k], one[k], gh, keeps[n])]));
@@ -111,9 +115,9 @@ export function gather({ repo, owner, to = Infinity, pulls, issues, notes = () =
   for (const k of keys) if (got[k].length < parts[k].length) got[k].push(...whileLeft(parts[k].slice(got[k].length), one[k], gh, NONE));
   const short = keys.map(part => ({ part, read: got[part].length, of: parts[part].length })).filter(s => s.read < s.of);
   const missed = new Set(threads.slice(got.corrections.length));
-  const { raw, evidence } = reconcile(groups, got.corrections.flat(), owner, missed);
-  return { merged, reverts, queued: got.queued.filter(q => q.joined), bugs, unread, sample: got.sample,
-    corrections: raw, correctionEvidence: evidence, short };
+  const { raw, filings, evidence } = reconcile(groups, got.corrections.flat(), owner, missed, index);
+  return { merged, reverts, queued: got.queued.filter(q => q.joined), bugs, unread, sample: got.sample.map(finish => finish()),
+    corrections: raw, correctionEvidence: evidence, filings, short };
 }
 
 // What each part read item by item is to leave for the parts after it, { calls, ms }: what the budget of `gh`
@@ -208,9 +212,10 @@ function sampleCommits(repo, number, gh) {
 }
 
 // Events and commits after ready for one sampled PR. An unread sequence gives null.
-function sampled(p, { repo, owner, gh, notes, events }) {
+function sampled(p, { repo, owner, gh, notes, events, index }) {
   const lines = gh ? pagesOf(`repos/${repo}/pulls/${p.number}/comments`, gh).map(c => ({ at: c.created_at, user: c.user, body: c.body ?? "", in_reply_to_id: c.in_reply_to_id ?? null })) : [];
   const posted = notes(p.number), mine = [...posted, ...lines], own = events(p.number);
+  for (const c of posted) index.add(c.issue ?? p.number, c.id);
   const ready = own.filter(e => e.event === "ready_for_review" && e.at <= p.when).map(e => e.at).sort().at(-1) ?? p.created;
   const commits = sampleCommits(repo, p.number, gh);
   const found = mine.filter(c => codexFind(c) || (same(c.user?.login, owner) && ["security", "code", "design"].includes(postedKind(c.body)) && ((blockingOf(c.body) ?? 0) + (otherOf(c.body) ?? 0)) > 0)).map(c => c.at);
@@ -226,8 +231,15 @@ function sampled(p, { repo, owner, gh, notes, events }) {
     if (check?.timely === true) precedingFailures++;
     after.push(check?.failed ? "check" : "neither");
   });
-  return { ...p, events: [...mine.map(c => c.at), ...own.map(e => e.at), ...(commits ?? []).map(c => c.at)].filter(Boolean),
-    after: commits ? after : null, checksUnread, precedingFailures, reviewWork: reviewWork(posted, owner, Date.parse(p.when), commits ?? []) };
+  // Later threads can dispute a post already read. Resolve review identities after the last lookup.
+  const times = [...mine.map(c => c.at), ...own.map(e => e.at), ...(commits ?? []).map(c => c.at)].filter(Boolean);
+  return () => {
+    const cutoff = Date.parse(p.when);
+    const disputed = posted.some(c => index.shared.has(c.id) && (timeOf(c.at) ?? -Infinity) <= cutoff);
+    const work = reviewWork(posted, owner, cutoff, commits ?? [], index.shared);
+    return { ...p, events: disputed ? [] : times, after: commits && !disputed ? after : null,
+      checksUnread, precedingFailures, reviewWork: work, disputed };
+  };
 }
 
 function beforeCommit(run, before, commit) {

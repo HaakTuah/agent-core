@@ -36,17 +36,30 @@ const ms = iso => Date.parse(iso);
 // The kind a text declares (its last "Correction:" line, as its reader sees it), or null.
 export const kindOf = body => seen(body).split("\n").map(l => KIND.exec(l.replaceAll("\r", "").trim())?.[1]).filter(Boolean).at(-1) ?? null;
 
+export function labelled(issue, ...names) {
+  const labels = labelsOf(issue);
+  if (names.some(name => labels.includes(name))) return true;
+  return Array.isArray(issue.labels) && labels.every(l => typeof l === "string" && l.trim()) ? false : null;
+}
+
+// A malformed label may hide a bug without changing a declared kind or link.
+function filing(issue, pull) {
+  const declared = kindOf(issue.body), bug = labelled(issue, "bug");
+  const record = { at: issue.created_at, pull, kind: declared ?? (bug ? "does not work" : null) };
+  if (!declared && bug === null) record.unknownKind = true;
+  return record;
+}
+
 // Each owner's issue and each owner note declaring a kind counts separately. Only on
 // complete threads may a record inherit a link from the issue or newest owner note.
 export function corrections(issues, comments, owner, infer = true) {
   const out = [];
   for (const i of issues) {
-    const labels = labelsOf(i);
-    if (!labels.includes(LABEL) || i.pull_request) continue;
+    if (!labelled(i, LABEL) || i.pull_request) continue;
     const notes = comments.filter(c => c.issue === i.number && same(c.login, owner));
     const filed = same(i.user?.login, owner);
     const pull = (filed ? broughtBy(i.body) : null) ?? (infer ? notes.map(c => broughtBy(c.body)).filter(n => n !== null).at(-1) : null) ?? null;
-    if (filed) out.push({ at: i.created_at, pull, kind: kindOf(i.body) ?? (labels.includes("bug") ? "does not work" : null) });
+    if (filed) out.push(filing(i, pull));
     for (const c of notes) {
       const kind = kindOf(c.body);
       if (kind) out.push({ at: c.at, pull: broughtBy(c.body) ?? (infer ? pull : null), kind });
@@ -98,7 +111,9 @@ function rate(results) {
   return { n, text: `${counted(n)} of ${read.length}, ${pct(n, read.length)}${missing}` };
 }
 function perTen(d, w, kinds) {
-  const t = tasks(d, w).length, c = d.corrections.filter(c => kinds.includes(c.kind) && within(c.at, w)).length;
+  const records = d.corrections.filter(c => within(c.at, w));
+  if (kinds.includes("does not work") && records.some(c => c.unknownKind)) return { n: null, text: "correction kind unread, total unknown" };
+  const t = tasks(d, w).length, c = records.filter(c => kinds.includes(c.kind)).length;
   return { n: c, text: `${counted(c)} of ${t} merged, ${t ? Math.round((1000 * c) / t) / 100 : "none"} for every ten` };
 }
 const spanOf = v => ({ n: v.length, text: v.length ? `${hours(median(v))} (of ${v.length})` : "none" });
@@ -129,7 +144,8 @@ function cost(d, w, uncorrected = false) {
 function commitSample(d, w) {
   const s = d.sample.filter(p => within(p.when, w));
   const read = s.filter(p => p.after !== null), unread = s.length - read.length;
-  return { read, missing: unread ? ` (${unread} of ${s.length} pull requests with unread commit sequences)` : "" };
+  const gap = s.some(p => p.disputed) ? "unread commits or disputed comments" : "unread commit sequences";
+  return { read, missing: unread ? ` (${unread} of ${s.length} pull requests with ${gap})` : "" };
 }
 function idle(d, w) {
   const { read, missing } = commitSample(d, w);
@@ -179,7 +195,7 @@ const TIMING = / \(\d+ before the next commit, \d+ check lookups unknown\)/u;
 const series = text => String(text ?? "").replaceAll(`${LEGACY}:`, `${REWORK}:`);
 const order = (label, value) => label === REWORK && !value.startsWith("none read") && !TIMING.test(value) ? " (check order unknown)" : "";
 
-const uncertain = (key, text) => /listing incomplete/u.test(text) || (["mending", "queued", "live"].includes(key) && /none read|not read/u.test(text));
+const uncertain = (key, text) => /listing incomplete|total unknown|disputed comments/u.test(text) || (["mending", "queued", "live"].includes(key) && /none read|not read/u.test(text));
 function comparisons(previous, rows, first) {
   const prior = series(previous), priorPartial = partial(prior), incomplete = rows.some(r => partial(r.text));
   return ({ key, label, text }) => {
@@ -227,8 +243,8 @@ export function measure(data, month) {
   if (evidence) data = { ...data, corrections: evidence.observed ?? evidence.records };
   return MEASURES.map(m => {
     let months = 1, got = m.of(data, fixed ? month : windowOf(month));
+    while (!fixed && got.n !== null && got.n < LEAST && months < MONTHS) got = m.of(data, windowOf(month, ++months));
     if (got.n === null) return { key: m.key, outcome: m.outcome, direct: m.direct, label: m.label, text: got.text, months, small: false };
-    while (!fixed && got.n < LEAST && months < MONTHS) got = m.of(data, windowOf(month, ++months));
     let text = got.text;
     const missed = missingTimes(data.unread?.[m.key], fixed ? month : windowOf(month, months));
     if (missed) text = got.n ? `${text} (${missed} not read)` : `none read, of ${missed}`;

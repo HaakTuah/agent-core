@@ -141,14 +141,14 @@ export function correctionEvidence(issues, comments, owner) {
   return { records: corrections(threads, notes, owner), invalidOrConflicting };
 }
 
-function originalPosts(comments, owner, cutoff) {
+function originalPosts(comments, owner, cutoff, shared) {
   const rows = Map.groupBy(comments.filter(c => c && same(c.user?.login, owner)), c => itemId(c.id) ? c.id : c);
   const posts = [];
   let unread = 0;
   for (const entries of rows.values()) {
     const original = entries.find(c => smallText(c.body) && ROLES.includes(postedKind(c.body)) && (timeOf(c.created_at) ?? -Infinity) < cutoff);
     if (!original) continue;
-    if (timeOf(original.created_at) === null || !itemId(original.id) || !asPosted(original) || entries.some(c => !isDeepStrictEqual(original, c))) { unread++; continue; }
+    if (timeOf(original.created_at) === null || !itemId(original.id) || shared?.has(original.id) || !asPosted(original) || entries.some(c => !isDeepStrictEqual(original, c))) { unread++; continue; }
     posts.push(original);
   }
   return { posts: posts.sort((a, b) => timeOf(a.created_at) - timeOf(b.created_at) || a.id - b.id), unread };
@@ -219,8 +219,8 @@ function revisionChanges(readings, commits) {
 
 // A post can be a repost, a recheck by an existing reader, or an older reading with no alias.
 // Questions of acceptance and independence still belong to the review and its gates.
-export function reviewWork(comments, owner, cutoff, commits = []) {
-  const { posts, unread } = originalPosts(comments, owner, cutoff);
+export function reviewWork(comments, owner, cutoff, commits = [], shared) {
+  const { posts, unread } = originalPosts(comments, owner, cutoff, shared);
   const readings = posts.map(c => combinedDeclaration(c.body)).filter(Boolean);
   return { posts: posts.length, unread, unaliased: posts.length - readings.length, ...revisionChanges(readings, commits),
     requests: posts.map(c => requestedOf(c.body, true)).filter(Boolean),
@@ -247,19 +247,25 @@ function declarationsLine(merges, role, label) {
   return `  - ${label} request declarations — ${requests.length} across ${groups.length} of ${merges.length} merged descriptions${requestSettings(requests)}.`;
 }
 
+function correctionLine(correctionRead, when, to) {
+  const linked = (correctionRead.observed ?? correctionRead.records).filter(c => timeOf(c.at) > when.get(c.pull) && timeOf(c.at) < to);
+  const corrected = linked.filter(c => c.kind);
+  const gap = correctionRead.incomplete ? " Correction coverage incomplete, total unknown." : linked.some(c => c.unknownKind) ? " Correction kind unread, total unknown." : "";
+  return `  - Linked post-merge correction records through the period — ${corrected.length}. Correction threads with invalid IDs or conflicting versions among the records read — ${correctionRead.invalidOrConflicting}.${gap}`;
+}
+
 export function attemptLines(data, { from, to }) {
   if (data.pullGap) return ["- **Work visible in pull request records**", "  - Pull request listing incomplete, work per merge unknown."];
   const merges = data.merged.filter(p => (timeOf(p.when) ?? -Infinity) >= from && timeOf(p.when) < to);
   const when = new Map(merges.map(p => [p.number, timeOf(p.when)]));
   const samples = data.sample.filter(p => when.has(p.number) && p.reviewWork);
   const reviews = samples.map(p => p.reviewWork), sum = key => reviews.reduce((n, r) => n + r[key], 0);
-  const after = Map.groupBy(samples.flatMap(p => p.after ?? []), value => value);
-  const commitUnread = samples.filter(p => p.after === null).length;
-  const correctionRead = data.correctionEvidence;
-  const corrected = (correctionRead.observed ?? correctionRead.records).filter(c => c.kind && timeOf(c.at) > when.get(c.pull) && timeOf(c.at) < to);
-  const bySample = key => samples.reduce((n, p) => n + p[key], 0);
+  const read = samples.filter(p => p.after !== null), commitUnread = samples.length - read.length;
+  const after = Map.groupBy(read.flatMap(p => p.after ?? []), value => value);
+  const bySample = key => read.reduce((n, p) => n + p[key], 0);
   const commitCounts = commitUnread === samples.length ? "none read." : `${after.get("finding")?.length ?? 0} associated with a finding, ${bySample("precedingFailures")} after a recorded check failure, ${after.get("base")?.length ?? 0} multi-parent commits. Preceding check lookups with unknown results — ${bySample("checksUnread")}.`;
-  const commitMissing = commitUnread ? ` Commit sequences unread — ${commitUnread} of ${samples.length} sampled pull requests.` : "";
+  const why = samples.some(p => p.disputed) ? "Commit sequences unread or comments disputed" : "Commit sequences unread";
+  const commitMissing = commitUnread ? ` ${why} — ${commitUnread} of ${samples.length} sampled pull requests.` : "";
   const reviewRequests = reviews.flatMap(r => r.requests);
   return [
     "- **Work visible in pull request records**",
@@ -269,7 +275,7 @@ export function attemptLines(data, { from, to }) {
     `  - Declared reader aliases, counted per merge — ${sum("aliases")}. Posts with no readable alias — ${sum("unaliased")}. Repeat posts by the same alias on the same head and base — ${sum("repeated")}.`,
     `  - Follow-up readings by the same alias — ${sum("base")} on a changed base or base merge, ${sum("changed")} on a changed work head, ${sum("unresolved")} with a head change the commit list could not classify.`,
     `  - Posts declaring blockers — ${sum("blockers")}. Posts declaring other findings — ${sum("other")}. Posts missing a finding count — ${sum("unknownFindings")}.`,
-    `  - Linked post-merge correction records through the period — ${corrected.length}. Correction threads with invalid IDs or conflicting versions among the records read — ${correctionRead.invalidOrConflicting}.${correctionRead.incomplete ? " Correction coverage incomplete, total unknown." : ""}`,
+    correctionLine(data.correctionEvidence, when, to),
     `  - Sampled commits after ready — ${commitCounts}${commitMissing}`,
     "  - These are observations from host records. Effective model and effort, total worker and retry counts, and usage remain unknown here.",
   ];

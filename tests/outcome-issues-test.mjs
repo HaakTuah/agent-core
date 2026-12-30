@@ -32,9 +32,11 @@ ok(gather([], { pulls: [{ ...pull, body: "" }] }).merged[0].mends === false && g
 
 const affected = /corrections (?:that|of every)|within two weeks|not corrected after/u;
 const affectedRows = text => text.split("\n").filter(l => affected.test(l));
-const host = (issues, notes = []) => route => {
+const host = (issues, notes = [], discussion = []) => route => {
   if (route.includes("/actions/runs?")) return '{"workflow_runs":[]}';
+  if (route.includes("labels=correction")) return "[]";
   if (route.includes("/issues?")) return JSON.stringify(issues);
+  if (route.includes("/issues/1/comments?")) return JSON.stringify(discussion);
   if (route.includes("/pulls?")) return JSON.stringify([pull]);
   if (/\/issues\/[23]\/comments\?/u.test(route)) return JSON.stringify(notes);
   return "[]";
@@ -53,11 +55,16 @@ ok([cut, whole].every(text => /At the first reading: .*a failed check 15.*check 
   "the actual first reading carries no check order");
 
 const partial = { ...issue, comments: 2 };
-const two = gather([partial, other], { notes: n => n === 2 ? [note, note] : [{ ...note, id: 7, issue: n }] });
+const neighbours = n => n === 2 ? [note, note] : [{ ...note, id: 7, issue: n }];
+const two = gather([partial, other], { notes: n => n === 1 ? [] : neighbours(n) });
 const linked = data => attemptLines(data, window).find(l => l.includes("Linked post-merge"));
 ok(two.correctionEvidence.incomplete && two.correctionEvidence.records.map(c => c.pull).join() === ",1"
   && linked(two).includes("through the period — 1.") && row(two, "misread").text.startsWith("2 (± 3) observed"),
   "a repeated older note cannot stand for a missing newer one, but a complete neighbour can supply a link", linked(two));
+const repeatedOnPull = gather([partial, other], { notes: neighbours });
+ok(repeatedOnPull.correctionEvidence.invalidOrConflicting === 1 && linked(repeatedOnPull).includes("through the period — 0.")
+  && row(repeatedOnPull, "misread").text.startsWith("2 (± 3) observed"),
+  "the same ID with identical wording on a PR invalidates the neighbour's inferred link alone");
 const explicit = gather([{ ...partial, body: issue.body + "\nBrought in by: #1" }], {
   notes: () => [{ ...note, body: "Correction: looks wrong" }],
 });
@@ -118,19 +125,25 @@ ok(row(distant, "live").text === "12 h (of 1)", "a dispute entirely outside the 
 const mixed = print(durations([closed, { ...closed, labels: [] }]));
 ok(carry(mixed).includes("fix live, the median 12 h (of 1) (1 not read)"), "the public lifetime retains its missing count");
 const key = "tasks/x.md: A rule";
-const prune = (issues, notes) => counts({ repo, owner, gh: host(issues, notes), from: at("00"), to: at("20"),
+const prune = (issues, notes, discussion) => counts({ repo, owner, gh: host(issues, notes, discussion), from: at("00"), to: at("20"),
   all: [{ key, file: "tasks/x.md", lead: "A rule", text: "" }], known: new Set(), numbers: { [key]: "correction: misread; outcome: asked" } });
 const declared = { ...note, body: note.body + "\nCorrection: rule missing" };
 const filing = { ...issue, body: issue.body + "\nRule: " + key };
 const agreed = await prune([filing, filing], [declared, declared]);
 ok(agreed.direct.misread === 1 && agreed.direct.failed === 1 && agreed.corrections["rule missing"] === 1
   && agreed.numbers[key] === 1 && agreed.prevented[key] === 1, "pruning counts a repeated issue, note and cited rule once");
-for (const issues of [[issue, other], [issue, empty], [empty, issue], [partial], [{ ...issue, labels: [null] }]]) {
+const ignored = [{ labels: [] }, { pull_request: {} }, { state_reason: "not_planned" }, { user: { login: "other" } }, { created_at: at("20") }];
+const eligible = await prune([filing, ...ignored.map((fields, i) => ({ ...filing, number: 10 + i, comments: 0, ...fields }))], [declared]);
+ok(eligible.prevented[key] === 1, "only eligible citations in the verified census count, even if a later listing would omit them");
+const noKind = { ...issue, comments: 0, labels: ["correction", null], body: note.body };
+for (const [issues, discussion] of [
+  [[issue, other]], [[issue, empty]], [[empty, issue]], [[partial]], [[{ ...issue, labels: [null] }]], [[filing], [note]], [[noKind]],
+]) {
   let error;
-  try { await prune(issues, [declared]); } catch (e) { error = e; }
+  try { await prune(issues, [declared], discussion); } catch (e) { error = e; }
   ok(/correction coverage incomplete/iu.test(error?.message), "pruning refuses a partial correction census", error?.message);
 }
-ok((await prune([empty])).corrections.misread === 0, "a readable absence of corrections can still be recorded");
+ok(!(await prune([])).prevented[key] && (await prune([empty])).corrections.misread === 0, "a readable absence of corrections can still be recorded");
 const trulyEmpty = gather([], { pulls: [] });
 ok(!trulyEmpty.correctionEvidence.incomplete && row(trulyEmpty, "misread").text.includes("0 merged"), "a valid empty listing is complete");
 const fixed = (data, given) => reader.fixedRows(data, window, given).find(m => m.key === "misread");
