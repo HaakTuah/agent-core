@@ -7,7 +7,7 @@
   `scripts/pruning-note.mjs`, `tests/pruning-counts-test.mjs`, `scripts/pruning-history.mjs`,
   `scripts/inbox.mjs`, `scripts/state-report.mjs`, `scripts/pruning.mjs`, `scripts/pruning-list.mjs`, `scripts/pruning-read.mjs`, `scripts/pruning-record.mjs`, `scripts/pruning-questions.mjs`, `tests/pruning-questions-test.mjs`, `scripts/check-cost.mjs`, `scripts/check-findings.mjs`, `tests/pruning-unheld-test.mjs`, `scripts/pruning-scratch.mjs`, `scripts/cited.mjs`, `scripts/outcomes.mjs`,
   `scripts/outcomes-read.mjs`, `scripts/usage-attempts.mjs`, `tests/usage-attempts-test.mjs`, `tests/outcomes-budget-test.mjs`, `scripts/stand-in-record.mjs`, `scripts/review-record.mjs`, `scripts/review-comments.mjs`, `scripts/review-lines.mjs`, `scripts/review-rounds.mjs`, `scripts/review-checks.mjs`,
-  `scripts/gh-pages.mjs`, `tests/comment-pages-test.mjs`,
+  `scripts/review-brief.mjs`, `scripts/gh-pages.mjs`, `tests/comment-pages-test.mjs`,
   `scripts/core-cost.mjs`, `scripts/builder-trial.mjs`, `scripts/cheaper-trial.mjs`, `scripts/replay.mjs`, `scripts/replay-record.mjs`, `scripts/replay-read.mjs`, `scripts/replay-attribution.mjs`, `scripts/replay-run.mjs`, `scripts/replay-ops.mjs`, `scripts/replay-start.mjs`, `scripts/replay-judge.mjs`, `scripts/replay-results.mjs`, `scripts/replay-decide.mjs`, `tests/replay-setups-test.mjs`, `tests/replay-revised-test.mjs`, `tests/replay-results-test.mjs`, `tests/replay-report-test.mjs`, `tests/replay-historical-count-test.mjs`, `tests/trial-setups-test.mjs`, `scripts/fixes.mjs`, `scripts/shallow.mjs`, `scripts/pull-number.mjs`, `scripts/scratch-shallow.mjs`, `scripts/test-record.mjs`,
   `scripts/test-step.mjs`, `scripts/test-job-log.mjs`, `tests/test-job-log-test.mjs`, `scripts/job-log.mjs`,
   `reports/2026-12-16-the-further-reading-trial-schedule.mjs`, `tests/replay-schedule-test.mjs`,
@@ -47,6 +47,8 @@
   and the launcher's independent identity. The projection uses the existing report path.
   **Keep** the [daily tally](../../setup/reference-daily-cost.md) of supplied records.
   Local usage tools cannot establish which work records share a session or its task.
+  **Keep** the review opening generator. The host takes a comment body but does not
+  format the revision and assignment lines the core's statuses read.
   Else for the labels, the host's CLI (`gh label create --force`), which writes a
   list of labels, dropped on fact: `labels.mjs` writes none and reads the issues' labels and openers, which no tool
   found does; for the state report, pruning, the records and the order of a pull request's checks and reviews (#397),

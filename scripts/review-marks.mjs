@@ -53,7 +53,7 @@ export const JOBS_SINCE = "2026-12-12T00:00:00Z";
 export const UNJOBBED = own`Code review's findings lack Job lines. Mend: repost, each finding ending "Job: asked", unforeseen, unchecked rule or next check`;
 // The folders whose change makes a pull request of the core's design-checked (AGENTS.md's slot *design-checked PRs*).
 export const DESIGNED = /^(?:floor|roles|tasks|tools|kinds|setup\/rules)\//u;
-const KINDS = { security: "Security review", code: "Code review", design: "Design check" };
+export const KINDS = Object.freeze({ security: "Security review", code: "Code review", design: "Design check" });
 // A posted review's form, as review-status.mjs's form() writes it with the score's line after (#710), for each kind:
 // each mend that names it says it whole within GitHub's 140 characters, the situation before it worded short to leave
 // it room; the code-review status's own mends name it too (code-review-wait.mjs). (The security-review status's own
