@@ -1,11 +1,12 @@
 // Tests of #2463's arms (cheaper-trial.mjs): what a pull request costs at a family's prices, what runs with power as the
 // arms read it and which pull requests are plain, a pull request's kind and group in the builders' arms, the reviewer
 // its posted reviews name and what they cost, the blockers Codex found, whether a cost is
-// lower, and the printout of where an arm stands. Uses the core's installed YAML reader. The calls to git and gh are the program's
+// lower, and the printout of where an arm stands. Uses the core's installed YAML, Markdown and Bash readers. The calls to git and gh are the program's
 // own and are not made here.
 //
 //   node tests/cheaper-trial-test.mjs
 import { installed } from "../scripts/packages.mjs";
+import { uncommented, uncommentedRun } from "../scripts/step-commands.mjs";
 import { setOf } from "../scripts/power.mjs";
 import { ARMS, EARLY, KEPT, REVIEWER_ARM, armCosts, armGroupOf, armsPrint, boundOf, builderRow, cheaperKind, dollarsOf, lowerOf, missedOf, plain, powerOf, reviewerOf, reviewerRow, reviewsOf as readReviews } from "../scripts/cheaper-trial.mjs";
 import { NO_COST } from "../scripts/pr-cost.mjs";
@@ -20,6 +21,8 @@ const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   $
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 ok(installed("yaml"), "the workflow fixtures use the core's locked YAML reader");
+ok(["marked", "web-tree-sitter", "tree-sitter-bash"].every(name => installed(name, { install: false })),
+  "the fixtures use the installed Markdown and Bash readers");
 
 // the cost in dollars, at the one family its cost line names
 const prices = pricesFrom("opus:5,6,0.5,25/sonnet:3,4,0.3,15/haiku:1,1,0.1,5");
@@ -190,6 +193,26 @@ function guideTree(command, permissions = "") {
   });
 }
 const nested = "node scripts/gate.mjs core/README.md ";
+const block = run => guideTree("|\n          " + run.replaceAll("\n", "\n          "));
+const join = "\\\n", gate = "node scripts/gate.mjs ";
+const data = "cat <<'EOF'\nIt's ready\nEOF\n";
+const blockedGuide = [gate + "--title=Build" + join + "#123 ./README.md", gate + "--title=Build\\ #123 ./README.md",
+  gate + "--title=Build" + join + "#123 ./REA" + join + "DME.md", gate + "'./R'EA'DME.md'", gate + '"./REA"DME.md',
+  gate + '--title="Build"' + join + "#123 ./README.md", gate + "./REA" + join + "DME.md", data + gate + "./README.md",
+  "tool < ./README.md", "tool 'Build" + join + "#123' ./README.md"];
+const ordinaryGuide = [gate + "--title=Build " + join + "#123 ./README.md", gate + "core/" + join + "README.md",
+  gate + "--title=Build" + join + "#123 core/" + join + "README.md", gate + "'core/'README.md",
+  gate + '"core/' + join + 'README.md"', data + nested + "# See README.md for today's notes",
+  "cat <<'EOF'\n./README.md\nEOF\n" + nested, gate + "'./REA" + join + "DME.md'"];
+ok(uncommented("tool 'unfinished # title") === "tool 'unfinished # title" && uncommented("tool # data") === "tool "
+  && uncommentedRun("tool 'unfinished # title") === null, "single lines can be fragments but a whole command must parse");
+for (const command of [...blockedGuide, ...ordinaryGuide]) {
+  const power = powerOf(block(command), true), expected = ordinaryGuide.includes(command);
+  const other = powerOf(guideTree(nested), true), paths = ["scripts/count.mjs", "README.md"];
+  ok(!power.unreadGuides && power.has("README.md") !== expected
+    && ["bug fix", "tests"].every(kind => plain(paths, [power, other], kind) === expected && plain(paths, [other, power], kind) === expected),
+    "both ordinary arms check Bash arguments on both trees: " + command);
+}
 function mentioned(kind, name, command = "") {
   const fixture = guideTree(nested + command);
   const files = ["scripts/count.mjs", name], eligible = (_, of, arm) => plain(files, [of(fixture)], arm);
@@ -407,6 +430,30 @@ for (const [kind, arm] of Object.entries({ ...ARMS, ...REVIEWER_ARM })) {
       .map(p => ({ ...p, blocking: Number(p.group === arm[0]) })), last].filter(Boolean)).includes("Stops early:");
     const stops = workflow => stopsWith(tenth(workflow));
     const haiku = "Built by Haiku at high", outside = "Built by Opus at high";
+    for (const label of ["**Builder:**", "**Builder**:", "__Builder:__", "__Builder__:"]) {
+      for (const first of [haiku + ".\n" + label + " Sonnet at high.", "Builder: Codex.\n" + label + " Haiku at high.",
+        label + " Haiku at high.\nBuilder: Codex."]) {
+        const entry = bugRow(41, first, 1, 0);
+        ok(entry.group === null && !entry.excluded && !stopsWith(entry) && held(plus(first)), "a strong label cannot hide a conflict: " + first);
+      }
+    }
+    for (const first of ["**Builder: Haiku at high.**", "Built by **Haiku at high**.", haiku + ".\nBuilder: **Haiku**.",
+      haiku + ".\n**Built at high.**", haiku + ".\n> **Builder:** Sonnet.", haiku + ".\n`**Builder:** Sonnet.`",
+      haiku + ".\n**Reviewer:** Opus at low.", haiku + ".\n~~~\n**Builder:** Sonnet.\n~~~"]) {
+      const entry = bugRow(41, first, 1, 0);
+      ok(entry.group === arm[0] && stopsWith(entry) && held(plus(first)), "visible confirmations and examples keep the real blocker: " + first);
+    }
+    for (const first of ["**Builder:** Codex.", "Builder: Codex.\nBuilt by **Codex**.", "**Builder:** Opus at high."]) {
+      ok(plus(first).includes("moves to Haiku"), "formatting keeps a genuine exclusion: " + first);
+    }
+    for (const command of blockedGuide) {
+      const flow = block(command);
+      ok(!stops(flow) && withWorkflow(flow).includes("moves to Haiku"), "a real guide argument cannot supply the tenth blocker: " + command);
+    }
+    for (const command of ordinaryGuide) {
+      const flow = block(command);
+      ok(stops(flow) && held(withWorkflow(flow)), "an ordinary argument cannot remove the fifth escape: " + command);
+    }
     for (const first of ["Built on Haiku at high.", "Haiku built it, at high.",
       "Built by a builder session on Haiku at high, started by the orchestrator, for #3."]) {
       const entry = bugRow(41, first, 1, 0);
@@ -455,6 +502,10 @@ for (const [kind, arm] of Object.entries({ ...ARMS, ...REVIEWER_ARM })) {
     ok(tenth(afterComment) === null, "a comment cannot hide a later command's guide");
     const openQuote = guideTree('|\n          tool --title="Build\n          #123 ./README.md');
     ok(!stops(openQuote) && held(withWorkflow(openQuote)), "unfinished shell quoting cannot settle guide eligibility");
+    for (const command of ["tool ./REA\\DME.md", "tool 'core/" + join + "README.md'"]) {
+      const flow = block(command);
+      ok(!stops(flow) && held(withWorkflow(flow)), "a path with unresolved literal escapes cannot decide either way: " + command);
+    }
     for (const workflow of [optionGuide, inputGuide('"INPUT"', literalGuide)]) {
       ok(tenth(workflow) === null && withWorkflow(workflow).includes("moves to Haiku"),
         "a workflow input stays outside the ordinary fix comparison");

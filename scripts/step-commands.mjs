@@ -2,44 +2,76 @@
 // `node` run of a script with the file it is given as config, and the names of the script no run accounts for, which leave
 // the step not read. Node's own modules, and the parser the core installs.
 import path from "node:path";
-import { bashCommands } from "./bash-commands.mjs";
+import { installed } from "./packages.mjs";
+import { inParser } from "./parser.mjs";
+import { bashCommands, wordOf } from "./bash-commands.mjs";
 import { evaluates } from "./check-runs-read.mjs";
 import { Unread } from "./workflow-calls.mjs";
 import { rootOf, plainPath, unplaced } from "./step-paths.mjs";
 
-// The first "#" starting a word outside quotes and expressions of GitHub's.
-// Stop at a comment, the end, or an unfinished quote or expression (null).
-function commentAt(line, start) {
-  let quote = "";
-  for (let i = start; i < line.length; i++) {
+// A shell's line without its comment: a "#" that starts a word, outside quotes and outside an expression of GitHub's.
+export function uncommented(line) {
+  for (let i = 0, quote = ""; i < line.length; i++) {
     const c = line[i];
     if (quote === "'") { if (c === "'") quote = ""; }
     else if (quote === '"') { if (c === "\\") i++; else if (c === '"') quote = ""; }
-    else if (line.startsWith("${{", i)) { const end = line.indexOf("}}", i); if (end < 0) return null; i = end + 1; }
+    else if (line.startsWith("${{", i)) { const end = line.indexOf("}}", i); if (end < 0) break; i = end + 1; }
     else if (c === "\\") i++;
     else if (c === "'" || c === '"') quote = c;
-    else if (c === "#" && (i === 0 || /\s/u.test(line[i - 1]))) return i;
+    else if (c === "#" && (i === 0 || /\s/u.test(line[i - 1]))) return line.slice(0, i);
   }
-  return quote ? null : line.length;
+  return line;
 }
-// A single line may end inside a quote. Keep the whole fragment in that case.
-export function uncommented(line) {
-  return line.slice(0, commentAt(line, 0) ?? line.length);
-}
-// Quotes may span lines of a run block. Only a comment ends at the next newline.
+
+// Read a whole block for workflow inputs. Keep redirections, which the
+// command reader omits. No copy's installer is run for this report.
 export function uncommentedRun(run) {
-  let text = "", start = 0;
-  while (start < run.length) {
-    const at = commentAt(run, start);
-    if (at === null) return null;
-    text += run.slice(start, at);
-    start = run.indexOf("\n", at);
-    if (start < 0) break;
-    text += "\n";
-    start++;
-  }
-  return text;
+  if (!installed("web-tree-sitter", { install: false })) return null;
+  try { return inParser(import.meta.url, "runText", run); } catch { return null; }
 }
+
+// Tree-sitter Bash 0.25.1 treats a backslash-newline between parts of a
+// word as a separator. Join these outside literal text and comments, then
+// let the grammar read the resulting words, quotes and comments together.
+export function runText(parse, run) {
+  const until = performance.now() + 500;
+  // Joining a word to a hash can expose another continuation inside what
+  // the grammar first read as a comment. Bound the work for the whole block.
+  for (let pass = 0; run.includes("\\\n"); pass++) {
+    if (pass === 3) return null;
+    const joined = shellText(parse, run, until, true);
+    if (joined === null) return null;
+    if (joined === run) break;
+    run = joined;
+  }
+  return shellText(parse, run, until, false);
+}
+
+function shellText(parse, text, until, join) {
+  const remaining = until - performance.now();
+  if (remaining <= 0) return null;
+  const tree = parse("bash", text, remaining);
+  if (!tree) return null;
+  try {
+    if (tree.rootNode.hasError) return null;
+    const part = s => join ? s.replace(/\\[\\\n]/gu, m => m === "\\\n" ? "" : m) : s;
+    let out = "", at = 0;
+    const types = ["comment", "heredoc_body", join ? "raw_string" : "concatenation"];
+    for (const node of tree.rootNode.descendantsOfType(types)) {
+      if (node.startIndex < at) continue;
+      if (node.type === "heredoc_body" && node.namedChildCount) return null;
+      out += part(text.slice(at, node.startIndex));
+      if (join) out += node.text;
+      else if (node.type === "concatenation") {
+        const word = wordOf(node, s => s);
+        out += word.dynamic ? node.text : word.text;
+      } else out += " ";
+      at = node.endIndex;
+    }
+    return out + part(text.slice(at));
+  } finally { tree.delete(); }
+}
+
 // The commands of a step's `run:`, each a list of its words as { text, dynamic }, as bash reads them, on the parser
 // the core installs (bash-commands.mjs, beside this file, says what a command and a word are). Where the parser cannot
 // be loaded, the step that asks is reported as not read, saying so with the install's mend.

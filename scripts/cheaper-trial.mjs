@@ -16,8 +16,8 @@
 // Then, kind by kind, the verdicts, whether the cost is lower, and where the arm stands (armsPrint): it waits for WANTED
 // merged on each model and stops early where the cheaper's blocking findings, or the blockers it missed, read worse
 // after EARLY of its own (points 2 and 6).
-// Read only. Git, gh, Node's own modules and the core's existing YAML reader.
-// Without that reader a guide's workflow use can remain unknown.
+// Read only. Git, gh, Node's own modules and the core's installed readers.
+// Without YAML or Bash support a guide's workflow use can remain unknown.
 //
 //   node core/scripts/cheaper-trial.mjs [--reviewers] [--since YYYY-MM-DD] [--prices <family>:<in>,<written>,<read>,<out>[/...]] [--owner login]
 import { DAY, grid, reading, withInputTotal } from "./core-cost.mjs";
@@ -105,6 +105,31 @@ function guideInputs(text) {
   return inputs;
 }
 
+function namedGuides(value) {
+  const names = new Set();
+  for (const word of value.match(/[\w./$-]+/gu) ?? []) {
+    if (/^(?:[\w-]+\/)+[\w-]+\.md$/u.test(word)) continue;
+    for (const name of ["README.md", "QUEUE.md"]) if (word.includes(name)) names.add(name);
+  }
+  return names;
+}
+
+function blockGuides(run) {
+  // Only a prefilter. The grammar decides what is quoted or continued.
+  const names = namedGuides(run);
+  if (!names.size && !namedGuides(run.replaceAll("\\\n", "").replace(/['"\\]/gu, "")).size) return names;
+  const value = uncommentedRun(run);
+  if (value === null) throw new Error("Unread run block");
+  const found = namedGuides(value);
+  // Remaining backslashes can be path data. Don't infer a name by treating
+  // one as an escape, or accept a root path split from its directory.
+  if (value.includes("\\")) {
+    const escaped = namedGuides(value.replaceAll("\\", "")), joined = namedGuides(value.replaceAll("\\\n", ""));
+    if (escaped.size !== found.size || [...found].some(f => !escaped.has(f) || !joined.has(f))) throw new Error("Unresolved path escape");
+  }
+  return found;
+}
+
 // Read the actual scalar values, including quoted keys and continued values.
 // Only a run block contains command lines whose shell comments can be ignored.
 function readGuides(text) {
@@ -113,12 +138,8 @@ function readGuides(text) {
     loadSync("yaml").visit(doc, { Scalar(key, node, path) {
       if (typeof node.value !== "string") return;
       const run = key === "value" && path.at(-1)?.key?.value === "run" && path.at(-4)?.key?.value === "steps";
-      const value = run && node.type?.startsWith("BLOCK_") ? uncommentedRun(node.value) : node.value;
-      if (value === null) throw new Error("Unfinished run block");
-      for (const word of value.match(/[\w./$-]+/gu) ?? []) {
-        if (/^(?:[\w-]+\/)+[\w-]+\.md$/u.test(word)) continue;
-        for (const name of ["README.md", "QUEUE.md"]) if (word.includes(name)) found.add(name);
-      }
+      const names = run && node.type?.startsWith("BLOCK_") ? blockGuides(node.value) : namedGuides(node.value);
+      for (const name of names) found.add(name);
     } });
     return found;
   } catch { return null; }

@@ -269,6 +269,7 @@ module.exports = { Lexer: class {}, project: true };\n`);
   fs.writeFileSync(fails, "");
   // (each script that loads a package, by the call that loads it; a script that loads one and has no case here fails)
   const CALLS = {
+    "builder-trial.mjs": 'builderEvidence("**Builder:** Sonnet at high.")',
     "cheaper-trial.mjs": `powerOf({ paths: [".github/workflows/check.yml", "README.md", "QUEUE.md"],
       read: () => "jobs: {check: {steps: [{run: 'cat ./README.md'}]}} # QUEUE.md" }, true)`,
     "pr-speed.mjs": `speedCheck({ asked: true, queue: { manifest: "Floor: whole. Modules: all." }, at: "core/", body: "Fixes #1", read: () => ({ labels: ["speed"] }) })`,
@@ -293,6 +294,17 @@ module.exports = { Lexer: class {}, project: true };\n`);
     ok(result.status === 0 && result.stdout.trim() === JSON.stringify(expected) && !result.stderr && !askedOf() && !fs.existsSync(usedYaml),
       `${f} with ${state} YAML reads guide eligibility without running the installer or loading the project's YAML`,
       `${result.status} ${result.stdout}${result.stderr}${askedOf()} project YAML loaded: ${fs.existsSync(usedYaml)}`);
+    const builder = "builder-trial.mjs";
+    const claims = call(builder, `[m.builderEvidence("Built by Sonnet at high.").model, ${callOf(builder)}.model,
+      m.builderEvidence("Built by Opus at high.\\n**Builder:** Sonnet at high.").model]`);
+    ok(claims.status === 0 && claims.stdout.trim() === JSON.stringify(["Sonnet", state === "installed" ? "Sonnet" : null, null])
+      && !claims.stderr && !askedOf() && !fs.existsSync(used),
+      `with ${state} Markdown, plain claims survive and unresolved emphasis never decides, without install or project packages`,
+      `${claims.status} ${claims.stdout}${claims.stderr}${askedOf()}`);
+    const block = call("step-commands.mjs", 'm.uncommentedRun("node gate ./README.md # ignored")');
+    ok(block.status === 0 && block.stdout.trim() === "null" && !block.stderr && !askedOf(),
+      `the absent Bash parser leaves the block unread without installing, with ${state} main packages`,
+      `${block.status} ${block.stdout}${block.stderr}${askedOf()}`);
   }
   for (const f of loads.filter(x => ANSWERS_NULL.has(x))) {
     fs.rmSync(asked, { force: true });
@@ -300,6 +312,7 @@ module.exports = { Lexer: class {}, project: true };\n`);
     ok(r.status === 0 && r.stdout.trim() === "null" && askedOf() === "all\n", `${f}, with nothing installed beside the copy, runs the copy's installer once, and where it installs nothing answers null for its caller to say, and does not take the project's own package of the name`, `${r.stdout}${r.stderr}${askedOf()}`);
   }
   for (const f of loads.filter(x => !ANSWERS_NULL.has(x))) {
+    if (f === "builder-trial.mjs") continue; // exercised with the other read-only consumers in checkGuides
     if (f === "cheaper-trial.mjs") {
       checkGuides("absent", [null, null]);
       continue;

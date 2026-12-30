@@ -2,7 +2,7 @@
 // which inline comments are finds of Codex's and of which review, what each review did on a pull request, the tally by
 // kind, the second security review's finds, which bugs are tied to a pull request, and which rules the findings of two
 // pull requests name (AGENTS.md, "A finding seen twice becomes a check"), and the trial of #767 read from them
-// (builder-trial.mjs: a pull request's kind, builder and effort, and whether one group's numbers come out worse). Node's own modules only; the
+// (builder-trial.mjs: a pull request's kind, builder and effort, and whether one group's numbers come out worse). Uses the installed Markdown reader. The
 // calls to git and gh are the program's own and are not made here.
 //
 //   node tests/review-record-test.mjs
@@ -433,6 +433,17 @@ ok(/second trial of #767, of effort alone/.test(second) && /Sonnet at medium and
 const effortRow = (number, body) => row(number, "bug fix", groupOf({ model: builderOf(body), effort: effortOf(body) }, "effort"), null);
 const medium = Array.from({ length: 19 }, (_, i) => effortRow(i + 1, "Sonnet at medium."));
 const effortReport = body => trialPrint("o/r", "2026-12-01", [...medium, effortRow(20, body)], "effort");
+for (const first of ["**Builder:** Sonnet at medium.", "**Builder**: Sonnet at **medium**.", "__Builder: Sonnet at medium.__",
+  "Built by **Sonnet at medium**.", "**Fixes #3 (a builder on Sonnet at medium).**"]) {
+  ok(effortReport(first + "\nBuilt by **Sonnet**.").includes("built 20 of the 20"), "visible emphasis preserves an assignment: " + first);
+  ok(effortReport("Sonnet at high.\n" + first).includes("built 19 of the 20")
+    && effortReport(first + "\n**Built at high.**").includes("built 19 of the 20"),
+    "a disputed formatted assignment cannot complete the effort comparison: " + first);
+}
+for (const first of ["**Reviewer:** Sonnet at medium.", "Example: **Builder:** Sonnet at medium.", "`**Builder:** Sonnet at medium.`",
+  "> **Builder:** Sonnet at medium.", "**Builder:** Sonnet.\n**Built at medium.**", "Built at medium.\n**Builder:** Sonnet."]) {
+  ok(effortReport(first).includes("built 19 of the 20"), "formatting cannot supply missing opening evidence: " + first);
+}
 for (const [first, model, effort] of [["Built on Sonnet at medium.", "Sonnet", "medium"], ["Built on Sonnet at high.", "Sonnet", "high"],
   ["Built by a builder session on Opus at high, started by the orchestrator, for #2545.", "Opus", "high"],
   ["Sonnet built it, at high.", "Sonnet", "high"]]) {

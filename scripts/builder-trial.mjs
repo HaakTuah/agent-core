@@ -19,7 +19,8 @@
 // the difference. The bug fixes' verdicts decided the first trial, since tests were Sonnet's already; in the second,
 // each kind's verdicts decided its own lane. For its start and verdicts see archive/instructions/issue-767.4.md.
 // --through includes the named merge on the default branch's first-parent line and excludes all later merges.
-// It reads; it writes nothing. Git, gh and Node's own modules.
+// It reads; it writes nothing. Git, gh, Node's own modules and the core's
+// installed Markdown reader for declarations with emphasis.
 //
 //   node core/scripts/builder-trial.mjs [--since YYYY-MM-DD] [--effort --since YYYY-MM-DD] [--through SHA] [--owner login]
 //
@@ -32,6 +33,7 @@ import { commitOf, roundHeads } from "./review-rounds.mjs";
 import { correctionEvidence } from "./usage-attempts.mjs";
 import { aCommit } from "./guards.mjs";
 import { linesOf } from "./pr-head.mjs";
+import { installed, loadSync } from "./packages.mjs";
 import { timeOf } from "./moment.mjs";
 import { started } from "./started.mjs";
 import { pages } from "./stand-in-record.mjs";
@@ -90,15 +92,32 @@ function declaration(text) {
   return model ? { model, effort, codex: false } : null;
 }
 
+const partsOf = text => text.trim().replace(/[ \t]+/gu, " ").split(/\.(?: |$)|, (?=Builder:|Built (?:at|by|on) )/iu).map(assignment);
+
+// Only emphasis can be removed from a claim. Retain the spelling of code,
+// examples, links and escaped marks so they cannot become declarations.
+const unstyled = tokens => tokens.map(t => t.type === "strong" || t.type === "em" ? unstyled(t.tokens) : t.raw).join("");
+function claimText({ text, prose }) {
+  if (!/[*_]/u.test(prose)) return text;
+  if (!installed("marked", { install: false })) {
+    // A possible claim can leave the result unknown, never assign a builder.
+    const possible = partsOf(text.replace(/[*_]/gu, ""));
+    return possible.some(p => role.test(p) || declaration(p)) ? null : text;
+  }
+  try { return unstyled(loadSync("marked").Lexer.lexInline(text)); } catch { return null; }
+}
+
 // Keep the opening's place even if it is a quote or code. The one code span
 // a declaration can use is a builder's name. A comma can introduce another role.
 function statements(body) {
   const first = lines(body).findIndex(line => line.trim()) + 1;
   const visible = linesOf(body, span => /^`[A-Za-z0-9_-]{1,40}`$/u.test(span))
     .filter(({ prose, text }) => prose.trim() && !/^ {0,3}(?:\t| {4})/u.test(text));
-  const parts = visible.flatMap(({ text }) => text.trim().replace(/[ \t]+/gu, " ").split(/\.(?: |$)|, (?=Builder:|Built (?:at|by|on) )/iu));
+  const claims = visible.map(claimText);
+  if (claims.includes(null)) return null;
+  const parts = claims.flatMap(partsOf);
   if (visible[0]?.at !== first) parts.unshift("");
-  return parts.map(assignment);
+  return parts;
 }
 
 function opening(text, body) {
@@ -115,7 +134,9 @@ function opening(text, body) {
 // Only the opening assigns. Later claims can confirm or dispute the fields
 // they name, never supply a missing model or effort.
 export function builderEvidence(body) {
-  const [first, ...rest] = statements(body), claim = opening(first, body);
+  const parts = statements(body);
+  if (!parts) return ambiguous;
+  const [first, ...rest] = parts, claim = opening(first, body);
   const others = rest.map(declaration);
   if (others.some((other, i) => !other && role.test(rest[i]))) return ambiguous;
   const all = [claim, ...others];
