@@ -4,8 +4,8 @@
 //   The builders' arms (points 1 and 10), ARMS: a pull request's kind is "bug fix" or "tests" as builder-trial.mjs reads
 //   it, else "scripts". All exclude rule text and security work. Scripts also exclude README and queue changes.
 //   Check automated workflows and settings
-//   (powerOf), at the merge and at its parent; its model is the one of MODELS its first line names, else its PR share's alone; and
-//   its effort is the single one its first line names. A pull request belongs to a group only where both match one
+//   (powerOf), at the merge and at its parent; its model is the one of MODELS its builder declares, else its PR share's alone; and
+//   its effort is the single one its builder declares. A pull request belongs to a group only where both match one
 //   entry in its arm. Quality counts for a matched pull request even when its cost is unknown.
 //   With --reviewers, the reviewers' arm (point 11), REVIEWER_ARM: every pull request whose paths all stand outside
 //   KEPT and what runs with power (power.mjs's whole set), whoever built it; its group is the one model and effort each primary
@@ -21,7 +21,7 @@
 //
 //   node core/scripts/cheaper-trial.mjs [--reviewers] [--since YYYY-MM-DD] [--prices <family>:<in>,<written>,<read>,<out>[/...]] [--owner login]
 import { DAY, grid, reading, withInputTotal } from "./core-cost.mjs";
-import { METHOD, WANTED, builderOf, compare, interval, changedAt, effortOf, kindOf, lines, mean, measuresOf, readAll, values } from "./builder-trial.mjs";
+import { METHOD, WANTED, MODELS, builderEvidence, compare, interval, changedAt, kindOf, lines, mean, measuresOf, readAll, values } from "./builder-trial.mjs";
 import { NO_COST } from "./pr-cost.mjs";
 import { snapshotLine } from "./usage.mjs";
 import { seen } from "./guards.mjs";
@@ -40,7 +40,8 @@ import { guardProcess } from "./revision.mjs";
 import { gitExec } from "./git-entry.mjs";
 guardProcess();
 
-export const CHEAPER_SINCE = "2026-12-10", EARLY = 10, MODELS = ["Haiku", "Sonnet", "Opus", "Fable"];
+export const CHEAPER_SINCE = "2026-12-10", EARLY = 10;
+export { MODELS };
 // Kind by kind, the cheaper group and the dearer, each at its lane's effort.
 export const ARMS = { "bug fix": ["Haiku at high", "Sonnet at high"], tests: ["Haiku at high", "Sonnet at medium"], scripts: ["Sonnet at high", "Opus at high"] };
 export const REVIEWER_ARM = { reviews: ["Sonnet at high", "Opus at high"] };
@@ -150,23 +151,6 @@ function excludedBuilder(model, effort, arm) {
     const [family, level] = entry.split(" at ");
     return model !== null && model !== family || effort !== null && effort !== level;
   });
-}
-
-// These opening roles identify a builder outside the Claude comparison. A
-// request names no effective setting, and a helper cannot supply the builder.
-const otherBuilder = new RegExp(`(?:^|\\. )(?:Builder:|Built by |(?:${MODELS.join("|")}|Claude Code|Codex) builder\\b)`, "mu");
-function builderAssignment(body, arm) {
-  const first = lines(body).find(line => line.trim()) ?? "";
-  const visible = seen(body).trimStart();
-  const codex = /^(?:Builder: Codex,|Codex builder(?: `[A-Za-z0-9_-]{1,40}`)?\.)(?: |$)/u.exec(first);
-  if (codex) {
-    return { group: null, excluded: !otherBuilder.test(visible.slice(codex[0].length)) };
-  }
-  if (/(?:^|\. )(?:(?:Builder:|Built by) Codex\b|Codex builder\b)/mu.test(visible)) return { group: null, excluded: false };
-  const [before] = first.split(/\b(?:[Rr]equested |Helper: |Reviewer: )/u, 1);
-  const declaration = before === first ? body : before;
-  const model = builderOf(declaration, MODELS), effort = effortOf(declaration);
-  return { group: armGroupOf(model, effort, arm), excluded: excludedBuilder(model, effort, arm) };
 }
 
 // The reviewer a posted review names on a line of its own ("Reviewer: Sonnet at high."), or null where none or two.
@@ -342,7 +326,9 @@ export function builderRow(m, read, prices, changed = changedAt, eligible = plai
   const included = eligible(m, kind === "scripts" ? powerOf : ordinaryPower, kind ?? null);
   if (included === false) return null;
   if (kind === undefined) return { number: m.number, kind: null, group: null };
-  const { group, excluded } = builderAssignment(body, ARMS[kind]);
+  const { model, effort, codex } = builderEvidence(body);
+  const group = armGroupOf(model, effort, ARMS[kind]);
+  const excluded = codex || excludedBuilder(model, effort, ARMS[kind]);
   if (!included) return { number: m.number, kind, group: null, excluded };
   const { reviews: _reviews, cost, ...measures } = measuresOf(m, read);
   const [comments, , owner] = read.of(m);

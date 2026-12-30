@@ -4,9 +4,9 @@
 //   kind      is "bug fix" where a line of its description says "Fixes #n" (or Closes, Resolves) of an issue labelled
 //             `bug`, else "tests" where more than half of the lines it changes lie under tests/; a line "Trial kind:
 //             bug fix", "tests" or "neither" in its description overrides what was read;
-//   model     is the one of Sonnet and Opus its description's first line names (a Sonnet builder's says so:
+//   model     is the one of Sonnet and Opus its opening builder declaration names (a Sonnet builder's says so:
 //             tools/claude.md, "Who to call"), else a single family on its validated PR share (#1051), else unknown;
-//   effort    is the single recognized effort its first line names. An observation outside the comparison is listed
+//   effort    is the effort that same declaration names. An observation outside the comparison is listed
 //             in neither group.
 // The groups set against each other: Sonnet and Opus, or with --effort Sonnet at medium and Sonnet at high. For each
 // kind and group it prints the pull requests and the mean, per pull request, of the findings its reviews raised
@@ -30,7 +30,7 @@ import { kindOf as correctionKind, same } from "./outcomes.mjs";
 import { reviewCounts } from "./review-comments.mjs";
 import { commitOf, roundHeads } from "./review-rounds.mjs";
 import { correctionEvidence } from "./usage-attempts.mjs";
-import { aCommit } from "./guards.mjs";
+import { aCommit, seen } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
 import { started } from "./started.mjs";
 import { pages } from "./stand-in-record.mjs";
@@ -53,10 +53,6 @@ export const lines = body => String(body ?? "").replaceAll("\r", "").split("\n")
 export const blockingOf = reviews => !FIVE.some(key => reviews[key].got)
   || FIVE.some(key => reviews[key].blocked === "unread") ? null : FIVE.reduce((s, key) => s + reviews[key].points, 0);
 
-// The effort a builder's first line names ("on Sonnet at medium"), "low" to "max", or null.
-export const effortOf = body => { const said = [...(lines(body).find(l => l.trim()) ?? "").matchAll(/\bat (low|medium|high|xhigh|max)\b/giu)].map(m => m[1].toLowerCase());
-  return new Set(said).size === 1 ? said[0] : null; };
-
 // The group a pull request (with its model and effort) stands in, of GROUPS' `mode`, or null where it stands in none.
 export function groupOf(p, mode) {
   return GROUPS[mode].find(group => {
@@ -69,14 +65,56 @@ export function groupOf(p, mode) {
 // A session may span several builders. Only the validated share can supply a family.
 export const familiesOf = body => reading(body)?.own?.families ?? null;
 
-export function builderOf(body, names = BUILDERS) {
-  const first = lines(body).find(l => l.trim())?.trim() ?? "";
-  if (!first.includes("Session so far:")) {
-    const declared = names.filter(b => new RegExp(`\\b${b}\\b`, "iu").test(first));
-    if (declared.length) return declared.length === 1 ? declared[0] : null;
-  }
+// Both trials use the same family and effort evidence from the opening declaration.
+export const MODELS = ["Haiku", "Sonnet", "Opus", "Fable"];
+const role = new RegExp(`^(?:Builder:|Built by |(?:${MODELS.join("|")}|Claude Code|Codex) builder\\b)`, "iu");
+const ambiguous = Object.freeze({ model: null, effort: null, codex: false });
+
+// Earlier builders named the assignment beside the issue number.
+function opening(first) {
+  const issue = /^(?:Fixes|Closes|Resolves|Builds|Part of|From a builder session, on) #[1-9]\d{0,8}(?: \((?:a (?:rule )?)?([^()]+)\)|, (on .+))$/iu.exec(first);
+  return issue ? issue[1] ?? issue[2] : first;
+}
+
+function declaration(text) {
+  // A named tool identifies an outside builder without giving its effective settings.
+  if (/^(?:Builder: Codex(?:, |$)|Codex builder(?: `[A-Za-z0-9_-]{1,40}`)?$|Built by Codex$)/u.test(text)) return { ...ambiguous, codex: true };
+  const match = /^(?:(?:Built by|Builder:|on|builder on) )?([a-z]+)(?: builder(?: session)?| built this(?: PR)?)?(?: at (low|medium|high|xhigh|max))?$/iu.exec(text);
+  if (!match) return null;
+  const effort = match[2]?.toLowerCase() ?? null;
+  if (/^Built at /iu.test(text)) return { model: null, effort, codex: false };
+  const model = MODELS.find(name => name.toLowerCase() === match[1].toLowerCase());
+  return model ? { model, effort, codex: false } : null;
+}
+
+// Only the first statement can assign the builder. Later declarations can dispute it.
+function disputes(rest, claim) {
+  const statements = lines(rest).filter(l => !/^[\s>]/u.test(l)).flatMap(l => l.split(/\.(?:\s|$)/u));
+  return statements.some(text => {
+    const other = declaration(text);
+    if (!other) return role.test(text);
+    return other.model !== claim?.model || other.effort !== claim?.effort || other.codex !== claim?.codex;
+  });
+}
+
+export function builderEvidence(body) {
+  const line = lines(body).find(l => l.trim()) ?? "";
+  const [first] = line.trimEnd().split(/\.(?:\s|$)/u, 1);
+  const text = opening(first), claim = declaration(text);
+  if (disputes(seen(body).trimStart().slice(first.length), claim)) return ambiguous;
+  if (claim?.model || claim?.codex) return claim;
+  // A share can identify the family beside unrelated prose. It cannot
+  // decide between alternatives such as "Opus or Sonnet".
+  const choices = text.split(/ or /iu);
+  if (role.test(text) || choices.length > 1 && choices.every(declaration)) return ambiguous;
   const family = familiesOf(body);
-  return names.includes(family) ? family : null;
+  return { model: MODELS.includes(family) ? family : null, effort: claim?.effort ?? null, codex: false };
+}
+
+export const effortOf = body => builderEvidence(body).effort;
+export function builderOf(body, names = BUILDERS) {
+  const { model } = builderEvidence(body);
+  return names.includes(model) ? model : null;
 }
 
 // The kind of a pull request's work, from its description, the issues labelled `bug` (a Set of their numbers) and the
@@ -254,7 +292,7 @@ function trialRow(m, mode, read) {
   if (kind === undefined) return { number: m.number, kind: null, group: null };
   if (!kind) return null;
   const { reviews: _reviews, cost: _cost, ...measures } = measuresOf(m, read);
-  return { number: m.number, kind, group: groupOf({ model: builderOf(body), effort: effortOf(body) }, mode), ...measures };
+  return { number: m.number, kind, group: groupOf(builderEvidence(body), mode), ...measures };
 }
 
 // Count the same linked post-merge records as the outcomes report, not raw comments.

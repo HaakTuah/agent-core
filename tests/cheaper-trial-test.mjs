@@ -370,6 +370,27 @@ for (const [kind, arm] of Object.entries({ ...ARMS, ...REVIEWER_ARM })) {
     const bugs = rows.map(({ number, group }, i) => bugRow(number, `Built by ${group}.`,
       Number(group === arm[1]), Number(group === arm[1] && i % WANTED < 4)));
     const plus = first => reconciled([...bugs, bugRow(41, first, 0, 1)]);
+    for (const model of ["Haiku", "Sonnet", "Opus", "Fable", "Codex"]) {
+      const token = model + " at high";
+      for (const prefix of ["Reviewed by ", "Reviewer: ", "Helped by ", "Helper: ", "> Built by ", "Requested ", "We discussed "]) {
+        const first = prefix + token + ".", entry = bugRow(41, first, 0, 1), result = plus(first);
+        ok(entry.group === null && !entry.excluded && held(result) && result.includes("In neither group (no unambiguous model and effort match): #41"),
+          "the fifth escape stays unresolved regardless of the model mentioned: " + first);
+      }
+    }
+    for (const mention of ["Review at low.", "    Built by Opus at high.", "`Built by Sonnet at high.`", "Haiku at high is the proposed change.",
+      "Built by Haiku at high. Built by Sonnet at high.", "Builder: Sonnet at high.\nBuilder: Haiku at high."]) {
+      const entry = bugRow(41, mention, 0, 1);
+      ok(entry.group === null && !entry.excluded && held(plus(mention)), "no inferred membership from prose or disputed builders: " + mention);
+    }
+    for (const [model, expected] of [["Haiku", arm[0]], ["Sonnet", arm[1]], ["Opus", null]]) {
+      const token = model + " at high";
+      for (const first of [token + ".", "Built by " + token + ".", "Built by " + token + ". Reviewed by Haiku at low."]) {
+        const entry = bugRow(41, first, 0, 1);
+        ok(entry.group === expected && entry.excluded === (expected === null) && held(plus(first)) === (model === "Haiku"),
+          "a declaration determines the group independently of a second role: " + first);
+      }
+    }
     ok(reconciled(bugs).includes("moves to Haiku") && held(plus("Built by Haiku at high.")),
       "one more confirmed Haiku escape overturns a switch against four Sonnet escapes");
     const mixedFix = bugRow(41, "Built by Haiku at high.", 0, 1, ["scripts/a.mjs", "README.md"]);

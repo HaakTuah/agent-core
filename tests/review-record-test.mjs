@@ -432,6 +432,20 @@ ok(/second trial of #767, of effort alone/.test(second) && /Sonnet at medium and
 
 const effortRow = (number, body) => row(number, "bug fix", groupOf({ model: builderOf(body), effort: effortOf(body) }, "effort"), null);
 const medium = Array.from({ length: 19 }, (_, i) => effortRow(i + 1, "Sonnet at medium."));
+for (const mention of ["Reviewed by Sonnet at medium.", "Helper: Sonnet at high.", "Requested Opus at high.",
+  "> Built by Sonnet at medium.", "Example: `Sonnet at medium`.", "Compare Opus at high.", "Sonnet at high would be cheaper."]) {
+  const report = trialPrint("o/r", "2026-12-01", [...medium, effortRow(20, mention)], "effort");
+  ok(builderOf(mention) === null && effortOf(mention) === null && report.includes("built 19 of the 20"),
+    "mentioning a model supplies neither a builder nor the twentieth effort observation: " + mention);
+}
+const ownShare = cost("Opus, Sonnet") + " This pull request: 4 answers (Sonnet); tokens in 1, cache written 2, cache read 3, out 4.";
+const byOther = "Reviewed by Opus at high.\n" + ownShare;
+ok(builderOf(byOther) === "Sonnet" && effortOf(byOther) === null && effortRow(20, byOther).group === null,
+  "the PR share can still identify the family, never the reviewer's effort");
+for (const opening of ["Fixes #3 (a builder on Sonnet at medium).", "Sonnet builder at medium.", "Built by Sonnet at medium. Reviewed by Opus at high.",
+  "Builder: Sonnet at medium.", "Built at medium.\n" + ownShare]) {
+  ok(effortRow(20, opening).group === "Sonnet at medium", "a builder declaration keeps its own effort: " + opening);
+}
 const low = trialPrint("o/r", "2026-12-01", [...medium, effortRow(20, "Sonnet at low.")], "effort");
 ok(/built 19 of the 20[^\n]*, 19 of them bug fixes/.test(low) && /bug fix, Sonnet at medium\s+19\s+-/.test(low)
   && /bug fix, Sonnet at high\s+0\s+-/.test(low) && /In neither group [^\n]*: #20$/.test(low),
