@@ -111,6 +111,20 @@ assert.deepEqual(compare({ ...original, steps: [step, placeholder] }, { ...copy,
 const outside = [{ ...step, started_at: at(20), completed_at: at(26) }];
 assert.equal(compare({ ...original, steps: outside }, { ...copy, steps: outside }).observedJobSeconds, null,
   "even identical step times cannot fall outside their successful job");
+const fresh = { ...copy, started_at: at(20), completed_at: at(30) };
+for (const invalid of [step, { ...step, started_at: at(19), completed_at: at(30) },
+  { ...step, started_at: at(20), completed_at: at(31) }, { ...outside[0], name: undefined }]) {
+  const changed = { ...fresh, steps: [invalid] };
+  assert.deepEqual(uncertainTime(compare(original, changed)),
+    [["partial", 30, null, 1], ["partial", 30, null, 1], ["partial", 16, null, 1]]);
+  assert.deepEqual(compare(original, changed), compare(changed, original));
+}
+assert.equal(compare(original, { ...fresh, steps: outside }).observedJobSeconds, 30, "the steps fit a real retry");
+for (const conclusion of ["failure", "cancelled"]) {
+  const retry = { ...fresh, conclusion, steps: [step] };
+  assert.equal(compare(original, retry).observedJobSeconds, null, "a contradictory step also casts doubt on failed work");
+  assert.equal(compare(original, { ...retry, steps: outside }).observedJobSeconds, 30);
+}
 assert.equal(compare(original, parallel, copy).observedJobSeconds, 30, "one of two earlier executions agrees");
 assert.equal(compare(copy, parallel, original).observedJobSeconds, 30, "the other original can come first");
 const second = { ...copy, id: 6 };

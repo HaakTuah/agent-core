@@ -48,7 +48,7 @@ function completedStep(step) {
 
 // Compare just step identity and results. Hash once per supplied list so parallel candidates
 // never have to scan each other's text. An absent list is optional, an invalid one proves nothing.
-function stepKey(steps, start = -Infinity, end = Infinity) {
+function stepKey(steps, start, end) {
   if (!Array.isArray(steps)) return null;
   const key = createHash("sha256");
   for (const step of steps) {
@@ -63,14 +63,11 @@ function stepKey(steps, start = -Infinity, end = Infinity) {
 }
 
 function observeSteps(record, job) {
-  const [, , conclusion, start, end] = record.facts;
-  if (conclusion !== "success" || job.steps === undefined) return;
-  const key = stepKey(job.steps, start, end);
-  if (record.steps === undefined) record.steps = key;
-  else if (record.steps !== key) {
-    record.steps = null;
-    record.ambiguous = true;
-  }
+  if (job.steps === undefined) return;
+  const [, , , start, end] = record.facts;
+  const key = stepKey(job.steps, start ?? -Infinity, end ?? Infinity);
+  record.steps = record.steps === undefined || record.steps === key ? key : null;
+  if (record.steps === null) record.ambiguous = true;
 }
 
 function readJobs(rows, id, run, jobs) {
@@ -165,18 +162,38 @@ function matchCopies(prior, copies) {
   }
 }
 
-// A step reader cannot discard results it only saw on a later ID.
+// Pruning counts each timed result and even failures with missing times. Index a
+// failure both by each supplied boundary and without it (*). A missing boundary
+// in a query accepts any value, a supplied one accepts itself or missing (null).
+function* samples(steps, query) {
+  const times = t => query ? (t === null ? ["*"] : [t, null]) : [t, "*"];
+  for (const step of steps) {
+    const a = timeOf(step.started_at), b = timeOf(step.completed_at);
+    if (step.conclusion === "success" && a !== null && b !== null) yield `success/${a}/${b}/${step.name}`;
+    if (step.conclusion === "failure") {
+      for (const x of times(a)) for (const y of times(b)) yield `failure/${x}/${y}/${step.name}`;
+    }
+  }
+}
+
+// Without job metadata a repeated sample cannot be attributed to another execution.
+// Optional numbering, other list members and page order cannot settle that question.
 export function retryIntervals(rows) {
   const { jobs } = readPages([{ page: { jobs: rows } }], []);
-  // Older samples may have only step results. An identical timed list across attempts
-  // needs an enclosing interval to tell a new execution from a carried one.
-  const unplaced = rows.filter(job => jobs.has(job?.id) && job.conclusion === undefined
-    && Array.isArray(job.steps) && job.steps.some(s => s?.conclusion !== "skipped" && s?.started_at && s.completed_at));
+  const supplied = rows.filter(job => jobs.get(job?.id)?.steps && job.steps);
+  const unplaced = supplied.filter(job => job.conclusion === undefined);
   if (!unplaced.length) return jobs;
-  for (const job of unplaced) jobs.get(job.id).steps = stepKey(job.steps);
-  for (const [key, group] of Map.groupBy(jobs.values(), record => record.steps)) {
-    if (!key || group.every(record => record.facts[1] === group[0].facts[1])) continue;
-    for (const record of group) if (!record.timedSuccess) record.ambiguous = true;
+  const attempts = new Map();
+  for (const job of supplied) {
+    for (const key of samples(job.steps, false)) {
+      const previous = attempts.get(key) ?? job.run_attempt;
+      attempts.set(key, previous === job.run_attempt ? previous : 0);
+    }
+  }
+  for (const job of unplaced) {
+    for (const key of samples(job.steps, true)) {
+      if (attempts.has(key) && attempts.get(key) !== job.run_attempt) jobs.get(job.id).ambiguous = true;
+    }
   }
   return jobs;
 }

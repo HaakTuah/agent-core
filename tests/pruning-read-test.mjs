@@ -337,4 +337,23 @@ refused([stepOnly(original), { ...copy, created_at: undefined }], "a missing ear
 refused([original, copy].map(stepOnly), "repeated identical timed steps in different attempts still need proof");
 ok(strictRun([original, parallel, recovered].map(stepOnly)).ran[id("B")].seconds.join() === "10,6",
   "parallel step-only rows remain valid");
+
+const stale = { ...recovered, steps: original.steps };
+refused([original, failed, stale], "a new job interval cannot carry the old sample");
+refused([withFailure(stale), failed, withFailure(original)], "the old failure cannot fire twice");
+refused([original, failed, recovered, { ...stale, id: 3 }], "a valid parallel retry cannot mask the contradiction");
+ok(strictRun([original, failed, recovered]).ran[id("B")].seconds.join() === "10,4,6", "a coherent retry still counts");
+const project = (job, fields, ...extra) => ({ ...stepOnly(job), steps: [{ ...job.steps[0], ...fields }, ...extra] });
+const numbered = { ...original, ...project(original, { number: 1 }) };
+refused([numbered, stepOnly(copy), failed, recovered], "the repeated step may lack a number");
+refused([project(copy, { number: 2 }), failed, recovered, original], "the original may lack a number");
+refused([stepOnly(numbered), project(copy, { number: 2 }, ...parallel.steps)], "unrelated steps cannot hide a sample");
+refused([project(copy, { status: undefined }, { name: "C", conclusion: "skipped" }), numbered],
+  "a skipped step and omitted status do not distinguish work");
+refused([project(copy, { name: undefined }, ...copy.steps), original], "an invalid list cannot hide a sample");
+refused([project(withFailure(copy), { started_at: null }), withFailure(original)], "partial times do not prove another fire");
+refused([stepOnly(withFailure(copy)), project(withFailure(original), { completed_at: undefined })],
+  "the original failure may lack its end time");
+ok(strictRun([project(original, { status: undefined }), stepOnly(recovered)]).ran[id("B")].seconds.join() === "10,6",
+  "different times still distinguish steps without status");
 done("a pruning's step names");
