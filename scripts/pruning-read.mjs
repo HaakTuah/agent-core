@@ -2,6 +2,7 @@
 // #303): git, the workflows' steps, the entries of scripts/holders/, and through gh the findings, outcomes, failed steps,
 // citations, picks, bugs and corrections of the span since the last pruning. pruning.mjs, beside this file, says what each is for and exports the names it exported before the split.
 import fs from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import path from "node:path";
 import { KINDS, NUMBER } from "./outcomes.mjs";
 import { sinceIncluding, timeOf } from "./moment.mjs";
@@ -130,7 +131,11 @@ export async function questionsOf({ repo, from, to, owner, gh, all, files, merge
   const ours = ownIn({ from, to, owner });
   const keyOf = new Map(all.map(r => [ruleOf(r.key), r.key])), byKey = m => Object.fromEntries([...m].map(([k, n]) => [keyOf.get(k), n]).filter(([k]) => k));
   const named = new Map();
-  for (const c of pagesOf(`repos/${repo}/issues?labels=correction&state=all&since=${sinceIncluding(Date.parse(from))}`, gh).filter(ours)) {
+  const filings = pagesOf(`repos/${repo}/issues?labels=correction&state=all&since=${sinceIncluding(Date.parse(from))}`, gh);
+  for (const [number, rows] of Map.groupBy(filings, i => i.number)) {
+    const c = rows[0];
+    if (!Number.isSafeInteger(number) || number < 1 || rows.some(i => !isDeepStrictEqual(c, i))) throw new Error("Correction coverage incomplete. Retry with consistent filings");
+    if (!ours(c)) continue;
     for (const k of new Set(rulesIn(c.body ?? ""))) named.set(k, (named.get(k) ?? 0) + 1);
   }
   return { merged: merged.length, picked, bugs: bugsNaming(bugs.filter(ours), files), rounds: byKey(findings), prevented: byKey(named) };
@@ -151,6 +156,8 @@ const bugsNaming = (filed, files) => Object.fromEntries(files.map(f => [f, filed
 async function outcomesOf({ repo, from, to, owner, gh }) {
   const { read } = await import("./outcomes-read.mjs"), w = { from: Date.parse(from), to: Date.parse(to) };
   const data = read(repo, w.from, w.to, owner, gh, { calls: Infinity, ms: Infinity });
+  if (data.correctionEvidence.incomplete) throw new Error("Correction coverage incomplete. Retry with a complete issue and comment listing before recording the span");
+  data.corrections = data.correctionEvidence.records;
   const corrections = Object.fromEntries(KINDS.map(k => [k, data.corrections.filter(c => c.kind === k && Date.parse(c.at) >= w.from && Date.parse(c.at) < w.to).length]));
   return { heads: data.heads, direct: Object.fromEntries(DIRECT.map(m => [m.key, m.of(data, w).n])), corrections };
 }

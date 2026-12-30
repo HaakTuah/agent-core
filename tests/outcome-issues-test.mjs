@@ -1,0 +1,140 @@
+// #2043. Missing and repeated issue records must not establish a rate, a duration or a correction count.
+import { CORE as repo, OWNER as owner } from "../scripts/core-address.mjs";
+import { tally, root } from "../scripts/scratch-core.mjs";
+import { lines, measure, outcomesFrom, windowOf } from "../scripts/outcomes.mjs";
+import * as reader from "../scripts/outcomes-read.mjs";
+import { counts } from "../scripts/pruning-read.mjs";
+import { attemptLines } from "../scripts/usage-attempts.mjs";
+
+const { ok, done } = tally();
+const month = "2026-10", window = windowOf(month), first = reader.firstOf(repo, root);
+const user = { login: owner }, at = h => "2026-10-01T" + h + ":00:00Z";
+const pull = { user, number: 1, created_at: at("00"), merged_at: at("01"), updated_at: at("01"), body: "Fixes #2", head: { repo: { full_name: repo } } };
+const issue = { user, number: 2, created_at: at("02"), labels: ["correction"], body: "Correction: misread", comments: 1 };
+const other = { ...issue, number: 3 }, empty = { ...issue, labels: [] };
+const note = { id: 6, user, login: owner, issue: 2, at: at("04"), created_at: at("04"), body: "Brought in by: #1" };
+const gather = (issues, more) => reader.gather({ repo, owner, issues, pulls: [pull], ...more });
+const row = (d, key) => measure(d, month).find(r => r.key === key);
+const print = (data, previous) => lines({ rows: measure(data, month), first, previous }).join("\n");
+const carry = text => outcomesFrom("**The outcomes in " + month + "**\n" + text);
+const line = (text, title) => text.split("\n").find(s => s.includes(title));
+const known = print(gather([empty])), uncertain = print(gather([]), known);
+const mends = "unplanned mending";
+ok(row(gather([]), "mending").text === "none read, of 1" && !line(uncertain, mends).includes("At the")
+  && !line(print(gather([empty]), uncertain), mends).includes("At the last"), "unlisted references cannot be compared in either direction");
+for (const body of ["Fixes #2. Closes #3", "Closes #3. Fixes #2"]) {
+  const withOther = labels => gather([{ ...other, labels }], { pulls: [{ ...pull, body }] }).merged[0].mends;
+  ok(withOther([]) === null && withOther(["bug"]) && withOther(["correction"]), "only a positive reference settles " + body);
+}
+ok(gather([], { pulls: [{ ...pull, body: "" }] }).merged[0].mends === false && gather([empty]).merged[0].mends === false,
+  "no reference and an empty label list remain known negatives");
+
+const affected = /corrections (?:that|of every)|within two weeks|not corrected after/u;
+const affectedRows = text => text.split("\n").filter(l => affected.test(l));
+const host = (issues, notes = []) => route => {
+  if (route.includes("/actions/runs?")) return '{"workflow_runs":[]}';
+  if (route.includes("/issues?")) return JSON.stringify(issues);
+  if (route.includes("/pulls?")) return JSON.stringify([pull]);
+  if (route.includes("/issues/2/comments?")) return JSON.stringify(notes);
+  return "[]";
+};
+const report = (issues, calls, previous) => reader.report({ repo, month, root, previous, gh: host(issues, [note]), budget: { calls, ms: 60000 } }).join("\n");
+const cut = report([issue], 2, known), whole = report([issue], 12, cut);
+for (const partial of [cut, ...[null, [null], [{}], "bug", ["bug", null]].map(labels => print(gather([{ ...issue, labels }]), known))]) {
+  const rows = affectedRows(partial);
+  ok(rows.length === 7 && rows.every(l => l.includes("incomplete") && !l.includes("At the")) && !affected.test(carry(partial))
+    && line(partial, "cost of a merged task").includes("At the first"),
+    "unread membership or notes withhold only affected comparisons and public totals", rows);
+}
+ok(affectedRows(whole).every(l => l.includes("At the first") && !l.includes("At the last")) && affected.test(carry(whole))
+  && affectedRows(print(gather([empty]), whole)).every(l => l.includes("At the last")), "complete and empty readings retain valid comparisons");
+ok([cut, whole].every(text => /At the first reading: .*a failed check 15.*check order unknown/u.test(line(text, "by association"))),
+  "the actual first reading carries no check order");
+
+const partial = { ...issue, comments: 2 };
+const two = gather([partial, other], { notes: n => n === 2 ? [note, note] : [{ ...note, id: 7, issue: n }] });
+const linked = data => attemptLines(data, window).find(l => l.includes("Linked post-merge"));
+ok(two.correctionEvidence.incomplete && two.correctionEvidence.records.map(c => c.pull).join() === ",1"
+  && linked(two).includes("through the period — 1.") && row(two, "misread").text.startsWith("2 (± 3) observed"),
+  "a repeated older note cannot stand for a missing newer one, but a complete neighbour can supply a link", linked(two));
+const explicit = gather([{ ...partial, body: issue.body + "\nBrought in by: #1" }], {
+  notes: () => [{ ...note, body: "Correction: looks wrong" }],
+});
+ok(linked(explicit).includes("through the period — 1.") && row(explicit, "looks").text.startsWith("1 (± 2) observed"),
+  "explicit issue links and note kinds survive a partial thread without inferring a note link", linked(explicit));
+const named = gather([partial], { notes: () => [{ ...note, body: "Correction: rule missing\n" + note.body }] });
+ok(linked(named).includes("through the period — 1.") && row(named, "missing").text.startsWith("1 (± 2) observed"), "an explicit note link stands alone");
+
+for (const bad of [{ id: -1, login: "other" }, { id: 7, login: null }, { id: 7, at: "invalid" }, { id: 7, body: [] }]) {
+  const data = gather([partial], { notes: () => [note, { ...note, ...bad }] });
+  ok(data.correctionEvidence.incomplete && linked(data).includes("through the period — 0."), "an unread note cannot fill a gap or justify fallback", linked(data));
+}
+const malformed = gather([partial], { notes: () => [note, { ...note, id: 7, login: [owner], body: "Correction: misread\n" + note.body }] });
+ok(malformed.correctionEvidence.incomplete && linked(malformed).includes("through the period — 0."), "a malformed author cannot supply an explicit link");
+const ownerNote = { ...note, body: issue.body };
+const otherFiling = gather([{ ...issue, user: { login: "other" }, body: note.body }], { notes: () => [ownerNote] });
+ok(otherFiling.corrections.length === 1 && otherFiling.corrections[0].pull === null, "an owner note never inherits another author's link");
+const ownLink = gather([{ ...issue, user: { login: "other" } }], { notes: () => [{ ...note, body: issue.body + "\n" + note.body }] });
+ok(ownLink.corrections.length === 1 && ownLink.corrections[0].pull === 1 && linked(ownLink).includes("through the period — 1."),
+  "an explicit owner note stands on another author's filing");
+for (const change of [{ user: { login: [owner] } }, { created_at: "invalid" }, { body: [note.body] }]) {
+  const data = gather([{ ...issue, body: note.body, ...change }], { notes: () => [ownerNote] });
+  ok(data.correctionEvidence.incomplete && linked(data).includes("through the period — 0."), "an unread filing gives no fallback", linked(data));
+}
+const outsider = { ...note, id: 7, login: "other", body: "Correction: looks wrong\nBrought in by: #55" };
+const complete = gather([partial], { notes: () => [note, outsider] });
+ok(!complete.correctionEvidence.incomplete && linked(complete).includes("through the period — 1.") && complete.corrections.length === 1,
+  "other authors count towards completeness but never supply a declaration");
+const conflict = gather([{ ...partial, body: issue.body + "\n" + note.body }], { notes: () => [note, { ...note, body: "" }] });
+ok(linked(conflict).includes("through the period — 1.") && conflict.correctionEvidence.incomplete,
+  "a conflicting comment does not erase an independent explicit issue link");
+
+const closed = { ...issue, labels: ["correction", "bug"], comments: 0, state: "closed", state_reason: "completed", closed_at: at("08") };
+const second = { ...closed, number: 3, labels: ["bug"], closed_at: at("14") };
+let reads = [];
+const durations = issues => gather([...issues, second], { pulls: [], events: n => {
+  reads.push(n);
+  return [{ event: "labeled", label: "queued", at: at("03") }];
+} });
+const replay = durations([closed, { ...closed }]);
+ok(reads.sort().join() === "2,3" && row(replay, "live").text === "9 h (of 2)" && row(replay, "queued").text === "8 h (of 2)"
+  && replay.corrections.length === 1, "a completed issue spends one event lookup and one place in each measure", reads);
+for (const change of [{ labels: [] }, { created_at: at("01") }, { closed_at: at("04") }, { state: "open" }]) {
+  const edited = { ...closed, ...change };
+  for (const issues of [[closed, edited], [edited, closed, edited]]) {
+    const data = durations(issues), title = "fix live", report = print(data, known);
+    ok(data.bugs.length === 1 && row(data, "live").text.includes("12 h (of 1)") && row(data, "live").text.includes("not read")
+      && !line(report, title).includes("At the") && !line(print(replay, report), title).includes("At the last"),
+      "only the known duration contributes when versions differ on " + Object.keys(change), line(report, title));
+  }
+}
+ok([at("01"), null, "2026-02-30T00:00:00Z"].every(closed_at => !gather([{ ...closed, closed_at }]).bugs.length),
+  "negative and invalid lifetimes give no observation");
+
+const earlier = { ...closed, created_at: "2026-01-01T02:00:00Z", closed_at: "2026-01-01T04:00:00Z" };
+const distant = durations([earlier, { ...earlier, labels: [] }]);
+ok(row(distant, "live").text === "12 h (of 1)", "a dispute entirely outside the pooled window does not qualify a current duration");
+const mixed = print(durations([closed, { ...closed, labels: [] }]));
+ok(carry(mixed).includes("fix live, the median 12 h (of 1) (1 not read)"), "the public lifetime retains its missing count");
+const key = "tasks/x.md: A rule";
+const prune = (issues, notes) => counts({ repo, owner, gh: host(issues, notes), from: at("00"), to: at("20"),
+  all: [{ key, file: "tasks/x.md", lead: "A rule", text: "" }], known: new Set(), numbers: { [key]: "correction: misread; outcome: asked" } });
+const declared = { ...note, body: note.body + "\nCorrection: rule missing" };
+const filing = { ...issue, body: issue.body + "\nRule: " + key };
+const agreed = await prune([filing, filing], [declared, declared]);
+ok(agreed.direct.misread === 1 && agreed.direct.failed === 1 && agreed.corrections["rule missing"] === 1
+  && agreed.numbers[key] === 1 && agreed.prevented[key] === 1, "pruning counts a repeated issue, note and cited rule once");
+for (const issues of [[issue, empty], [empty, issue], [partial], [{ ...issue, labels: [null] }]]) {
+  let error;
+  try { await prune(issues, [declared]); } catch (e) { error = e; }
+  ok(/correction coverage incomplete/iu.test(error?.message), "pruning refuses a partial correction census", error?.message);
+}
+ok((await prune([empty])).corrections.misread === 0, "a readable absence of corrections can still be recorded");
+const trulyEmpty = gather([], { pulls: [] });
+ok(!trulyEmpty.correctionEvidence.incomplete && row(trulyEmpty, "misread").text.includes("0 merged"), "a valid empty listing is complete");
+const fixed = (data, given) => reader.fixedRows(data, window, given).find(m => m.key === "misread");
+ok(fixed(two).text.includes("incomplete") && fixed(replay).text.startsWith("1 (± 2)") && fixed(replay).months === 1,
+  "fixed spans use the same incomplete marker and count each issue once");
+ok(fixed(two, []).text.startsWith("0 (± 0)") && fixed(two, [{ at: at("04"), pull: 1, kind: "misread" }]).text.startsWith("1 (± 2)"),
+  "explicit historical corrections, including an empty list, replace host evidence");
+done("outcome issue evidence");

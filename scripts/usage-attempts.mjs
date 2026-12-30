@@ -3,7 +3,8 @@
 import { isDeepStrictEqual } from "node:util";
 import { seen } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
-import { corrections, LABEL, same } from "./outcomes.mjs";
+import { same } from "./outcomes.mjs";
+import { issueFacts, reconcile } from "./outcome-issues.mjs";
 import { combinedDeclaration } from "./review-assessment.mjs";
 import { blockingOf, otherOf, postedKind } from "./review-comments.mjs";
 import { roundHeads } from "./review-rounds.mjs";
@@ -120,32 +121,11 @@ export function requestedOf(body, reviewer = false) {
   return values.size === 1 && fields.every(f => !f.role) ? fields[0].setting : null;
 }
 
-const sameVersion = ([first, ...rest]) => rest.every(row => isDeepStrictEqual(first, row));
-const correctionIssue = issue => !issue.pull_request && (issue.labels ?? []).some(label => (label?.name ?? label) === LABEL);
-
-// An uncertain note can change the issue's fallback link, so its whole thread stays unknown.
-// The issue itself can still establish a kind independently of any link.
-export function correctionEvidence(issues, comments, owner, unlinked = []) {
-  const byIssue = Map.groupBy(comments, comment => comment.issue);
-  const threads = [], notes = [];
-  let invalidOrConflicting = 0;
-  for (const [number, versions] of Map.groupBy(issues, issue => issue.number)) {
-    if (!versions.some(correctionIssue)) continue;
-    const noteVersions = [...Map.groupBy(byIssue.get(number) ?? [], comment => comment.id).values()]
-      .filter(rows => rows.some(c => same(c.login, owner)));
-    if (!itemId(number) || !sameVersion(versions)) {
-      invalidOrConflicting++;
-      continue;
-    }
-    if (noteVersions.some(rows => !itemId(rows[0].id) || !sameVersion(rows))) {
-      unlinked.push(versions[0]);
-      invalidOrConflicting++;
-      continue;
-    }
-    threads.push(versions[0]);
-    notes.push(...noteVersions.map(rows => rows[0]));
-  }
-  return { records: corrections(threads, notes, owner), invalidOrConflicting };
+// For callers with a list of issues and notes, rather than a budgeted read.
+export function correctionEvidence(issues, comments, owner) {
+  const { groups } = issueFacts(issues);
+  const { records, invalidOrConflicting } = reconcile(groups, comments, owner).evidence;
+  return { records, invalidOrConflicting };
 }
 
 function originalPosts(comments, owner, cutoff) {
@@ -262,7 +242,7 @@ export function attemptLines(data, { from, to }) {
   const after = Map.groupBy(samples.flatMap(p => p.after ?? []), value => value);
   const commitUnread = samples.filter(p => p.after === null).length;
   const correctionRead = data.correctionEvidence;
-  const corrected = correctionRead.records.filter(c => c.kind && timeOf(c.at) > when.get(c.pull) && timeOf(c.at) < to);
+  const corrected = (correctionRead.observed ?? correctionRead.records).filter(c => c.kind && timeOf(c.at) > when.get(c.pull) && timeOf(c.at) < to);
   const bySample = key => samples.reduce((n, p) => n + p[key], 0);
   const commitCounts = commitUnread === samples.length ? "none read." : `${after.get("finding")?.length ?? 0} associated with a finding, ${bySample("precedingFailures")} after a recorded check failure, ${after.get("base")?.length ?? 0} multi-parent commits. Preceding check lookups with unknown results — ${bySample("checksUnread")}.`;
   const commitMissing = commitUnread ? ` Commit sequences unread — ${commitUnread} of ${samples.length} sampled pull requests.` : "";

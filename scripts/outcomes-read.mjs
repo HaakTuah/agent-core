@@ -19,11 +19,12 @@ import { ghApi, pagesOf } from "./labels.mjs";
 import { unreadWhy } from "./mend.mjs";
 import { sinceIncluding, timeOf } from "./moment.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
-import { FIRST, LABEL, LEAST, MEASURES, MONTHS, SAMPLE, corrections, growth, labelsOf, lines, measure, same, windowOf } from "./outcomes.mjs";
+import { FIRST, LEAST, MONTHS, SAMPLE, growth, lines, measure, same, windowOf } from "./outcomes.mjs";
 import { ownerOf } from "./releases.mjs";
 import { started } from "./started.mjs";
 import { own as ownMend } from "./own-mend.mjs";
-import { attemptLines, commitSequence, correctionEvidence, descriptionRequestGroups, reviewWork } from "./usage-attempts.mjs";
+import { issueFacts, reconcile } from "./outcome-issues.mjs";
+import { attemptLines, commitSequence, descriptionRequestGroups, reviewWork } from "./usage-attempts.mjs";
 
 const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #(\d{1,9})\b/giu;
 
@@ -53,26 +54,12 @@ export function read(repo, from, to, owner = repo.split("/")[0], ghRaw = ghApi, 
     pulls.push(...rows);
     if (rows.length < 100 || rows.every(p => String(p.updated_at) < iso)) break;
   }
-  const issues = pagesOf(`repos/${repo}/issues?state=all&since=${sinceIncluding(from)}`, gh);
-  const notes = n => pagesOf(`repos/${repo}/issues/${n}/comments`, gh).map(c => ({ issue: n, id: c.id, at: c.created_at, created_at: c.created_at, updated_at: c.updated_at, login: c.user?.login, user: c.user, body: c.body ?? "" }));
+  const issues = pagesOf(`repos/${repo}/issues?state=all&since=${sinceIncluding(from)}`, gh, row => row ?? {});
+  const notes = n => pagesOf(`repos/${repo}/issues/${n}/comments`, gh, c => ({ issue: n, id: c?.id, at: c?.created_at, created_at: c?.created_at, updated_at: c?.updated_at, login: c?.user?.login, user: c?.user, body: c?.body ?? "" }));
   const events = n => pagesOf(`repos/${repo}/issues/${n}/events`, gh).map(e => ({ event: e.event, at: e.created_at, number: n, label: e.label?.name ?? null }));
   // Keep the PR tips already listed, including unmerged work, for the pruning's direct findings.
   const heads = new Map(pulls.map(p => [p.number, p.head?.sha]));
   return { ...gather({ repo, owner, to, pulls, issues, notes, events, gh }), heads };
-}
-
-const numbered = i => Number.isSafeInteger(i.number) && i.number > 0;
-
-// Different labels can agree on mending. Replaying a disputed version never resolves it.
-function mendingByIssue(issues) {
-  const result = new Map();
-  for (const i of issues) {
-    const labels = labelsOf(i), n = i.number;
-    const known = i.labels && labels.every(l => typeof l === "string" && l.trim());
-    const mends = labels.includes("bug") || labels.includes(LABEL) || (known ? false : null);
-    result.set(n, result.has(n) && result.get(n) !== mends ? null : mends);
-  }
-  return result;
 }
 
 const newest = (list, key, n = SAMPLE) => [...list].sort((a, b) => String(b[key]).localeCompare(String(a[key]))).slice(0, n);
@@ -81,19 +68,15 @@ const newest = (list, key, n = SAMPLE) => [...list].sort((a, b) => String(b[key]
 // and `gh` the sample's commits and checks; the sample is the SAMPLE newest merged tasks before `to` (ms), and the
 // queue's time is read of the LEAST newest issues closed as done before it. `short` names each part cut short.
 export function gather({ repo, owner, to = Infinity, pulls, issues, notes = () => [], events = () => [], gh = null }) {
-  issues = issues.filter(i => i && !i.pull_request).map(i => Array.isArray(i.labels) ? i : { ...i, labels: null });
-  const listed = issues.filter(numbered);
-  const { merged, reverts } = merges(repo, pulls, mendingByIssue(listed));
-  const done = listed.filter(i => i.state === "closed" && i.state_reason === "completed");
-  const bugs = done.filter(i => labelsOf(i).includes("bug")).map(i => ({ at: i.created_at, closed: i.closed_at }));
-  // Reserve a share for each part. Read a repeated issue's notes only once.
+  const { groups, byIssue, done, bugs, threads, unread } = issueFacts(issues);
+  const { merged, reverts } = merges(repo, pulls, byIssue);
   const parts = {
-    corrections: [...new Map(listed.filter(i => labelsOf(i).includes(LABEL) && i.comments !== 0).map(i => [i.number, i])).values()],
+    corrections: threads,
     queued: newest(done.filter(i => Date.parse(i.closed_at) < to), "closed_at", LEAST),
     sample: newest(merged.filter(p => p.created !== null && Date.parse(p.when) < to), "when"),
   };
   const one = {
-    corrections: i => notes(i.number),
+    corrections: notes,
     queued: i => ({ joined: events(i.number).filter(e => e.event === "labeled" && e.label === "queued").map(e => e.at).sort()[0], done: i.closed_at }),
     sample: p => sampled(p, { repo, owner, gh, notes, events }),
   };
@@ -103,13 +86,10 @@ export function gather({ repo, owner, to = Infinity, pulls, issues, notes = () =
   // part is said cut short while the budget has calls left)
   for (const k of keys) if (got[k].length < parts[k].length) got[k].push(...whileLeft(parts[k].slice(got[k].length), one[k], gh, NONE));
   const short = keys.map(part => ({ part, read: got[part].length, of: parts[part].length })).filter(s => s.read < s.of);
-  const correctionNotes = got.corrections.flat(), unlinked = [];
-  const evidence = correctionEvidence(issues, correctionNotes, owner, unlinked);
-  const observed = [...evidence.records, ...corrections(unlinked, [], owner)];
-  const incomplete = evidence.invalidOrConflicting > 0 || got.corrections.length < parts.corrections.length
-    || got.corrections.some((rows, n) => parts.corrections[n].comments !== undefined && parts.corrections[n].comments !== new Set(rows.map(c => c.id)).size);
-  return { merged, reverts, queued: got.queued.filter(q => q.joined), bugs, sample: got.sample, corrections: corrections(issues, correctionNotes, owner),
-    correctionEvidence: { ...evidence, observed, incomplete }, short };
+  const missed = new Set(threads.slice(got.corrections.length));
+  const { raw, evidence } = reconcile(groups, got.corrections.flat(), owner, missed);
+  return { merged, reverts, queued: got.queued.filter(q => q.joined), bugs, unread, sample: got.sample,
+    corrections: raw, correctionEvidence: evidence, short };
 }
 
 // What each part read item by item is to leave for the parts after it, { calls, ms }: what the budget of `gh`
@@ -156,7 +136,7 @@ function mends(body, byIssue) {
   for (const [, number] of String(body ?? "").matchAll(CLOSES)) {
     const fix = byIssue.get(Number(number));
     if (fix) return true;
-    if (fix === null) result = null;
+    if (fix !== false) result = null;
   }
   return result;
 }
@@ -278,6 +258,11 @@ export function grownAt(root) {
   return growthOf(manifest, root);
 }
 
+// Explicit historical filings replace the host census, including an explicit empty list.
+export function fixedRows(data, span, given) {
+  return measure(given === undefined ? data : { ...data, corrections: given, correctionEvidence: null }, span);
+}
+
 if (started(import.meta.url)) {
   const args = process.argv.slice(2), at = f => (args.includes(f) ? args[args.indexOf(f) + 1] : undefined);
   const repo = at("--repo"), month = at("--month"), from = at("--from"), to = at("--to"), given = at("--corrections"), dir = at("--root");
@@ -289,8 +274,7 @@ if (started(import.meta.url)) {
   else {
     const w = { from: Date.parse(`${from}T00:00:00Z`), to: Date.parse(`${to}T00:00:00Z`) };
     const data = read(repo, w.from, w.to, undefined, ghApi, { calls: 20000, ms: 3600e3 }); // (a session's one reading of history, no job's run)
-    if (given) data.corrections = parseBounded(readOwn(given, { root: path.dirname(given) }));
-    const rows = MEASURES.map(m => ({ key: m.key, outcome: m.outcome, direct: m.direct, label: m.label, text: m.of(data, w).text, months: 1 }));
+    const rows = fixedRows(data, w, given ? parseBounded(readOwn(given, { root: path.dirname(given) })) : undefined);
     const { grown = null, unread = null } = dir ? grownAt(dir) : {};
     console.log([...withShort(lines({ rows, grown, unread }), data), ...attemptLines(data, w)].join("\n"));
     console.log(JSON.stringify(Object.fromEntries([...rows.map(r => [r.key, r.text]), ...(grown ? [["size", `${grown.kb} KB in ${grown.files} files, ${grown.large} of them over 20 KB`], ["functions", Object.entries(grown.over).map(([k, n]) => `${n} over ${grown.marks[k]} ${k}`).join(", ")]] : [])])));

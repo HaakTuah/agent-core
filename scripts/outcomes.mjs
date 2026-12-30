@@ -32,12 +32,8 @@ export const OUTCOMES = [["asked", "The product does what was asked"], ["fast", 
   ["usable", "A new user can use it"], ["robust", "It does not break"], ["cost", "What the work cost (no outcome: the price of the five)"]];
 export const KINDS = ["misread", "looks wrong", "does not work", "rule missing"];
 export const LABEL = "correction";
-export const labelsOf = i => (i.labels ?? []).map(l => typeof l === "string" ? l : l?.name);
-// The number a rule names (core-changes/holders.md of the core, "Every rule says what holds it"; #303): the count it is meant to
-// lower, `findings` (the review findings that name it), `check fires` (the pull requests its check failed) or
-// `correction: <kind>`, the one of the five outcomes it stands for, and "; rare harm" where it guards against rare and
-// severe harm; held in the "number" of a rule's entry in scripts/holders/ and on a description's line "Number:" (pr-description.mjs), both beside
-// this file, in this one form.
+export const labelsOf = i => (Array.isArray(i.labels) ? i.labels : []).map(l => typeof l === "string" ? l : l?.name);
+// A rule's number (#303), as the holders and the PR description both name it.
 export const NUMBER = new RegExp(`^(findings|check fires|correction: (?:${KINDS.join("|")})); outcome: (${OUTCOMES.slice(0, 5).map(([k]) => k).join("|")})(; rare harm)?$`, "u");
 export const LEAST = 30, MONTHS = 3, SAMPLE = 60, SPLIT = 20 * 1024, DAYS = 14, HOUR = 3600e3;
 export const FIRST = "reports/outcomes-first-reading.json";
@@ -51,22 +47,20 @@ const ms = iso => Date.parse(iso);
 // The kind a text declares (its last "Correction:" line, as its reader sees it), or null.
 export const kindOf = body => seen(body).split("\n").map(l => KIND.exec(l.replaceAll("\r", "").trim())?.[1]).filter(Boolean).at(-1) ?? null;
 
-// The corrections, each { at, pull, kind }: `issues` as GitHub gives them (labels, body, created_at, user), `comments`
-// [{ issue, at, login, body }]. Each issue labelled `correction` that the owner's account filed is one, and each note of
-// the owner's account on one that declares a kind of its own; the pull request named in it, else in the issue's body,
-// else in the newest note of the owner's that names one.
-export function corrections(issues, comments, owner) {
+// Each owner's issue and each owner note declaring a kind counts separately. Only on
+// complete threads may a record inherit a link from the issue or newest owner note.
+export function corrections(issues, comments, owner, infer = true) {
   const out = [];
   for (const i of issues) {
     const labels = labelsOf(i);
     if (!labels.includes(LABEL) || i.pull_request) continue;
     const notes = comments.filter(c => c.issue === i.number && same(c.login, owner));
-    // (the pull request named in the body, else in the newest note of the owner's that names one)
-    const pull = broughtBy(i.body) ?? notes.map(c => broughtBy(c.body)).filter(n => n !== null).at(-1) ?? null;
-    if (same(i.user?.login, owner)) out.push({ at: i.created_at, pull, kind: kindOf(i.body) ?? (labels.includes("bug") ? "does not work" : null) });
+    const filed = same(i.user?.login, owner);
+    const pull = (filed ? broughtBy(i.body) : null) ?? (infer ? notes.map(c => broughtBy(c.body)).filter(n => n !== null).at(-1) : null) ?? null;
+    if (filed) out.push({ at: i.created_at, pull, kind: kindOf(i.body) ?? (labels.includes("bug") ? "does not work" : null) });
     for (const c of notes) {
       const kind = kindOf(c.body);
-      if (kind) out.push({ at: c.at, pull: broughtBy(c.body) ?? pull, kind });
+      if (kind) out.push({ at: c.at, pull: broughtBy(c.body) ?? (infer ? pull : null), kind });
     }
   }
   return out;
@@ -191,15 +185,17 @@ const TIMING = / \(\d+ before the next commit, \d+ check lookups unknown\)/u;
 const series = text => String(text ?? "").replaceAll(`${LEGACY}:`, `${REWORK}:`);
 const order = (label, value) => label === REWORK && !value.startsWith("none read") && !TIMING.test(value) ? " (check order unknown)" : "";
 
-const uncertainMending = (key, text) => key === "mending" && /none read|not read/u.test(text);
+const uncertain = (key, text) => ["mending", "queued", "live"].includes(key) && /none read|not read/u.test(text);
 function comparisons(previous, rows, first) {
-  const prior = series(previous), incomplete = partial(prior) || rows.some(r => partial(r.text));
+  const prior = series(previous), priorPartial = partial(prior), incomplete = rows.some(r => partial(r.text));
   return ({ key, label, text }) => {
-    if (uncertainMending(key, text)) return "";
-    const baseline = first?.[key] ? ` At the first reading: ${first[key]}.` : "";
-    if (!prior || (incomplete && CORRECTIONS.has(label))) return baseline;
+    const affected = CORRECTIONS.has(label);
+    if (uncertain(key, text) || (affected && incomplete)) return "";
+    const initial = first?.[key];
+    const baseline = initial && !uncertain(key, initial) && !partial(initial) ? ` At the first reading: ${initial}${order(label, initial)}.` : "";
+    if (!prior || (affected && priorPartial)) return baseline;
     const m = new RegExp(`^ *- ${label.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}: ([^\n]*?)\\.(?: At the |$)`, "mu").exec(prior);
-    return m && !uncertainMending(key, m[1]) ? `${baseline} At the last report: ${m[1]}${order(label, m[1])}.` : baseline;
+    return m && !uncertain(key, m[1]) ? `${baseline} At the last report: ${m[1]}${order(label, m[1])}.` : baseline;
   };
 }
 
@@ -225,21 +221,28 @@ export function lines({ rows, grown, unread = null, share = null, first = null, 
   return out;
 }
 
-// The rows for a month: each measure over the month, the months before added while its count is under LEAST, up to
-// MONTHS in all.
+// Count each disputed duration once if any possible closing date falls in the final window.
+function missingTimes(issues, w) {
+  return issues?.filter(dates => dates.some(t => t === null || (t >= w.from && t < w.to))).length;
+}
+
+// Pool small monthly counts. A fixed span stays at its supplied bounds.
 export function measure(data, month) {
+  const fixed = typeof month !== "string";
   const evidence = data.correctionEvidence;
   if (evidence) data = { ...data, corrections: evidence.observed ?? evidence.records };
   return MEASURES.map(m => {
-    let months = 1, got = m.of(data, windowOf(month));
-    while (got.n < LEAST && months < MONTHS) got = m.of(data, windowOf(month, ++months));
+    let months = 1, got = m.of(data, fixed ? month : windowOf(month));
+    while (!fixed && got.n < LEAST && months < MONTHS) got = m.of(data, windowOf(month, ++months));
     let text = got.text;
+    const missed = missingTimes(data.unread?.[m.key], fixed ? month : windowOf(month, months));
+    if (missed) text = got.n ? `${text} (${missed} not read)` : `none read, of ${missed}`;
     const incomplete = evidence?.incomplete && CORRECTIONS.has(m.label);
     if (incomplete) {
       const observed = !["failed", "uncorrected"].includes(m.key) && got.n ? `${counted(got.n)} observed, ` : "";
       text = `${observed}correction coverage incomplete, total unknown`;
     }
-    return { key: m.key, outcome: m.outcome, direct: m.direct, label: m.label, text, months, small: !incomplete && got.n < LEAST };
+    return { key: m.key, outcome: m.outcome, direct: m.direct, label: m.label, text, months, small: !fixed && !incomplete && got.n < LEAST };
   });
 }
 
