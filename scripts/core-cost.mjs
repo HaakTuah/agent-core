@@ -23,6 +23,7 @@ import { ruleFiles } from "./rule-files.mjs";
 import { started } from "./started.mjs";
 import { aCommit, parseBounded } from "./guards.mjs";
 import { uniqueJson } from "./json-keys-read.mjs";
+import { own as ownMend } from "./own-mend.mjs";
 import { inputText, MIB } from "./own-read.mjs";
 import { parseWireCounts } from "./usage.mjs";
 import { dayOf, shallowGap } from "./shallow.mjs";
@@ -57,7 +58,7 @@ export function fileGroup(kind, files, rules) {
   return files.some(f => classify("", [f], rules) !== "own") ? "mixed" : "own";
 }
 
-const taskError = "Unreadable or conflicting task evidence. Mend: supply one version 1 JSON document for this repository, at most 1 MiB and 5000 merges, as shown in core-cost.mjs.";
+const taskError = ownMend`Unreadable or conflicting task evidence. Mend: supply one version 1 JSON document for this repository, at most 1 MiB and 5000 merges, as shown in core-cost.mjs.`;
 const positive = n => Number.isSafeInteger(n) && n > 0;
 const purposes = ["product", "sync", "upkeep", "update", "mixed", "unknown"];
 const noTask = _merge => "unknown";
@@ -390,7 +391,7 @@ function main(argv) {
   const since = value("--since"), split = value("--split"), capped = argv.includes("--cap"), named = pullsOf(argv, fail);
   const cost = [argv.includes("--cost"), capped, named].some(Boolean);
   const supplied = argv.includes("--tasks");
-  if (supplied && (capped || named)) fail("Task attribution is for the table. Mend: use --tasks without --cap or --pulls.");
+  if (supplied && (capped || named)) fail(ownMend`Task attribution is for the table. Mend: use --tasks without --cap or --pulls.`);
   for (const [name, v] of [["--since", since], ["--split", split]]) if (argv.includes(name) && !DAY.test(v ?? "")) fail(`${name} takes a day, YYYY-MM-DD`);
   let rules;
   try {
