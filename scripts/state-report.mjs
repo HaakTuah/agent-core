@@ -249,13 +249,8 @@ export function readCounts({ repo, manifest, month, steps, gh = ghApi, tasks = u
   // A closed PR can contradict an issue origin even if it never merged.
   if (tasks !== undefined && range) for (const number of range.numbers) purposeOf({ number });
   if (range?.complete) try {
-    const seen = new Set();
-    const pulls = range.pulls.map(p => {
-      if (!Number.isSafeInteger(p.number) || p.number < 1 || seen.has(p.number)) throw new Error("invalid or repeated pull request number");
-      seen.add(p.number);
-      return { number: p.number, sha: p.merge_commit_sha, files: changedFiles(repo, p, gh),
-        branch: p.head?.ref ?? "", ours: p.head?.repo?.full_name?.toLowerCase() === repo.toLowerCase() };
-    });
+    const pulls = range.pulls.map(p => ({ number: p.number, sha: p.merge_commit_sha, files: changedFiles(repo, p, gh),
+      branch: p.head?.ref ?? "", ours: p.head?.repo?.full_name?.toLowerCase() === repo.toLowerCase() }));
     merged = { ...share(pulls, ruleFiles(undefined, undefined, { tools: true })), tasks: taskCounts(pulls, purposeOf) };
   } catch { /* (not read) */ }
   return { pin, behind, steps, merged, held: heldHere(manifest) };

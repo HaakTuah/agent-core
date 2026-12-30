@@ -99,7 +99,11 @@ export function mergeWindow(repo, from, to, gh = ghApi, sample = false) {
     const rows = parseBounded(answer || (sample ? "[]" : ""));
     if (!sample) {
       if (!Array.isArray(rows) || rows.length > 100) throw new Error("invalid pull request page");
-      for (const p of rows) numbers.add(p.number);
+      // A repeated closure can displace a merge even if the repeated PR never merged.
+      for (const { number } of rows) {
+        if (!Number.isSafeInteger(number) || number < 1 || numbers.has(number)) throw new Error("invalid or repeated pull request number");
+        numbers.add(number);
+      }
     }
     pulls.push(...rows.filter(p => p.merged_at && p.merged_at >= from && p.merged_at < to));
     if (rows.length < 100) return { pulls, numbers, complete: true };

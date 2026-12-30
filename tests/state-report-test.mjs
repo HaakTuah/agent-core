@@ -156,6 +156,30 @@ ok(JSON.stringify(share([{ branch: "dependabot/npm/x", files: ["package.json"], 
       ok(conflict && monthly(order, [decisions[1], decisions[2]]).merged?.tasks.upkeep === 2,
         "an observed PR without a decision can originate two follow-ups but cannot be their issue");
     }
+    // A comment moves the last merge to the front after page one. An unmerged PR repeats in its place.
+    const closed = Array.from({ length: 99 }, (_, i) => ({ number: i + 100, merged_at: null, updated_at: "2026-11-28T12:00:00Z" }));
+    const listed = (head, tail) => {
+      let pages = 0;
+      const counts = readCounts({ repo, month, manifest: "", steps: 0,
+        tasks: JSON.stringify({ version: 1, repo, merges: decisions }),
+        gh: route => route.includes("state=closed") ? JSON.stringify(++pages === 1 ? head : [tail]) : gh(route) });
+      return pages === 2 ? report(counts) : "";
+    };
+    for (const [first, last] of [[pulls[1], pulls[3]], [pulls[3], pulls[1]]]) {
+      const head = [{ ...first, updated_at: "2026-11-29T12:00:00Z" }, ...closed];
+      const tail = { ...last, updated_at: last.merged_at };
+      const moved = { ...last, updated_at: "2026-11-30T12:00:00Z" };
+      ok([listed(head, tail), listed([moved, ...head.slice(0, -1)], head.at(-1))]
+        .every(source => source.includes("2, core share by supplied task 50%")),
+        "both stable orders count the product and upkeep merges across a short final page");
+      const requests = asked.length, shifted = listed(head, head.at(-1));
+      ok(asked.length === requests && shifted.includes("merged in 2026-11: not read") &&
+        handback(shifted).includes("merged in 2026-11: not read"),
+        "a repeated unmerged PR across pages withholds either apparent share before file reads", shifted.split("**Counts for the core**")[1]);
+    }
+    const older = { number: 99, merged_at: "2026-10-31T12:00:00Z" };
+    ok(monthly([older, pulls[1], older], decisions).merged === null,
+      "a repeated PR outside the month on one page also leaves the denominator unread");
     const bounded = (final, first = pulls[0]) => {
       let pages = 0;
       const counts = readCounts({ repo, month, manifest: "", steps: 0,
