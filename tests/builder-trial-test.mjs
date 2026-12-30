@@ -15,14 +15,15 @@ const post = (id, sha = head, count = "Blocking findings: 1.") => ({ id, issue: 
   login: owner, user: { login: owner }, body: `Code review: ${sha}\nReviewer: Sonnet at high.\n${count}\nOther findings: 0.` });
 const find = { id: 1, pull: number, user: { login: "chatgpt-codex-connector[bot]", type: "Bot" }, body: "![P1 Badge]", original_commit_id: head, at };
 
-function read(posts = [post(1)], inline = [], issues = []) {
+function read(posts = [post(1)], inline = [], issues = [], filings = []) {
   const listing = (route, jq, keep) => {
     if (route.includes("labels=correction")) return issues.map(keep).filter(Boolean);
     if (route.includes("issues/comments")) return posts.map(keep).filter(Boolean);
     return inline.map(row => keep(/\bid\b/u.test(jq) ? row : { ...row, id: undefined })).filter(Boolean);
   };
-  const threads = reviewThreads(repo, merged, [], owner, true, listing);
+  const threads = reviewThreads(repo, merged, filings, owner, true, listing);
   return { ...threads, merged, owner, of: m => givenOf(m, threads.issueComments, threads.inline, owner, null),
+    inBase: (_, parents) => parents.every(p => p === start),
     commitsOf: () => [commit(head, start)], heads: new Map([[number, head]]), tied: new Map(), took: new Map(), bugSet: new Set([3]) };
 }
 
@@ -86,6 +87,54 @@ test("one placement per event requires the full head history", () => {
   assert.equal(rounds([post(1), { ...post(2, "unknown"), at: null }], first, head), null);
 });
 
+function observedRounds(posts, commits, inBase = read().inBase) {
+  return measuresOf(merged[0], { ...read(posts), inBase, commitsOf: () => commits,
+    heads: new Map([[number, commits.at(-1).sha]]) }).rounds;
+}
+
+test("a connected, reviewed history is measurable right up to the host cap", () => {
+  const chain = [commit(head, start)];
+  for (let i = 1; i < 250; i++) chain.push(commit(i.toString(16).padStart(40, "0"), chain.at(-1).sha));
+  assert.equal(observedRounds([post(1)], chain.slice(0, 249)), 1);
+  assert.equal(observedRounds([post(1)], chain), null);
+});
+
+test("a PR branch omitted from a merge cannot be inferred to be an update from main", () => {
+  const side = "d".repeat(40), joined = { ...commit(next, head), parents: [{ sha: head }, { sha: side }] };
+  const reviews = [post(1), post(2, next)], partial = [commit(head, start), joined];
+  assert.equal(observedRounds(reviews, [partial[0], commit(side, start), joined]), 2);
+  assert.equal(observedRounds(reviews, partial, (_, parents) => parents.every(p => [start, side].includes(p))), 1);
+  assert.equal(observedRounds(reviews, partial), null);
+});
+
+test("a repeated parent is not evidence of a second branch", () => {
+  const commits = [commit(head, start), { ...commit(next, head), parents: [{ sha: head }, { sha: head }] }];
+  assert.equal(observedRounds([post(1), post(2, next)], commits), null);
+});
+
+test("missing or unproved first parents leave rounds unknown", () => {
+  assert.equal(observedRounds([post(1, next)], [commit(next, head)]), null);
+  assert.equal(observedRounds([post(1)], [commit(head, start)], () => null), null);
+});
+
+for (const kind of ["code_review", "security_review"]) {
+  test(`a completed ${kind} needs its own placement beside a posted review`, () => {
+    const rounds = commit_sha => {
+      const state = { security_review: null, [kind]: { status: "completed", has_any_findings: false, commit_sha } };
+      const body = `<!-- codex-pull-request-review-summary -->
+<!-- codex-review-state:v1 ${JSON.stringify(state)} -->
+`;
+      const summary = { id: 2, issue: number, user: find.user, at, body };
+      return observedRounds([post(1), summary], [commit(head, start), commit(next, head)]);
+    };
+    assert.equal(rounds(head), 1);
+    assert.equal(rounds(next), 2);
+    assert.equal(rounds(start), null);
+    assert.equal(rounds(undefined), null);
+    assert.equal(rounds(null), null);
+  });
+}
+
 test("each channel counts distinct posts exactly once across pages", () => {
   const single = measuresOf(merged[0], read([post(1), post(1)], [find, { ...find }]));
   assert.equal(single.blocking, 2);
@@ -113,6 +162,17 @@ test("disputes remain visible even when one version would be filtered out", () =
   }
 });
 
+for (const channel of ["issue", "inline"]) for (const reversed of [true, false]) {
+  test(`a disputed ${channel} ID is withheld even off the merged list, reversed=${reversed}`, () => {
+    const copies = channel === "issue" ? [post(2), { ...post(2), issue: 40, login: "outside" }]
+      : [find, { ...find, pull: 40 }];
+    if (reversed) copies.reverse();
+    const evidence = channel === "issue" ? read([post(1), ...copies]) : read([post(1)], copies);
+    assert.equal(measuresOf(merged[0], evidence).blocking, null);
+    assert.equal(reviewerRow(merged[0], evidence, null, () => true).group, null);
+  });
+}
+
 test("shared findings and later-round findings require separate proof of misses", () => {
   for (const [posts, inline, observed] of [[[post(1)], [find], 1], [[post(1), post(2, next)], [], null]]) {
     const row = reviewerRow(merged[0], read(posts, inline), null, () => true);
@@ -138,7 +198,7 @@ test("a note cannot belong to two threads", () => {
   assert.equal(counts(issues, [note, { ...note, issue: 31, id: 52 }]).get(number), 4);
 });
 
-const bug = { number: 20, at: later, login: owner, body: "Brought in by: #7" };
+const bug = { number: 20, comments: 0, at: later, login: owner, body: "Brought in by: #7" };
 const escaped = (issues, comments = []) => {
   const tied = bugs(issues, comments, new Map(merged.map(m => [m.number, m])), owner, true).byPull;
   return merged.map(m => measuresOf(m, { ...read(), tied }).bugs);
@@ -146,7 +206,7 @@ const escaped = (issues, comments = []) => {
 test("unlinked bugs affect only earlier merges", () => {
   const unlinked = { ...bug, body: "" };
   assert.deepEqual(escaped([unlinked]), [null, 0]);
-  assert.deepEqual(escaped([unlinked], [{ ...note, issue: 20, body: bug.body }]), [1, 0]);
+  assert.deepEqual(escaped([{ ...unlinked, comments: 1 }], [{ ...note, issue: 20, body: bug.body }]), [1, 0]);
   assert.deepEqual(escaped([{ ...bug, body: "Brought in by: #99" }]), [0, 0]);
   assert.deepEqual(escaped([{ ...unlinked, login: "another" }]), [0, 0]);
   assert.deepEqual(escaped([{ ...unlinked, at: null }]), [null, null]);
@@ -159,23 +219,84 @@ test("one bug per issue and conflicting versions leave uncertain counts", () => 
 
 test("contradictory bug comment IDs are not competing links sorted by page order", () => {
   const other = { ...note, issue: bug.number, body: "Brought in by: #99" };
-  const linked = { ...other, body: bug.body };
-  assert.deepEqual(escaped([bug], [linked, other]), [null, 0]);
-  assert.deepEqual(escaped([bug], [other, linked]), [null, 0]);
-  assert.deepEqual(escaped([bug], [linked, { ...linked }]), [1, 0]);
+  const linked = { ...other, body: bug.body }, one = { ...bug, comments: 1 };
+  assert.deepEqual(escaped([one], [linked, other]), [null, 0]);
+  assert.deepEqual(escaped([one], [other, linked]), [null, 0]);
+  assert.deepEqual(escaped([one], [linked, { ...linked }]), [1, 0]);
+});
+
+const reply = { ...note, issue: bug.number, body: bug.body, at: "2026-11-12T09:00:00Z" };
+const oneReply = { ...bug, comments: 1, body: "" };
+function listedBugs(issues, comments) {
+  const data = read(comments, [], [], issues);
+  const pulls = new Map(merged.map(m => [m.number, m]));
+  const tied = bugs(issues, data.issueComments, pulls, owner, true, data.coverage).byPull;
+  return merged.map(m => tied.get(m.number));
+}
+
+for (const reversed of [true, false]) {
+  test(`a reply cannot supply links to two bugs, reversed=${reversed}`, () => {
+    const issues = [oneReply, { ...oneReply, number: 21 }];
+    const other = { ...reply, issue: 21 }, rows = reversed ? [other, reply] : [reply, other];
+    assert.deepEqual(listedBugs(issues, [reply, { ...other, id: 52 }]), [2, 0]);
+    assert.deepEqual(listedBugs(issues, rows), [null, 0]);
+    assert.deepEqual(escaped(issues, rows), [null, 0]);
+  });
+
+  test(`an ignored copy cannot confirm a bug link, reversed=${reversed}`, () => {
+    for (const issue of [bug.number, 40]) {
+      const outside = { ...reply, issue, login: "outside" };
+      const rows = reversed ? [outside, reply] : [reply, outside];
+      assert.deepEqual(listedBugs([oneReply], rows), [null, 0]);
+      assert.deepEqual(escaped([oneReply], rows), [null, 0]);
+    }
+  });
+
+  test(`latest bug links require agreement, reversed=${reversed}`, () => {
+    const two = { ...bug, comments: 2 }, other = { ...reply, id: 52, body: "Brought in by: #99" };
+    const rows = reversed ? [other, reply] : [reply, other];
+    assert.deepEqual(listedBugs([two], [reply, { ...reply, id: 52 }]), [1, 0]);
+    assert.deepEqual(listedBugs([{ ...two, comments: 3 }], [...rows, { ...reply, id: 53, at: "2026-11-13T09:00:00Z" }]), [1, 0]);
+    assert.deepEqual(listedBugs([two], rows), [null, 0]);
+  });
+}
+
+test("a full listing counts every author but only owner links, once", () => {
+  const linked = { ...bug, comments: 1 }, other = { ...reply, body: "Brought in by: #99" };
+  assert.deepEqual(listedBugs([linked], [other]), [0, 0]);
+  assert.deepEqual(listedBugs([linked], [{ ...other, login: "outside" }]), [1, 0]);
+  assert.deepEqual(listedBugs([linked], [reply, { ...reply }]), [1, 0]);
+  assert.deepEqual(listedBugs([linked], []), [null, 0]);
+  assert.deepEqual(listedBugs([{ ...linked, comments: 2 }], [reply, { ...reply }]), [null, 0]);
+});
+
+test("an invalid total or time cannot settle an attribution", () => {
+  for (const comments of [undefined, null, "0", -1, 0.1, 1]) {
+    assert.deepEqual(escaped([{ ...bug, comments }]), [null, 0]);
+  }
+  assert.deepEqual(escaped([oneReply], [{ ...reply, at: null }]), [null, 0]);
 });
 
 const first = "Haiku at high.\nFixes #3";
 function builder(descriptions, tests = 1, files = ["scripts/a.mjs"]) {
   const bodies = new Map();
   const took = priced(readings(descriptions.map(body => [number, repo, body]), repo, number), undefined, bodies);
-  return builderRow(merged[0], { ...read(), bodies, took }, null, () => ({ tests, all: 10 }), () => plain(files, []));
+  return builderRow(merged[0], { ...read(), bodies, took }, null, () => ({ tests, all: 10 }), (_merge, _power, kind) => plain(files, [], kind));
 }
 
 test("path exclusions apply before using an eligible bug fix or test rework", () => {
   assert.equal(builder([first]).group, "Haiku at high");
   assert.equal(builder([first], 1, ["scripts/a.mjs", "floor/security.md"]), null);
   assert.equal(builder(["Haiku at high."], 9, ["tests/a.mjs", ".github/workflows/check.yml"]), null);
+});
+
+test("the scripts-only restriction leaves ordinary fixes and test reworks eligible", () => {
+  const files = ["scripts/a.mjs", "README.md"];
+  assert.equal(builder(["Sonnet at high."], 1, files), null);
+  assert.equal(builder([first], 1, files)?.group, "Haiku at high");
+  assert.equal(builder(["Haiku at high."], 9, files)?.kind, "tests");
+  assert.equal(builder([first], 1, [...files, "SECURITY.md"]), null);
+  assert.equal(builder([first], 1, [...files, "tasks/reviews.md"]), null);
 });
 
 for (const [kind, arm] of Object.entries({ ...ARMS, ...REVIEWER_ARM })) {

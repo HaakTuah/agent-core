@@ -130,40 +130,59 @@ const identical = versions => versions.every(v => isDeepStrictEqual(versions[0],
 const validId = id => Number.isSafeInteger(id) && id > 0;
 const readable = body => typeof body === "string" && body.length <= 65_536;
 
-function trialBugs(list, notes) {
+function trialBugs(list, comments, coverage) {
+  if (!coverage) {
+    const index = issueIndex(list, new Set());
+    for (const c of comments) index.visit(c, false);
+    coverage = index.complete;
+  }
   const records = [];
   for (const [number, versions] of Map.groupBy(list, b => b.number)) {
-    const replies = Map.groupBy(notes.get(String(number)) ?? [], c => c.id);
-    const disputed = [...replies].some(([id, rows]) => !validId(id) || !identical(rows));
+    const first = versions[0];
+    if (validId(number) && identical(versions) && coverage(first) && (first.body === null || readable(first.body))) {
+      records.push(first);
+      continue;
+    }
     // Without a reliable identity or attribution, any of these filings may be an unlinked bug.
-    if (disputed || !validId(number) || !identical(versions)) {
-      for (const { login, at } of versions) records.push({ login, at, body: null, number: null });
-    } else records.push(versions[0]);
+    for (const { login, at } of versions) records.push({ login, at, body: null, number: null });
   }
   return records;
 }
 
-// The bugs, given as { number, at, login, body } with the owner's comments on any issue as { issue, at, login, body }:
+// The newest explicit owner link wins only if every link at that instant agrees.
+function latestLink(posts) {
+  let newest = -Infinity, pull = null;
+  for (const post of posts) {
+    const n = broughtBy(post.body);
+    if (n === null) continue;
+    const at = timeOf(post.at);
+    if (at === null) return null;
+    if (at > newest) { newest = at; pull = n; }
+    else if (at === newest && n !== pull) pull = null;
+  }
+  return pull;
+}
+
+// The bugs, given as { number, at, login, body, comments } with the owner's comments on any issue as { issue, at, login, body }:
 // how many the owner's account filed, which of them are tied to a merged pull request (the newest "Brought in by" of the
 // bug's body and the owner's comments on it, naming a pull request that merged, `merged`: Map of number to
 // { when, kind }, before the bug was filed), by the kind of that pull request, how many of the rest have no such line
 // (`unlined`) and how many name no pull request read that merged before (`unmatched`), and how many other accounts filed;
 // `byPull`, the bugs tied to each pull request, by its number. A trial needs coverage, including unknowns.
-export function bugs(list, comments, merged, owner, trial = false) {
+export function bugs(list, comments, merged, owner, trial = false, coverage = undefined) {
   const same = login => typeof login === "string" && login.toLowerCase() === owner.toLowerCase();
   const out = { filed: 0, tied: 0, byKind: Object.fromEntries(KINDS.map(k => [k, 0])), byPull: new Map(), unlined: 0, unmatched: 0, others: 0 };
   const records = [], notes = Map.groupBy(comments.filter(c => same(c.login)), c => String(c.issue));
-  for (const b of trial ? trialBugs(list, notes) : list) {
+  for (const b of trial ? trialBugs(list, comments, coverage) : list) {
     const replies = b.number === null ? [] : notes.get(String(b.number)) ?? [];
     if (!same(b.login)) { out.others++; continue; }
     out.filed++;
-    const named = [{ at: b.at, n: broughtBy(b.body) }, ...replies.map(c => ({ at: c.at, n: broughtBy(c.body) }))]
-      .filter(x => x.n !== null).sort((a, c) => String(a.at).localeCompare(String(c.at))).at(-1);
-    if (trial) records.push({ at: b.at, pull: named?.n ?? null });
-    if (!named) { out.unlined++; continue; }
-    const pull = merged.get(named.n);
+    const named = latestLink([b, ...replies]);
+    if (trial) records.push({ at: b.at, pull: named });
+    if (named === null) { out.unlined++; continue; }
+    const pull = merged.get(named);
     if (!pull || !(Date.parse(pull.when) < Date.parse(b.at))) { out.unmatched++; continue; }
-    out.tied++; out.byKind[pull.kind]++; out.byPull.set(named.n, (out.byPull.get(named.n) ?? 0) + 1);
+    out.tied++; out.byKind[pull.kind]++; out.byPull.set(named, (out.byPull.get(named) ?? 0) + 1);
   }
   if (trial) out.byPull = followUp(merged, records);
   return out;
@@ -270,23 +289,23 @@ export function print(repo, since, pulls, t, bug, twice = [], known = null, show
 export function commentsOf(repo, all, issues, owner, read = pages, observe, trial = false) {
   const pulls = new Set(all.map(m => m.number)), wanted = new Set([...pulls, ...issues.map(b => b.number)]);
   const disputed = new Set();
-  const posts = uniqueReviews("issue", disputed), finds = uniqueReviews("pull", disputed);
+  const posts = issueIndex(issues, disputed), finds = uniqueReviews("pull", disputed);
   const issueComments = read(`repos/${repo}/issues/comments?sort=created&direction=asc`,
     ".[] | {id, issue: (.issue_url | split(\"/\") | last | tonumber), created_at, at: .created_at, updated_at, login: .user.login, user: {login: .user.login, type: .user.type}, body} | @json",
     c => {
       observe?.(c);
       const keep = (pulls.has(c.issue) && codexs(c)) || (wanted.has(c.issue) && String(c.login ?? "").toLowerCase() === owner.toLowerCase());
-      return trial && pulls.has(c.issue) ? posts(c, keep) : keep ? c : null;
+      if (trial && !posts.visit(c, keep) && pulls.has(c.issue)) return null;
+      return keep ? c : null;
     });
   const inline = read(`repos/${repo}/pulls/comments?sort=created&direction=asc`,
     ".[] | {id, pull: (.pull_request_url | split(\"/\") | last | tonumber), in_reply_to_id, at: .created_at, commit_id, original_commit_id, user: {login: .user.login, type: .user.type}, body} | @json",
     c => {
-      if (!pulls.has(c.pull)) return null;
-      const keep = Boolean(codexFind(c));
+      const keep = pulls.has(c.pull) && Boolean(codexFind(c));
       return trial ? finds(c, keep) : keep ? c : null;
     });
-  if (!disputed.size) return { issueComments, inline };
-  return { issueComments: issueComments.filter(c => !disputed.has(c.issue)), inline: inline.filter(c => !disputed.has(c.pull)) };
+  if (!trial) return { issueComments, inline };
+  return { coverage: posts.complete, issueComments: issueComments.filter(c => !disputed.has(c.issue)), inline: inline.filter(c => !disputed.has(c.pull)) };
 }
 
 // IDs are unique within a channel. Remember a dropped version without retaining its text.
@@ -308,15 +327,21 @@ function uniqueReviews(key, disputed) {
   };
 }
 
-// Check identity before filtering by author or issue. Outside correction threads remember only the ID.
-function recordNote(c, notes, membership) {
-  if (!validId(c.id)) return !notes;
-  const version = notes ? c : null;
-  if (membership.has(c.id) && !isDeepStrictEqual(membership.get(c.id), version)) return false;
-  membership.set(c.id, version);
-  if (!notes) return true;
-  notes.add(c.id);
-  return recordLogin(c.login) && readable(c.body);
+// The host counts every author. Compare identities across the entire channel,
+// retaining only the ID of an ignored row and counting an exact echo once.
+function issueIndex(issues, disputed) {
+  const counts = new Map(issues.map(i => [i.number, 0])), unique = uniqueReviews("issue", disputed);
+  function visit(c, keep) {
+    const tracked = counts.has(c.issue);
+    if (!unique(c, tracked || keep)) return false;
+    if (tracked) {
+      if (!recordLogin(c.login)) disputed.add(c.issue);
+      counts.set(c.issue, counts.get(c.issue) + 1);
+    }
+    return true;
+  }
+  const complete = i => !disputed.has(i.number) && counts.get(i.number) === i.comments;
+  return { visit, complete };
 }
 
 // Share the single comment scan. An unread correction listing must not become a clean history.
@@ -329,12 +354,8 @@ export function reviewThreads(repo, all, issues, owner, withCorrections, read = 
         issue => issue.pull_request ? null : issue);
     } catch { /* Keep the other measures and report correction coverage as unknown. */ }
   }
-  // The host's total includes other authors. Check distinct IDs before dropping their comments.
-  const ids = new Map(correctionIssues?.map(i => [i.number, new Set()])), membership = new Map();
-  const threads = commentsOf(repo, all, [...issues, ...correctionIssues ?? []], owner, read, c => {
-    if (correctionIssues?.length && !recordNote(c, ids.get(c.issue), membership)) correctionIssues = null;
-  }, withCorrections);
-  if (correctionIssues?.some(i => ids.get(i.number).size !== i.comments || !recordLogin(i.user?.login)
+  const threads = commentsOf(repo, all, [...issues, ...correctionIssues ?? []], owner, read, undefined, withCorrections);
+  if (correctionIssues?.some(i => !threads.coverage(i) || !recordLogin(i.user?.login)
       || !Array.isArray(i.labels) || !i.labels.includes("correction") || i.body !== null && !readable(i.body))) correctionIssues = null;
   return { ...threads, correctionIssues };
 }
@@ -353,15 +374,15 @@ export function gather(since, by, fail, withCorrections = false) {
   if (!merged.length) fail("no merged pull request found on the default branch's first-parent line");
   const owner = by ?? repo.split("/")[0];
   const labelled = pages(`repos/${repo}/issues?state=all&labels=bug`,
-    ".[] | {number, at: .created_at, login: .user.login, body, pull: (.pull_request != null)} | @json").filter(b => !b.pull); // (pull requests are taken out after paging, so that a page's length is still GitHub's own)
+    ".[] | {number, comments, at: .created_at, login: .user.login, body, pull: (.pull_request != null)} | @json").filter(b => !b.pull); // (pull requests are taken out after paging, so that a page's length is still GitHub's own)
   const issues = labelled.filter(b => !since || timeOf(b.at) === null || b.at >= `${since}T00:00:00Z`);
-  let issueComments, inline, correctionIssues;
-  try { ({ issueComments, inline, correctionIssues } = reviewThreads(repo, all, issues, owner, withCorrections)); } catch (e) { return fail(e.message); }
+  let issueComments, inline, coverage, correctionIssues;
+  try { ({ issueComments, inline, coverage, correctionIssues } = reviewThreads(repo, all, issues, owner, withCorrections)); } catch (e) { return fail(e.message); }
   const threads = Map.groupBy(issueComments, c => c.issue), finds = Map.groupBy(inline, c => c.pull);
   const shown = shownSince(all[0]?.sha), of = m => givenOf(m, threads.get(m.number) ?? [], finds.get(m.number) ?? [], owner, shown);
   const commitsOf = n => { try { return pages(`repos/${repo}/pulls/${n}/commits?`, ".[] | {sha, at: .commit.committer.date, parents: [.parents[] | {sha}]} | @json"); } catch { return null; } };
   const runsOf = runsReader(repo, pages);
-  return { repo, all, merged, owner, issueComments, inline, issues, correctionIssues, labelled, shown, of, commitsOf, runsOf };
+  return { repo, all, merged, owner, issueComments, inline, issues, coverage, correctionIssues, labelled, shown, of, commitsOf, runsOf };
 }
 
 function main(args) {

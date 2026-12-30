@@ -179,6 +179,25 @@ function trialRows(comment) {
     corrections: new Map([[41, 2]]), took: new Map([[41, reading(share).own]]) };
   return [builderRow(merge, read, prices, () => ({ tests: 1, all: 1 }), () => true), reviewerRow(merge, read, prices, () => true)];
 }
+// Workflows mention the guide in comments and point to a copy by another path.
+function mentioned(kind, name, command = "") {
+  const fixture = tree({
+    ".github/workflows/sample.yml": "# README.md\npermissions: write-all\njobs:\n  a:\n    steps:\n      - run: node scripts/gate.mjs core/README.md " + command,
+    "scripts/count.mjs": "", "scripts/gate.mjs": "", "README.md": "", "package.json": "",
+  });
+  const files = ["scripts/count.mjs", name], eligible = (_, of, arm) => plain(files, [of(fixture)], arm);
+  const data = { of: () => [[], [], OWNER], commitsOf: () => null, tied: new Map(), took: new Map(),
+    bodies: new Map([[41, "Haiku at high.\nTrial kind: " + kind]]), bugSet };
+  return kind === "reviews" ? reviewerRow(merge, data, prices, eligible) : builderRow(merge, data, prices, () => few, eligible);
+}
+for (const kind of ["bug fix", "tests"]) {
+  ok(mentioned(kind, "README.md")?.kind === kind, `${kind} can update a guide mentioned only in a comment or by a different path`);
+  ok(mentioned(kind, "README.md", "./README.md") === null && mentioned(kind, "README.md", '\n        "./README.md"') === null
+    && mentioned(kind, "scripts/gate.mjs") === null
+    && mentioned(kind, "package.json") === null, `${kind} keeps workflow inputs, executables and settings excluded`);
+}
+ok(mentioned("scripts", "README.md") === null && mentioned("reviews", "README.md") === null,
+  "the scripts and reviewer arms keep their own exclusions");
 const [build, review] = trialRows(two[1]);
 ok(build.group === "Sonnet at medium" && review.group === "Sonnet at high"
   && build.corrections === 2 && review.corrections === 2 && build.bugs === 0 && review.bugs === 0
@@ -263,15 +282,16 @@ ok(run([row(7, "reviews", "Sonnet at high", 0), { ...row(8, "reviews", "Sonnet a
   "a pull request in neither group is named");
 
 // The fifth escaped bug changes the decision if its PR belongs to the cheaper group.
-function bugRow(number, first, loss, bugs) {
+function bugRow(number, first, loss, bugs, files = ["scripts/a.mjs"]) {
   const head = number.toString(16).padStart(40, "0"), revision = number.toString(16).padStart(40, "f");
   const comments = [by(OWNER, `Code review: ${head}\nReviewer: Sonnet at high.\nBlocking findings: ${loss}.\nNo other finding.\n${line(5)}`)];
   if (loss) comments.push(by(OWNER, `Design check: ${revision}\nNo finding.`));
-  const read = { of: () => [comments, [], OWNER], heads: new Map([[number, revision]]),
+  const read = { of: () => [comments, [], OWNER], inBase: (_, parents) => same(parents, [A]), heads: new Map([[number, revision]]),
     commitsOf: () => [{ sha: head, at: before, parents: [{ sha: A }] }, { sha: revision, at: merged, parents: [{ sha: head }] }],
     bodies: new Map([[number, first + "\nTrial kind: bug fix"]]), bugSet, tied: new Map([[number, bugs]]),
     corrections: new Map([[number, loss]]), took: new Map([[number, { ...mixed, out: 0, families: loss ? "Sonnet" : "Haiku" }]]) };
-  return { ...builderRow({ number, when: merged }, read, prices, () => few, () => true), total: 8 + loss };
+  const observation = builderRow({ number, when: merged }, read, prices, () => few, (_m, _of, kind) => plain(files, [], kind));
+  return observation && { ...observation, total: 8 + loss };
 }
 
 // Every arm must clear every measure on the same merged PRs. Include old callers that know only role costs.
@@ -320,6 +340,9 @@ for (const [kind, arm] of Object.entries({ ...ARMS, ...REVIEWER_ARM })) {
     const plus = first => reconciled([...bugs, bugRow(41, first, 0, 1)]);
     ok(reconciled(bugs).includes("moves to Haiku") && held(plus("Built by Haiku at high.")),
       "one more confirmed Haiku escape overturns a switch against four Sonnet escapes");
+    const mixedFix = bugRow(41, "Built by Haiku at high.", 0, 1, ["scripts/a.mjs", "README.md"]);
+    ok(held(reconciled([...bugs, mixedFix].filter(Boolean))),
+      "the fifth escape still matters when an ordinary fix updates its usage example");
     ok(held(plus("Built by Haiku.")) && held(plus("Haiku at high or at medium.")) && held(plus("Built at high.")),
       "missing or conflicting assignments cannot hide that escape from the decision", plus("Built by Haiku."));
     ok(["Haiku at medium.", "Opus.", "Built at low."].every(first => plus(first).includes("moves to Haiku")),
@@ -336,6 +359,14 @@ for (const [kind, arm] of Object.entries({ ...ARMS, ...REVIEWER_ARM })) {
     ok(!run(ten.map((p, i) => ({ ...p, unverified: i === 0 }))).includes("Stops early:")
       && run([...ten, { ...ten[0], number: 42, unverified: true }]).includes("Stops early:"),
       "ten verified misses can stop the arm, nine plus one unverified assignment cannot");
+    const last = comment => reviewsOf([primary, by(OWNER, comment.body.replace("Sonnet", "Opus"))], OWNER);
+    const uncertain = last(by(OWNER, primary.body.replace("Reader: primary-reader", "Reader: another\nReader: second")));
+    const verified = last(focused);
+    const stops = result => run(ten.map((p, i) => i === 0 ? { ...p, ...result } : p)).includes("Stops early:");
+    ok(verified.group === arm[0] && !verified.unverified && stops(verified),
+      "another model on a confirmed focused review leaves the tenth primary in its group");
+    ok(uncertain.unverified && !stops(uncertain),
+      "an unresolved direct declaration beside a primary cannot supply the tenth observation");
     const extra = statement => reconciled([...rows, trialRows(by(OWNER, `Code review: ${A}\nReviewer: ${statement}.`))[1]]);
     ok(held(extra("Sonnet")) && extra("Sonnet at medium").includes("moves to Sonnet"),
       "a reviewer missing effort may belong to the trial, a known different effort cannot");

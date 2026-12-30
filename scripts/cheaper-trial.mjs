@@ -2,7 +2,8 @@
 // merged from --since on (by default CHEAPER_SINCE), each kind of work on a cheaper model set against a dearer one, by
 // what builder-trial.mjs, beside this file, reads of each.
 //   The builders' arms (points 1 and 10), ARMS: a pull request's kind is "bug fix" or "tests" as builder-trial.mjs reads
-//   it, else "scripts". Every kind must stand outside KEPT and outside automated workflows and settings
+//   it, else "scripts". All exclude rule text and security work. Scripts also exclude README and queue changes.
+//   Check automated workflows and settings
 //   (powerOf), at the merge and at its parent; its model is the one of MODELS its first line names, else its PR share's alone; and
 //   its effort is the single one its first line names. A pull request belongs to a group only where both match one
 //   entry in its arm. Quality counts for a matched pull request even when its cost is unknown.
@@ -41,7 +42,9 @@ export const ARMS = { "bug fix": ["Haiku at high", "Sonnet at high"], tests: ["H
 export const REVIEWER_ARM = { reviews: ["Sonnet at high", "Opus at high"] };
 // What the arms keep on Opus by where it stands: rule text and settings (floor rule 3's rule files, the rules' folders,
 // the setup, .github/ and .claude/), the queue and the README.
-export const KEPT = /^(?:\.github|\.claude|setup|floor|roles|tasks|core-changes|tools|kinds)\/|(?:^|\/)(?:AGENTS|CLAUDE|GEMINI|REVIEW)\.md$|(?:^|\/)\.agents?\/|^(?:README|SECURITY(?:\.inputs)?|QUEUE)\.md$/u;
+const reserved = /^(?:\.github|\.claude|setup|floor|roles|tasks|core-changes|tools|kinds)\/|(?:^|\/)(?:AGENTS|CLAUDE|GEMINI|REVIEW)\.md$|(?:^|\/)\.agents?\/|^SECURITY(?:\.inputs)?\.md$/u;
+const guide = /^(?:README|QUEUE)\.md$/u;
+export const KEPT = new RegExp(`${reserved.source}|${guide.source}`, "u");
 
 // What `took` (core-cost.mjs's priced, or reviewsOf's cost) cost in dollars at `prices` (pricesFrom) of the families of
 // MODELS `families` names: of one, at its prices; of more, bound each token category at its highest or lowest
@@ -73,15 +76,26 @@ const sideOf = (group, arm) => group === arm[0] ? "high" : group === arm[1] ? "l
 // workflows or settings": a seed of power.mjs's set (a workflow with power, a place, a script that calls out or cannot
 // be read), and a file a workflow names; not a file that joins the set only for a seed beside it ("runs"), which would
 // leave the arm no script. The reviewers' arm keeps out power.mjs's whole set (setOf), what runs with power.
-export function powerOf(tree) {
+export function powerOf(tree, ordinary = false) {
   const why = new Map(), flows = tree.paths.filter(f => WORKFLOW.test(f)).map(f => tree.read(f) ?? "");
   setOf(tree, why);
-  return new Set([...[...why].filter(([, from]) => from !== "runs").map(([f]) => f), ...tree.paths.filter(f => flows.some(text => text.includes(f)))]);
+  const named = f => flows.some(text => text.includes(f) && (!ordinary || !guide.test(f) || usesGuide(text, f)));
+  return new Set([...[...why].filter(([, from]) => from !== "runs").map(([f]) => f), ...tree.paths.filter(named)]);
 }
 
-// Whether `paths`, the paths a merge changes, all stand outside KEPT and every set of `powers` (powerOf at the merge and
-// at its parent): point 10's kind, and point 11's.
-export const plain = (paths, powers) => paths.length > 0 && paths.every(f => !KEPT.test(f) && !powers.some(set => set.has(f)));
+// Only ordinary fixes and test reworks can include a root guide. Ignore a comment
+// or a distinct literal path such as core/README.md. Keep ./README.md and ambiguous uses.
+const ordinaryPower = tree => powerOf(tree, true);
+function usesGuide(text, file) {
+  return text.split("\n").some(line => !line.trimStart().startsWith("#") &&
+    (line.match(/[\w./$-]+/gu) ?? []).some(word => word.includes(file) && !/^(?:[\w-]+\/)+[\w-]+\.md$/u.test(word)));
+}
+
+// Points 10 and 11 keep every path in KEPT out. All arms check both trees.
+export function plain(paths, powers, kind = "scripts") {
+  const excluded = kind === "scripts" ? KEPT : reserved;
+  return paths.length > 0 && paths.every(f => !excluded.test(f) && !powers.some(set => set.has(f)));
+}
 
 // The kind of a pull request in the builders' arms: kindOf's, else "scripts" where `isPlain()` holds; a line "Trial
 // kind: neither" puts it in none.
@@ -111,21 +125,20 @@ export function reviewerOf(body) {
 
 // Historical code and security comments omit a reader alias. A direct
 // declaration must identify its primary reader before its cost can count.
-function primaryReader(body) {
-  if (!/^(?:Reader|Focus|Effects):/mu.test(seen(body))) return undefined;
-  const declaration = combinedDeclaration(body);
-  return declaration && !declaration.focus ? declaration.reader : null;
+function reviewRole(body) {
+  if (!/^(?:Reader|Focus|Effects|Writers):/mu.test(seen(body))) return { reader: undefined, focus: false };
+  return combinedDeclaration(body);
 }
 
 // The last review may report its helper session for the whole revision (#2463). Two
 // observations can overlap, and a change of head says nothing about a change of session.
-function reviewCost(mine) {
+function reviewCost(mine, roles) {
   const heads = new Set(mine.map(({ body }) => {
     const commits = reviewHeads(body);
     return commits.length === 1 ? commits[0] : undefined;
   }));
-  const readers = new Set(mine.map(c => primaryReader(c.body)));
-  if (heads.size !== 1 || heads.has(undefined) || readers.size !== 1 || readers.has(null)) return null;
+  const readers = new Set(roles.map(role => role.reader));
+  if (heads.size !== 1 || heads.has(undefined) || readers.size !== 1) return null;
   let cost = null;
   for (const { body } of mine) {
     if (!lines(body).some(l => l.trimStart().startsWith("Session so far:") || l.trim() === NO_COST || snapshotLine(l.trim()))) continue;
@@ -142,11 +155,12 @@ export function reviewsOf(comments, owner, mergedAt) {
   const mine = comments.filter(c => String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase() && ["code", "security"].includes(postedKind(c.body)));
   const cutoff = timeOf(mergedAt);
   const original = mine.filter(c => cutoff !== null && asPosted(c) && (timeOf(c.created_at) ?? Infinity) <= cutoff);
-  const primary = original.filter(c => primaryReader(c.body) !== null);
+  const roles = original.map(c => reviewRole(c.body));
+  const primary = original.filter((_, i) => roles[i] && !roles[i].focus);
   const named = new Set(primary.map(c => reviewerOf(c.body)));
   const group = named.size === 1 ? [...named][0] : null;
-  const unverified = original.length !== mine.length;
-  return { group, unverified, cost: group && !unverified ? reviewCost(mine) : null };
+  const unverified = original.length !== mine.length || roles.includes(null);
+  return { group, unverified, cost: group && primary.length === mine.length ? reviewCost(primary, roles) : null };
 }
 
 // Preserve the historical export for readers of the proxy alone. Overlap and later discoveries are unknown.
@@ -255,16 +269,15 @@ const trees = new Map(), sets = new Map();
 const treeAt = sha => { if (!trees.has(sha)) trees.set(sha, gitTree(sha, process.cwd())); return trees.get(sha); };
 const setAt = (sha, of) => { const key = `${of.name} ${sha}`; if (!sets.has(key)) sets.set(key, of(treeAt(sha))); return sets.get(key); };
 const pathsOf = m => gitExec(["diff", "--name-only", "-z", "--no-renames", `${m.sha}^1`, m.sha], { encoding: "utf8" }).split("\0").filter(Boolean);
-const plainMerge = (m, of) => plain(pathsOf(m), [setAt(m.sha, of), setAt(`${m.sha}^1`, of)]);
+const plainMerge = (m, of, kind) => plain(pathsOf(m), [setAt(m.sha, of), setAt(`${m.sha}^1`, of)], kind);
 
 // One merged pull request `m` as an arm reads it, or null where it is of no kind of the arms; `read` is readAll's.
 export function builderRow(m, read, prices, changed = changedAt, eligible = plainMerge) {
-  if (!eligible(m, powerOf)) return null;
   const body = read.bodies.get(m.number);
   // A missing description could close a bug or override the kind inferred from changed paths.
-  if (typeof body !== "string" || !body.trim()) return { number: m.number, kind: null, group: null };
+  if (typeof body !== "string" || !body.trim()) return eligible(m, ordinaryPower, null) ? { number: m.number, kind: null, group: null } : null;
   const kind = cheaperKind(body, read.bugSet, changed(m), () => true);
-  if (!kind) return null;
+  if (!kind || !eligible(m, kind === "scripts" ? powerOf : ordinaryPower, kind)) return null;
   const { reviews: _reviews, cost, ...measures } = measuresOf(m, read);
   const model = builderOf(body, MODELS), effort = effortOf(body), group = armGroupOf(model, effort, ARMS[kind]);
   const [comments, , owner] = read.of(m);

@@ -182,30 +182,61 @@ function options(args, fail) {
 // (perPull's) and what it took (priced's, or null), its findings, blocking ones, rounds, bugs tied to it, and cost.
 export const changedAt = m => changedOf(gitExec(["diff", "--numstat", "--no-renames", `${m.sha}^1`, m.sha], { encoding: "utf8" }));
 export function measuresOf(m, read) {
-  const given = read.of(m), { reviews, incomplete } = reviewCounts(...given), cost = read.took.get(m.number) ?? null;
+  const given = read.of(m), { reviews, incomplete, unplaced } = reviewCounts(...given), cost = read.took.get(m.number) ?? null;
   const blocking = incomplete ? null : blockingOf(reviews), findings = blocking === null ? null : findingsOf(reviews);
-  const rounds = measuredRounds(reviewEvents(...given), read.commitsOf(m.number), read.heads?.get(m.number));
+  const rounds = unplaced ? null : measuredRounds(reviewEvents(...given), m, read);
   return { reviews, cost, findings, blocking, rounds,
     bugs: read.tied.has(m.number) ? read.tied.get(m.number) : 0, corrections: read.corrections?.get(m.number) ?? null, answers: cost?.answers ?? null, out: cost?.out ?? null, into: cost?.into ?? null };
 }
 
-// GitHub may cut a list at 250 commits. Check for a single history leading to the independently listed head.
-function completeHistory(commits, tip) {
-  if (!Array.isArray(commits) || !commits.length || commits.length >= 250 || commits.at(-1)?.sha !== tip) return false;
-  const ancestors = new Set([tip]);
+// Compare the host graph with the merge's own history. A squash retains no
+// branch edges, so only its boundary with main can be independently checked.
+function matchesMerge(text, merge, commits) {
+  const rows = text.trim().split("\n");
+  const parents = rows.find(line => line.startsWith(merge + " "))?.split(" ").slice(1);
+  if (!parents?.every(aCommit)) return false;
+  if (parents.length === 1) return rows.length === 1;
+  if (parents.length !== 2 || parents[1] !== commits.at(-1).sha || rows.length !== commits.length + 1) return false;
+  const edges = new Set(rows);
+  return commits.every(c => c.sha !== merge && edges.has([c.sha, ...c.parents.map(p => p.sha)].join(" ")));
+}
+
+// Include every unlisted parent. Anything outside pre-merge main adds an
+// unexpected row. Allow room for the merge and an extra row beyond the cap.
+function inBase({ sha }, parents, commits) {
+  if (!aCommit(sha)) return false;
+  const input = parents.map(p => p + "^{commit}").concat(sha, `^${sha}^1`, "").join("\n");
+  try {
+    const history = gitExec(["--no-replace-objects", "rev-list", "--format=%H %P", "--no-commit-header", "--max-count=251", "--stdin"], {
+      input, encoding: "utf8", stdio: "pipe", timeout: 5000, maxBuffer: 65536,
+      env: { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "" },
+    });
+    return matchesMerge(history, sha, commits);
+  } catch { return false; }
+}
+
+// GitHub may cut a list at 250 commits. Start at the independently listed tip and
+// walk back to main. Missing interior commits and cycles cannot establish a round.
+function boundary(commits, tip) {
+  if (!Array.isArray(commits) || !commits.length || commits.length >= 250 || commits.at(-1)?.sha !== tip) return null;
+  const ancestors = new Set([tip]), listed = new Set();
   for (const c of commits.toReversed()) {
-    if (!aCommit(c?.sha) || !ancestors.delete(c.sha) || timeOf(c.at) === null || !Array.isArray(c.parents) || !c.parents.length) return false;
+    if (!aCommit(c?.sha) || !ancestors.delete(c.sha) || timeOf(c.at) === null || !Array.isArray(c.parents) || !c.parents.length) return null;
+    if (new Set(c.parents.map(p => p?.sha)).size !== c.parents.length) return null;
+    listed.add(c.sha);
     for (const p of c.parents) {
-      if (!aCommit(p?.sha)) return false;
+      if (!aCommit(p?.sha) || listed.has(p.sha)) return null;
       ancestors.add(p.sha);
     }
   }
-  return new Set(commits.map(c => c.sha)).size === commits.length;
+  return [...ancestors];
 }
 
 // An omitted named head must not fall back to another commit by date.
-function measuredRounds(events, commits, tip) {
-  if (!events.length || !completeHistory(commits, tip)) return null;
+function measuredRounds(events, m, read) {
+  if (!events.length) return null;
+  const commits = read.commitsOf(m.number), parents = boundary(commits, read.heads?.get(m.number));
+  if (!parents || (read.inBase ?? inBase)(m, parents, commits) !== true) return null;
   if (events.some(e => e.sha != null ? !commitOf(commits, e.sha) : timeOf(e.at) === null)) return null;
   const heads = roundHeads(events, commits);
   return heads.flatMap(h => h.events).length === events.length ? heads.length : null;
@@ -240,7 +271,7 @@ export function readAll(since, by, fail) {
   const corrections = correctionCounts(g);
   if (!corrections) console.warn("Linked corrections unknown. Check the correction listing and comment history for missing or conflicting records.");
   return { ...g, bodies, heads, corrections, took: priced(pulls, undefined, bodies),
-    bugSet: new Set(g.labelled.map(b => b.number)), tied: bugs(g.issues, g.issueComments, new Map(g.merged.map(m => [m.number, m])), g.owner, true).byPull };
+    bugSet: new Set(g.labelled.map(b => b.number)), tied: bugs(g.issues, g.issueComments, new Map(g.merged.map(m => [m.number, m])), g.owner, true, g.coverage).byPull };
 }
 
 // gather keeps git log's newest-first order, even for several merges on the same day.

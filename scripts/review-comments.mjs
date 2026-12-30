@@ -89,7 +89,10 @@ export function reviewCounts(issueComments, inline, owner, files = null, since =
       points, other: others.reduce((sum, n) => sum + n, 0), otherUnread: others.length < mine.length };
   };
   const reviews = { codexCode: codex("code"), postedCode: posted("code"), postedAdversarial: posted("code", "adversarial"), postedRegular: posted("code", "regular"), codexSecurity: codex("security"), postedSecurity: posted("security"), postedDesign: posted("design") };
-  return { reviews, incomplete };
+  // Ordinary round listings omit summaries without a head. Trials need to know about that gap.
+  const unplaced = state.unread === true || [state.state?.code_review, state.state?.security_review]
+    .some(review => review?.status === "completed" && !review.commit_sha);
+  return { reviews, incomplete, unplaced };
 }
 
 // The paths a posted review names, each in a code span of its own outside a quote or a fence, a line or a range after
