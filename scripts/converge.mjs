@@ -53,6 +53,7 @@ import { DEFAULT, MANIFEST, readCore } from "./core-path.mjs";
 import { MIB } from "./own-read.mjs";
 import { workflowPaths } from "./kit-paths.mjs";
 import { DEPENDABOT, TEMPLATES, absentPolicy, kitChange } from "./kit-files.mjs";
+import { settingsDiffer } from "./rust-versions.mjs";
 import { EVERY_TOOL, TOOL_PARTS } from "./kit-tool-parts.mjs";
 import { gone } from "./kit-skills.mjs";
 import { configs, plain, project } from "./steps.mjs";
@@ -321,7 +322,7 @@ function check(p, base) {
     const verdict = judged(p, base, to, want, render, before, defer);
     if (!verdict) continue;
     reported = true;
-    if (verdict === "wrong") process.exitCode = 1;
+    if (verdict !== "stale") process.exitCode = 1;
     console.log(finding(p, to, verdict, defer));
   }
   if (!reported) console.log("the core's files and parts the pull request changed are as the core writes them");
@@ -330,6 +331,7 @@ function check(p, base) {
 // Each path as text alone, where the manifest places it. Use the writer's own
 // repair when it would keep a policy even after another run with --write.
 function finding(p, to, verdict, defer) {
+  if (verdict === "unreadable") return own`FAIL ${asText(to)}: the changed policy is unavailable. Mend: restore the committed file in a full checkout and rerun the check`;
   if (defer) {
     const reason = verdict === "wrong" ? `FAIL ${asText(to)}: the kit cannot verify this marked policy`
       : `${asText(to)}: the core's file stood otherwise before this pull request: reported, not failed`;
@@ -341,30 +343,39 @@ function finding(p, to, verdict, defer) {
 
 const ours = (to, text) => BLOCKS.includes(to) ? blockOf(text) !== null : SKILLS.test(to) || (marked(to) && /^# The core's file:/u.test(text));
 
+// A missing working file or failed blob read does not prove absence from a commit.
+const inTree = (p, revision, to) => gitExec(["ls-tree", "-z", "--end-of-options", revision, "--", to],
+  { cwd: p.root, stdio: ["ignore", "pipe", "ignore"] }).length > 0;
+
+function matchesTarget(to, now, want, render) {
+  if (BLOCKS.includes(to)) return lf(blockOf(now)) === blockOf(want);
+  const expected = render(to, want);
+  return expected !== null && lf(now) === lf(expected);
+}
+
 // Of one file the pull request changed, `to`, the kit writing `want`: null where it is no file or part the core
 // marks or is as the core writes it; "stale" where it stood otherwise on the base and the pull request left the part
 // as it was, or did not bring the file back (reported, never failed); else "wrong".
 function judged(p, base, to, want, render, before, defer) {
-  const now = p.read(to, true), block = BLOCKS.includes(to);
-  if (now === null || !ours(to, now)) return null;
-  const expected = render(to, want);
-  const matches = block ? lf(blockOf(now)) === blockOf(want) : expected !== null && lf(now) === lf(expected);
+  const now = p.read(to, true);
+  if (now === null) return to === DEPENDABOT && inTree(p, "HEAD", to) ? "unreadable" : null;
+  if (!ours(to, now)) return null;
+  const matches = matchesTarget(to, now, want, render);
   if (matches && !defer) return null;
   const was = atBase(p, base, to), part = t => lf(blockOf(t) ?? "");
-  // A partial candidate can be created but never substituted. A failed blob
-  // read alone is not evidence that the base had no policy.
-  if (was === null) return matches && !gitExec(["ls-tree", "-z", "--end-of-options", base, "--", to],
-    { cwd: p.root, stdio: ["ignore", "pipe", "ignore"] }).length ? null : "wrong";
+  // A partial candidate can be created but never substituted.
+  if (was === null) return matches && !inTree(p, base, to) ? null : "wrong";
   if (matches && lf(was) === lf(now)) return null;
-  if (block) return part(was) === part(now) ? "stale" : "wrong";
+  if (BLOCKS.includes(to)) return part(was) === part(now) ? "stale" : "wrong";
   return priorDrift(to, was, want, before);
 }
 
 // Only an existing, marked file can have a difference inherited from the base.
 function priorDrift(to, was, want, before) {
   if (!ours(to, was) || lf(was) === lf(want)) return "wrong";
-  const prior = usesProject(to) ? before(to) : want;
-  const stale = typeof prior === "string" && lf(was) !== lf(prior);
+  const prior = usesProject(to) ? before(to) : { text: want };
+  if (typeof prior?.text !== "string") return "wrong";
+  const stale = prior.defer ? settingsDiffer(was, prior.text) : lf(was) !== lf(prior.text);
   return stale ? "stale" : "wrong";
 }
 
@@ -377,7 +388,8 @@ function baseTargets(root, base, priv) {
   const copyPath = readCore(readAt(base, place, { bound: MIB })(MANIFEST)).path ?? DEFAULT;
   const p = { ...project(root, { listed, read }), copyPath, regular: file => place(file) === file };
   const k = kind(p, { private: priv }), render = workflowPaths(p);
-  return new Map(fresh(p, undefined, { kitOnly: true, k }).filter(([to]) => usesProject(to)).map(([to, text]) => [to, render(to, text)]));
+  return new Map(fresh(p, undefined, { kitOnly: true, k }).filter(([to]) => usesProject(to))
+    .map(([to, text, defer]) => [to, { text: render(to, text), defer }]));
 }
 
 // The file `to` as the base holds it, or null where it holds none.

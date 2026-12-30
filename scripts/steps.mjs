@@ -67,14 +67,17 @@ export { leads } from "./sync-notes.mjs";
 // Keep the names Git can hide even from a clean status (skip-worktree and
 // assume-unchanged). An ordinary deletion still leaves the working list.
 function checkout(root) {
-  const skipped = [];
+  const skipped = new Set();
   const paths = gitPaths(["ls-files", "-v", "-z", "--cached", "--others", "--exclude-standard"], root, LARGE_LIST);
   const names = paths.map(row => {
     const file = row.slice(2);
-    if (!row.startsWith("H ") && !row.startsWith("? ")) skipped.push(file);
+    if (!row.startsWith("H ") && !row.startsWith("? ")) skipped.add(file);
     return file;
   });
-  return { ...ownFiles(root, names), skipped };
+  const inventory = ownFiles(root, names);
+  // safe() accepts an absent path but rejects a dangling or unreadable entry.
+  for (const f of inventory.missing) if (!skipped.has(f) && !inventory.safe(f)) skipped.add(f);
+  return { ...inventory, skipped: [...skipped] };
 }
 
 // The project at `root`, as the checks read it: its files as git lists them (committed or not, ignored ones left out),

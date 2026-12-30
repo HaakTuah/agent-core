@@ -32,7 +32,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { KIT as CHOICES, where } from "./choices-records.mjs";
 import { rustAdvice, rustFiles } from "./rust-updates.mjs";
-import { BUILD, FILES, TEMPLATES, VERSIONS, files, licences, sizes } from "./kit-files.mjs";
+import { BUILD, FILES, TEMPLATES, VERSIONS, absentPolicy, files, licences, sizes } from "./kit-files.mjs";
 import { MANIFEST, hooksAt, readCore } from "./core-path.mjs";
 import { MODULES, leftOut, projectKinds } from "./reading.mjs";
 import { toolsUsed } from "./manifest-reads.mjs";
@@ -220,6 +220,13 @@ function ofFile(to, want, text, older, { there, stub }) {
     ...pairs.map(([w, h]) => `${to}: differs in ${named(w)}: ${changed(textOf(w), textOf(h))}`)];
 }
 
+// The replacement policy determines which repair belongs with a difference.
+function reportedDifferences(to, found, declared, defer) {
+  if (defer) return found.map(d => `${d}. ${defer}`);
+  if (!declared || !found.length) return found;
+  return [`${to}: declared in the manifest's "Differences", so the sync does not write the core's part of it, which differs from the kit's (${found.map(f => f.slice(to.length + 2)).join("; ")})`];
+}
+
 // The differences between what the kit writes, `kit` ([path, text]), and the project `p`, each a line to print: what
 // it lacks of the kit's, and, of what an earlier kit wrote (`older`, each a kit as `kit` is), what it still holds that
 // the kit no longer writes, the wording the core has left. A rule file declared in the manifest's "Differences" is
@@ -228,17 +235,19 @@ export function differences(p, kit, older = []) {
   // (a check's config that a workflow names only when it runs is compared nowhere: said, so no comparison goes missing
   // unsaid)
   const out = configs(p).unread.map(why => plain(why, p.root)), paths = entryPaths(p);
-  for (const [to, want] of issueForms(p, kit, older).compare) {
+  for (const [to, want, defer] of issueForms(p, kit, older).compare) {
     const declared = p.differences.some(l => l.includes(`"${to}"`));
     if (SKIPPED.has(to) || (declared && !BLOCKS.includes(to))) continue;
     const text = p.read(to);
-    if (text === null) { if (!declared) out.push(`${to}: missing (the starter kit writes it today)`); continue; }
+    if (text === null) {
+      if (!declared) out.push(`${to}: ${absentPolicy(to, p.skipped) ?? "missing (the starter kit writes it today)"}`);
+      continue;
+    }
     const pointer = `${copyAt(p)}${POINTERS[to]}`;
     if (POINTERS[to] && !declared && !text.includes(pointer)) out.push(`${to}: lacks its pointer to ${pointer} (a line of the project's own words, outside the core's part)`);
     if (!BLOCKS.includes(to) && !whole(to) && /\.md$/u.test(to)) continue;
     const found = ofFile(to, want, text, older, paths);
-    if (!declared) out.push(...found);
-    else if (found.length) out.push(`${to}: declared in the manifest's "Differences", so the sync does not write the core's part of it, which differs from the kit's (${found.map(f => f.slice(to.length + 2)).join("; ")})`);
+    out.push(...reportedDifferences(to, found, declared, defer));
   }
   return out;
 }

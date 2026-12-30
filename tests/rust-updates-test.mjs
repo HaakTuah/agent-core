@@ -6,6 +6,7 @@ import { kits, plan } from "../scripts/converge.mjs";
 import { differences, fresh as render, kind } from "../scripts/fresh.mjs";
 import { proof } from "../scripts/comment-only.mjs";
 import { project } from "../scripts/steps.mjs";
+import { setupFiles } from "../scripts/mutation-tools.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { quick } from "../scripts/hostile.mjs";
 import { mended } from "../scripts/mend.mjs";
@@ -162,12 +163,29 @@ for (let i = 0; i < 2; i++) {
   assert.match(converge(), /Rust updates incomplete.*checkout/u);
   assert.equal(read(bot), initial);
 }
+const advice = check("core/scripts/attached.mjs", "--fetched", core);
+assert.match(advice, /dependabot.yml: .*directories.*Rust updates incomplete.*Mend: .*full checkout/u);
+assert.doesNotMatch(advice, /dependabot.yml: .*Mend: make it as the starter kit/u);
 git(dir, "sparse-checkout", "set", "--no-cone", "/*", "!/" + bot);
 assert.match(converge(), /dependabot.yml is listed by Git but unavailable/u);
 assert.ok(!fs.existsSync(path.join(dir, bot)));
+assert.match(check("core/scripts/fresh.mjs"), /dependabot.yml: .*unavailable.*Mend: restore.*full checkout/u);
 git(dir, "sparse-checkout", "disable");
 assert.doesNotMatch(converge(), /Rust updates incomplete/u);
 assert.equal(read(bot), initial);
+// Git still lists the member without a special flag. Unlike a real deletion,
+// a dangling link at its path must count as an unreadable manifest.
+const atMember = path.join(dir, member);
+fs.unlinkSync(atMember);
+fs.symlinkSync(path.join(dir, "absent"), atMember, "junction");
+assert.ok(!fs.existsSync(atMember));
+const firstScan = rustFiles(dir, setupFiles(dir).paths);
+assert.ok(firstScan.gaps.size);
+assert.deepEqual(kind(project(dir)).o.rust.gaps, firstScan.gaps);
+assert.match(converge(), /Rust updates incomplete/u);
+assert.equal(read(bot), initial);
+fs.unlinkSync(atMember);
+write(member, originalMember);
 git(dir, "update-index", "--assume-unchanged", member);
 fs.unlinkSync(path.join(dir, member));
 assert.match(converge(), /Rust updates incomplete/u);
@@ -311,6 +329,39 @@ const plain = get(bot);
 assert.doesNotMatch(plain, /cargo|rust-toolchain/u);
 assert.match(applyKit(), /nothing to write/u);
 assert.equal(get(bot), plain);
+// Neither retained list is old drift. Only the second commit drops a member.
+const crate = name => {
+  fs.mkdirSync(path.join(repo, name), { recursive: true });
+  save(name + "/Cargo.toml", "[workspace]\n");
+};
+for (let n = 0; n < 255; n++) crate("many/x" + String(n).padStart(3, "0"));
+for (const count of [255, 256]) {
+  if (count === 256) crate("many/x255");
+  applyKit();
+  const complete = get(bot);
+  assert.equal(parseYaml(complete).updates[1].directories.length, count);
+  commit("complete inventory");
+  if (count === 255) {
+    save("many/rust-toolchain", "1.90.0\n");
+    save("many/rust-toolchain.toml", '[toolchain]\nchannel = "1.90.0"\n');
+  } else crate("many/a");
+  assert.match(applyKit(), /Rust updates incomplete/u);
+  assert.equal(get(bot), complete);
+  commit("keep all directories through incomplete discovery");
+  const partial = render(project(repo), undefined, { kitOnly: true }).find(([to]) => to === bot)[1];
+  assert.ok(complete.includes("/many/x" + (count - 1)) && !partial.includes("/many/x" + (count - 1)));
+  save(bot, partial);
+  commit("replace with the partial candidate");
+  assert.match(refused("HEAD^"), /Rust updates incomplete/u);
+  if (count === 255) {
+    fs.unlinkSync(path.join(repo, "many/rust-toolchain"));
+    fs.unlinkSync(path.join(repo, "many/rust-toolchain.toml"));
+  }
+}
+fs.rmSync(path.join(repo, "many"), { recursive: true });
+applyKit();
+assert.equal(get(bot), plain);
+commit("restore plain kit");
 save("Cargo.toml", "[workspace]\n");
 save("rust-toolchain", "1.90.0\n");
 applyKit();
@@ -324,6 +375,10 @@ ok(compliant.status === 0 && !/stood otherwise/u.test(compliant.out), "compliant
 save(bot, activated.replace("weekly", "monthly"));
 commit("depart after activation");
 refused("HEAD~2");
+git(repo, "sparse-checkout", "set", "--no-cone", "/*", "!/" + bot);
+assert.ok(!fs.existsSync(path.join(repo, bot)));
+assert.match(refused("HEAD^"), /unavailable.*Mend: .*full checkout/u);
+git(repo, "sparse-checkout", "disable");
 save(bot, get(bot) + "# still changed\n");
 commit("retain old drift");
 const inherited = compare("HEAD^");
@@ -350,6 +405,7 @@ assert.equal(prior.status, 0, prior.out);
 assert.match(prior.out, /reported, not failed.*Rust updates incomplete/u);
 fs.unlinkSync(path.join(repo, bot));
 commit("no policy yet");
+assert.equal(compare("HEAD^").status, 0);
 applyKit();
 assert.equal(get(bot), plain);
 commit("first policy with known targets");
@@ -385,6 +441,7 @@ save("extra crate/Cargo.toml", "[workspace]\n");
 save(bot, plain.replace(/^#.*\n/u, ""));
 save("core-manifest.md", get("core-manifest.md").replace(/## Differences\s+None\./u, '## Differences\n- ".github/dependabot.yml"'));
 commit("declare own Dependabot policy");
+assert.equal(compare("HEAD^").status, 0);
 const custom = get(bot);
 assert.ok(project(repo).differences.some(line => line.includes('".github/dependabot.yml"')));
 applyKit();

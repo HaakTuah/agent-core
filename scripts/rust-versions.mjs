@@ -37,14 +37,32 @@ function updateEntry(entry) {
   return typeof schedule?.interval === "string" && schedule.interval.trim() !== "";
 }
 
+function policy(text) {
+  if (!text || Buffer.byteLength(text) > LONGEST) return null;
+  const data = parseYaml(text, { strict: true });
+  return data.version === 2 && Array.isArray(data.updates) && data.updates.every(updateEntry) ? data.updates : null;
+}
+
+// A retained policy can have different targets for every ecosystem. Only a
+// difference independent of discovery, such as an edited schedule, proves drift.
+export function settingsDiffer(held, rendered) {
+  try {
+    const previous = policy(held), expected = policy(rendered);
+    if (!previous || !expected) return false;
+    const settings = ({ directory, directories, ...rest }) => rest;
+    return expected.some(update => {
+      const old = previous.find(u => u["package-ecosystem"] === update["package-ecosystem"]);
+      return old && !isDeepStrictEqual(settings(old), settings(update));
+    });
+  } catch { return false; } // Neither an unreadable policy nor an unavailable parser proves old drift.
+}
+
 // Only confirm the kit's exact policy. A custom file may update another branch,
 // disable updates or ignore some packages even if the right directory is present.
 function matchesKit(root, rust) {
-  const text = ownText(path.join(root, ".github/dependabot.yml"), { root, linked: false, bound: LONGEST });
-  if (!text) return false;
-  const data = parseYaml(text, { strict: true });
-  if (data.version !== 2 || !Array.isArray(data.updates) || !data.updates.every(updateEntry)) return false;
-  const supplied = data.updates.filter(u => ["cargo", "rust-toolchain"].includes(u["package-ecosystem"]));
+  const updates = policy(ownText(path.join(root, ".github/dependabot.yml"), { root, linked: false, bound: LONGEST }));
+  if (!updates) return false;
+  const supplied = updates.filter(u => ["cargo", "rust-toolchain"].includes(u["package-ecosystem"]));
   const template = coreText(`${TEMPLATES}/${RUST_TEMPLATE}`);
   return isDeepStrictEqual(supplied, parseYaml(rustBlocks(rust, template, fill).join("")));
 }
