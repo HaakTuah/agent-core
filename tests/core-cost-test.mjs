@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { line } from "../scripts/session-cost.mjs";
-import { scratchDir, tally } from "../scripts/scratch-core.mjs";
+import { ghStandIn, scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { CAP_DAYS, mergedPulls, EVERY, REPO, cap, classify, pullsOf, sumOf, summed, sums, rulesFor, defaultRef, median, priced, print, reading, readings, table, taskReader, weekOf } from "../scripts/core-cost.mjs";
 import { SHOWN_LEAD, shownSince } from "../scripts/review-record.mjs";
@@ -107,6 +107,8 @@ const text = print(rows, true).split("\n");
 ok(text.length === 3 && /\b50%/.test(text[2]) && /\b0%/.test(text[1]) && text[2].includes("30 (of 1)") && text[2].includes("80 (of 1)") && text[2].includes("3 of 4"), "the table: the core's share is its syncs and upkeep of all merged, and each median says of how many", text.join("\n     "));
 ok(!print(rows, false).includes("answers"), "without --cost the table says nothing of cost");
 const absent = table(history, week);
+ok([absent, rows].every(set => /30 \(of 3\) +3,000/u.test(print(set, true).split("\n")[2])),
+  "all priced merges contribute to both historical medians whether or not the purpose is known");
 ok(absent[1].tasks?.unknown === 4 && !absent[1].took.own.length && !absent[1].took.core.length &&
   !print(absent, true).includes("%") && print(absent, true).includes("3 of 4"),
   "the same prices without originating tasks give coverage but neither purpose medians nor a share");
@@ -129,6 +131,14 @@ ok(fromPR({ ...changes[1], sha: changes[0].sha }) === "unknown" && fromPR({ ...c
   "the originating PR alone cannot match a stale merge or a missing decision");
 const first = decisions[0], badRow = props => tasks([{ ...first, ...props }]);
 const directRow = pr => badRow({ task: undefined, pr });
+for (const order of [history, history.toReversed()]) {
+  let grouped = false, conflict = false;
+  try { table(order, m => { grouped = true; return week(m); }, taskReader(repo, badRow({ task: 5 }))); }
+  catch (e) { conflict = e.message.includes("Mend:") && !e.message.includes(repo); }
+  const valid = table(order, week, taskReader(repo, directRow(5)));
+  ok(!grouped && conflict && valid[0].tasks.product === 1 && valid[1].tasks.unknown === 4,
+    "a PR in another week with no decision can be an originating PR but never an issue, in either order");
+}
 ok(taskReader(repo, directRow(1))(history[0]) === "product" && taskReader(repo, badRow({ task: 5 }))(history[0]) === "product",
   "a product change may originate on the PR itself or in a separate issue");
 const one = taskReader(repo, tasks([first, first]));
@@ -248,12 +258,18 @@ ok(bad.every(input => {
       report[0].mixed === 1 && report[0].own === 2 && report[0].lines === 3 && report[1].tasks.product === 1,
       "a sync with project files, its licence configuration and setup are core tasks, while an export is product work");
     const records = scratchDir("task-records-"), output = join(records, "report");
+    const { env, ghData } = ghStandIn(process.env, records, dir);
+    const jsonLines = [30, 80, 5].map((n, i) => {
+      const amounts = body(n).replace(/out \d+/u, "out " + n * 100);
+      return [26 + i, repo, amounts + amounts.replace("Session so far:", " This pull request:")];
+    });
+    writeFileSync(ghData, JSON.stringify({ "pulls[?]state=all": { jsonLines: [...jsonLines, [55, repo, ""]] } }));
     writeFileSync(join(records, "private.json"), recorded);
     const runReport = (...args) => {
       const input = openSync(join(records, "private.json"), "r"), out = openSync(output, "w");
       try {
         execFileSync(process.execPath, [join(here, "scripts/core-cost.mjs"), "--since", "2026-11-23", ...args],
-          { stdio: [input, out, "pipe"], timeout: 30000 });
+          { env, stdio: [input, out, "pipe"], timeout: 30000 });
       } finally { closeSync(input); closeSync(out); }
       return readFileSync(output, "utf8");
     };
@@ -263,6 +279,17 @@ ok(bad.every(input => {
     ok(/week of 2026-11-23 +3 +0 +1 +2 .*100%/u.test(supplied) && /week of 2026-11-30 +1 +1 .* 0%/u.test(supplied) &&
       !supplied.includes(repo) && !supplied.includes(evidence[0].sha) && !plain.includes("%") && plain.includes("--tasks"),
       "the plain git command accepts historical evidence privately and shows no share without it", supplied + plain);
+    const costs = runReport("--cost");
+    ok(/week of 2026-11-23 +3 +0 +0 +0 +0 +0 +3 +unknown .*30 \(of 3\) +3,000 +- +- +- +3 of 3/u.test(costs) &&
+      !costs.includes("%"), "the public page command gives historical amounts without assigning a purpose", costs);
+    for (const task of [29, 55]) {
+      const { number, sha } = evidence.find(m => m.number === 26);
+      writeFileSync(join(records, "private.json"), tasks([{ number, sha, task, purpose: "sync" }]));
+      let conflict = false;
+      try { runReport("--tasks", "--cost"); }
+      catch (e) { conflict = e.status === 1 && String(e.stderr).includes("conflicting task evidence") && !String(e.stderr).includes(sha); }
+      ok(conflict && !readFileSync(output, "utf8"), "a PR known only from history or the price list cannot be cited as an issue");
+    }
   } finally { console.error = noted; process.chdir(here); if (was === undefined) delete process.env.GITHUB_REPOSITORY; else process.env.GITHUB_REPOSITORY = was; }
 }
 

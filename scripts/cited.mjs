@@ -19,7 +19,7 @@ import { codexs } from "./review-codex.mjs";
 import { WRITERS } from "./review-writers.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
-import { sinceIncluding } from "./moment.mjs";
+import { sinceIncluding, timeOf } from "./moment.mjs";
 import { own } from "./own-mend.mjs";
 
 export const HEADING = "The rules each role cites";
@@ -91,15 +91,28 @@ export function citedIn(text, { leads, numbered }) {
   return out;
 }
 
+// A bounded sample can serve the existing readers. A share needs a complete window.
+export function mergeWindow(repo, from, to, gh = ghApi, sample = false) {
+  const pulls = [], numbers = new Set();
+  for (let page = 1; page <= 50; page++) {
+    const answer = gh(`repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`);
+    const rows = parseBounded(answer || (sample ? "[]" : ""));
+    if (!sample) {
+      if (!Array.isArray(rows) || rows.length > 100) throw new Error("invalid pull request page");
+      for (const p of rows) numbers.add(p.number);
+    }
+    pulls.push(...rows.filter(p => p.merged_at && p.merged_at >= from && p.merged_at < to));
+    if (rows.length < 100) return { pulls, numbers, complete: true };
+    if (rows.every(p => String(p.updated_at) < from)) {
+      return { pulls, numbers, complete: rows.every(p => timeOf(p.updated_at) !== null) };
+    }
+  }
+  return { pulls, numbers, complete: false };
+}
+
 // The pull requests of `repo` merged from `from` to `to` (ISO times), as GitHub lists them.
 export function mergedIn(repo, from, to, gh = ghApi) {
-  const out = [];
-  for (let page = 1; page <= 50; page++) {
-    const rows = parseBounded(gh(`repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`) || "[]");
-    out.push(...rows.filter(p => p.merged_at && p.merged_at >= from && p.merged_at < to));
-    if (rows.length < 100 || rows.every(p => String(p.updated_at) < from)) break;
-  }
-  return out;
+  return mergeWindow(repo, from, to, gh, true).pulls;
 }
 
 // The month after a month ("2026-12" gives "2027-01").

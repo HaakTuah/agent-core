@@ -129,6 +129,68 @@ ok(JSON.stringify(share([{ branch: "dependabot/npm/x", files: ["package.json"], 
       line.includes("50% (sync 1, upkeep 2, update 0, product 3, mixed 0, unknown 0)") &&
       line.includes("declared purpose per merge") && line.includes("unverified") && !line.includes("700")),
       "the report and handback count merges by declared purpose, with no lookup or disclosure of either origin");
+    const purpose = direct.split("\n").find(line => line.startsWith("- merged in"));
+    const changes = direct.split("\n").find(line => line.startsWith("- changes in"));
+    const handback = source => countsFrom(source, false, new Set());
+    const otherMonth = purpose.replace("2026-11", "2026-10");
+    const conflicts = [text + "\n" + purpose, direct.replace("other 2", "other 3"),
+      direct + "\n" + changes.replace("other 2", "other 1").replace("copy 0", "copy 1"),
+      direct + "\n- merged in 2026-11: not read (private)."];
+    ok(conflicts.every(source => {
+      const kept = handback(source + "\n" + otherMonth);
+      return kept.includes("steps not done: 0") && kept.includes("merged in 2026-10: 6") &&
+        kept.includes("merged in 2026-11: not read") && !kept.includes("2026-11: 6") &&
+        !kept.includes("changes in 2026-11") && !kept.includes("private");
+    }) && handback(direct + "\n" + purpose) === handback(direct),
+      "withhold contradictory reports for one month, retaining other months and identical counts only once");
+    ok(!handback(text + "\n" + direct)?.includes("merged in"),
+      "a repeated counts heading cannot hide a conflicting report");
+    const monthly = (rows, merges) => readCounts({ repo, month, manifest: "", steps: 0,
+      tasks: JSON.stringify({ version: 1, repo, merges }),
+      gh: route => route.includes("state=closed") ? JSON.stringify(rows) : gh(route) });
+    for (const order of [pulls, pulls.toReversed(), [...pulls.slice(1), { number: 1, merged_at: null }]]) {
+      let conflict = false;
+      const { number, sha } = decisions[1];
+      try { monthly(order, [{ number, sha, task: 1, purpose: "upkeep" }]); }
+      catch (e) { conflict = e.message.includes("Mend:") && !e.message.includes(repo); }
+      ok(conflict && monthly(order, [decisions[1], decisions[2]]).merged?.tasks.upkeep === 2,
+        "an observed PR without a decision can originate two follow-ups but cannot be their issue");
+    }
+    const bounded = (final, first = pulls[0]) => {
+      let pages = 0;
+      const counts = readCounts({ repo, month, manifest: "", steps: 0,
+        tasks: JSON.stringify({ version: 1, repo, merges: [decisions[0]] }),
+        gh: route => {
+          if (!route.includes("state=closed")) return gh(route);
+          pages++;
+          const rows = Array.from({ length: 100 }, (_, i) => ({ number: pages * 100 + i, merged_at: null,
+            updated_at: pages === 50 ? final : "2026-11-28T00:00:00Z" }));
+          if (pages === 1 && first) rows[0] = first;
+          return JSON.stringify(rows);
+        } });
+      return pages === 50 ? report(counts) : "";
+    };
+    const boundary = "2026-11-01T00:00:00Z";
+    ok([bounded(boundary), bounded(boundary, null)].every(source =>
+      source.includes("merged in 2026-11: not read") && handback(source).includes("merged in 2026-11: not read") &&
+      !source.includes("none merged") && !source.includes("100%")),
+      "the 50th full page inside the month proves neither a complete denominator nor an empty month");
+    ok(bounded("2026-10-31T23:59:59Z").includes("core share by supplied task 100%"),
+      "a full last page entirely before the month completes the list at the same bound");
+    ok(["", "{}", JSON.stringify(Array(101).fill({ merged_at: null })), '[{"number":"../files","merged_at":"2026-11-03T00:00:00Z"}]']
+      .every(answer => readCounts({ repo, month, manifest: "", steps: 0, gh: () => answer }).merged === null),
+      "a missing or oversized page or an invalid merge number cannot establish a monthly total");
+    const files = (total, previous) => readCounts({ repo, month, manifest: "", steps: 0, gh: route => {
+      if (route.includes("state=closed")) return JSON.stringify([{ ...pulls[0], changed_files: total }]);
+      const page = Number(/[?&]page=(\d+)/u.exec(route)[1]);
+      const rows = Array(Math.min(100, total - (page - 1) * 100)).fill({ filename: "core/a" });
+      if (page === 1) rows[0] = { status: "renamed", previous_filename: previous, filename: "core/new" };
+      return JSON.stringify(rows);
+    } });
+    const max = files(2999, "x".repeat(4096)), over = files(1, "x".repeat(4097));
+    ok(max.merged?.mixed === 1 && over.merged?.unread === 1 &&
+      !report(files(1, "../<b>outside</b>")).includes("outside"),
+      "accept 2,999 files and a 4,096-unit old name, withhold longer names and never copy a path into the report");
     pulls[0].merge_commit_sha = "a".repeat(40);
     paths[0] = [{ status: "renamed", filename: "core/new.js" }];
     paths[1] = [{ filename: null }];

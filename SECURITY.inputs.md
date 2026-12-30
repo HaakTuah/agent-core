@@ -329,6 +329,14 @@
      the greatest `State report, YYYY-MM` title from the project's owner or GitHub Actions, excluding pull requests.
      limits: 256 MiB per gh answer, JSON nested at most 200 levels, up to 500 pages requesting 100 rows apiece,
      a 21-character title and no script deadline. hostile tests: `tests/state-report-test.mjs`.
+   - the project's closed pull requests and each monthly merge's file list, read by
+     `scripts/state-report.mjs` through `scripts/cited.mjs` and `scripts/labels.mjs`. Only counts
+     leave the report. Limits: 256 MiB per gh answer, 200 JSON levels, 100 rows per page and no
+     script deadline. At most 50 pages of closed PRs. If the window is still open, the month
+     is unread. Only positive safe PR numbers enter file requests. At most 30 pages of files
+     per merge. Refuse a list at 3,000 files or a mismatch with the supplied file count.
+     Each path, including both names of a rename, takes 1 to 4,096 UTF-16 code units.
+     Hostile tests: `tests/state-report-test.mjs`, `tests/cited-test.mjs`.
    - the selected report's counts, waits, rule citations and public outcomes: read by `scripts/state-report.mjs`
      through `countsFrom`, `citedFrom` and `outcomesFrom`. Output is rebuilt from recognised forms and the core's
      own rule names. The pin is shown only for the account's own public project and outcomes only for public projects.

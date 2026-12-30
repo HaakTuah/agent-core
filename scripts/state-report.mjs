@@ -21,7 +21,7 @@
 //   node scripts/state-report.mjs --projects --repo o/n ...  the same, of the repositories named alone (where gh may
 //                                                            not list the account's, as in a cloud session)
 import path from "node:path";
-import { HEADING as CITED, citedFrom, mergedIn } from "./cited.mjs";
+import { HEADING as CITED, citedFrom, mergeWindow } from "./cited.mjs";
 import { CORE } from "./core-address.mjs";
 import { classify, coreShare, fileGroup, purposeNote, taskCounts, taskReader } from "./core-cost.mjs";
 import { HEADING as OUTCOMES, outcomesFrom } from "./outcomes.mjs";
@@ -242,12 +242,15 @@ function changedFiles(repo, pull, gh) {
 export function readCounts({ repo, manifest, month, steps, gh = ghApi, tasks = undefined }) {
   const purposeOf = taskReader(repo, tasks);
   const pin = pinOf(manifest ?? "");
-  let behind = null, merged = null;
+  let behind = null, merged = null, range;
   try { if (pin) behind = Number(gh(`repos/${CORE}/compare/${pin}...main`, "--jq", ".ahead_by").trim()); } catch { /* (not read) */ }
   if (!Number.isFinite(behind)) behind = null;
-  try {
+  try { range = mergeWindow(repo, `${before(month)}-01T00:00:00Z`, `${month}-01T00:00:00Z`, gh); } catch { /* (not read) */ }
+  // A closed PR can contradict an issue origin even if it never merged.
+  if (tasks !== undefined && range) for (const number of range.numbers) purposeOf({ number });
+  if (range?.complete) try {
     const seen = new Set();
-    const pulls = mergedIn(repo, `${before(month)}-01T00:00:00Z`, `${month}-01T00:00:00Z`, gh).map(p => {
+    const pulls = range.pulls.map(p => {
       if (!Number.isSafeInteger(p.number) || p.number < 1 || seen.has(p.number)) throw new Error("invalid or repeated pull request number");
       seen.add(p.number);
       return { number: p.number, sha: p.merge_commit_sha, files: changedFiles(repo, p, gh),
@@ -303,25 +306,45 @@ function suppliedTasks(m) {
   const line = taskLine(m[1], all, { sync, upkeep, update, product, mixed, unknown });
   return all === sync + upkeep + update + product + mixed + unknown && m[0] === `- ${line}.` ? `${line}. ${purposeNote}` : null;
 }
+function historicalPaths(m) {
+  const [sync, upkeep, update, own] = m.slice(4).map(Number), all = Number(m[2]);
+  if (sync + upkeep + update + own !== all || m[3] !== coreShare({ sync, upkeep }, all)) return null;
+  return `merged in ${m[1]}: ${all}, the core's share ${m[3]} (sync ${sync}, upkeep ${upkeep}, update ${update}, own ${own}) [historical path estimate, task purpose unknown]`;
+}
+/** @type {[RegExp, (match: RegExpExecArray, named: boolean) => string | null, ("merged" | "changes")?][]} */
 const COUNT_FORMS = [
   [/^- copy: ([0-9a-f]{40}|not read)(?:, (\d{1,9}) commits behind the core's main)?\.$/, (m, named) => `copy${named && m[1] !== "not read" ? ` ${m[1]}` : ""}${m[2] ? ` ${m[2]} commits behind the core's main` : m[1] === "not read" ? " not read" : ""}`],
   [/^- steps not done: (\d{1,6}|not read)\.$/, m => `steps not done: ${m[1]}`],
-  [/^- merged in (\d{4}-\d\d): (\d{1,6}), core share by supplied task (?:\d{1,3}%|none merged|unknown) \(sync (\d{1,6}), upkeep (\d{1,6}), update (\d{1,6}), product (\d{1,6}), mixed (\d{1,6}), unknown (\d{1,6})\)\.$/u, suppliedTasks],
+  [/^- merged in (\d{4}-\d\d): (\d{1,6}), core share by supplied task (?:\d{1,3}%|none merged|unknown) \(sync (\d{1,6}), upkeep (\d{1,6}), update (\d{1,6}), product (\d{1,6}), mixed (\d{1,6}), unknown (\d{1,6})\)\.$/u, suppliedTasks, "merged"],
   [/^- changes in (\d{4}-\d\d): copy (\d{1,6}), rules (\d{1,6}), other (\d{1,6}), mixed paths (\d{1,6}), empty (\d{1,6}), unread (\d{1,6}), bot (\d{1,6})\.$/u,
-    m => `changes in ${m[1]}: copy ${m[2]}, rules ${m[3]}, other ${m[4]}, mixed paths ${m[5]}, empty ${m[6]}, unread ${m[7]}, bot ${m[8]}`],
+    m => `changes in ${m[1]}: copy ${m[2]}, rules ${m[3]}, other ${m[4]}, mixed paths ${m[5]}, empty ${m[6]}, unread ${m[7]}, bot ${m[8]}`, "changes"],
   [/^- merged in (\d{4}-\d\d): (\d{1,6}), the core's share (\d{1,3}%|none merged) \(sync (\d{1,6}), upkeep (\d{1,6}), update (\d{1,6}), own (\d{1,6})\)\.$/,
-    m => `merged in ${m[1]}: ${m[2]}, the core's share ${m[3]} (sync ${m[4]}, upkeep ${m[5]}, update ${m[6]}, own ${m[7]}) [historical path estimate, task purpose unknown]`],
-  [/^- merged in (\d{4}-\d\d): not read /, m => `merged in ${m[1]}: not read`],
+    historicalPaths, "merged"],
+  [/^- merged in (\d{4}-\d\d): not read /, m => `merged in ${m[1]}: not read`, "merged"],
   [/^- rules held by a check: the project's own (\d{1,6}) of (\d{1,6}), the core's (\d{1,6}) of (\d{1,6})\.$/, m => `rules held by a check: its own ${m[1]} of ${m[2]}, the core's ${m[3]} of ${m[4]}`],
   [/^- rules held by a check: not read\.$/, () => "rules held by a check: not read"],
 ];
-export function countsFrom(text, named, known = new Set(rules().map(r => r.key)), open = named) {
-  const part = String(text ?? "").split(`**${COUNTS}**`)[1] ?? "";
-  const out = [];
-  for (const line of part.split(/\r?\n/)) {
-    const said = COUNT_FORMS.map(([form, write]) => { const m = form.exec(line); return m && write(m, named); }).find(Boolean);
-    if (said) out.push(said);
+// Keep the two accounts of the same merges together, even when their lines arrive apart.
+function countLines(part, named) {
+  const out = [], months = new Map();
+  for (const line of part.split(/\r?\n/)) for (const [form, write, kind] of COUNT_FORMS) {
+    const m = form.exec(line);
+    if (!m) continue;
+    const said = write(m, named);
+    if (!kind) { out.push(said); break; }
+    const month = m[1], total = kind === "merged" ? m[2] && Number(m[2]) : m.slice(2).reduce((sum, n) => sum + Number(n), 0);
+    if (!months.has(month)) months.set(month, { at: out.length, total });
+    const row = months.get(month);
+    if (!said || row.total !== total || (row[kind] && row[kind] !== said)) row.conflict = true;
+    row[kind] = said;
+    out[row.at] = row.conflict ? `merged in ${month}: not read` : [row.merged, row.changes].filter(Boolean).join("; ");
+    break;
   }
+  return out;
+}
+export function countsFrom(text, named, known = new Set(rules().map(r => r.key)), open = named) {
+  const parts = String(text ?? "").split(`**${COUNTS}**`, 3);
+  const out = parts.length === 2 ? countLines(parts[1], named) : [];
   out.push(...waitsFrom(text));
   const cited = citedFrom(text, known);
   if (cited) out.push(cited);

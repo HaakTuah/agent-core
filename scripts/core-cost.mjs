@@ -92,9 +92,10 @@ export function taskReader(repo, text) {
     bySha.set(row.sha, row.number);
     if (row.task) issues.add(row.task);
   }
-  // Issues and pull requests share a number space, even across separate decisions.
+  // A PR number alone can rule out an issue. Only an exact commit can supply a purpose.
   if (merges.some(row => issues.has(row.number) || issues.has(row.pr))) throw new Error(taskError);
-  return ({ number, sha }) => {
+  return ({ number, sha = null }) => {
+    if (issues.has(number)) throw new Error(taskError);
     const row = byNumber.get(number);
     return row && row.sha === sha ? row.purpose : "unknown";
   };
@@ -245,17 +246,22 @@ export const median = list => { const s = [...list].sort((a, b) => a - b); retur
 
 // The rows of the table: one for each group (a week, or a side of the split), in order, each with its counts.
 export function table(merged, groupOf, purposeOf = noTask) {
+  // A contradiction in another week or on the other side of a split invalidates the input.
+  const declared = merged.map(m => purposeOf(m));
   const rows = new Map();
-  for (const m of merged) {
-    const key = groupOf(m), purpose = purposeOf(m);
+  for (const [i, m] of merged.entries()) {
+    const key = groupOf(m), purpose = declared[i];
     const row = rows.get(key) ?? { key, all: 0, tasks: taskCounts(),
-      own: 0, sync: 0, upkeep: 0, update: 0, mixed: 0, empty: 0, lines: 0, took: { own: [], core: [] }, unpriced: 0, observed: 0 };
+      own: 0, sync: 0, upkeep: 0, update: 0, mixed: 0, empty: 0, lines: 0, took: { all: [], own: [], core: [] }, unpriced: 0, observed: 0 };
     row.all++; row.tasks[purpose]++; row[m.group ?? m.kind]++; row.lines += m.lines;
     if (!m.took) {
       row.unpriced++;
       if (m.observed) row.observed++;
-    } else if (purpose === "product") row.took.own.push(m.took);
-    else if (purpose === "sync" || purpose === "upkeep") row.took.core.push(m.took);
+    } else {
+      row.took.all.push(m.took);
+      if (purpose === "product") row.took.own.push(m.took);
+      else if (purpose === "sync" || purpose === "upkeep") row.took.core.push(m.took);
+    }
     rows.set(key, row);
   }
   return [...rows.values()].sort((a, b) => a.key < b.key ? -1 : 1);
@@ -269,14 +275,15 @@ export function grid(lines) {
 
 export function print(rows, cost) {
   const head = ["", "merged", ...purposes, "core share", "paths copy/rules/other/mixed/empty/bot", "other lines"];
-  if (cost) head.push("product PR: answers", "out tokens", "core PR: answers", "priced", "scoped only", "no reading");
+  if (cost) head.push("all priced: answers", "out tokens", "product PR: answers", "out tokens", "core PR: answers", "priced", "scoped only", "no reading");
   const lines = [head, ...rows.map(r => {
     const row = [r.key, r.all, ...purposes.map(p => r.tasks[p]), coreShare(r.tasks, r.all),
       [r.sync, r.upkeep, r.own, r.mixed, r.empty, r.update].join("/"), r.lines];
     if (cost) {
       const med = (list, k) => { const v = median(list.map(t => t[k])); return v === null ? "-" : Math.round(v).toLocaleString("en-US"); };
       const of = (list, k) => list.length ? `${med(list, k)} (of ${list.length})` : "-";
-      row.push(of(r.took.own, "answers"), med(r.took.own, "out"), of(r.took.core, "answers"), `${r.all - r.unpriced} of ${r.all}`, r.observed, r.unpriced - r.observed);
+      row.push(of(r.took.all, "answers"), med(r.took.all, "out"),
+        of(r.took.own, "answers"), med(r.took.own, "out"), of(r.took.core, "answers"), `${r.took.all.length} of ${r.all}`, r.observed, r.unpriced - r.observed);
     }
     return row.map(String);
   })];
@@ -345,12 +352,14 @@ export function mergedPulls(rules, since = null, capped = false) {
 
 // What each pull request took (priced()), read from the descriptions gh gives of the repository's pull requests,
 // newest first. A move can name open PRs outside the range of merged PRs.
-function tookFrom(repo, merged, named) {
+function tookFrom(repo, merged, named, purposeOf) {
   const pulls = [], oldest = Math.min(...merged.map(m => m.number), ...(named ?? []));
   for (let page = 1; page <= 200; page++) {
     const out = execFileSync("gh", ["api", `repos/${repo}/pulls?state=all&sort=created&direction=desc&per_page=100&page=${page}`,
       "--jq", ".[] | [.number, (.head.repo.full_name // \"\"), (.body // \"\")] | @json"], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 1 << 28 });
     const rows = out.split("\n").filter(Boolean).map(l => parseBounded(l));
+    // Even a PR whose price we cannot use rules out an issue with its number.
+    if (purposeOf) for (const [number] of rows) purposeOf({ number });
     // Compare the whole description, including both family labels, without retaining up to 200 pages of text.
     for (const { body, ...pull } of readings(rows, repo, oldest)) {
       pulls.push({ ...pull, version: createHash("sha256").update(String(body ?? "")).digest("hex") });
@@ -365,9 +374,9 @@ const fail = msg => { console.error(`FAIL: ${msg}`); process.exit(1); };
 
 // What each merged pull request took, each merge given its price in `took`; and what --cap and --pulls print, where
 // either is given (sums()).
-function addCosts(merged, repo, capped, named) {
+function addCosts(merged, repo, capped, named, purposeOf) {
   if (!repo) fail("--cost: the repository is not known (GITHUB_REPOSITORY, or origin's address)");
-  const { took, seen } = tookFrom(repo, merged, named);
+  const { took, seen } = tookFrom(repo, merged, named, purposeOf);
   for (const m of merged) {
     m.took = took.get(m.number) ?? null;
     m.observed = seen.has(m.number);
@@ -405,10 +414,14 @@ function main(argv) {
   let purposeOf;
   if (supplied) try { purposeOf = taskReader(repo, inputText({ bound: MIB })); } catch { fail(taskError); }
   if (cost) {
-    const said = addCosts(merged, repo, capped, named);
+    const said = addCosts(merged, repo, capped, named, purposeOf);
     if (said) return console.log(said);
   }
   showTable(merged, split, purposeOf, supplied, cost);
 }
 
-if (started(import.meta.url)) main(process.argv.slice(2));
+if (started(import.meta.url)) try { main(process.argv.slice(2)); }
+catch (e) {
+  if (e.message === taskError) fail(taskError);
+  throw e;
+}
