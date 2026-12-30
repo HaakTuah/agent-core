@@ -3,8 +3,8 @@
 import { isDeepStrictEqual } from "node:util";
 import { seen } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
-import { same } from "./outcomes.mjs";
-import { issueFacts, reconcile } from "./outcome-issues.mjs";
+import { identicalVersions } from "./outcome-issues.mjs";
+import { LABEL, corrections, labelsOf, same } from "./outcomes.mjs";
 import { combinedDeclaration } from "./review-assessment.mjs";
 import { blockingOf, otherOf, postedKind } from "./review-comments.mjs";
 import { roundHeads } from "./review-rounds.mjs";
@@ -121,11 +121,23 @@ export function requestedOf(body, reviewer = false) {
   return values.size === 1 && fields.every(f => !f.role) ? fields[0].setting : null;
 }
 
-// For callers with a list of issues and notes, rather than a budgeted read.
+// Complete-list callers verified all authors before selecting owner notes. Preserve missing
+// dates so they can distinguish an unknown follow-up on a named merge from an unlinked one.
 export function correctionEvidence(issues, comments, owner) {
-  const { groups } = issueFacts(issues);
-  const { records, invalidOrConflicting } = reconcile(groups, comments, owner).evidence;
-  return { records, invalidOrConflicting };
+  const byIssue = Map.groupBy(comments, c => c.issue);
+  const threads = [], notes = [];
+  let invalidOrConflicting = 0;
+  for (const [number, rows] of Map.groupBy(issues, i => i.number)) {
+    if (!rows.some(i => !i.pull_request && labelsOf(i).includes(LABEL))) continue;
+    const groups = [...Map.groupBy(byIssue.get(number) ?? [], c => c.id).values()].filter(g => g.some(c => same(c.login, owner)));
+    if (!itemId(number) || !identicalVersions(rows) || groups.some(g => !itemId(g[0].id) || !identicalVersions(g))) {
+      invalidOrConflicting++;
+      continue;
+    }
+    threads.push(rows[0]);
+    notes.push(...groups.map(g => g[0]));
+  }
+  return { records: corrections(threads, notes, owner), invalidOrConflicting };
 }
 
 function originalPosts(comments, owner, cutoff) {
@@ -235,6 +247,7 @@ function declarationsLine(merges, role, label) {
 }
 
 export function attemptLines(data, { from, to }) {
+  if (data.pullGap) return ["- **Work visible in pull request records**", "  - Pull request listing incomplete, work per merge unknown."];
   const merges = data.merged.filter(p => (timeOf(p.when) ?? -Infinity) >= from && timeOf(p.when) < to);
   const when = new Map(merges.map(p => [p.number, timeOf(p.when)]));
   const samples = data.sample.filter(p => when.has(p.number) && p.reviewWork);

@@ -1,28 +1,17 @@
 // The monthly state report leads with the five outcomes, their direct measures first, then cost (#302).
 // Small counts pool up to MONTHS, and show twice the square root as the range due to chance.
 // No number is a target (tasks/cleaning.md, "No process number is a builder's goal").
-// What it reads, through gh, with no book-keeping by hand:
-//   - corrections: an issue labelled `correction`, and a note of the owner's account on one, holding a line
-//     "Correction: <kind>" (KINDS) and the line "Brought in by: #N" that the bug form ends with (review-record.mjs
-//     reads it), the one way a pull request is named; a bug labelled `correction` with no kind line is of the kind
-//     "does not work". Only the owner's account is read (floor rule 4);
-//   - merged tasks: the pull requests merged, Dependabot's left out; the time from an issue's first label `queued` to
-//     its closing as done, of the LEAST newest so closed; the merges a correction named, or a revert undid, within two
-//     weeks; the merges that
-//     close a bug or a correction (unplanned mending); a bug's time from its filing to its closing as done, which is
-//     when its fix reached the default branch;
-//   - cost: the line session-cost.mjs prints, priced as core-cost.mjs prices it, and the tokens carried into each
-//     answer (what was read, cache included, for each answer);
-//   - of the SAMPLE newest merged tasks: the open hours that lay in a gap of over an hour with no event (a commit, a
-//     comment, an event of GitHub's), and the commits after the pull request was ready, by association: a finding came
-//     before it, else a check failed on the commit before it, else neither (measuring again, or the builder's own);
-//     a merge of the base, bringing the branch up to date, is counted apart;
-//   - how the code grows, from the working folder: the size of the code the shape check reads, its files over SPLIT,
-//     and its functions over each mark (dose.mjs reads the check); dropped errors are not measured yet (#1815).
-// The first reading (#302, point 3) was taken from history for the two months to 15 November 2026, the corrections
-// found by reading; it stands in the core's reports/ (FIRST), and each line here says what it read then. This file
-// holds the measures and the lines; outcomes-read.mjs, beside it, reads GitHub for them and runs them. Node's own
-// modules and git.
+// Read through gh, with no manual record:
+//   - owner corrections and notes with a kind (corrections below);
+//   - merged tasks except Dependabot's, and unplanned mending (closing a bug or correction);
+//   - the LEAST newest queue durations and bug lifetimes, ending at completion;
+//   - fixes or reverts within two weeks of a merge;
+//   - priced session cost and tokens carried into each answer (cache included);
+//   - the SAMPLE newest merges' open hours in gaps over an hour between events, and commits
+//     after ready by association (preceding finding, failed check on prior commit, neither, or base update);
+//   - code growth from the local shape reading. Dropped errors remain unmeasured (#1815).
+// outcomes-read.mjs reads GitHub and runs these measures. The core's first reading (#302)
+// covers the two months to 15 November 2026, with corrections found by reading history.
 import { broughtBy } from "./review-record.mjs";
 import { seen } from "./guards.mjs";
 import { standing } from "./shape.mjs";
@@ -93,7 +82,12 @@ export const MEASURES = [
   { key: "carried", outcome: "cost", label: "tokens carried into each answer, the median", of: (d, w) => { const v = tasks(d, w).filter(p => p.took?.answers).map(p => p.took.into / p.took.answers); return { n: v.length, text: v.length ? `${big(median(v))} (of ${v.length} priced)` : "none priced" }; } },
   { key: "idle", outcome: "cost", label: "open hours with no event for over an hour", of: (d, w) => idle(d, w) },
   { key: "rework", outcome: "cost", label: REWORK, of: (d, w) => rework(d, w) },
-];
+].map(m => ({ ...m, of: (d, w) => {
+  const duration = m.key === "live" || m.key === "queued";
+  if (d.pullGap && !duration) return { n: null, text: "pull request listing incomplete, total unknown" };
+  if (d.issueGap && (duration || (d.correctionEvidence && CORRECTIONS.has(m.label)))) return { n: null, text: "issue listing incomplete, total unknown" };
+  return m.of(d, w);
+} }));
 
 const tasks = (d, w) => d.merged.filter(p => within(p.when, w));
 function rate(results) {
@@ -185,7 +179,7 @@ const TIMING = / \(\d+ before the next commit, \d+ check lookups unknown\)/u;
 const series = text => String(text ?? "").replaceAll(`${LEGACY}:`, `${REWORK}:`);
 const order = (label, value) => label === REWORK && !value.startsWith("none read") && !TIMING.test(value) ? " (check order unknown)" : "";
 
-const uncertain = (key, text) => ["mending", "queued", "live"].includes(key) && /none read|not read/u.test(text);
+const uncertain = (key, text) => /listing incomplete/u.test(text) || (["mending", "queued", "live"].includes(key) && /none read|not read/u.test(text));
 function comparisons(previous, rows, first) {
   const prior = series(previous), priorPartial = partial(prior), incomplete = rows.some(r => partial(r.text));
   return ({ key, label, text }) => {
@@ -233,6 +227,7 @@ export function measure(data, month) {
   if (evidence) data = { ...data, corrections: evidence.observed ?? evidence.records };
   return MEASURES.map(m => {
     let months = 1, got = m.of(data, fixed ? month : windowOf(month));
+    if (got.n === null) return { key: m.key, outcome: m.outcome, direct: m.direct, label: m.label, text: got.text, months, small: false };
     while (!fixed && got.n < LEAST && months < MONTHS) got = m.of(data, windowOf(month, ++months));
     let text = got.text;
     const missed = missingTimes(data.unread?.[m.key], fixed ? month : windowOf(month, months));

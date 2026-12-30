@@ -6,7 +6,7 @@ import { LABEL, corrections, labelsOf, same } from "./outcomes.mjs";
 const id = n => Number.isSafeInteger(n) && n > 0;
 const agreed = values => values.every(v => v === values[0]) ? values[0] : null;
 const completed = i => i.state === "closed" && i.state_reason === "completed";
-const identical = rows => rows.every(row => isDeepStrictEqual(rows[0], row));
+export const identicalVersions = rows => rows.every(row => isDeepStrictEqual(rows[0], row));
 
 function labelled(issue, ...names) {
   const labels = labelsOf(issue);
@@ -49,7 +49,7 @@ function threadNotes(comments, owner) {
     if (rows.some(c => typeof c.login !== "string" || !c.login.trim())) { unread = true; continue; }
     if (!rows.some(c => same(c.login, owner))) continue;
     const note = rows[0];
-    if (!id(number) || !identical(rows)) {
+    if (!id(number) || !identicalVersions(rows)) {
       invalid = true;
       if (number === undefined && rows.length === 1) anonymous.push(note);
     } else if (timeOf(note.at) === null || typeof note.body !== "string") unread = true;
@@ -80,7 +80,7 @@ export function reconcile(groups, comments, owner, missed = new Set()) {
   for (const [number, rows] of groups) {
     const membership = agreed(rows.map(i => i && labelled(i, LABEL)));
     if (membership === false) continue;
-    if (!membership || !id(number) || !identical(rows)) {
+    if (!membership || !id(number) || !identicalVersions(rows)) {
       incomplete = true;
       if (rows.some(i => i && labelled(i, LABEL))) invalidOrConflicting++;
       continue;

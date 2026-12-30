@@ -1,10 +1,11 @@
 // #2043. Missing and repeated issue records must not establish a rate, a duration or a correction count.
 import { CORE as repo, OWNER as owner } from "../scripts/core-address.mjs";
 import { tally, root } from "../scripts/scratch-core.mjs";
-import { lines, measure, outcomesFrom, windowOf } from "../scripts/outcomes.mjs";
+import { MEASURES, lines, measure, outcomesFrom, windowOf } from "../scripts/outcomes.mjs";
 import * as reader from "../scripts/outcomes-read.mjs";
 import { counts } from "../scripts/pruning-read.mjs";
-import { attemptLines } from "../scripts/usage-attempts.mjs";
+import { issueFacts, reconcile } from "../scripts/outcome-issues.mjs";
+import { attemptLines, correctionEvidence } from "../scripts/usage-attempts.mjs";
 
 const { ok, done } = tally();
 const month = "2026-10", window = windowOf(month), first = reader.firstOf(repo, root);
@@ -137,4 +138,91 @@ ok(fixed(two).text.includes("incomplete") && fixed(replay).text.startsWith("1 (�
   "fixed spans use the same incomplete marker and count each issue once");
 ok(fixed(two, []).text.startsWith("0 (± 0)") && fixed(two, [{ at: at("04"), pull: 1, kind: "misread" }]).text.startsWith("1 (± 2)"),
   "explicit historical corrections, including an empty list, replace host evidence");
+
+// The complete-list caller already checked the host total before selecting owner notes.
+// It needs undated evidence intact to mark only the affected merges unknown.
+const linkedIssue = { ...partial, body: issue.body + "\n" + note.body };
+const selected = correctionEvidence([linkedIssue, linkedIssue], [ownerNote, ownerNote], owner);
+ok(!selected.invalidOrConflicting && selected.records.length === 2 && selected.records.every(c => c.pull === 1),
+  "a complete owner projection can inherit its issue link without the other author's note");
+for (const body of [linkedIssue.body, issue.body]) {
+  const { records } = correctionEvidence([{ ...issue, body, created_at: null }], [], owner);
+  ok(records.length === 1 && records[0].at === null && records[0].pull === (body === issue.body ? null : 1),
+    "an undated filing remains evidence with or without a link");
+}
+const undated = correctionEvidence([{ ...linkedIssue, comments: 1 }], [{ ...ownerNote, at: null }], owner);
+ok(undated.records.length === 2 && undated.records[1].pull === 1 && undated.records[1].at === null,
+  "an owner note missing its time cannot disappear from a complete-list comparison");
+const listings = issueFacts([linkedIssue, linkedIssue, { ...issue, pull_request: {} }]);
+const budgeted = notes => reconcile(listings.groups, notes, owner, new Set()).evidence;
+ok(listings.threads.join() === "2" && budgeted([ownerNote]).incomplete && budgeted([ownerNote]).records[1].pull === null
+  && !budgeted([ownerNote, outsider]).incomplete && budgeted([ownerNote, outsider]).records[1].pull === 1,
+  "the budgeted listing still needs every author before inheriting links");
+
+// Shift a merge from page two to the front while listing by update. Each stable view
+// has thirty fixes among sixty merges. Mixing pages repeats only the unmerged item.
+const span = windowOf(month, 3);
+const pulls = Array.from({ length: 101 }, (_, i) => {
+  const number = i + 1, when = number <= 59 || number === 101 ? at("08") : "2026-09-01T08:00:00Z";
+  return { ...pull, number, body: "Fixes #" + (1000 + number), merged_at: number === 100 ? null : when,
+    created_at: when.replace("08:00", "01:00"), updated_at: new Date(span.to - number * 3600000).toISOString() };
+});
+const moved = [{ ...pulls.at(-1), updated_at: new Date(span.to - 1000).toISOString() }, ...pulls.slice(0, -1)];
+const issues = pulls.map(p => ({ ...closed, number: p.number + 1000, labels: p.number <= 29 || p.number >= 60 ? ["bug"] : [],
+  created_at: p.created_at, closed_at: p.merged_at, state: p.merged_at ? "closed" : "open" }));
+const pages = mode => route => {
+  const offset = (Number(new URLSearchParams(route.split("?")[1]).get("page")) - 1) * 100;
+  if (route.includes("/pulls?state=all")) {
+    const rows = mode === "last" || (mode === "mix" && offset) ? moved : pulls;
+    if (mode === "conflict" && offset) return JSON.stringify([{ ...pulls[0], body: "" }]);
+    return JSON.stringify(rows.slice(offset, offset + 100));
+  }
+  if (route.includes("/issues?state=all")) {
+    if (mode === "issue" && offset) return JSON.stringify([issues[0]]);
+    return JSON.stringify(issues.slice(offset, offset + 100));
+  }
+  if (route.includes("/actions/runs?")) return '{"workflow_runs":[]}';
+  return "[]";
+};
+const listed = mode => reader.read(repo, span.from, span.to, owner, pages(mode));
+const firstPage = listed("first"), stable = print(firstPage), drift = listed("mix"), mixedPages = print(drift, stable);
+const target = MEASURES.find(m => m.key === "mending");
+for (const data of [firstPage, listed("last")]) {
+  ok(target.of(data, window).text === "30 (± 11) of 60, 50%" && row(data, "mending").months === 1
+    && line(print(data, stable), mends).includes("At the last"), "either complete ordering gives the same unpooled rate");
+}
+ok(!drift.short.length && drift.merged.length === 99 && target.of(drift, window).n === null
+  && row(drift, "mending").months === 1 && row(drift, "mending").text.includes("listing incomplete"),
+  "repeating an unmerged item cannot turn 30 of 60 into a definite 29 of 59 or pool to 69 of 99", line(mixedPages, mends));
+ok(!line(mixedPages, mends).includes("At the") && !line(print(firstPage, mixedPages), mends).includes("At the last")
+  && !carry(mixedPages).includes(mends) && line(mixedPages, "fix live").includes("At the last") && carry(mixedPages).includes("fix live"),
+  "a gap in the pull listing suppresses both comparisons and public rates, preserving issue lifetimes");
+ok(reader.fixedRows(drift, window).every(r => ["queued", "live"].includes(r.key) || r.text.includes("listing incomplete"))
+  && attemptLines(drift, window).some(l => l.includes("listing incomplete")), "fixed spans and work activity disclose the same pull gap");
+const competing = listed("conflict");
+ok(competing.merged.find(p => p.number === 1).mends === null && target.of(competing, window).n === null,
+  "both versions survive a page overlap for the per-merge decision");
+const issueGap = listed("issue"), issueText = print(issueGap, stable);
+ok(issueGap.correctionEvidence.incomplete && !line(issueText, "fix live").includes("At the")
+  && !carry(issueText).includes("fix live") && !affected.test(carry(issueText))
+  && line(issueText, "cost of a merged task").includes("At the last"), "issue-page overlap leaves independent pull costs comparable");
+const recorded = await counts({ repo, owner, gh: pages("mix"), from: at("00"), to: at("20"), all: [], known: new Set(), numbers: {} });
+ok(recorded.direct.failed === null && recorded.direct.misread === 0 && recorded.corrections.misread === 0,
+  "pruning leaves the affected merge count unread but keeps independent correction counts");
+const onePage = rows => reader.read(repo, span.from, span.to, owner, route =>
+  JSON.stringify(route.includes("/pulls?state=all") ? rows : route.includes("/issues?state=all") ? [closed] : []));
+ok(target.of(onePage([pull, { ...pull }]), window).text === "1 (± 2) of 1, 100%"
+  && target.of(onePage([pull, { ...pull, body: "" }]), window).text === "none read, of 1",
+  "one page can still preserve an agreed or disputed version");
+const broken = onePage([pull, { ...pull, number: "bad" }]);
+ok(target.of(broken, window).n === null && broken.merged.length === 1 && broken.sample.length === 1,
+  "a malformed pull identity cannot provide a denominator or a lookup");
+let pagesRead = 0;
+const capped = reader.read(repo, span.from, span.to, owner, route => {
+  if (!route.includes("/pulls?state=all")) return "[]";
+  const page = pagesRead++;
+  return JSON.stringify(Array.from({ length: 100 }, (_, i) => ({ number: 1 + i + page * 100, updated_at: at("01") })));
+});
+ok(pagesRead === 200 && target.of(capped, window).n === null,
+  "a full last page at the existing pull limit is unread without another request");
 done("outcome issue evidence");

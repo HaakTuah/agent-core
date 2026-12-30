@@ -44,22 +44,46 @@ export const spending = (gh, budget = BUDGET) => {
   return spend;
 };
 
-export function read(repo, from, to, owner = repo.split("/")[0], ghRaw = ghApi, budget = undefined) {
-  const gh = spending(ghRaw, budget);
+// Different pages can describe different populations. Check every listed identity, including
+// items outside the sample, before filtering. Keep all versions for per-item decisions.
+function overlap(rows) {
+  const pages = new Map();
+  for (const [index, row] of rows.entries()) {
+    const page = Math.floor(index / 100);
+    if (pages.has(row.number) && pages.get(row.number) !== page) return true;
+    pages.set(row.number, page);
+  }
+  return false;
+}
+
+function pullList(repo, from, gh) {
   const iso = new Date(from).toISOString().replace(/\.\d{3}Z$/u, "Z");
   const pulls = [];
+  let invalid = false;
   // (newest updated first: a pull request merged in the span was updated in it, however long before it was opened)
   for (let page = 1; page <= 200; page++) {
-    const rows = parseBounded(gh(`repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=100&page=${page}`) || "[]");
-    pulls.push(...rows);
-    if (rows.length < 100 || rows.every(p => String(p.updated_at) < iso)) break;
+    const rows = parseBounded(gh(`repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=100&page=${page}`));
+    if (!Array.isArray(rows) || rows.length > 100) throw new Error("Invalid pull request page");
+    for (const row of rows) {
+      if (Number.isSafeInteger(row?.number) && row.number > 0) pulls.push(row);
+      else invalid = true;
+    }
+    if (rows.length < 100 || rows.every(p => String(p?.updated_at) < iso)) return { pulls, pullGap: invalid || overlap(pulls) };
   }
+  return { pulls, pullGap: true };
+}
+
+export function read(repo, from, to, owner = repo.split("/")[0], ghRaw = ghApi, budget = undefined) {
+  const gh = spending(ghRaw, budget);
+  const { pulls, pullGap } = pullList(repo, from, gh);
   const issues = pagesOf(`repos/${repo}/issues?state=all&since=${sinceIncluding(from)}`, gh, row => row ?? {});
   const notes = n => pagesOf(`repos/${repo}/issues/${n}/comments`, gh, c => ({ issue: n, id: c?.id, at: c?.created_at, created_at: c?.created_at, updated_at: c?.updated_at, login: c?.user?.login, user: c?.user, body: c?.body ?? "" }));
   const events = n => pagesOf(`repos/${repo}/issues/${n}/events`, gh).map(e => ({ event: e.event, at: e.created_at, number: n, label: e.label?.name ?? null }));
   // Keep the PR tips already listed, including unmerged work, for the pruning's direct findings.
   const heads = new Map(pulls.map(p => [p.number, p.head?.sha]));
-  return { ...gather({ repo, owner, to, pulls, issues, notes, events, gh }), heads };
+  const data = gather({ repo, owner, to, pulls, issues, notes, events, gh }), issueGap = overlap(issues);
+  if (issueGap) data.correctionEvidence.incomplete = true;
+  return { ...data, heads, pullGap, issueGap };
 }
 
 const newest = (list, key, n = SAMPLE) => [...list].sort((a, b) => String(b[key]).localeCompare(String(a[key]))).slice(0, n);
