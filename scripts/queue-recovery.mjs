@@ -71,13 +71,22 @@ function records(raw, repo) {
   });
 }
 
+// A row separator can follow several closing delimiters, as in [label](<url>).
+const separator = /^[)>*_`~]*[ \t]*(?:[/~\u2010-\u2014\u2212\u2026-]|\.{2,3}|(?:up +to|to|through|thru|till|until)(?=[ \t]))[ \t]*/iu;
+
 // A query can contain balanced parentheses and escaped punctuation. In angle
 // brackets a closing parenthesis is ordinary text even without an opening one.
-function linkBoundary(content, at, angled, stop) {
+function linkBoundary(content, at, opening, stop) {
+  const angled = opening === "<";
   let depth = 0;
   while (at < content.length) {
     const ch = content[at];
     if (/[\s<>]/u.test(ch) || ch === stop || (!angled && ch === ")" && !depth)) break;
+    if (!depth && ch === opening && /[*_`~]/u.test(ch)) {
+      if (separator.test(content.slice(at + 1))) break;
+      while (/[*_`~]/u.test(content[at])) at++;
+      continue;
+    }
     if (ch === "\\" && /[()\\]/u.test(content[at + 1])) at++;
     else if (ch === "(") depth++;
     else if (ch === ")") depth--;
@@ -89,9 +98,10 @@ function linkBoundary(content, at, angled, stop) {
 // A trailing slash, query and fragment belong to the same destination.
 // In particular, /#27 is not a new row entry until the link has closed.
 function destination(content, at, opening, emphasis) {
-  const angled = opening === "<", enclosed = angled || opening === "(";
+  const enclosed = opening === "<" || opening === "(";
+  const valid = complete(content, at, emphasis);
   if (content[at] === "/" && /[?#]/u.test(content[at + 1])) at++;
-  if (content[at] === "?") at = linkBoundary(content, at, angled, "#");
+  if (content[at] === "?") at = linkBoundary(content, at, opening, "#");
   const fragment = /#issuecomment-([1-9]\d{0,19})/iyu;
   fragment.lastIndex = at;
   const anchor = fragment.exec(content);
@@ -101,14 +111,13 @@ function destination(content, at, opening, emphasis) {
     at = fragment.lastIndex;
   }
   // A following Markdown label can start a separate link after a bare URL.
-  if (enclosed || /[#/.-]/u.test(content[at])) at = linkBoundary(content, at, angled, enclosed ? null : "[");
-  return { end: at, id };
+  if (enclosed || /[#/.-]/u.test(content[at])) at = linkBoundary(content, at, opening, enclosed ? null : "[");
+  return { end: at, valid, id };
 }
 
 // Read the whole qualifier, never the local-looking end of a path. Only a
 // complete citation (even a foreign one) can introduce a row separator.
 function qualifier(gap, previous, web) {
-  const separator = /^[)>]?[*_`~]*[ \t]*(?:[/~\u2010-\u2014\u2212\u2026-]|\.{2,3}|(?:up +to|to|through|thru|till|until)(?=[ \t]))/iu;
   const row = previous && separator.exec(gap);
   const token = gap.slice(row ? row[0].length : 0).split(/[^\w./&*`~\\-]/u).at(-1);
   const project = token.replace(/^[*_`~]+/u, "").toLowerCase();
@@ -117,16 +126,28 @@ function qualifier(gap, previous, web) {
   return { project, emphasis };
 }
 
-// Only a shorthand citation can introduce a compact range. Keep the first
-// explicit number in #27-28 without expanding the range or admitting -word.
-function complete(content, at, emphasis, shorthand = false) {
-  while (emphasis && content[at] === "_") at++;
-  if (shorthand && content[at] === "-") {
-    const endpoint = /-(?:\d{1,9}_*(?![.-]?\w)|_+#\d|[\w.-]+\/[\w.-]+#\d)/uy;
-    endpoint.lastIndex = at;
-    if (endpoint.test(content)) return true;
+function complete(content, at, emphasis) {
+  if (emphasis && content[at] === "_") {
+    while (content[at] === "_") at++;
+    return !/^\w/u.test(content.slice(at, at + 1));
   }
   return !/^[.-]?\w/u.test(content.slice(at, at + 2));
+}
+
+// Leave a written citation for the next iteration. Consume a bare range end
+// as syntax only, so the following separator starts a fresh qualification.
+function shorthand(content, at, emphasis) {
+  const row = (emphasis || content[at] !== "_") && separator.exec(content.slice(at));
+  if (row) {
+    const next = at + row[0].length, tail = content.slice(next);
+    if (/^(?:_+[^\w\s.-]|[\w.-]+\/[\w.-]+#\d|_*https:\/\/github\.com\/)/iu.test(tail)) return { end: at, valid: true };
+    const bare = /^\d{1,9}(?!\d)/u.exec(tail);
+    if (bare) {
+      const end = next + bare[0].length;
+      if (complete(content, end, emphasis)) return { end, valid: true };
+    }
+  }
+  return { end: at, valid: complete(content, at, emphasis) };
 }
 
 // Walk disjoint gaps and queries. A numeric URL fragment cannot start a new
@@ -138,17 +159,16 @@ function* citations(content, repo) {
     const prefix = qualifier(content.slice(end, match.index), previous, match[1]);
     const n = match[2] ?? named(match[0])[0];
     const adjacent = end && end === match.index;
-    end = start.lastIndex;
+    const citation = match[1]
+      ? destination(content, start.lastIndex, content[match.index - 1], prefix?.emphasis)
+      : shorthand(content, start.lastIndex, prefix?.emphasis);
+    // Even a rejected URL owns its tail. Never search inside it for local IDs.
+    end = start.lastIndex = citation.end;
     previous = null;
-    if (!prefix || !n || adjacent || !complete(content, end, prefix.emphasis, !match[1])) continue;
+    if (!prefix || !n || adjacent || !citation.valid) continue;
     previous = prefix;
-    let id;
-    if (match[1]) {
-      ({ end, id } = destination(content, end, content[match.index - 1], prefix.emphasis));
-      start.lastIndex = end;
-    }
     const project = match[1]?.toLowerCase() ?? (prefix.project || repo);
-    if (project === repo) yield [Number(n), id];
+    if (project === repo) yield [Number(n), citation.id];
   }
 }
 

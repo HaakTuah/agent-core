@@ -128,7 +128,7 @@ test("shared rows keep the leading local number and resolve each later project i
 function checkReferences(body, expected) {
   const outbound = run([issue(41, 0, body)]).out;
   assert.deepEqual(visible(outbound), [41, ...expected], body);
-  for (const n of [26, 27, 28]) {
+  for (const n of [26, 27, 28, 29]) {
     const rows = [comment(53, 110, body), commit(1, body), commit(2, "next", 1)];
     const find = input => recover([repo, String(n)], () => JSON.stringify(input), () => "").out;
     const hit = expected.includes(n);
@@ -153,6 +153,37 @@ test("compact ranges keep explicit local endpoints without inventing other leads
     "#27-28_tag", "#27-28.name", "#27-28-build", "#27-1234567890",
     "other/example-#27", "other/example..#27", "other/fixture/example#26-#27"])
     checkReferences(body, []);
+});
+
+test("an unmarked endpoint finishes a range without hiding the next range", () => {
+  for (const separator of ["-", "..", " through "]) {
+    checkReferences("#26" + separator + "27/#28-#29", [26, 28, 29]);
+    checkReferences("#26" + separator + "#27/other/example#28-#29", [26, 27, 29]);
+    checkReferences("_#26" + separator + "27_/fixture/example#28-#29", [26, 28, 29]);
+  }
+});
+
+test("a URL endpoint owns its whole query and fragment, even for another project", () => {
+  for (const project of [repo, "other/example"]) {
+    const link = "https://github.com/" + project + "/issues/28?view=(all)#27";
+    const local = project === repo ? [26, 28] : [26];
+    checkReferences("#26-" + link, local);
+    checkReferences("#26-_" + link + "_/#29", [...local, 29]);
+    checkReferences("#26-" + link + "/#29", local);
+    checkReferences("#26-_[link](<" + link + ">)_/#29", [...local, 29]);
+    checkReferences("path/" + link, []);
+  }
+});
+
+test("the next explicit citation starts after the whole link closes", () => {
+  const link = "https://github.com/other/example/issues/26/#27";
+  checkReferences("~~" + link.replace("/#27", "?v=a~b&q=(all)#27") + "~~/#28", [28]);
+  checkReferences("_https://github.com/fixture/example/issues/26_-fixture/example#28", [26, 28]);
+  for (const closed of ["[link](<" + link + ">)", "**" + link + "**", "_[link](<" + link + ">)_"]) {
+    checkReferences(closed + "/#28", [28]);
+    checkReferences(closed + "-fixture/example#28", [28]);
+    checkReferences(closed + "/other/example#28", []);
+  }
 });
 
 test("a URL owns its fragment until the destination closes", () => {
