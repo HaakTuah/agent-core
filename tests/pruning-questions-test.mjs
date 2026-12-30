@@ -1,6 +1,6 @@
 // Tests of the three questions a pruning answers of each rule (pruning-questions.mjs; core-changes/holders.md, "Rules
 // are pruned by their numbers"; #2407): whether it changes what happens, whether it reaches the session, what it costs
-// where it lives, the step that follows, and what the record reads for them from a mocked gh (pruning-read.mjs's
+// where it lives, the step that follows, and what the record reads for them from the span (pruning-read.mjs's
 // questionsOf). The list they make is tested in tests/pruning-test.mjs. Node's own modules only.
 //
 //   node tests/pruning-questions-test.mjs
@@ -163,14 +163,15 @@ ok(step(fl, answers("no", "yes")).what.endsWith(`A rule of the floor: ${yes}`) &
   && !step(task, answers("no", "yes")).what.includes("floor"),
   "a rule of the floor or of the review guidelines that would move or go waits for the owner's yes");
 
-// ---- what the record reads for them (a mocked gh) ----
+// ---- what the record reads for them ----
 const all = [{ key: "tasks/a.md: First" }, { key: "tasks/b.md: Second" }];
 const issues = [
   { number: 7, created_at: "2026-10-01T00:00:00Z", user: { login: "Owner" }, body: "Brought in by: #3\n\nRule: tasks/a.md: First\n" },
   { number: 8, created_at: "2026-10-02T00:00:00Z", user: { login: "someone" }, body: "Rule: tasks/b.md: Second" },
   { number: 9, created_at: "2026-08-01T00:00:00Z", user: { login: "owner" }, body: "Rule: tasks/b.md: Second" },
 ];
-const gh = route => (route.includes("labels=correction") && route.includes("page=1") ? JSON.stringify(issues) : "[]");
+let calls = 0;
+const gh = () => { calls++; return "[]"; };
 const merged = [{ number: 1, body: "Read for it: `tasks/a.md`, `core/tasks/b.md`" }, { number: 2, body: "Read for it: `tasks/a.md`\n\nRead for it: `tasks/b.md`" }, { number: 3, body: "none" }];
 const bugs = [
   { number: 11, created_at: "2026-10-01T00:00:00Z", user: { login: "Owner" }, title: "scripts/a.mjs fails", body: "" },
@@ -180,9 +181,15 @@ const bugs = [
   { created_at: "2026-10-01T00:00:00Z", user: { login: "someone" }, title: "scripts/a.mjs", body: "" },
   { created_at: "2026-10-01T00:00:00Z", user: { login: "owner" }, title: "scripts/a.mjs", body: "", state_reason: "not_planned" },
 ];
-const q = await questionsOf({ repo: "o/r", from: "2026-09-01T00:00:00Z", to: "2026-11-01T00:00:00Z", owner: "owner", gh, all, files: ["scripts/a.mjs", "tests/a-test.mjs"], merged, bugs, findings: new Map([["tasks/b.md: second", 2]]) });
+const span = { repo: "o/r", from: "2026-09-01T00:00:00Z", to: "2026-11-01T00:00:00Z", owner: "owner", gh, all, files: ["scripts/a.mjs", "tests/a-test.mjs"], merged, bugs, findings: new Map([["tasks/b.md: second", 2]]) };
+const q = await questionsOf({ ...span, filings: issues });
 ok(show(q) === show({ merged: 3, picked: { "tasks/a.md": 1, "tasks/b.md": 2 }, bugs: { "scripts/a.mjs": [11, 12], "tests/a-test.mjs": [12] }, rounds: { "tasks/b.md: Second": 2 }, prevented: { "tasks/a.md: First": 1 } }),
   "the record counts the merged pull requests, the files their last line \"Read for it:\" names, the span's bugs of the owner's that name each check, none closed as not planned, the rounds by rule and the owner's corrections that name a rule", show(q));
+
+let refused = false;
+try { await questionsOf(span); } catch { refused = true; }
+ok(refused && !calls && show((await questionsOf({ ...span, filings: [] })).prevented) === "{}",
+  "missing filings cannot mean no citations or trigger a second reading");
 
 console.log(failed ? `${failed} of ${count} failed` : `all ${count} passed`);
 process.exitCode = failed ? 1 : 0;
