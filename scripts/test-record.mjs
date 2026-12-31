@@ -26,7 +26,7 @@ import { INPUTS, inputRule } from "./rule-files.mjs";
 import { separateInputs } from "./step-checks-hostile.mjs";
 import { Unread } from "./workflow-calls.mjs";
 import { matcher } from "./select-matcher.mjs";
-import { notLinked, parseConfig, standing, survey, where } from "./shape.mjs";
+import { notLinked, parseFields, standing, survey, where } from "./shape.mjs";
 import { isObject, refuse, Refused } from "./shape-config.mjs";
 import { testsListed } from "./shape-files.mjs";
 import { CAUGHT, SURVIVED, statusOf } from "./strength-report.mjs";
@@ -566,7 +566,7 @@ function main(argv) {
   }
   const rules = rulesFile(), at = named ?? where(rules ? andHidden(".", rules, readOwn(rules)) : "");
   if (!fs.existsSync(asOwn(() => notLinked(at)))) refuse(`there is no shape check's config at ${at}`, "write it as the starter kit does, with the project's test files under \"tests\"");
-  const config = asOwn(() => parseConfig(readOwn(at), at)), now = standing(config);
+  const config = asOwn(() => parseFields(readOwn(at), at)), now = standing(config);
   let mutation = null;
   if (opts["--mutation"]) try { mutation = JSON.parse(readOwn(opts["--mutation"], { root: path.dirname(opts["--mutation"]), bound: 64 * MIB })); } catch { refuse(`the mutation report ${opts["--mutation"]} could not be read as JSON`, "name the report of a whole run, in the mutation-testing-elements schema"); }
   const ids = [...survey(now.texts, config, now.tests).entries.keys()];

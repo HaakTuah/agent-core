@@ -20,6 +20,7 @@
 // Usage, from the project's root:  node core/scripts/exact-versions.mjs <the licence check's config>
 import { join, posix, resolve } from "node:path";
 import { inProject, logged, loggedCause, noSignInWhole, parseBounded, quotedAlone } from "./guards.mjs";
+import { SEMVER } from "./semver.mjs";
 import { guard } from "./mend.mjs";
 import { EDGE_KINDS, hasPatches, npmEntries, patchProblem } from "./npm-lock.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
@@ -33,7 +34,6 @@ const own = (key) => key === "" || !`/${key}/`.includes("/node_modules/");
 // has that shape: no longer than npm reads a version, no number of more than 15 digits among its first three (npm reads
 // a larger one as a tag, past what a number can hold), and not ending as a packed file's name does (npm reads that as
 // a file). What is left was compared with npm's own reader on made-up texts, as the pull request that brought it says.
-const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/u;
 export const exact = (text) => {
   if (typeof text !== "string" || text.length > 256) return false;
   const parts = SEMVER.exec(text);

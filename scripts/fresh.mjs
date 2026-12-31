@@ -31,7 +31,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { KIT as CHOICES, where } from "./choices-records.mjs";
-import { BUILD, FILES, TEMPLATES, VERSIONS, files, licences, sizes } from "./kit-files.mjs";
+import { rustAdvice, rustFiles } from "./rust-updates.mjs";
+import { BUILD, FILES, TEMPLATES, VERSIONS, absentPolicy, files, licences, sizes } from "./kit-files.mjs";
 import { MANIFEST, hooksAt, readCore } from "./core-path.mjs";
 import { MODULES, leftOut, projectKinds } from "./reading.mjs";
 import { toolsUsed } from "./manifest-reads.mjs";
@@ -80,7 +81,7 @@ const nugetCalled = p => { try { return !!call(p, "nuget.yml") || folded(p, "nug
 const SKIPPED = new Set(["docs/PROGRESS.md"]); // (the progress file: the project's own from its first task)
 
 // The project's own files: neither the core's copy, at the path its manifest names (core-path.mjs), nor an install's.
-const ownFiles = p => { const at = copyAt(p); return p.files.filter(f => !f.startsWith(at) && !f.split("/").includes("node_modules")); };
+const ownFiles = (p, files = p.files) => { const at = copyAt(p); return files.filter(f => !f.startsWith(at) && !f.split("/").includes("node_modules")); };
 
 // The folder of the signature check: as its calls pass it; where none calls it, or that cannot be read, the lock
 // file's, `lock` (the differences say why it was not read: configs, in check-configs.mjs).
@@ -93,6 +94,13 @@ function signedIn(p, lock) {
 // solution's or project file's folder (`built`).
 const nugetFolder = (named, built) => named ? named[1].replace(/(?<!\/)\/+$/, "") || "." : built ? path.posix.dirname(built) : ".";
 
+// As with the workflow options, leave the project's options alone where this does not apply.
+function rustKind(p, files) {
+  const held = p.skipped?.length ? files.concat(ownFiles(p, p.skipped)) : files;
+  const rust = rustFiles(p.root, held, p.regular);
+  return rust.cargo.size || rust.pins.size || rust.gaps.size ? { rust } : {};
+}
+
 // The starter kit's options for a project set up as `p` is, its kind as its files, calls and host give it (steps.mjs reads it), and the pin its manifest names;
 // `unread`, with its mend, where the host could not say whether the repository is private (`host`, as privateOf gives
 // it), so no reader writes or compares a kind it guessed.
@@ -102,6 +110,7 @@ export function kind(p, host = privateOf(p.root)) {
   // (npm and NuGet from what the project holds, a lock file or a project file of its own, as well as from its calls to
   // the core's checks: a project that lost such a call still shows as one that needs it)
   const own = ownFiles(p);
+  Object.assign(o, rustKind(p, own));
   const shallowest = re => own.filter(f => re.test(f)).sort((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b))[0];
   const lock = shallowest(/(^|\/)(?:package-lock|npm-shrinkwrap)\.json$/);
   const folder = signedIn(p, lock);
@@ -211,6 +220,13 @@ function ofFile(to, want, text, older, { there, stub }) {
     ...pairs.map(([w, h]) => `${to}: differs in ${named(w)}: ${changed(textOf(w), textOf(h))}`)];
 }
 
+// The replacement policy determines which repair belongs with a difference.
+function reportedDifferences(to, found, declared, defer) {
+  if (defer) return found.map(d => `${d}. ${defer}`);
+  if (!declared || !found.length) return found;
+  return [`${to}: declared in the manifest's "Differences", so the sync does not write the core's part of it, which differs from the kit's (${found.map(f => f.slice(to.length + 2)).join("; ")})`];
+}
+
 // The differences between what the kit writes, `kit` ([path, text]), and the project `p`, each a line to print: what
 // it lacks of the kit's, and, of what an earlier kit wrote (`older`, each a kit as `kit` is), what it still holds that
 // the kit no longer writes, the wording the core has left. A rule file declared in the manifest's "Differences" is
@@ -219,17 +235,19 @@ export function differences(p, kit, older = []) {
   // (a check's config that a workflow names only when it runs is compared nowhere: said, so no comparison goes missing
   // unsaid)
   const out = configs(p).unread.map(why => plain(why, p.root)), paths = entryPaths(p);
-  for (const [to, want] of issueForms(p, kit, older).compare) {
+  for (const [to, want, defer] of issueForms(p, kit, older).compare) {
     const declared = p.differences.some(l => l.includes(`"${to}"`));
     if (SKIPPED.has(to) || (declared && !BLOCKS.includes(to))) continue;
     const text = p.read(to);
-    if (text === null) { if (!declared) out.push(`${to}: missing (the starter kit writes it today)`); continue; }
+    if (text === null) {
+      if (!declared) out.push(`${to}: ${absentPolicy(to, p.skipped) ?? "missing (the starter kit writes it today)"}`);
+      continue;
+    }
     const pointer = `${copyAt(p)}${POINTERS[to]}`;
     if (POINTERS[to] && !declared && !text.includes(pointer)) out.push(`${to}: lacks its pointer to ${pointer} (a line of the project's own words, outside the core's part)`);
     if (!BLOCKS.includes(to) && !whole(to) && /\.md$/u.test(to)) continue;
     const found = ofFile(to, want, text, older, paths);
-    if (!declared) out.push(...found);
-    else if (found.length) out.push(`${to}: declared in the manifest's "Differences", so the sync does not write the core's part of it, which differs from the kit's (${found.map(f => f.slice(to.length + 2)).join("; ")})`);
+    out.push(...reportedDifferences(to, found, declared, defer));
   }
   return out;
 }
@@ -255,6 +273,8 @@ function asHeld(p, to, text) {
   const core = readCore(p.manifest), copy = copyAt(p);
   if (to === ".claude/settings.json" && !core.wrong) return hooksAt(atCopy(text, copy), core);
   if (SKILLS.test(to)) return skillAt(text, copy);
+  // A project path such as /src/core/lib in a directory list never names the copy.
+  if (to === ".github/dependabot.yml") return text.replace(/^.*$/gmu, line => line.startsWith("    directories:") ? line : atCopy(line, copy));
   if (to !== "core-manifest.md") return atCopy(text, copy);
   const own = core.form === "carried" ? /^Core: .*(?:\nFloor copy: .*)?$/m.exec(p.manifest)?.[0] : null;
   const bare = text.replace(/^## Differences\r?\n+None\.[ \t]*$/m, "## Differences");
@@ -296,7 +316,7 @@ export function fresh(p, templates = path.join(HERE, TEMPLATES), { kitOnly = fal
     // (compared, the kit's words name each config where the project runs its check with it: kit-paths.mjs; an earlier
     // kit's, which tell the one process a file of the core's, and what it writes stay as written)
     const own = older || kitOnly ? (to, text) => text : ownPaths(p, at);
-    const kit = built.filter(([to]) => !gone.has(to) && placed[to] !== null).map(([to, text]) => [placed[to] ?? to, own(to, asHeld(p, to, text))]);
+    const kit = built.filter(([to]) => !gone.has(to) && placed[to] !== null).map(([to, text, ...defer]) => [placed[to] ?? to, own(to, asHeld(p, to, text)), ...defer]);
     if (older || kitOnly) return kit;
     // the configs the kit writes beside its templates, by the paths the project runs its checks with, each read by its keys
     // (sizes.json's optional "skip" and "past" left out)
@@ -332,6 +352,7 @@ if (started(import.meta.url)) {
     else {
       const at = process.argv.indexOf("--older");
       const older = at < 0 ? [] : fs.readdirSync(process.argv[at + 1]).map(d => fresh(p, path.join(process.argv[at + 1], d, TEMPLATES), { k }));
+      for (const line of rustAdvice(k.o.rust)) console.log(line);
       console.log(report(differences(p, fresh(p, undefined, { k }), older)));
     }
   } catch (e) {

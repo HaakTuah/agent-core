@@ -7,8 +7,18 @@ import path from "node:path";
 import * as trial from "../core-changes/offline-fix.mjs";
 import { removeScratch, root, scratchRepositories } from "../scripts/scratch-core.mjs";
 
+// #2697. Security reviewers read these nine topics. Delegated contributor
+// work has its own trigger, covered by contribution-reading-test.mjs.
+const reviewTopics = ["accounts", "dependencies", "input", "licences", "protected-files",
+  "reviews", "weaknesses", "what-ships", "workflows"].map(name => "floor/topics/" + name + ".md");
+const contributions = "floor/topics/contributions.md";
+const topics = fs.readdirSync(path.join(root, "floor/topics"))
+  .filter(f => f.endsWith(".md")).map(f => "floor/topics/" + f);
+assert.deepEqual(topics.sort(), [...reviewTopics, contributions].sort(), "Restore missing topics or classify new ones");
+
 // Source versions reviewed for excerpts. A new version must be delivered in full.
 const excerptSources = {
+  "tasks/code-shape.md": "3161527125a61fc0ba891f1e0b9313cd2f53a600213ec85e5a0431f896de2630",
   "AGENTS.md": "f99360925cad1cda2e3763d2df8e703c5047f08fb8680b79849cde4fc38a99ac",
   "tasks/cleaning.md": "7398d2c9787a276490779fe5c28a77ca24c499c28ce46935ba080de8ffd9303a",
   "tasks/tests.md": "546f0e1151a4bb78ad9ae8940d48db39d4549cd9bb814008ed1e408b032ec734",
@@ -90,6 +100,17 @@ try {
       assert.ok(!delivered.includes("**" + heading), `${args[0]} reading ${file} omits “${heading}”`);
   };
   const projects = "core-changes/projects.md", tests = "tasks/tests.md";
+  const checkDesign = (args, plan) => {
+    const file = "tasks/code-shape.md";
+    const whole = source(file), actual = read(args, file);
+    if (!reviewed(file)) return assert.equal(actual, whole);
+    // Compare source lines independently of the reader's markers. The plan already
+    // gave the opening. Only the first builder of a new project needs lines 199–204.
+    const lines = whole.split("\n");
+    assert.ok(plan.split("\n").includes(lines.slice(2, 7).join(" ")), args[0] + " needs the complete design trigger");
+    const expected = [...lines.slice(10, 198), "", ...lines.slice(204)].join("\n");
+    assert.ok(actual === expected, args[0] + " needs all applicable design guidance once");
+  };
   const proof = "Proof is sized to what a thing costs others";
   const pointers = new Map([
     [tests, 'When adding or reviewing a new safeguard, apply "' + proof + '"\nin `tasks/rules.md` where taken.'],
@@ -137,6 +158,7 @@ try {
   };
   const firstRead = (args, plan) => {
     sizes(args, plan);
+    checkDesign(args, plan);
     const instruction = plan.split("\n")[0];
     assert.match(instruction, /append --read FILE.*original command/i);
     assert.match(instruction, /all arguments/i);
@@ -148,6 +170,8 @@ try {
     assert.deepEqual(start.filter(file => file === inbox), args[0] === "builder" ? [inbox] : []);
     const task = plan.match(/^Task: (.+)$/m)[1].split(" ");
     assert.deepEqual(start.filter(file => task.includes(file)), [], "Keep even conditional task files out of Start");
+    assert.ok(![...start, ...task].includes(contributions));
+    assert.throws(() => read(args, contributions), /listed file/);
     const required = task.includes("|") ? task.slice(0, task.indexOf("|")) : task;
     const delivered = read(args, ...required);
     for (const [file, lead] of [
@@ -194,6 +218,7 @@ try {
     // The guide and floor are already in context. Request just two missing readings together.
     assert.deepEqual(cli([...args, "--read", "AGENTS.md", "--read", "tasks/bugs.md"]),
       { status: 0, out: read(args, "AGENTS.md") + "\n" + source("tasks/bugs.md") });
+    return new Set([...start, ...required]);
   };
   rejected(builder, /assigned task branch/);
   change("switch", "-c", "repair");
@@ -387,7 +412,7 @@ try {
   warned(reviewer);
   warned([...reviewer, "--read", "tools/codex.md"]);
   const review = guide(dir, reviewer);
-  firstRead(reviewer, review);
+  const initialReview = firstRead(reviewer, review);
   assert.ok(!review.includes(inbox));
   assert.throws(() => read(reviewer, inbox), /listed file/);
   assert.ok(!review.includes("--read " + cleaning));
@@ -396,9 +421,11 @@ try {
   assert.match(read(reviewer, "AGENTS.md"), /Every file here is protected/);
   assert.match(read(reviewer, "AGENTS.md"), /This repository uses direct reviews/);
   assert.match(review, /Start: .*review-guidelines.md.*SECURITY.md/);
-  for (const f of ["SECURITY.md", "roles/shared/review-guidelines.md", "floor/threat-model.md",
-    ...fs.readdirSync(at("floor/topics")).filter(f => f.endsWith(".md")).map(f => "floor/topics/" + f)])
+  for (const f of ["SECURITY.md", "roles/shared/review-guidelines.md", "floor/security.md", "floor/threat-model.md",
+    ...reviewTopics]) {
+    assert.ok(initialReview.has(f), "Reviewer needs " + f + " before work");
     assert.equal(read(reviewer, f), source(f));
+  }
   const verdict = read(reviewer, "tasks/reviews.md");
   assert.match(verdict, /wrong result could admit harm/);
   assert.match(verdict, /independence, scope, access and evidence/);
@@ -442,6 +469,7 @@ try {
 
   // Changed guides reach both roles whole. Losing either pointer leaves the other intact.
   for (const [file, removed] of [...pointers,
+    [design, "Only branching and nesting can block a change."],
     ["AGENTS.md", "*releasable main*: `yes`; "], ["tasks/reviews.md", "Review in the background."]]) {
     change("switch", "-c", "edit-" + path.basename(file), base);
     fs.writeFileSync(at(file), source(file).replace(removed, "") + "\nNew requirement.\n");
@@ -492,6 +520,19 @@ try {
   const required = sizePlan();
   assert.match(guide(dir, required), /^Start: .*tasks\/cleaning/m);
   assert.equal(read(required, cleaning), source(cleaning));
+  // An independent start requirement has no conditional trigger in the plan.
+  change("switch", "-c", "assigned-design", base);
+  for (const file of [role, "roles/reviewer.md"])
+    fs.writeFileSync(at(file), source(file).replace("start:**", "start:** `tasks/code-shape.md`,"));
+  const assigned = sizePlan();
+  for (const file of [code, test]) fs.appendFileSync(at(file), "// change\n");
+  const next = commit();
+  change("switch", "-c", "both", assigned[2]);
+  for (const args of [assigned, ["reviewer", "offline", assigned[2], next]]) {
+    assert.match(guide(dir, args), /^Start: .*tasks\/code-shape/m);
+    assert.equal(read(args, design), source(design));
+  }
+  change("switch", "sizes");
   change("restore", "--source=" + base, role);
   if (reviewed(cleaning)) {
     const missingFacts = /sizes\.json/i;

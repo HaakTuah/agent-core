@@ -14,7 +14,7 @@ import { leadsOut } from "./guards.mjs";
 import { leadsAlone, splitReferences } from "./leads-alone.mjs";
 import { OWN as OWN_HOLDERS } from "./holders-own.mjs";
 import { READ_MOST } from "./own-files.mjs";
-import { parseConfig, where as shapeAt } from "./shape.mjs";
+import { parseFields, where as shapeAt } from "./shape.mjs";
 import { copiesConfig, marksConfig } from "./check-configs.mjs";
 import { NOTED } from "./copies-kit.mjs";
 import { atCopy } from "./core-path.mjs";
@@ -156,7 +156,7 @@ export function writeShape(p, busy) {
     text = coreText("setup/template/shape.json.tmpl");
   }
   let config;
-  try { config = parseConfig(text, at); } catch (e) { throw new Unwritten(`the shape check cannot read \`${shown(at)}\` (${plain(String(e.message).split(". Mend: ")[0], p.root)})`); }
+  try { config = parseFields(text, at); } catch (e) { throw new Unwritten(`the shape check cannot read \`${shown(at)}\` (${plain(String(e.message).split(". Mend: ")[0], p.root)})`); }
   writable(p, config.baseline, busy);
   if (p.read(at) === null) { put(p, at, text); wrote.push(at); }
   try {
@@ -173,7 +173,7 @@ export function writeShape(p, busy) {
 // the check's own --tools, where the check notes one; the broken pointers there are the step's to name. 10 December
 // 2026 (#2370): each window that went with an entry file of the kit's for one tool alone, dropped from the baseline by
 // the check's own --write, where the check notes one (copies-kit.mjs).
-const copiesWriter = (noted, flag, wrote) => (p, busy) => {
+export const copiesWriter = (noted, flag, wrote) => (p, busy) => {
   const config = copiesConfig(p);
   if (!p.safe(config)) throw new Unwritten(`the copies check's config \`${shown(config)}\` is no regular file of the project's own of at most ${READ_MOST} bytes`);
   let baseline;

@@ -23,8 +23,16 @@ function libraryFiles(args, root, maxBuffer) {
 // script may be given the path; and `unread`, the files left unread for their size. Git runs with core.fsmonitor off,
 // so that no command a repository's own config names runs when its files are listed.
 export function ownFiles(root, paths, listLibrary = libraryFiles) {
+  // Some listed entries still exist when their targets do not. Keep the
+  // omitted names separate so discovery can distinguish them from deletions.
+  const missing = [];
+  const present = f => {
+    if (fs.existsSync(path.join(root, f))) return true;
+    missing.push(f);
+    return false;
+  };
   const listed = (paths ?? gitExec([...SAFE, "ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 })
-    .split("\0")).filter(f => f && fs.existsSync(path.join(root, f)));
+    .split("\0")).filter(f => f && present(f));
   // (the files of the library that carries the core, where the manifest's line says it is a submodule, at their paths from
   // here, as git lists them with --recurse-submodules, which it gives for the committed files alone: that library brings
   // the copy (core-path.mjs), and without this git lists it by its commit only. No submodule outside that library is read; #628)
@@ -32,7 +40,7 @@ export function ownFiles(root, paths, listLibrary = libraryFiles) {
   if (core?.form === "carried" && fs.existsSync(path.join(root, ".gitmodules"))) {
     const have = new Set(listed);
     for (const f of listLibrary(["ls-files", "--cached", "--recurse-submodules", "-z", "--", core.library], root, 1 << 28))
-      if (f && !have.has(f) && fs.existsSync(path.join(root, f))) listed.push(f);
+      if (f && !have.has(f) && present(f)) listed.push(f);
   }
   // (what is read is a regular file of the project's own, at most READ_MOST bytes, by a path that, every link on it
   // followed, ends inside the project (#362, #423): a path or link that leads out, a device, a pipe or a folder reads as
@@ -65,5 +73,5 @@ export function ownFiles(root, paths, listLibrary = libraryFiles) {
     try { if (!fs.lstatSync(spelt(f), { throwIfNoEntry: false })) return true; } catch { return false; }
     return (file(f)?.size ?? Infinity) <= READ_MOST;
   };
-  return { listed, read, safe, unread };
+  return { listed, read, safe, unread, missing };
 }

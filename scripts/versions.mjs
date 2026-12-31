@@ -9,6 +9,8 @@
 // "how" (what a builder does to take it). Run monthly by the versions workflow (.github/workflows/versions.yml), which
 // opens an enhancement issue for each one behind. Node's own modules, npm, and PyPI's JSON API for a "pypi" entry. It
 // reads files of the project it is run in (its git root), the config's path from the directory it starts in.
+// Where Rust files stand, also report toolchain pins and gaps in the local update configuration.
+// Dependabot handles the updates for these ecosystems. Keep this advice out of the JSON on stdout.
 // The core's config also names ".node-least" as "nodeLeast" for the end of long-term support.
 //
 //   node <core>/scripts/versions.mjs <config>            one line each: up to date, or behind
@@ -140,8 +142,13 @@ if (started(import.meta.url)) {
   const root = gitExec(["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
   const issues = process.argv.includes("--issues");
   try {
+    const warn = message => console.error(opener("warning") + message);
+    try {
+      const { rustVersions } = await import("./rust-versions.mjs");
+      rustVersions(root, issues ? console.error : console.log, warn);
+    } catch { warn("Rust update coverage unverified: check Git's project file list and the core's installation."); }
     const behind = await versionIssues(config, root, Date.now(), issues
-      ? { warn: message => console.error(opener("warning") + message) } : { report: console.log });
+      ? { warn } : { report: console.log });
     if (issues) console.log(JSON.stringify(behind));
   } catch (err) { console.error(err.message); process.exit(1); }
 }

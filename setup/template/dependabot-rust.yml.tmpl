@@ -1,0 +1,13 @@
+  - package-ecosystem: "{{ecosystem}}"
+    directories: {{directories}}
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 7
+    allow:
+      - dependency-type: "all" # includes indirect dependencies for Cargo
+    groups:
+      "{{ecosystem}}-updates":
+        patterns: ["*"]
+        update-types: ["minor", "patch"] # a new major is its own PR (core/tasks/updates.md)

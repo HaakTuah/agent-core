@@ -3,7 +3,7 @@
 import { parseBounded, seen } from "./guards.mjs";
 import { installed } from "./packages.mjs";
 import { STEPS, TEST_CONFIG_BYTES } from "./reading.mjs";
-import { configOf, isObject, plainPath } from "./shape-config.mjs";
+import { baseConfigOf, isObject, plainPath } from "./shape-config.mjs";
 import { systemOf } from "./shape-survey.mjs";
 
 const names = list => list.map(name => name === "none" ? '"none"' : name).join(", ") || "none";
@@ -67,7 +67,7 @@ export function systemReport(text, paths, issues = []) {
   if (!paths) return "Changed systems: unknown. Git changes unavailable.";
   if (typeof text !== "string" || Buffer.byteLength(text) > TEST_CONFIG_BYTES) return "Changed systems: shape config missing or unreadable.";
   let config;
-  try { config = configOf(parseBounded(text)); } catch { return "Changed systems: invalid shape config."; }
+  try { config = baseConfigOf(parseBounded(text)); } catch { return "Changed systems: invalid shape config."; }
   const systems = Object.keys(config.systems);
   if (!systems.length) return "Changed systems: no systems configured.";
   if (!systems.every(systemName)) return "Changed systems: invalid system names.";

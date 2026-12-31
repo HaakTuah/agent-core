@@ -19,8 +19,9 @@
 // dependency review stands in by its lists over what a pull request brings into an npm lock file (#1310), and GitHub's API is a stand-in that gives the security-review check
 // one completed review; to the private project it answers as a private repository does, its own routes only as each job's
 // token is granted, a checkout that keeps no token reaching no origin, and a called job asking no more than its caller
-// grants (#2265, point 8). The sync's pull request is pure, as pure-sync.mjs reads it from the release it moves to, in
-// both projects, save one that takes out a part of a tool's own, which it reads as not pure for those parts alone (#2370). Each holds old content too, a breach of each kind a check reads (a long file, a function past a mark,
+// grants (#2265, point 8). The sync is pure unless it removes a tool's own parts (#2370) or adds the contribution
+// skills on a Kinds manifest (#2697). Require ordinary review for exactly those files.
+// Each holds old content too, a breach of each kind a check reads (a long file, a function past a mark,
 // two files that import each other, a module its manifest's list does not name, a copy in its prose): none fails, a
 // pull request that adds a function past a mark does, saying its mend, and the copy stands in its
 // baseline. After the sync, a pull request that adds a copy fails, and the mend as the failure words it passes; every
@@ -57,6 +58,7 @@ import { fileURLToPath } from "node:url";
 import { RETRIED } from "../scripts/removal-retries.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { fill, oneJob, readyOnly } from "../scripts/kit-files.mjs";
+import { report as freshReport } from "../scripts/fresh.mjs";
 import { TOOL_PARTS } from "../scripts/kit-tool-parts.mjs";
 import { ghStandIn, hostSays, scratchDir, scratchEnv } from "../scripts/scratch-core.mjs";
 import { where } from "../scripts/shape.mjs";
@@ -66,7 +68,7 @@ import kindsStep from "../scripts/steps/880-the-kinds-of-a-project.mjs";
 import { keepLegacy } from "../scripts/stages/880-the-kinds-of-a-project.mjs";
 import { ruleTexts, wordsKept } from "../scripts/steps-kit.mjs";
 import { BLOCKS, SKILLS, blockOf, whole } from "../scripts/core-owned.mjs";
-import { FORMS, nameOf, toolPart, toolSkill } from "../scripts/kit-skills.mjs";
+import { FORMS, nameOf, skillText, toolPart, toolSkill } from "../scripts/kit-skills.mjs";
 import { configs } from "../scripts/check-configs.mjs";
 import { copyAt } from "../scripts/workflow-calls.mjs";
 import { importsOf, projectFilesByContent, readProject } from "../scripts/nuget.mjs";
@@ -233,7 +235,7 @@ Object.assign(env, { HOME: home, USERPROFILE: home, APPDATA: path.join(home, "Ap
 env.CORE_HOST_ANSWERS = hostSays();
 const named = new Map(); // (a project's folder, and the name git writes into each commit made in it)
 const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, env: { ...env, ...named.get(dir) }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 28 }).trim();
-const node = (dir, ...args) => { const r = spawnSync(process.execPath, args, { cwd: dir, env, encoding: "utf8" }); return { status: r.status, out: `${r.stdout}${r.stderr}` }; };
+const node = (dir, ...args) => { const r = spawnSync(process.execPath, args, { cwd: dir, env, encoding: "utf8" }); return { status: r.status, stdout: r.stdout, out: `${r.stdout}${r.stderr}` }; };
 // The steps a release asks, read in this process as `node core/scripts/steps.mjs` reads them in the project at `dir`,
 // with the environment the program would be given: what it prints, and its status. The copy's program runs first on
 // each project; each reading after it is this one, whose readings of the same project's state are made once (#715).
@@ -391,6 +393,20 @@ function project(name, from, { owner, kit, isPrivate, windows, files, as }) {
   return { name, dir, owner, isPrivate, named: !!as, repo: `${owner}/${name}`, kit, files };
 }
 
+// Releases 10 and 11 used Kinds before this topic existed. Expect both forms even if the sync and fresh kit omit one.
+function contributionSkills(p, from, sync) {
+  const file = "floor/topics/contributions.md", name = "core-floor-topics-contributions";
+  if (p.choices !== "Floor: whole. Kinds: none." || fs.existsSync(path.join(from.dir, file))) return [];
+  const skills = [`.agents/skills/${name}/SKILL.md`, `.claude/skills/${name}/SKILL.md`];
+  const forms = FORMS.map(form => form.to(name));
+  const entries = git(p.dir, "ls-tree", sync, "--", ...forms);
+  const oid = /^100644 blob ([0-9a-f]+)\t/u.exec(entries)?.[1];
+  const expected = skillText({ file, name, description: "Read for delegated contributor work." });
+  ok(oid && !git(p.dir, "ls-tree", p.main0, "--", ...forms) && entries === skills.map(f => `100644 blob ${oid}\t${f}`).join("\n")
+    && blobTexts(p.dir, [oid]).get(oid) === expected, `${p.name}: the sync adds both contribution skills with the project's pointer`, entries);
+  return skills;
+}
+
 // pure-sync.mjs from the commit under test, as the session that merges a sync runs it in the project's clone: its
 // origin by its address on GitHub, which git takes to the bare repository, and the host's answer, whether it is
 // private, from GitHub's event, since the proof honours no test's stand-in (scripts/host-private.mjs); gh a stand-in
@@ -399,13 +415,18 @@ function project(name, from, { owner, kit, isPrivate, windows, files, as }) {
 let host = null;
 // (a sync that takes out a part of a tool's own is never proved pure, and is read so for exactly those parts: a skill of
 // a tool's form only where the head keeps the skill in a form for every tool, so the kit still writes its module: #2370)
-function readPure(dir, from, head, pure) {
-  const kept = new Set(git(dir, "ls-tree", "-r", "--name-only", head).split("\n"));
+function readPure(dir, from, sync, pure, skills = []) {
+  const kept = new Set(git(dir, "ls-tree", "-r", "--name-only", sync).split("\n"));
   const shared = f => { const form = FORMS.find(o => o.tool && f.startsWith(`${o.folder}/`)), name = f.slice(form.folder.length + 1).split("/")[0]; return FORMS.some(o => !o.tool && kept.has(o.to(name))); };
-  const parts = git(dir, "diff", "--name-only", "--no-renames", "--diff-filter=D", `${from}...${head}`).split("\n").filter(f => f && toolPart(f) && (!toolSkill(f) || shared(f))).sort();
-  if (!parts.length) return pure.status === 0 && pure.out.includes(`sha=${head}`);
+  const parts = git(dir, "diff", "--name-only", "--no-renames", "--diff-filter=D", `${from}...${sync}`).split("\n").filter(f => f && toolPart(f) && (!toolSkill(f) || shared(f))).sort();
+  const count = (pure.out.match(/NOT PURE /gu) ?? []).length;
+  if (!parts.length && !skills.length) return pure.status === 0 && !count && pure.out.includes(`sha=${sync}`);
+  const lines = lf(pure.out).trimEnd().split("\n");
+  const reason = `a skill, where the manifest uses "Kinds:", which earlier pins cannot read, so whether the process at ${head} writes, changes or takes it out is not proved here and the sync gets its reviews`;
   const named = [...pure.out.matchAll(/NOT PURE (\S+): deleted, a part of a tool's own /gu)].map(m => m[1]).sort();
-  return pure.status === 1 && (pure.out.match(/NOT PURE /gu) ?? []).length === parts.length && named.join() === parts.join();
+  return pure.status === 1 && count === parts.length + skills.length && named.join() === parts.join()
+    && skills.every(file => lines.includes(`  NOT PURE ${file}: ${reason}`))
+    && lines.length === count + 1 && lines.at(-1) === "not a pure sync: it gets its reviews as any PR (floor rule 8)";
 }
 function provePure(p) {
   host ??= ghStandIn(env, fs.mkdtempSync(path.join(tmp, "gh-")), path.join(tmp, "no-origin.git"));
@@ -784,8 +805,9 @@ function upgrade(p, from, ownChanges, expect) {
     ok(run.status === 0, `${p.name}: and a job that runs core/scripts/work-saved.sh by its path, in a clone of it, runs it`, `${run.error ?? ""}${run.stdout}${run.stderr}`);
     fs.rmSync(runner, { recursive: true, force: true, ...RETRIED });
   }
+  const skills = contributionSkills(p, from, syncHead);
   const pure = provePure(p);
-  ok(readPure(p.dir, main0, syncHead, pure), `${p.name}: the sync is pure, as pure-sync.mjs reads it from the release it moves to, whatever modes git here records, save the parts of a tool's own it takes out`, pure.out);
+  ok(readPure(p.dir, main0, syncHead, pure, skills), `${p.name}: the sync requires review only for the expected Kinds skills and tool deletions, otherwise it is pure`, pure.out);
 
   // merged, as its merger merges it, and pushed to main
   git(p.dir, "checkout", "-q", "main");
@@ -1123,6 +1145,22 @@ function asItStood(p) {
   return true;
 }
 
+// A project the host could not describe gets a "not compared" message and exit 0 (#3440).
+function compared({ status, stdout }) {
+  return status === 0 && /^Beside a fresh start \(`core\/scripts\/fresh\.mjs`\): (?:no difference|[1-9]\d* differences) from what the starter kit writes today\./m.test(stdout);
+}
+function checkFresh(dir, matches, what, detail = "") {
+  const result = node(dir, "core/scripts/fresh.mjs");
+  ok(compared(result) && matches(result.stdout), what, `fresh.mjs exit ${result.status}\n${detail}${result.out}`);
+}
+{
+  const stdout = freshReport([]);
+  ok(compared({ status: 0, stdout }) && compared({ status: 0, stdout: freshReport(["README.md: missing"]) }),
+    "a completed comparison counts with or without differences");
+  ok(!compared({ status: 1, stdout }) && !compared({ status: 0, stdout: "Beside a fresh start (`core/scripts/fresh.mjs`): not compared, since the host gave no answer." }),
+    "a failed command or a skipped comparison cannot prove a path absent");
+}
+
 // A private repository's NuGet check bills no job a pull request cannot need (#373): its call with the starter kit's
 // `paths:` (what fresh.mjs lists as lacking where the call has none) starts no job on a pull request that changes
 // nothing NuGet reads by name, and one where a project file changed; and a project whose owner declines the check, in
@@ -1130,17 +1168,18 @@ function asItStood(p) {
 function nugetInPrivate(p) {
   git(p.dir, "checkout", "-q", "main");
   const wf = path.join(p.dir, ".github/workflows/nuget.yml"), manifest = path.join(p.dir, "core-manifest.md");
-  const fresh = () => node(p.dir, "core/scripts/fresh.mjs").out;
   const commit = what => { git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", what); git(p.dir, "push", "-q", "origin", "main"); return git(p.dir, "rev-parse", "HEAD"); };
   const pr = (from, change) => { git(p.dir, "checkout", "-q", "-B", "change", from); change(p.dir); git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", "a change of its own"); git(p.dir, "push", "-q", "-f", "origin", "change"); const head = git(p.dir, "rev-parse", "HEAD"); git(p.dir, "checkout", "-q", "main"); return started(checks(p, "pull_request", head, { baseSha: from, dry: true })); };
   const docs = dir => fs.appendFileSync(path.join(dir, "README.md"), "\nMore words.\n");
   const projectFile = dir => fs.appendFileSync(path.join(dir, "src/App/App.csproj"), "<!-- a note -->\n");
   const nuget = jobs => jobs.some(w => w.startsWith("nuget.yml/"));
   const had = fs.readFileSync(wf, "utf8");
-  ok(!/nuget\.yml/.test(fresh()), `${p.name}: its own call to the NuGet check, which the starter kit no longer writes (#376), is no difference fresh.mjs lists`, fresh());
+  checkFresh(p.dir, listed => !/nuget\.yml/.test(listed),
+    `${p.name}: its own call to the NuGet check, which the starter kit no longer writes (#376), is no difference fresh.mjs lists`);
   fs.writeFileSync(wf, readyOnly(had.replace(/^ {2}pull_request:\r?\n(?! {4}paths:)/m, on => `${on}${fs.readFileSync(path.join(theCore, "setup/template/workflows/nuget-paths.yml.tmpl"), "utf8")}`)));
   const kit = commit("the NuGet check where it can matter");
-  ok(!/nuget\.yml/.test(fresh()), `${p.name}: with the starter kit's paths, fresh.mjs lists nothing of its NuGet call`, fresh());
+  checkFresh(p.dir, listed => !/nuget\.yml/.test(listed),
+    `${p.name}: with the starter kit's paths, fresh.mjs lists nothing of its NuGet call`);
   ok(!nuget(pr(kit, docs)), `${p.name}: a pull request that changes nothing NuGet reads by name starts no NuGet job`);
   ok(nuget(pr(kit, projectFile)), `${p.name}: one that changes a project file starts it`);
   const before = pr(kit, projectFile);
@@ -1153,7 +1192,8 @@ function nugetInPrivate(p) {
   ok(listed.includes(refusal) && held.every(line => listed.includes(line)), `${p.name}: declining NuGet keeps the project's other differences`, listed.join("\n"));
   const declined = commit("the NuGet check declined");
   const r = node(p.dir, "core/scripts/steps.mjs"), after = pr(declined, projectFile);
-  ok(r.out.includes("Every step a check reads is done") && !/nuget\.yml/.test(fresh()), `${p.name}: its owner declining the NuGet check in "Differences", no step and no difference is reported for it`, `${r.out}\n${fresh()}`);
+  checkFresh(p.dir, listed => r.out.includes("Every step a check reads is done") && !/nuget\.yml/.test(listed),
+    `${p.name}: its owner declining the NuGet check in "Differences", no step and no difference is reported for it`, `${r.out}\n`);
   ok(!nuget(after) && after.every(w => before.includes(w)), `${p.name}: and a pull request that changes a project file starts no NuGet job, and no job it did not start before`, after.join("\n"));
 }
 
@@ -1165,18 +1205,17 @@ function readyInPrivate(p) {
   git(p.dir, "checkout", "-q", "main");
   // (the calls the kit wrote before its checks were one job, #376, each of which the entry of 16 November gates)
   const gated = ["core.yml", "copies.yml", "personal-terms.yml", "signatures.yml", "nuget.yml"].map(f => `.github/workflows/${f}`).filter(f => fs.existsSync(path.join(p.dir, f))), main0 = git(p.dir, "rev-parse", "HEAD");
-  const fresh = () => node(p.dir, "core/scripts/fresh.mjs").out;
   const change = from => { git(p.dir, "checkout", "-q", "-B", "change", from); fs.appendFileSync(path.join(p.dir, "README.md"), "\nMore words.\n"); git(p.dir, "commit", "-q", "-am", "a change of its own"); git(p.dir, "push", "-q", "-f", "origin", "change"); const head = git(p.dir, "rev-parse", "HEAD"); git(p.dir, "checkout", "-q", "main"); return head; };
   const ofThem = (head, base, o) => started(checks(p, "pull_request", head, { baseSha: base, dry: true, ...o })).filter(w => gated.some(f => w.startsWith(`${path.posix.basename(f)}/`)));
-  const listed = fresh();
   const kitGated = gated.filter(f => /\/(core|personal-terms)\.yml$/.test(f));
-  ok(gated.length >= 3 && kitGated.length === 2 && ofThem(change(main0), main0, { draft: true }).length === gated.length && kitGated.every(f => new RegExp(`${f}: lacks [^\\n]*ready_for_review`).test(listed) && new RegExp(`${f}: lacks [^\\n]*pull_request\\.draft`).test(listed)),
-    `${p.name}: its calls kept as they were, a push to a draft starts each of its ${gated.length} pull-request checks as before, and fresh.mjs lists the trigger and condition the starter kit's two lack`, listed);
+  checkFresh(p.dir, listed => gated.length >= 3 && kitGated.length === 2 && ofThem(change(main0), main0, { draft: true }).length === gated.length && kitGated.every(f => new RegExp(`${f}: lacks [^\\n]*ready_for_review`).test(listed) && new RegExp(`${f}: lacks [^\\n]*pull_request\\.draft`).test(listed)),
+    `${p.name}: its calls kept as they were, a push to a draft starts each of its ${gated.length} pull-request checks as before, and fresh.mjs lists the trigger and condition the starter kit's two lack`);
   for (const f of gated) fs.writeFileSync(path.join(p.dir, f), readyOnly(fs.readFileSync(path.join(p.dir, f), "utf8")));
   git(p.dir, "commit", "-q", "-am", "checks once a pull request is ready");
   git(p.dir, "push", "-q", "origin", "main");
   const main1 = git(p.dir, "rev-parse", "HEAD"), head = change(main1);
-  ok(!gated.some(f => new RegExp(`${f}: lacks [^\\n]*pull_request\\.draft`).test(fresh())) && !fresh().includes(".github/workflows/personal-terms.yml:"), `${p.name}: with the starter kit's trigger and condition, fresh.mjs lists the condition for none of those calls, and nothing of personal-terms`, fresh());
+  checkFresh(p.dir, listed => !gated.some(f => new RegExp(`${f}: lacks [^\\n]*pull_request\\.draft`).test(listed)) && !listed.includes(".github/workflows/personal-terms.yml:"),
+    `${p.name}: with the starter kit's trigger and condition, fresh.mjs lists the condition for none of those calls, and nothing of personal-terms`);
   ok(!ofThem(head, main1, { draft: true }).length && ofThem(head, main1, { action: "ready_for_review" }).length === gated.length && ofThem(head, main1).length === gated.length,
     `${p.name}: and a push to a draft starts none of their jobs, marking it ready starts each, and so does a push once it is ready`);
 }
@@ -1187,12 +1226,12 @@ function readyInPrivate(p) {
 // calls it took out runs as a step of it (that a failure of one fails the job, saying its mend, check-test.mjs holds).
 function oneJobInPrivate(p) {
   git(p.dir, "checkout", "-q", "main");
-  const main0 = git(p.dir, "rev-parse", "HEAD"), fresh = () => node(p.dir, "core/scripts/fresh.mjs").out;
+  const main0 = git(p.dir, "rev-parse", "HEAD");
   const folded = [".github/workflows/copies.yml", ".github/workflows/pr-description.yml", ".github/workflows/nuget.yml"].filter(f => fs.existsSync(path.join(p.dir, f)));
   const change = (from, extra = () => {}) => { git(p.dir, "checkout", "-q", "-B", "change", from); fs.appendFileSync(path.join(p.dir, "README.md"), "\nMore words again.\n"); extra(); git(p.dir, "add", "-A"); git(p.dir, "commit", "-q", "-m", "a change of its own"); git(p.dir, "push", "-q", "-f", "origin", "change"); return git(p.dir, "rev-parse", "HEAD"); };
   const before = started(checks(p, "pull_request", change(main0), { baseSha: main0, dry: true }));
-  ok(folded.length >= 2 && before.length >= 4 && folded.filter(f => !f.endsWith("/nuget.yml")).every(f => before.some(w => w.startsWith(`${path.posix.basename(f)}/`))) && /\.github\/workflows\/core\.yml: lacks [^\n]*copies: checks\/copies\.json/.test(fresh()),
-    `${p.name}: its calls kept as they were, a pull request once ready starts ${before.length} jobs, each check its own, and fresh.mjs lists the one call`, `${before.join(", ")}\n${fresh()}`);
+  checkFresh(p.dir, listed => folded.length >= 2 && before.length >= 4 && folded.filter(f => !f.endsWith("/nuget.yml")).every(f => before.some(w => w.startsWith(`${path.posix.basename(f)}/`))) && /\.github\/workflows\/core\.yml: lacks [^\n]*copies: checks\/copies\.json/.test(listed),
+    `${p.name}: its calls kept as they were, a pull request once ready starts ${before.length} jobs, each check its own, and fresh.mjs lists the one call`, `${before.join(", ")}\n`);
   git(p.dir, "checkout", "-q", "main");
   const pin = /^Core: \S+ at ([0-9a-f]{40}),/m.exec(fs.readFileSync(path.join(p.dir, "core-manifest.md"), "utf8"))[1];
   const kit = readyOnly(oneJob(fill(fs.readFileSync(path.join(p.dir, "core/setup/template/workflows/core.yml.tmpl"), "utf8"), { core: CORE, pin }), { nuget: "." }));
@@ -1202,8 +1241,8 @@ function oneJobInPrivate(p) {
   git(p.dir, "commit", "-q", "-m", "the checks as one job");
   git(p.dir, "push", "-q", "origin", "main");
   const main1 = git(p.dir, "rev-parse", "HEAD"), head = change(main1);
-  const listed = fresh();
-  ok(![".github/workflows/core.yml", ...folded].some(f => listed.includes(`${f}:`)), `${p.name}: with the starter kit's one call, fresh.mjs lists nothing of the calls`, listed);
+  checkFresh(p.dir, listed => ![".github/workflows/core.yml", ...folded].some(f => listed.includes(`${f}:`)),
+    `${p.name}: with the starter kit's one call, fresh.mjs lists nothing of the calls`);
   const after = started(checks(p, "pull_request", head, { baseSha: main1, dry: true }));
   const results = checks(p, "pull_request", head, { baseSha: main1 });
   ok(after.length === 2 && after.includes("core.yml/core/core") && after.some(w => w.startsWith("personal-terms.yml/")) && !failures(results)
@@ -1813,12 +1852,12 @@ function preRelease(name, { windows }) {
   ok(bare.status === 0 && /this check installed them first/u.test(bare.out) && !/packages are not installed|could not be read/u.test(bare.out),
     `${name}: with the core's packages not installed, the steps install them first and read its workflows`, bare.out);
   const installed = node(dir, "core/scripts/install.mjs", "all");
-  const steps = node(dir, "core/scripts/steps.mjs"), fresh = node(dir, "core/scripts/fresh.mjs");
+  const steps = node(dir, "core/scripts/steps.mjs");
   const tools = steps.out.split("\n").find(l => l.startsWith("- 16 November 2026, an agent's own tools listed:")) ?? "";
   ok(installed.status === 0 && steps.status === 0 && tools.includes("`node core/scripts/agent-tools.mjs config/licences.json`") && !/checks\/(licences|copies)/.test(steps.out) && !/`(reads|takes)`/.test(steps.out),
     `${name}: steps.mjs names the licence config the project's own workflow passes, never a comment's word or the starter kit's path`, steps.out);
-  ok(fresh.status === 0 && !/^- checks\/(copies|copies-baseline|licences|licences-audit|sizes)\.json:/m.test(fresh.out) && !/^- config\/[\w-]+\.json: missing/m.test(fresh.out),
-    `${name}: fresh.mjs compares the configs where the project holds them, and calls none at the starter kit's paths missing`, fresh.out);
+  checkFresh(dir, listed => !/^- checks\/(copies|copies-baseline|licences|licences-audit|sizes)\.json:/m.test(listed) && !/^- config\/[\w-]+\.json: missing/m.test(listed),
+    `${name}: fresh.mjs compares the configs where the project holds them, and calls none at the starter kit's paths missing`);
 }
 beforeFirst(PART, extraFixed, preRelease);
 
