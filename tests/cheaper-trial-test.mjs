@@ -284,6 +284,21 @@ for (const command of ["grep -C2 pattern", "env -- grep -C2 pattern", "env -iuCA
   wrappedCases.push({ flow: block(command + " README.md"), expected: false },
     { flow: block(command + " docs/README.md"), expected: true });
 }
+// GNU env accepts each unique prefix. A separate value consumes exactly
+// one word, even if it looks like another option. A joined one consumes none.
+for (const name of ["--argv0", "--unset"]) {
+  for (let n = 3; n <= name.length; n++) {
+    const option = name.slice(0, n);
+    wrappedCases.push({ flow: block(`env ${option} -Cdocs cat README.md`), expected: false },
+      { flow: block(`env ${option} tool -Cdocs cat ../README.md`), expected: null });
+  }
+}
+for (const flags of ["--argv0=-Cdocs", "--ar=-Cdocs", "--uns=-Cdocs", "--deb", "--ignore-e", "--block-signal=INT"]) {
+  wrappedCases.push({ flow: block(`env ${flags} cat "./REA"DME.md`), expected: false });
+}
+for (const flags of ["--argv0=tool -Cdocs", "--arg=tool -Cdocs", "--argx", "--argv01", "--unsetx", "--i", "--de", "-x"]) {
+  wrappedCases.push({ flow: block(`env ${flags} cat README.md`), expected: null });
+}
 const sibling = powerOf(guideTree("command /usr/bin/env -iCdocs cat ../README.md\n      - run: cat QUEUE.md"), true);
 ok(plain(["README.md"], [sibling], "tests") === null && plain(["QUEUE.md"], [sibling], "tests") === false,
   "a directory option inside a wrapper leaves an independent step's guide certain");

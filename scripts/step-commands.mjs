@@ -57,16 +57,39 @@ function printed(body) {
     && statement.childForFieldName("body")?.text === "cat";
 }
 
-// GNU env accepts -Cdir and clusters such as -ivCdir. In -uCACHE
-// the C belongs to the name. A split string can supply options too.
+// GNU env accepts unambiguous long prefixes. Only --argv0 and --unset
+// can take the next word without changing how the command is located.
+const ENV_VALUE = /^--(?:a(?:r|rg|rgv|rgv0)?|u(?:n|ns|nse|nset)?)$/u;
+const ENV_SWITCHES = ["--ignore-environment", "--debug", "--list-signal-handling",
+  "--block-signal", "--default-signal", "--ignore-signal"];
+
+// Extra words consumed, or undefined for a directory change (-ivCdir),
+// a split string (which can supply options) or an unresolved option.
+function envValueWords(flag) {
+  if (!flag.startsWith("--")) {
+    if (/^-[iv0]*[au]$/u.test(flag)) return 1;
+    if (/^-[iv0]+$/u.test(flag) || /^-[iv0]*[au]./su.test(flag)) return 0;
+    return undefined;
+  }
+  const name = flag.split("=", 1)[0];
+  if (ENV_VALUE.test(name)) return name === flag ? 1 : 0;
+  const matches = ENV_SWITCHES.filter(option => option.startsWith(name));
+  if (matches.length === 1 && (name === flag || matches[0].endsWith("-signal"))) return 0;
+  return undefined;
+}
+
 function guideOptions(words, i, options) {
   const env = path.posix.basename(words[i++].text) === "env";
   while (words[i]?.text.startsWith("-")) {
     const flag = words[i++].text;
     if (flag === "--" || flag === "-") break;
     options.seen = true;
-    if (env && /^(?:-[iv0]*[au]|--unset|--argv0)$/u.test(flag)) i++;
-    options.elsewhere ||= CHDIR_OPTION.test(flag) || env && /^(?:-[iv0]*[CS]|--(?:c|ch|chd|chdi|split-string)(?:=|$))/u.test(flag);
+    if (!env) options.elsewhere ||= CHDIR_OPTION.test(flag);
+    else {
+      const extra = envValueWords(flag);
+      if (extra === undefined) options.elsewhere = true;
+      else i += extra;
+    }
   }
   return i;
 }
