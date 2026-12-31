@@ -2,6 +2,7 @@
 // Require GitHub's command group and the runner's file pairs and final counts, including zero tests.
 // Never infer a runner file's result from the step's conclusion or print anything the log supplied.
 import { jobLog, LOG_MAX } from "./job-log.mjs";
+import { cargoHints, noteCargo } from "./cargo-tests.mjs";
 import { NOT_RUN } from "./not-run.mjs";
 import { timeOf } from "./moment.mjs";
 
@@ -141,6 +142,11 @@ function sharedMarker(pending, at) {
   pending.clear();
 }
 
+function atStep(match, stamp) {
+  const at = timeOf(stamp);
+  return at !== null && at >= match.last && at < match.until && (!match.next || at < match.next.start);
+}
+
 function separate(log, wanted) {
   const pending = new Set();
   const find = byHeading(wanted);
@@ -159,7 +165,10 @@ function separate(log, wanted) {
         pending.add(active);
       }
       active = next;
-    } else if (active?.closed && !line.startsWith(NOT_RUN)) continue;
+    } else if (active?.closed && !line.startsWith(NOT_RUN)) {
+      if (active.hints && line.startsWith("test result:") && atStep(active, stamp)) cargoHints(active.hints, line);
+      continue;
+    }
     if (active) observe(active, timeOf(stamp), line);
   }
   // Verify later commands first so shared-second boundaries require a
@@ -207,8 +216,7 @@ function download(job, gh, repo) {
   } catch { return null; }
 }
 
-function separateResults(log, wanted, singles, steps, results) {
-  if (!wanted?.size || !separate(log, wanted)) return 0;
+function separateResults(wanted, singles, steps, results) {
   let read = 0;
   for (const step of singles) {
     const match = wanted.get(step);
@@ -220,8 +228,21 @@ function separateResults(log, wanted, singles, steps, results) {
   return read;
 }
 
-// One bounded read even when a job contains both kinds of step.
-export function jobResults(job, steps, tests, gh, repo) {
+// One bounded read even where different test commands share a job.
+function jobSteps(job, steps, singles, runner, counts, gh, repo) {
+  const cargo = steps.cargo?.size ? job.steps.filter(s => steps.cargo.has(s.name)) : [];
+  const wanted = singles.length || cargo.length ? launches(job, steps) : null;
+  for (const step of cargo) {
+    const match = wanted?.get(step);
+    if (match) match.hints = new Set();
+  }
+  const log = (runner || wanted?.size) && download(job, gh, repo);
+  const matched = log && wanted?.size && separate(log, wanted);
+  for (const step of cargo) noteCargo(counts, steps.cargo.get(step.name), step.conclusion, matched && wanted.get(step));
+  return { log, matched: matched ? wanted : null };
+}
+
+export function jobResults(job, steps, tests, gh, repo, counts) {
   const results = new Map(), all = job.steps ?? [];
   const runners = all.filter(step => steps.get(step.name) === RUNNER);
   const runner = runners.length === 1 && ["success", "failure"].includes(runners[0].conclusion) && runners[0];
@@ -231,13 +252,12 @@ export function jobResults(job, steps, tests, gh, repo) {
   const singles = numbered ? all.filter(s => s.conclusion === "success" && steps.has(s.name) && steps.get(s.name) !== RUNNER) : [];
   for (const step of singles) results.set(step, []);
   let gaps = singles.length + runners.filter(s => ["success", "failure"].includes(s.conclusion)).length;
-  const wanted = singles.length ? launches(job, steps) : null;
-  const log = (runner || wanted?.size) && download(job, gh, repo);
+  const { log, matched } = jobSteps(job, steps, singles, runner, counts, gh, repo);
   if (!log) return { results, gaps };
   if (runner) {
     const rows = read(log, runner, tests);
     if (rows) { results.set(runner, rows); gaps--; }
   }
-  gaps -= separateResults(log, wanted, singles, steps, results);
+  if (matched) gaps -= separateResults(matched, singles, steps, results);
   return { results, gaps };
 }
