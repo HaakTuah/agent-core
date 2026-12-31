@@ -195,7 +195,7 @@ save("AGENTS.md", legacyEntry);
 save(".github/dependabot.yml", MARK + "\nversion: 2\n");
 save(".claude/skills/core-obsolete/SKILL.md", read(".claude/skills/core-tasks-tests/SKILL.md"));
 save(".claude/settings.json", own[".claude/settings.json"]);
-const workflow = ".github/workflows/local.yml";
+const workflow = ".github/workflows/local.yml", look = ".github/workflows/look.yml";
 save(workflow, own[".github/workflows/ci.yml"]);
 const commit = () => { git(legacy, "add", "-A"); git(legacy, "commit", "-qm", "legacy fixture"); };
 commit();
@@ -291,18 +291,24 @@ ok(unprepared.status === 1 && unprepared.out.includes("scripts/install.mjs") && 
       `${name}: stop before dependent use or an unsupported retry`, () => [r.calls, r.out.slice(-500)]);
     if (r.dir !== legacy) removeScratch(r.dir);
   }
+  // A check against HEAD sees no committed changes. Only the kit writer can add this missing call.
+  ok(!fs.existsSync(path.join(legacy, look)), "the old project lacks the kit's look workflow");
+  env.CONVERGE_BASE = "HEAD";
   const r = prepare("confirmed", "ok ok fetch ok ok");
   const proof = r.out.split("\n").filter(line => line.startsWith("Install "));
   ok(r.status === 0 && proof.join() === ["target", "copy"].flatMap(stage => locks.map((lock, i) =>
     `Install ${target} ${stage} ${lock} ${stage === "copy" && !i ? "fetch " : ""}installed`)).join()
     && r.calls.slice(0, 6).join() === [...required.slice(0, 3), ...required.slice(2), "converge.mjs --write"].join()
+    && !r.calls.slice(6).some(call => /^(target|copy) /u.test(call))
     && !r.calls.includes("steps.mjs --write") && !r.calls.includes("unexpected install")
     && !git(r.dir, "stash", "list") && r.out.includes("The steps' writers did not run") && r.out.includes("attached:")
     && r.read("core-manifest.md") === manifest.replace(pin, target)
     && r.read("core/" + changedWorkflow).includes("# New revision")
-    && r.read(workflow) === read(changedWorkflow).replaceAll(pin, target)
-    && r.read(".github/workflows/look.yml").includes(target),
-    "four confirmed installs, one genuine fetch retry, full kit and call move, no separate step writes", () => [r.calls, r.out.slice(0, 700)]);
+    && r.read(workflow) === read(changedWorkflow).replaceAll(pin, target),
+    "four confirmed installs, one genuine fetch retry, call move and no separate step writes", () => [r.calls, r.out.slice(0, 700)]);
+  const written = fs.existsSync(path.join(r.dir, look)) && r.read(look);
+  ok(written && written.includes(target) && written === read(look).replaceAll(pin, target),
+    "the required upgrade writes the missing kit workflow at the target even with an inherited check base");
   removeScratch(r.dir);
   for (const key of Object.keys(env)) if (!(key in previous)) delete env[key];
   Object.assign(env, previous);
@@ -558,7 +564,7 @@ ok(repeatedProvider.status === 0 && repeatedProvider.out.includes("already at")
 
 // An ordinary upgrade renders the kit even if no existing call needs a move.
 git(core, "commit", "-qm", "unchanged workflows", "--allow-empty");
-const next = git(core, "rev-parse", "HEAD"), look = ".github/workflows/look.yml";
+const next = git(core, "rev-parse", "HEAD");
 const caller = file => fs.readFileSync(path.join(providers, file), "utf8");
 const previous = caller(workflow), previousLook = caller(look);
 const ordinary = run(providers, sync, next);

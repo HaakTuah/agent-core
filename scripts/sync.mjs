@@ -22,6 +22,9 @@
 // Done: stop --entries before local writes on an incomplete or dirty checkout, unsafe entry,
 // unverified copy or writer, unreadable workflow or required call change.
 // Stop before writing when manifest history or a pin comparison cannot be read.
+// For --require-install, stop before replacement unless both target installs are confirmed.
+// Stop before moving calls or writing the kit unless both copy installs are confirmed.
+// Refuse success on unreadable calls or a failed kit write.
 //
 //   node core/scripts/sync.mjs              to the newest of what the project follows: the core's main at its newest
 //                                           commit whose checks all passed (greenMain), or its newest
@@ -478,7 +481,11 @@ function samePin({ at, dir, pin, manifest }, tmp, { kits, before, jump }) {
 function converge(dir, kits, first = false) {
   const script = path.join(dir, "scripts", "converge.mjs");
   if (!requireInstall && !fs.existsSync(script)) return;
-  const r = spawnSync(process.execPath, [script, entriesOnly ? "--write-entries" : "--write", ...(kits ? ["--older", kits] : []), ...(first ? ["--first"] : [])], { encoding: "utf8", timeout: 600000, maxBuffer: 1 << 26 });
+  // Even an empty CONVERGE_BASE makes a check take precedence over --write.
+  const env = requireInstall
+    ? Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== "CONVERGE_BASE"))
+    : process.env;
+  const r = spawnSync(process.execPath, [script, entriesOnly ? "--write-entries" : "--write", ...(kits ? ["--older", kits] : []), ...(first ? ["--first"] : [])], { env, encoding: "utf8", timeout: 600000, maxBuffer: 1 << 26 });
   if (requireInstall && (r.status !== 0 || r.signal || r.error)) fail(ownMend`The full kit was not confirmed. Mend: discard the proposal and resolve the kit failure before further use`);
   const said = `${r.stdout ?? ""}${String(r.stderr ?? "").split("\n").filter(l => l.startsWith("FAIL")).join("\n")}`.trim();
   console.log(said || `${dir}/scripts/converge.mjs failed: run it again by itself to see why`);

@@ -15,6 +15,9 @@
 // the jobs that run the type check alone: the core's own, and the copies check's in a project that holds a config of
 // it, .github/types.json or Python's .github/types-python.json (core.yml and copies.yml; #1110). PyPI's, the code scan's engine alone (#546), is named by the scan's own step
 // and never by `all`: from .packages/requirements.txt into .packages/pypi/.
+// Last line: yes
+// Done: reject --required unless a fresh locked npm install succeeds with matching
+// records for non-development packages and resolvable direct dependencies.
 //
 //   node core/scripts/install.mjs [<name> ... | all]      (in the core's own repository: node scripts/install.mjs)
 import { spawnSync } from "node:child_process";
