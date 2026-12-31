@@ -11,7 +11,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { timeOf } from "./moment.mjs";
-import { singleTest } from "./test-step.mjs";
+import { rustPath } from "./rust-source.mjs";
+import { stepTargets } from "./test-step.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { RUNNER, jobResults } from "./test-job-log.mjs";
 import { ghApi } from "./labels.mjs";
@@ -43,10 +44,15 @@ function remember(map, name, value) {
   map.set(name, map.has(name) && map.get(name) !== value ? null : value);
 }
 
+function atRoot(step, job, wf) {
+  const dir = step["working-directory"] ?? job.defaults?.run?.["working-directory"] ?? wf.defaults?.run?.["working-directory"] ?? ".";
+  return typeof step.run === "string" && !step.uses && [".", "./"].includes(dir) ? step.run.trim() : "";
+}
+
 // Only a step naming exactly one test gives that file its time. The core's runner has its own
 // results instead. GitHub gives a step's name, so leave out a name that could mean another step.
 export function stepsOf(workflowText, tests) {
-  const named = new Map(), commands = new Map();
+  const named = new Map(), commands = new Map(), cargo = new Map();
   const wf = parseYaml(workflowText);
   for (const job of Object.values(wf.jobs ?? {})) {
     if (!Array.isArray(job?.steps)) continue;
@@ -54,14 +60,15 @@ export function stepsOf(workflowText, tests) {
       if (!isObject(step)) continue;
       const name = step.name ?? (typeof step.run === "string" ? `Run ${step.run.split("\n", 1)[0].trim()}` : null);
       if (typeof name !== "string") continue;
-      const dir = step["working-directory"] ?? job.defaults?.run?.["working-directory"] ?? wf.defaults?.run?.["working-directory"] ?? ".";
-      const run = typeof step.run === "string" && !step.uses && [".", "./"].includes(dir) ? step.run.trim() : "";
-      const test = run === RUNNER ? RUNNER : singleTest(run, tests);
+      const run = atRoot(step, job, wf);
+      const { test, scope } = run === RUNNER ? { test: RUNNER } : stepTargets(run, tests);
+      if (scope) cargo.set(name, scope);
       remember(commands, name, run);
       remember(named, name, test);
     }
   }
-  return Object.assign(new Map([...named].filter(([, test]) => test)), { commands });
+  for (const name of cargo.keys()) if (!commands.get(name)) cargo.delete(name);
+  return Object.assign(new Map([...named].filter(([, test]) => test)), { commands, cargo });
 }
 
 // A skipped step counts as one non-run, except after a failure stopped the job. A skipped
@@ -308,9 +315,18 @@ function references(tests) {
   return new Set([...tests].filter(t => rules.includes(t)));
 }
 
+function reportCargo(cargo, steps, tests, warn) {
+  if (cargo.size || steps.cargo?.size || [...tests].some(rustPath)) {
+    warn("Incomplete test record: Cargo case execution unverified. Match step names to the current workflow and check unit, integration and documentation results separately.");
+    if (!cargo.size) warn("Missing Cargo test steps.");
+    for (const [label, count] of cargo) warn(`${label}: ${count}`);
+  }
+}
+
 // The audit reads each job once, including separate attempts of the same job on one commit.
 export function workflowRuns(repo, wf, count, steps, tests, gh = ghApi, warn = console.error) {
   const base = `repos/${repo}/actions`, seen = new Set(), runs = [];
+  const cargo = new Map();
   let missing = 0;
   const ids = parseBounded(gh(`${base}/workflows/${wf}/runs?status=completed&per_page=${Math.min(100, count)}`)).workflow_runs.slice(0, Math.min(100, count));
   for (const run of ids) {
@@ -327,11 +343,12 @@ export function workflowRuns(repo, wf, count, steps, tests, gh = ghApi, warn = c
         for (const result of fromJobs([{ ...job, steps: failures }], steps)) runs.push(result);
         continue;
       }
-      const { results, gaps } = jobResults(job, steps, tests, gh, repo);
+      const { results, gaps } = jobResults(job, steps, tests, gh, repo, cargo);
       missing += gaps;
       for (const result of fromJobs([job], steps, results)) runs.push(result);
     }
   }
+  reportCargo(cargo, steps, tests, warn);
   if (missing) warn(`Incomplete test record: ${missing} test step(s) had no readable, consistent job log. Check Actions log access and retention.`);
   return runs;
 }
