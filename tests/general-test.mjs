@@ -15,6 +15,7 @@ import { mended } from "../scripts/mend.mjs";
 import { ruleOf } from "../scripts/printer.mjs";
 import { root, scratch, scratchDir } from "../scripts/scratch-core.mjs";
 import { foregroundMaintenance } from "../scripts/scratch-git.mjs";
+import { processFailure } from "./scratch-core-test.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${String(detail).slice(0, 600).replace(/\n/g, "\n     ")}`}`); } };
@@ -27,6 +28,21 @@ const config = { paths: ["floor", "tasks"], exempt: [], words: [
   { pattern: "\\bgames?\\b", say: "the project" },
   { pattern: "\\b(he|him|his|himself|she|her|hers|herself)\\b", say: "the owner", added: ["archive", "reports"] }],
   phrases: { paths: ["floor", "tasks", "AGENTS.md"], list: [{ pattern: "\\bshould consider\\b", say: "name who does what" }] } };
+
+// Each case checks its own exit and output. A failed process supplies neither (#3460).
+const output = r => `${r.stdout}${r.stderr}`;
+function wordsResult(result) {
+  if (result.error || result.signal) {
+    return { status: null, out: `scripts/general.mjs: ${processFailure(result, null, output)}` };
+  }
+  return { status: result.status, out: output(result) };
+}
+for (const status of [0, 1]) {
+  const denied = wordsResult({ status, error: { code: "EPERM" }, stdout: "", stderr: "" });
+  ok(denied.status === null && denied.out === "scripts/general.mjs: process error EPERM", `a process error invalidates exit ${status}`);
+  const stopped = wordsResult({ status, signal: "SIGTERM", stdout: "partial", stderr: "output" });
+  ok(stopped.status === null && stopped.out === "scripts/general.mjs: terminated by signal", `a signal invalidates exit ${status} and partial output`);
+}
 
 let n = 0;
 // A repository whose first commit holds `start` and whose second adds `change`; the check's exit and words.
@@ -42,7 +58,7 @@ function words(start, change, base = true, json = config) {
   git(dir, "add", "-A");
   git(dir, "commit", "-q", "--allow-empty", "-m", "a change");
   const r = spawnSync(process.execPath, [script, "general.json", ...(base ? ["--base", "HEAD^1"] : [])], { cwd: dir, env, encoding: "utf8" });
-  return { status: r.status, out: `${r.stdout}${r.stderr}` };
+  return wordsResult(r);
 }
 const OLD = "1. **1 November** (a game). The owner said, and he meant it:\n\n   > Fine.\n";
 
