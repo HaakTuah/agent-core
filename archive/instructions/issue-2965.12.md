@@ -12,3 +12,4 @@ The index, and how an item is written: `archive/instructions.md`.
      Behind "One batch, then one release" in `AGENTS.md`, "Release decisions"
      and "A release is cut on the owner's word" in `core-changes/releases.md`.
      Changes: #1413.4, #2355, #2413, #2697.9.
+     Changed by: #3193.
