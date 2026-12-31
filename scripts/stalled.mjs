@@ -114,11 +114,12 @@ export const goesOn = ({ pulls, latest = null, now, hours = 24 }) =>
 // waiting, outside its `after`, on anything open or on a hold, not taken), where no work went on (goesOn) and no notice is open (`notices`,
 // the titles of the open issues that the orchestrator's account opened; one that opens NOTICE is its word to the owner
 // that it holds builders back). Only the candidate issues on that line, or null where the work goes on, a notice says
-// why it does not, or no line could be taken.
+// why it does not, or no line could be taken. Undefined means eligibility could not be determined.
 export const NOTICE = "Builders held back for usage";
 export function standingStill({ queue, closed, pulls, notices, now, latest = null, hours = 24 }) {
   if (notices.some(t => String(t).startsWith(NOTICE)) || goesOn({ pulls, latest, now, hours })) return null;
-  return read(String(queue ?? ""), closed).next?.issues ?? null;
+  const { next, unread } = read(String(queue ?? ""), closed);
+  return next?.issues ?? (unread ? undefined : null);
 }
 
 // How many merge commits at a branch's head openPulls steps back over to find a commit's message that is no merge's.

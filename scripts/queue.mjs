@@ -135,14 +135,17 @@ export function read(text, closed) {
   const lines = linesOf(text), done = l => !l.kept && l.issues.every(closed);
   const gone = lines.filter(done), open = lines.filter(l => !done(l)), stale = open.filter(l => l.kept && l.issues.every(closed));
   const conflicts = new Map();
+  let unread = false;
   const candidate = n => {
-    const why = closed.conflict?.(n);
-    if (why) conflicts.set(n, why);
-    return !why && closed(n) === false;
+    const conflict = closed.conflict?.(n);
+    if (!conflict) return closed(n) === false;
+    conflicts.set(n, conflict.why);
+    if (conflict.unread) unread = true;
+    return false;
   };
   const free = open.filter(l => !l.owner && l.waits.every(closed) && beyond(l.words) === "")
     .map(l => ({ ...l, issues: l.issues.filter(candidate) })).filter(l => l.issues.length);
-  return { open, gone, stale, free, next: free[0] ?? null, conflicts };
+  return { open, gone, stale, free, next: free[0] ?? null, conflicts, unread };
 }
 
 // The text with each line all of whose issues have closed taken out, and nothing else changed.
@@ -156,15 +159,21 @@ function without(text, gone) {
 
 // Shared with the pull request inventory in stalled.mjs.
 export const labelName = name => typeof name === "string" && /^[^\u0000-\u001f\u007f-\u009f]{1,50}$/u.test(name) && name === name.trim();
-// Labels are optional. A waiting state or the lease label, even alongside queued, calls for a source check.
-function issueConflict({ labels = [], pull_request }) {
-  if (pull_request) return "pull request";
-  if (!Array.isArray(labels)) return "labels unread";
+// An absent marker is an issue. A malformed marker leaves its kind unknown. Check the same
+// repository and number as queue-recovery.mjs, without following the URL.
+function issueConflict(repo, { number, labels = [], pull_request }) {
+  if (pull_request !== undefined) {
+    const url = pull_request?.url, expected = `https://api.github.com/repos/${repo}/pulls/${number}`;
+    return typeof url === "string" && url.length === expected.length && url.toLowerCase() === expected.toLowerCase()
+      ? { why: "pull request" } : { why: "issue type unread", unread: true };
+  }
+  // Labels are optional. Waiting states and leases count even alongside queued.
+  if (!Array.isArray(labels)) return { why: "labels unread", unread: true };
   for (const label of labels) {
     const name = typeof label === "string" ? label : label?.name;
-    if (!labelName(name)) return "labels unread";
+    if (!labelName(name)) return { why: "labels unread", unread: true };
     const state = name.toLowerCase();
-    if (state !== "queued" && STATES.includes(state)) return state;
+    if (state !== "queued" && STATES.includes(state)) return { why: state };
   }
   return null;
 }
@@ -184,7 +193,7 @@ export function statesOf(repo, gh = route => {
     for (const row of rows) {
       if (row === null || typeof row !== "object" || !Number.isSafeInteger(row.number) || row.number < 1 || row.state !== "open") throw new Error("GitHub's list of open issues holds a row that is no open issue with its number");
       // A repeated entry as pages move cannot erase a conflict.
-      open.set(row.number, open.get(row.number) ?? issueConflict(row));
+      open.set(row.number, open.get(row.number) ?? issueConflict(repo, row));
     }
     if (rows.length < 100) break;
     if (page >= 100) throw new Error("GitHub's list of open issues runs past 100 pages");

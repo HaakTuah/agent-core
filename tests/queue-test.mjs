@@ -133,6 +133,14 @@ ok(throws(() => { throw new Error("no network"); }), "where GitHub cannot answer
   const moved = statesOf("o/r", route => route.endsWith("page=1") ? initial : page([open(1), { ...open(2), pull_request: {} }, open(3)]));
   ok(read(plan, moved).next.issues.join() === "3" && !moved(1) && !moved(2),
     "a repeated entry cannot clear a hold and a pull request stays open without becoming an issue to build");
+  const waits = "- #1\n- #2 waits on #1\n- #3 waits on after #1\n";
+  for (const marker of [false, null, 0, "", true, [], {}, { url: 1 }, { url: "https://api.github.com/repos/o/r/pulls/2" }]) {
+    const closed = statesOf("o/r", () => page([{ ...open(1), pull_request: marker }, open(2), open(3)]));
+    const result = command(undefined, { read: () => waits, closed: () => closed });
+    ok(result.status === 0 && result.out.includes("#1 (issue type unread)") &&
+      result.out.endsWith("free to start, 1: #3 (merges after #1)") && cleared(waits, closed) === waits,
+      "an unreadable pull request marker stays open for waits without being offered as an issue", result.out);
+  }
   const paused = command(undefined, { read: () => plan, closed: () => statesOf("o/r", route => {
     if (route.endsWith("page=1")) return initial;
     throw new Error("interrupted");

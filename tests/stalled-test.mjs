@@ -95,6 +95,14 @@ ok(JSON.stringify(standingStill({ queue: "| #13 | builder | #11 |\n", closed, pu
   const task = { ...open(16), labels: [{ name: "by:orchestrator" }, { name: "queued" }] };
   ok(find("- #13\n- #16", [lease, task])?.includes("(#16, the first"),
     "the look skips the lease without hiding work filed by its holder");
+  for (const uncertain of [{ labels: [{}] }, { pull_request: false }, { pull_request: [] }]) {
+    const rows = [{ ...open(13), ...uncertain }, { number: 16, state: "open" }];
+    ok(find("- #13\n- #16", rows)?.includes("(#16, the first") &&
+      find("- #13 and #16", rows)?.includes("(#16, the first"),
+      "an unreadable issue cannot hide a later or shared candidate without labels");
+    ok(find("|#13|the owner||\n- #16 waits on #13", rows) === null,
+      "an unreadable issue reserved for the owner cannot release a code wait or obscure a known decision");
+  }
 }
 
 ok(standingStill({ queue, closed, pulls: [old], notices: [], now, latest: "2026-11-13T12:00:00Z" }) === null && goesOn({ pulls: [], latest: "2026-11-13T12:00:00Z", now }) && !goesOn({ pulls: [fork], latest: "2026-11-12T08:00:00Z", now }) && !goesOn({ pulls: [{ own: true, at: "not a time" }], now }), "a commit on the default branch in the last day is work going on; a fork's push, an older commit and a time that is no time are not");

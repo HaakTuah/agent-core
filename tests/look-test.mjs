@@ -5,11 +5,16 @@
 //   node tests/look-test.mjs
 import { BOT, checksOf, noticesOf, stillFinding, DUE, dueNow, idleBody, inboxFile, LABELS, lastRun, mine, OWNERS, plan, relabelled, reopening, slug, staleFinding, lateFinding, LATE_PAGES, LATE_PULLS, text, TITLES, updating, FAILED, redBody } from "../scripts/look.mjs";
 import * as facade from "../scripts/look.mjs";
+import { keepIssues, toFolder } from "../scripts/look-keep.mjs";
+import { FOLDER } from "../scripts/inbox.mjs";
+import { scratchDir, removeScratch } from "../scripts/scratch-core.mjs";
 import { cutsOf } from "../scripts/look-checks.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { parse } from "../scripts/choices-records.mjs";
 import { signKey, tripped, trippedBody } from "../scripts/choices-look.mjs";
 import os from "node:os";
+import fs from "node:fs";
+import path from "node:path";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -243,7 +248,7 @@ ok(stale(0, "Packages the project holds that have gone stale\n\n- a\n").what ===
       calls.push(route);
       if (route.startsWith("repos/o/r/commits")) return `${o.latest ?? day}\n`;
       if (route.startsWith("search/issues")) return JSON.stringify(o.notices ?? []);
-      if (route.startsWith("repos/o/r/issues?state=open")) return JSON.stringify(/page=1&|page=1$/.test(route) ? [{ number: 5, state: "open" }] : []);
+      if (route.startsWith("repos/o/r/issues?state=open")) return JSON.stringify(/page=1&|page=1$/.test(route) ? o.rows ?? [{ number: 5, state: "open" }] : []);
       throw new Error(`unexpected ${route}`);
     };
     stillFinding({ repo: "o/r", manifest: o.manifest ?? null, owner: "Owner", pulls: o.pulls ?? [{ own: true, at: day }], now, gh: o.gh ?? gh, read: () => o.queue ?? queue }, (title, what, unread = null) => found.push({ title, what, unread }));
@@ -251,6 +256,38 @@ ok(stale(0, "Packages the project holds that have gone stale\n\n- a\n").what ===
   };
   const w = still();
   ok(w.title === TITLES.still && /#5, the first that waits on nothing open/.test(w.what) && w.unread === null, "work that stands still with a line free opens the issue", JSON.stringify(w));
+  // #3393: a failed eligibility read alone cannot retire an existing notice, in either store.
+  const issue = { number: 5, state: "open" }, unread = { ...issue, labels: null };
+  const unknown = still({ rows: [unread] }), malformed = still({ rows: [{ ...issue, pull_request: false }] });
+  const held = still({ rows: [{ ...issue, labels: ["later"] }] });
+  const pull = still({ rows: [{ ...issue, pull_request: { url: "https://api.github.com/repos/O/R/pulls/5" } }] });
+  const ctx = { repo: "o/r", carrier: "test", at: day, toInbox: true, say: () => {} };
+  const changes = finding => {
+    const writes = [];
+    keepIssues(ctx, new Map([[TITLES.still, open]]), { number: 9 }, [finding], {}, (method, route, body) => {
+      if (route !== "repos/o/r/issues/9") writes.push({ method, route, body });
+    });
+    return writes;
+  };
+  ok([unknown, malformed].every(f => f.title === TITLES.still && f.what === null && f.unread && f.calls.length === 3 && !changes(f).length),
+    "unknown labels or issue type leave the open inactivity notice untouched");
+  ok([held, pull].every(f => !f.unread && changes(f).some(w => w.method === "PATCH" && w.route === "repos/o/r/issues/1" &&
+    w.body.state === "closed" && w.body.state_reason === "completed")), "a known hold or a pull request alone clears the inactivity notice");
+  const active = still({ rows: [unread], latest: fresh });
+  const paused = still({ rows: [unread], notices: [{ title: "Builders held back for usage", login: "Owner" }] });
+  ok(active.calls.length === 1 && paused.calls.length === 2 && [active, paused].every(f => f.what === null && !f.unread),
+    "recent activity and a usage notice settle the question without reading issue types or labels");
+  const original = process.cwd(), dir = scratchDir("still-");
+  try {
+    process.chdir(dir);
+    const file = path.join(FOLDER, slug(TITLES.still));
+    fs.mkdirSync(FOLDER);
+    fs.writeFileSync(file, "prior notice");
+    for (const f of [unknown, malformed]) toFolder(ctx, { why: "offline" }, [f], {});
+    ok(fs.existsSync(file) && fs.readFileSync(file, "utf8") === "prior notice", "unread eligibility preserves the inbox notice");
+    toFolder(ctx, { why: "offline" }, [held], {});
+    ok(!fs.existsSync(file), "a known hold alone retires the inbox notice");
+  } finally { process.chdir(original); removeScratch(dir); }
   const pushed = still({ pulls: [{ own: true, at: fresh }] });
   ok(pushed.what === null && pushed.calls.length === 0, "a push of the repository's own in the last day: nothing reported, nothing more read", JSON.stringify(pushed));
   const merged = still({ latest: fresh });
