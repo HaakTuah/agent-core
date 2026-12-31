@@ -14,10 +14,8 @@ Each issue in a row gets its own PR.
 |---|---|---|
 |#3324|rule builder, pair||
 |#3193|rule builder, pair for publication safeguards||
-|#2965|rule builder, pair, reversible trial now, owner reviews the working implementation||
+|#2965|rule builder, pair, reversible trial now, independent assessment||
 |#3315|rule builder, pair||
-|#3379|rule builder, pair||
-|#3380|rule builder, pair||
 
 ### Rust and Cargo
 

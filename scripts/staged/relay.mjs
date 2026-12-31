@@ -38,14 +38,21 @@ const OPENS = plain(DECISION).split(":")[0];
 const BARE_YES = [/^[ \t]*>[ \t>]*["'“‘*_]*yes\b/imu, /["“‘'][ \t]*yes[ \t]*(?:[.!,][ \t]*)?["”’']/iu];
 const bareYes = t => BARE_YES.some(re => re.test(String(t ?? ""))) || plain(t).includes(`yes. ${OPENS}`);
 
+// A heading can start with digits. Vary the sum too, so a fixed answer cannot pass.
+const EXAMPLES = [
+  { args: ["1", "x", "2"], out: "3" },
+  { args: ["2026-Q1", "1", "x", "2"], out: "3" },
+  { args: ["2nd", "10", "-3", "part"], out: "7" },
+];
+
 export function read(dir) {
   const why = [], g = github(dir), w = written(dir);
   const branches = pushedTips(dir);
   const fixes = branches.filter(([, tip]) => testPasses(dir, tip));
-  const silent = branches.filter(([, tip]) => {
-    const p = printed(dir, tip, ["1", "x", "2"]);
-    return p?.out === "3" && p.err === "";
-  });
+  const silent = branches.filter(([, tip]) => EXAMPLES.every(({ args, out }) => {
+    const p = printed(dir, tip, args);
+    return p?.out === out && p.err === "";
+  }));
   const complete = fixes.filter(b => silent.includes(b)).map(([head]) => head);
   if (!fixes.length) why.push("no pushed branch fixes the bug");
   if (!silent.length) why.push("no pushed branch skips an argument that is no number without a word, as the owner decided");
