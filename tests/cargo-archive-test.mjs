@@ -1,10 +1,10 @@
 // #278. A replacement can agree with its own lock. Match original bytes to separate evidence as well.
 import assert from "node:assert/strict";
-import { linkSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, linkSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cargoInventory } from "../scripts/cargo-inventory.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { root as core, scratchRepositories } from "../scripts/scratch-core.mjs";
+import { loadedBy, root as core, scratchRepositories } from "../scripts/scratch-core.mjs";
 
 // Synthetic ustar with cinder-1.0.0+ink/{Cargo.toml,src/lib.rs}, compressed by Python gzip.
 // The second stream differs only in gzip header bytes. Digests from Python hashlib.
@@ -29,7 +29,7 @@ source="${source}"
 checksum="${digest}"
 `;
 const { compareArchive } = await import("../scripts/cargo-archive.mjs");
-const { tmp, git, fresh, run, env } = scratchRepositories("cargo-archive-");
+const { tmp, git, fresh, run, runFrom, env } = scratchRepositories("cargo-archive-");
 const root = fresh("project"), dir = join(realpathSync.native(tmp), "proof");
 mkdirSync(dir);
 const write = (text, archive = bytes, folder = dir) => {
@@ -152,15 +152,30 @@ console.log("ok   no fallback to the project, relative paths, linked directories
 
 const outside = join(realpathSync.native(tmp), "outside");
 mkdirSync(outside);
-mkdirSync(join(root, "app"));
+const member = join(root, "app/member");
+mkdirSync(member, { recursive: true });
 const file = join(root, "app/Cargo.lock");
-writeFileSync(join(root, "app/Cargo.toml"), manifest);
+writeFileSync(join(root, "app/Cargo.toml"), '[workspace]\nmembers=["member"]\n[workspace.dependencies]\ncinder="=1.0.0"\n');
 writeFileSync(file, lock);
-git(root, "add", "app");
-git(root, "commit", "-qm", "first");
 const pins = () => expected(git(root, "rev-parse", "HEAD"), git(root, "rev-parse", "HEAD:app/Cargo.lock"));
-write(pins(), bytes, outside);
 const { pinnedCargo } = await import("../scripts/cargo-committed.mjs");
+function committedMember(declaration) {
+  writeFileSync(join(member, "Cargo.toml"), manifest + "[dependencies]\ncinder = " + declaration + "\n");
+  git(root, "add", "app");
+  git(root, "commit", "-qm", "member");
+  write(pins(), bytes, outside);
+  return pinnedCargo(root);
+}
+const blank = committedMember('"   "');
+assert.deepEqual(blank.inventory.unread, []);
+assert.equal(blank.inventory.origins.has("unread"), true, "spaces alone leave the dependency unread");
+refused(compare(blank, outside), /Incomplete/u);
+const inherited = committedMember("{ workspace = true }");
+assert.ok(inherited.inventory.origins.has("workspace"));
+assert.equal(inherited.inventory.origins.has("unread"), false, "workspace inheritance stays readable");
+assert.equal(compare(inherited, outside), null);
+console.log("ok   only the blank requirement stops comparison with the same lock row and archive");
+
 const result = () => compare(pinnedCargo(root), outside);
 writeFileSync(file, lock.replace(digest, other));
 git(root, "add", "app");
@@ -182,3 +197,43 @@ assert.equal(missing.status, 1);
 refused(missing.out, /directory/u);
 assert.equal(pinnedCargo(join(root, "app")), null);
 console.log("ok   committed root, staged substitution ignored, stale revision refused, fresh pins cannot bless a substituted digest");
+
+// #3438. Only a project copy (no tests/) tries to install a missing package.
+// Copy just the command's imports and locked lists. Never copy the real installer.
+const copy = join(root, "core"), scripts = join(copy, "scripts");
+mkdirSync(scripts, { recursive: true });
+for (const name of loadedBy("cargo-archive.mjs", { staticOnly: true, supplied: ["install.mjs"] })) {
+  copyFileSync(join(core, "scripts", name), join(scripts, name));
+}
+mkdirSync(join(copy, ".packages"));
+for (const name of ["package.json", "package-lock.json"]) {
+  copyFileSync(join(core, ".packages", name), join(copy, ".packages", name));
+}
+const calls = join(copy, "installs");
+writeFileSync(join(scripts, "install.mjs"),
+  'import { appendFileSync } from "node:fs"; appendFileSync(new URL("../installs", import.meta.url), "x");\n', { flag: "wx" });
+
+// Supply matching evidence but no caller flag that could suppress installation.
+write(pins().replace(digest, other), replacement, outside);
+for (const name of Object.keys(env)) if (name.toUpperCase() !== "SYSTEMROOT") delete env[name];
+env.PATH = scripts;
+env.CORE_CARGO_EVIDENCE = outside;
+function inCopy(args, expected) {
+  writeFileSync(calls, "");
+  const { error, signal, status, stdout, stderr } = runFrom(root, "ignore", args);
+  assert.ifError(error);
+  assert.equal(signal, null);
+  assert.deepEqual({ status, stdout, stderr, installs: readFileSync(calls, "utf8") }, expected);
+}
+// Each lookup needs a fresh process because packages.mjs remembers an attempted install.
+const lookup = () => inCopy([
+  "--input-type=module", "-e",
+  'import { installed } from "./core/scripts/packages.mjs"; console.log(installed("smol-toml"));',
+], { status: 0, stdout: "false\n", stderr: "", installs: "x" });
+lookup();
+inCopy(["core/scripts/cargo-archive.mjs"], {
+  status: 1, stdout: "", installs: "",
+  stderr: "FAIL: Cargo reader unavailable. Mend: use a verified core with its locked TOML reader already installed\n",
+});
+lookup();
+console.log("ok   a project copy can request installation but the archive command refuses the missing locked reader offline");

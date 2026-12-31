@@ -502,6 +502,10 @@ ok(!at(30, 12, "b".repeat(40)).due && /its trial has run/.test(at(30, 12, "b".re
 const renewal = dueness({ release, lines, trialed: null, renew: { tried: "b".repeat(40), files: Array.from({ length: 12 }, (_, i) => `scripts/s${i}.mjs`) } }, new Set(), "2026-11-11T00:00:00Z");
 ok(renewal.due && /^Due \(a renewed trial, on main's newest commit\): the trial's record names bbbbbbb, whose workflows are not main's[\s\S]*scripts\/s9\.mjs and 2 more\)/.test(renewal.said) && !/s10/.test(renewal.said),
   "a renewed trial is due whatever the count where GitHub lets the cut tag none on the commit tried and what ships changed since (#2413)", renewal.said);
+ok(renewal.said.includes("If authorised, prepare the record locally on core fixtures only.")
+  && /hold record submission, merge and publication.*#3193.*activation and qualification/i.test(renewal.said)
+  && !renewal.said.includes("starts the cut again"),
+  "the standalone renewal notice keeps both holds when workflows and payload changed", renewal.said);
 ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12-30T00:00:00Z").due, "an issue closed that no line of the queue named is no line merged");
 
 // ---- a fault of the commit tried's own (#2376, point 2) ----
@@ -654,6 +658,8 @@ ok(!dueness({ release, lines: [20], trialed: null }, new Set([21, 22]), "2026-12
   const faulted = dueness(withFault({ release, lines, trialed: T, tip: H, since }, R, askOf({ tried: runs("failure") })), new Set(), "2026-11-20T00:00:00Z");
   ok(faulted.due && /^Due \(a renewed trial, on main's newest commit\): the trial's record names bbbbbbb, which has a fault of its own that main's newest commit is clear of \(tests: failure\)/.test(faulted.said),
     "a trial that has run on a commit with a fault of its own makes a renewed trial due, whatever the count", faulted.said);
+  ok(/Even if a retry passes, replace any superseded fixture record locally only when authorised and respect all release holds/.test(faulted.said),
+    "a later successful retry cannot turn a local replacement into submission authority", faulted.said);
   ok(!dueness(withFault({ release, lines, trialed: T, tip: H, since }, R, askOf()), new Set(), "2026-11-20T00:00:00Z").due, "and one with none makes none due, its cut waited for");
 }
 
@@ -825,8 +831,16 @@ const ctx = { manifest: null, at: "2026-11-20T00:00:00Z", repo: "example-owner/e
 const read = () => ({ release, lines, trialed: null });
 const all = () => ({ counted: new Set(lines), unread: [], other: [] });
 const issue = dueIssue(ctx, read, all);
-ok(/Release 12.*explicit final acceptance/.test(issue.body) && !/cuts its release by itself/.test(at(30, 12, "b".repeat(40)).said),
+ok(/Release 12.*do not submit or merge the trial record or publish/.test(issue.body)
+  && /independent verification and activation.*independent acceptance.*separate concurrence.*all ordinary gates/.test(issue.body)
+  && !issue.body.includes("explicit final acceptance") && !/cuts its release by itself/.test(at(30, 12, "b".repeat(40)).said),
   "a due trial and a completed record grant no publication authority for release 12");
+const action = issue.body.split(RECORD_HOLD)[1]?.trim() ?? "";
+const qualified = /Only after activation and qualification[ ,]+submit the record alone in its own (?:pull request|PR)\b/i;
+ok(/^The orchestrator assigns a builder at the strongest tier .*trial-brief\.mjs.*release\.mjs --trial/.test(action)
+  && action.search(qualified) > action.indexOf("release.mjs --trial")
+  && !/\b(?:submit|PR|pull request|publish)\b/i.test(action.replace(qualified, "")),
+  "after the hold the orchestrator assigns the strongest tier and the only record PR instruction requires activation and qualification", action);
 ok(DUE.includes(dueIssue), "the scheduled look reads it");
 ok(issue.title === TITLE && issue.owner === false && /trial-brief\.mjs/.test(issue.body) && /release\.mjs --trial/.test(issue.body) && /next batch/.test(issue.body), "while one is due, the look keeps a queued issue that says how the trial is run and recorded", issue.body);
 ok(dueIssue(ctx, read, () => ({ counted: new Set(), unread: [], other: [] })).body === null, "once none is due, the look closes it");

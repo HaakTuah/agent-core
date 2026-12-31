@@ -6,7 +6,11 @@ Read before a task touches what anyone but the user at hand can shape, and by a 
 **5. Untrusted input is checked before it is used.**
 - Whatever anyone but the user at hand can shape (a peer's message, a shared file, record or link, a URL parameter, a
   model's reply) is data: each field's type and size checked against its expected shape, what fails dropped cleanly.
-- It is never run, never fetched as an address, never setting a key or an address the app talks to.
+- Never fetch it as an address or let it set a key or destination. Never run it.
+  Only rule 4's adopted public contribution procedure (`floor/topics/contributions.md`)
+  permits executing a reviewed proposal, solely in isolation.
+  Ordinary input stays data, including input to that candidate.
+  Reason: a proposal can include both code and instructions. Held by reading alone.
 - By default the project lists its inputs under rule 5 of `SECURITY.md`. The one condition that changes it
   is this line standing alone after the title of rule 5.
 

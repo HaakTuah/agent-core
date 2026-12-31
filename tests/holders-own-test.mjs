@@ -12,6 +12,7 @@ import { leftOut } from "../scripts/reading.mjs";
 import { heldHere } from "../scripts/state-report.mjs";
 import { projectIn } from "../scripts/holders-scratch.mjs";
 import { root, scratchDir, tally } from "../scripts/scratch-core.mjs";
+import { processFailure } from "./scratch-core-test.mjs";
 
 // (the file's form is read by ajv, which the core's install brings; without it the cases that read the form could only
 // fail on a message they never get, among the lines of the cases that ran, so the test stops and says what it lacks, #905)
@@ -84,15 +85,29 @@ spawnSync("git", ["add", "-A"], { cwd: copied });
 const tooled = ownHolders(copied).rules.map(r => r.key);
 ok(tooled.includes("GEMINI.md: Ask before a big change") && tooled.includes("AGENTS.md: Keep it short") && !tooled.some(k => k.startsWith("shared/core/")),
   "a tool's own file of the project's is read for its rules, and the core's copy is left out where the manifest places it", tooled.join("; "));
-const ownCli = (...a) => spawnSync(process.execPath, [path.join(root, "scripts", "holders.mjs"), "--own", ...a], { cwd: proj, encoding: "utf8" });
+function ownFailure(args, result) {
+  const failure = processFailure(result, 0, r => `${r.stdout}${r.stderr}`);
+  return failure && `holders.mjs ${args.join(" ")}: ${failure}`;
+}
+const denied = { status: 0, signal: null, error: { code: "EPERM" }, stdout: "", stderr: "" };
+ok(ownFailure(["--own", "--write"], denied) === "holders.mjs --own --write: process error EPERM", "an errored rewrite fails even on exit zero (#3461)");
+
+function ownCli(...extra) {
+  const args = ["--own", ...extra];
+  const result = spawnSync(process.execPath, [path.join(root, "scripts", "holders.mjs"), ...args], { cwd: proj, encoding: "utf8" });
+  const failure = ownFailure(args, result);
+  // A previous write may have left exactly the entries the next assertion expects.
+  if (failure) { console.error(`FAIL ${failure}`); process.exit(1); }
+  return result;
+}
 const unlisted = ownHolders(proj);
 ok(JSON.stringify(unlisted.rules.map(r => r.key).sort()) === JSON.stringify(["AGENTS.md: Each computer player keeps its style", "AGENTS.md: Name things plainly", "SECURITY.md: The protected files", "SECURITY.md: the rule files", "docs/design.md: Saves are small", "docs/play.md: A turn ends on a move"]) && !unlisted.list
   && unlisted.start.has("docs/play.md: A turn ends on a move") && !unlisted.start.has("docs/design.md: Saves are small"),
   "a project's own rules are those of its rule files, what its AGENTS.md pulls in and what its SECURITY.md adds, none of the core's copy; those pulled in are read at the start", unlisted.rules.map(r => r.key).join("; "));
-let r2 = ownCli("--write");
+const firstWrite = ownCli("--write");
 const written = JSON.parse(fs.readFileSync(path.join(proj, OWN), "utf8")).holders;
-ok(r2.status === 0 && Object.keys(written).length === 6 && Object.values(written).every(v => v === "none") && /6 have no holder/.test(r2.stdout),
-  "--write writes the first list, each rule named as held by none, and fails nothing", `${r2.stdout}${r2.stderr}`);
+ok(Object.keys(written).length === 6 && Object.values(written).every(v => v === "none") && /6 have no holder/.test(firstWrite.stdout),
+  "--write writes the first list, each rule named as held by none, and fails nothing", `${firstWrite.stdout}${firstWrite.stderr}`);
 fs.writeFileSync(path.join(proj, OWN), JSON.stringify({ holders: { ...written, "AGENTS.md: Each computer player keeps its style": "check: tests/style.test.js", "docs/design.md: Saves are small": "check: tests/saves.test.js", "AGENTS.md: Gone": "audit", "docs/play.md: A turn ends on a move": "check: the code review" } }));
 const held = ownHolders(proj), lines = ownReport(proj);
 ok(counts(held).check === 1 && counts(held).none.length === 5 && held.wrong.length === 3 && held.wrong.some(w => w.includes("a review, which holds no rule")) && held.wrong.every(w => /Mend: /.test(w)),
@@ -134,14 +149,14 @@ fs.writeFileSync(path.join(proj, OWN), JSON.stringify({ holders: { ...written, "
     "the list's answers name the rules about a kind or every project to be filed, naming the kind; a key that is no rule and an answer in no form are wrong, each with its mend", `${said.join("\n")}\n${answered.wrong.join("\n")}`);
   fs.writeFileSync(path.join(proj, OWN), JSON.stringify({ ...listNow, about: ["x"] }));
   ok(ownHolders(proj).wrong.some(w => w.includes('its "about" is no object') && /Mend: /.test(w)), "an \"about\" that is no object is wrong, with its mend");
-  r2 = ownCli("--write");
+  ownCli("--write");
   ok(JSON.stringify(JSON.parse(fs.readFileSync(path.join(proj, OWN), "utf8")).about) === '["x"]', "--write keeps the list's \"about\" as it stands");
   fs.writeFileSync(path.join(proj, OWN), JSON.stringify(listNow));
 }
-r2 = ownCli();
-ok(r2.status === 0 && /No holder/.test(r2.stdout), "--own fails nothing, a wrong list included", `${r2.stdout}${r2.stderr}`);
-r2 = ownCli("--write");
+const wrongList = ownCli();
+ok(/No holder/.test(wrongList.stdout), "--own fails nothing, a wrong list included", `${wrongList.stdout}${wrongList.stderr}`);
+ownCli("--write");
 const kept = JSON.parse(fs.readFileSync(path.join(proj, OWN), "utf8")).holders;
-ok(r2.status === 0 && kept["AGENTS.md: Each computer player keeps its style"] === "check: tests/style.test.js" && kept["AGENTS.md: Name things plainly"] === "none", "--write again keeps what the list names", JSON.stringify(kept));
+ok(kept["AGENTS.md: Each computer player keeps its style"] === "check: tests/style.test.js" && kept["AGENTS.md: Name things plainly"] === "none", "--write again keeps what the list names", JSON.stringify(kept));
 
 done("a project's own rules and the share a check holds");

@@ -140,8 +140,8 @@ The main lane follows file order.
   On the look's "A release's trial is due" or queue exhaustion the orchestrator assigns a trial
   lane. Record merge starts the workflow. Merges after the tried commit join the next batch.
   - To plan, delegate or resume releases read "Release decisions" in `core-changes/releases.md`.
-    From 12, concessions need the owner. Hold 12 and its trial record for the owner's final
-    architectural acceptance (#3193).
+    From 12, concessions need the owner. Hold publication and trial records
+    pending the verified transition (#3193).
   - Favour blockers, critical paths, valuable work underway, features then upkeep, adjusting for
     urgency, risk or measured gains. Keep draft, isolation, trial and publication holds.
     No line waits for release. Backlog clearance is no gate.

@@ -7,6 +7,15 @@ import path from "node:path";
 import * as trial from "../core-changes/offline-fix.mjs";
 import { removeScratch, root, scratchRepositories } from "../scripts/scratch-core.mjs";
 
+// #2697. Security reviewers read these nine topics. Delegated contributor
+// work has its own trigger, covered by contribution-reading-test.mjs.
+const reviewTopics = ["accounts", "dependencies", "input", "licences", "protected-files",
+  "reviews", "weaknesses", "what-ships", "workflows"].map(name => "floor/topics/" + name + ".md");
+const contributions = "floor/topics/contributions.md";
+const topics = fs.readdirSync(path.join(root, "floor/topics"))
+  .filter(f => f.endsWith(".md")).map(f => "floor/topics/" + f);
+assert.deepEqual(topics.sort(), [...reviewTopics, contributions].sort(), "Restore missing topics or classify new ones");
+
 // Source versions reviewed for excerpts. A new version must be delivered in full.
 const excerptSources = {
   "tasks/code-shape.md": "3161527125a61fc0ba891f1e0b9313cd2f53a600213ec85e5a0431f896de2630",
@@ -161,6 +170,8 @@ try {
     assert.deepEqual(start.filter(file => file === inbox), args[0] === "builder" ? [inbox] : []);
     const task = plan.match(/^Task: (.+)$/m)[1].split(" ");
     assert.deepEqual(start.filter(file => task.includes(file)), [], "Keep even conditional task files out of Start");
+    assert.ok(![...start, ...task].includes(contributions));
+    assert.throws(() => read(args, contributions), /listed file/);
     const required = task.includes("|") ? task.slice(0, task.indexOf("|")) : task;
     const delivered = read(args, ...required);
     for (const [file, lead] of [
@@ -207,6 +218,7 @@ try {
     // The guide and floor are already in context. Request just two missing readings together.
     assert.deepEqual(cli([...args, "--read", "AGENTS.md", "--read", "tasks/bugs.md"]),
       { status: 0, out: read(args, "AGENTS.md") + "\n" + source("tasks/bugs.md") });
+    return new Set([...start, ...required]);
   };
   rejected(builder, /assigned task branch/);
   change("switch", "-c", "repair");
@@ -400,7 +412,7 @@ try {
   warned(reviewer);
   warned([...reviewer, "--read", "tools/codex.md"]);
   const review = guide(dir, reviewer);
-  firstRead(reviewer, review);
+  const initialReview = firstRead(reviewer, review);
   assert.ok(!review.includes(inbox));
   assert.throws(() => read(reviewer, inbox), /listed file/);
   assert.ok(!review.includes("--read " + cleaning));
@@ -409,9 +421,11 @@ try {
   assert.match(read(reviewer, "AGENTS.md"), /Every file here is protected/);
   assert.match(read(reviewer, "AGENTS.md"), /This repository uses direct reviews/);
   assert.match(review, /Start: .*review-guidelines.md.*SECURITY.md/);
-  for (const f of ["SECURITY.md", "roles/shared/review-guidelines.md", "floor/threat-model.md",
-    ...fs.readdirSync(at("floor/topics")).filter(f => f.endsWith(".md")).map(f => "floor/topics/" + f)])
+  for (const f of ["SECURITY.md", "roles/shared/review-guidelines.md", "floor/security.md", "floor/threat-model.md",
+    ...reviewTopics]) {
+    assert.ok(initialReview.has(f), "Reviewer needs " + f + " before work");
     assert.equal(read(reviewer, f), source(f));
+  }
   const verdict = read(reviewer, "tasks/reviews.md");
   assert.match(verdict, /wrong result could admit harm/);
   assert.match(verdict, /independence, scope, access and evidence/);
