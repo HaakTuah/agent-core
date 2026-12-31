@@ -70,7 +70,7 @@ assert.ok(![...actual.values()].some(f => f.includes("staged-")));
 const at = "2026-11-16T12:00:00Z", stamp = "2026-11-16T12:00:01.9523000Z ";
 const batch = { name: "Batch", started_at: at, completed_at: "2026-11-16T12:00:05Z", conclusion: "failure" };
 const solo = { ...batch, name: "Solo", conclusion: "success" };
-const job = { id: 42, head_sha: "revision", name: "linux", steps: [batch, solo] };
+const job = { id: 42, run_id: 1, run_attempt: 2, head_sha: "revision", name: "linux", steps: [batch, solo] };
 const group = `##[group]Run ${command}`;
 const start = "---- tests/a-test.mjs (the part rest)", pass = "---- tests/a-test.mjs passed in 0.1 s";
 const lines = [group, "##[endgroup]", start, "ok  child output", pass, "---- tests/b-test.mjs (the part third)",
@@ -115,7 +115,7 @@ assert.deepEqual(result.runs.map(r => [r.test, r.seconds, r.passed, r.key, r.at]
   ["tests/d-test.mjs", 5, true, "revision linux", at],
 ]);
 const again = log([group, lines[5], "---- tests/b-test.mjs passed in 1.1 s", "ran 1 test of the parts third: 1 passed, 0 failed, 0 not run whole"]);
-const retry = { ...job, id: 43, steps: [{ ...batch, conclusion: "success" }] };
+const retry = { ...job, id: 43, run_attempt: 3, steps: [{ ...batch, conclusion: "success" }] };
 const pair = audit([job, retry], route => route.includes("/42/") ? body : again);
 assert.equal(pair.asked.length, 2);
 const rows = record({ tests, runs: pair.runs, alone: null, named: new Set(), proof: new Set(), screens: new Set() });
@@ -180,7 +180,7 @@ const auto = { ...only, steps: [{ ...direct, name: "Run node tests/d-test.mjs" }
 assert.deepEqual(audit([auto], partial, bare), skipped);
 assert.deepEqual(audit([auto], log(header), bare).runs, [result.runs[3]]);
 assert.deepEqual(audit([auto], partial.replace("d-test", "a-test"), bare).runs, []);
-const broken = { ...only, id: 44, steps: [{ ...direct, conclusion: "failure" }] };
+const broken = { ...only, id: 44, run_attempt: 1, steps: [{ ...direct, conclusion: "failure" }] };
 const both = audit([broken, only], partial);
 assert.equal(both.asked.length, 1);
 const row = record({ tests, runs: both.runs, alone: null, named: new Set(), proof: new Set(), screens: new Set() }).at(-1);

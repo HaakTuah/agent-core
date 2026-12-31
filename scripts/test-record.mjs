@@ -10,8 +10,11 @@
 //       Reads only; gh, git, Node and the core's installed packages.
 import fs from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { timeOf } from "./moment.mjs";
-import { singleTest } from "./test-step.mjs";
+import { rustPath } from "./rust-source.mjs";
+import { noteCargo } from "./cargo-tests.mjs";
+import { stepTargets } from "./test-step.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { RUNNER, jobResults } from "./test-job-log.mjs";
 import { ghApi } from "./labels.mjs";
@@ -43,10 +46,15 @@ function remember(map, name, value) {
   map.set(name, map.has(name) && map.get(name) !== value ? null : value);
 }
 
+function atRoot(step, job, wf) {
+  const dir = step["working-directory"] ?? job.defaults?.run?.["working-directory"] ?? wf.defaults?.run?.["working-directory"] ?? ".";
+  return typeof step.run === "string" && !step.uses && [".", "./"].includes(dir) ? step.run.trim() : "";
+}
+
 // Only a step naming exactly one test gives that file its time. The core's runner has its own
 // results instead. GitHub gives a step's name, so leave out a name that could mean another step.
 export function stepsOf(workflowText, tests) {
-  const named = new Map(), commands = new Map();
+  const named = new Map(), commands = new Map(), cargo = new Map();
   const wf = parseYaml(workflowText);
   for (const job of Object.values(wf.jobs ?? {})) {
     if (!Array.isArray(job?.steps)) continue;
@@ -54,14 +62,15 @@ export function stepsOf(workflowText, tests) {
       if (!isObject(step)) continue;
       const name = step.name ?? (typeof step.run === "string" ? `Run ${step.run.split("\n", 1)[0].trim()}` : null);
       if (typeof name !== "string") continue;
-      const dir = step["working-directory"] ?? job.defaults?.run?.["working-directory"] ?? wf.defaults?.run?.["working-directory"] ?? ".";
-      const run = typeof step.run === "string" && !step.uses && [".", "./"].includes(dir) ? step.run.trim() : "";
-      const test = run === RUNNER ? RUNNER : singleTest(run, tests);
+      const run = atRoot(step, job, wf);
+      const { test, scope } = run === RUNNER ? { test: RUNNER } : stepTargets(run, tests);
+      if (scope) cargo.set(name, scope);
       remember(commands, name, run);
       remember(named, name, test);
     }
   }
-  return Object.assign(new Map([...named].filter(([, test]) => test)), { commands });
+  for (const name of cargo.keys()) if (!commands.get(name)) cargo.delete(name);
+  return Object.assign(new Map([...named].filter(([, test]) => test)), { commands, cargo });
 }
 
 // A skipped step counts as one non-run, except after a failure stopped the job. A skipped
@@ -80,18 +89,63 @@ function stepRuns(test, step, stopped, results) {
   return seconds >= 0 ? [{ test, conclusion, seconds }] : [];
 }
 
+const positive = n => Number.isSafeInteger(n) && n > 0;
+
+// A display name shared by two jobs in one attempt cannot identify either on a retry.
+// Repeated observations of the same job are harmless unless the identities disagree.
+function ambiguous(rows) {
+  const revisions = new Map(), slots = new Map(), ids = new Map(), unclear = new Set();
+  for (const { key, jobKey, jobId, attempt } of rows) {
+    if (!jobKey) continue;
+    if (!key || !positive(jobId) || !positive(attempt)) { unclear.add(jobKey); continue; }
+    const slot = `${attempt} ${jobKey}`;
+    remember(revisions, jobKey, key);
+    remember(slots, slot, jobId);
+    remember(ids, jobId, slot);
+  }
+  for (const { jobKey, jobId, attempt } of rows) {
+    if (jobKey && (revisions.get(jobKey) === null || slots.get(`${attempt} ${jobKey}`) === null || ids.get(jobId) === null)) unclear.add(jobKey);
+  }
+  return unclear;
+}
+
+function validAttempt(job, run) {
+  if (!positive(job.run_attempt)) return false;
+  if (!run) return true;
+  return job.run_id === run.id && (run.head_sha === undefined || job.head_sha === run.head_sha)
+    && (run.run_attempt === undefined || positive(run.run_attempt) && job.run_attempt <= run.run_attempt);
+}
+
+// Include namesakes with no usable steps. The run list's attempt is the latest,
+// never a substitute for the individual jobs' attempts in a filter=all reply.
+function jobsWithKeys(jobs, run) {
+  const rows = jobs.map(job => {
+    const named = typeof job?.name === "string" && job.name.trim();
+    const key = named && typeof job.head_sha === "string" && /^\S+$/u.test(job.head_sha) ? `${job.head_sha} ${job.name}` : null;
+    const runId = run?.id ?? job?.run_id;
+    const jobKey = named && positive(runId) ? `${runId} ${job.name}` : null;
+    const jobId = positive(job?.id) ? job.id : null;
+    const attempt = jobKey && validAttempt(job, run) ? job.run_attempt : null;
+    return { job, key, jobKey, jobId, attempt };
+  });
+  const unclear = ambiguous(rows);
+  for (const row of rows) if (unclear.has(row.jobKey)) row.attempt = null;
+  return rows;
+}
+
 export function fromJobs(jobs, steps, results = new Map()) {
+  return jobsWithKeys(jobs).flatMap(({ job, ...identity }) => jobRuns(job, identity, steps, results));
+}
+
+function jobRuns(job, identity, steps, results = new Map()) {
   const out = [];
-  for (const job of jobs) {
-    const key = `${job.head_sha} ${job.name}`;
-    let stopped = false;
-    for (const step of job.steps ?? []) {
-      const at = [step.started_at, job.started_at].find(t => timeOf(t) !== null) ?? null;
-      for (const { test, seconds, conclusion } of stepRuns(steps.get(step.name), step, stopped, results)) {
-        out.push({ test, key, at, seconds, passed: conclusion === "skipped" ? null : conclusion === "success", cases: CASES[conclusion] });
-      }
-      if (step.conclusion === "failure") stopped = true;
+  let stopped = false;
+  for (const step of job.steps ?? []) {
+    const at = [step.started_at, job.started_at].find(t => timeOf(t) !== null) ?? null;
+    for (const { test, seconds, conclusion } of stepRuns(steps.get(step.name), step, stopped, results)) {
+      out.push({ test, ...identity, at, seconds, passed: conclusion === "skipped" ? null : conclusion === "success", cases: CASES[conclusion] });
     }
+    if (step.conclusion === "failure") stopped = true;
   }
   return out;
 }
@@ -232,11 +286,17 @@ export function alone(report, tests) {
 // ---- the record ----
 
 export function record({ tests, runs, alone: caught, named, claims = new Set(), proof, screens, clocks = new Set(), processes = new Set() }) {
+  const unclear = ambiguous(runs); // Callers can combine observations from separate reads.
   return [...new Set([...tests, ...runs.map(r => r.test)])].sort().map(test => {
     const all = runs.filter(r => r.test === test), mine = all.filter(r => r.passed !== null), fails = mine.filter(r => !r.passed);
-    const passedOn = new Set(mine.filter(r => r.passed).map(r => `${r.test}\n${r.key}`));
+    // A JUnit report name can equal a job's key without identifying that job.
+    const passedOn = new Map();
+    for (const { passed, jobKey, attempt } of mine) {
+      if (passed && jobKey && !unclear.has(jobKey)) passedOn.set(jobKey, Math.max(attempt, passedOn.get(jobKey) ?? 0));
+    }
+    const matched = r => passedOn.get(r.jobKey) > r.attempt;
     const cases = Object.fromEntries(["passed", "failed", "notRun"].map(k => [k, all.reduce((n, r) => n + r.cases[k], 0)]));
-    const flaky = fails.filter(r => passedOn.has(`${r.test}\n${r.key}`)), real = fails.filter(r => !passedOn.has(`${r.test}\n${r.key}`));
+    const flaky = fails.filter(matched), real = fails.filter(r => !matched(r));
     const only = caught?.get(test) ?? null;
     const review = proof.has(test) ? "kept: the project's proof" : only === null ? "not weighed" : caught.eligibleOnly ? "not weighed (eligible tests only)" : only ? `alone catches ${only}` : "proposed";
     const verdict = [review, claims.has(test) && "opening claim", named.has(test) && "rule reference", real.length && "check failure"].filter(Boolean).join(", ");
@@ -308,36 +368,179 @@ function references(tests) {
   return new Set([...tests].filter(t => rules.includes(t)));
 }
 
+function reportCargo(cargo, steps, tests, warn, incomplete) {
+  if (incomplete && !cargo.size) return; // An incomplete listing cannot show that Cargo steps are missing.
+  if (cargo.size || steps.cargo?.size || [...tests].some(rustPath)) {
+    warn("Incomplete test record: Cargo case execution unverified. Match step names to the current workflow and check unit, integration and documentation results separately.");
+    if (!cargo.size) warn("Missing Cargo test steps.");
+    for (const [label, count] of cargo) warn(`${label}: ${count}`);
+  }
+}
+
+// Broken ordering rules out log attribution. Keep known file failures and
+// negative Cargo conclusions without treating the surviving steps as a full job.
+function partialRuns(job, identity, steps, cargo) {
+  const failures = [];
+  for (const step of job.steps) {
+    if (!isObject(step)) continue;
+    const scope = steps.cargo?.get(step.name);
+    if (scope && step.conclusion !== "success") noteCargo(cargo, scope, step.conclusion);
+    if (step.conclusion === "failure") failures.push(step);
+  }
+  return jobRuns({ ...job, steps: failures }, identity, steps);
+}
+
+// A malformed reply leaves independent runs readable. A failed request stops the audit.
+function records(gh, route, field, limit, warn) {
+  let text, page;
+  try { text = gh(route); }
+  catch { return null; }
+  try { if (typeof text === "string") page = parseBounded(text); }
+  catch (error) { if (!(error instanceof SyntaxError)) throw error; }
+  const rows = page?.[field];
+  if (Array.isArray(rows)) return { rows: rows.slice(0, limit), total: page.total_count, cropped: rows.length > limit };
+  warn(`Incomplete test record: unreadable Actions ${field} list. Check the workflow and job records.`);
+  return { rows: [], unreadable: true };
+}
+
+function workflowIds(base, wf, count, gh, warn) {
+  if (!Number.isSafeInteger(count) || count <= 0) {
+    warn("Incomplete test record: use a positive integer for the workflow run count.");
+    return [];
+  }
+  const limit = Math.min(100, count);
+  return records(gh, `${base}/workflows/${wf}/runs?status=completed&per_page=${limit}`, "workflow_runs", limit, warn)?.rows ?? null;
+}
+
 // The audit reads each job once, including separate attempts of the same job on one commit.
 export function workflowRuns(repo, wf, count, steps, tests, gh = ghApi, warn = console.error) {
-  const base = `repos/${repo}/actions`, seen = new Set(), runs = [];
-  let missing = 0;
-  const ids = parseBounded(gh(`${base}/workflows/${wf}/runs?status=completed&per_page=${Math.min(100, count)}`)).workflow_runs.slice(0, Math.min(100, count));
-  for (const run of ids) {
-    if (!Number.isSafeInteger(run.id) || run.id <= 0) continue;
-    const jobs = parseBounded(gh(`${base}/runs/${run.id}/jobs?filter=all&per_page=100`)).jobs;
-    for (const job of jobs.slice(0, 100)) {
-      if (!Array.isArray(job?.steps)) { missing++; continue; }
-      if (seen.has(job.id)) continue;
-      if (job.id !== undefined) seen.add(job.id);
-      if (!job.steps.every(isObject)) {
-        // Broken ordering prevents log attribution, not a known file's own failure.
-        missing++;
-        const failures = job.steps.filter(s => isObject(s) && s.conclusion === "failure");
-        for (const result of fromJobs([{ ...job, steps: failures }], steps)) runs.push(result);
-        continue;
-      }
-      const { results, gaps } = jobResults(job, steps, tests, gh, repo);
-      missing += gaps;
-      for (const result of fromJobs([job], steps, results)) runs.push(result);
-    }
-  }
-  if (missing) warn(`Incomplete test record: ${missing} test step(s) had no readable, consistent job log. Check Actions log access and retention.`);
+  return checked(workflowEvidence(repo, wf, count, steps, tests, gh, warn));
+}
+
+function checked({ runs, failed }) {
+  if (failed) refuse("Incomplete test record: cannot list Actions runs or jobs", "check gh access to the workflow and rerun the audit");
   return runs;
 }
 
+// Older responses have no total. Only a short page then shows the list ended.
+function completeJobs({ rows, total, cropped }, ids) {
+  if (cropped) return false;
+  if (total === undefined) return rows.length < 100;
+  return !ids.has(null) && total === ids.size;
+}
+
+// Compare just the observations the audit uses. Leave unrelated host data on its page.
+function jobFacts(job) {
+  const { id, name, run_id, run_attempt, head_sha, conclusion, started_at } = job ?? {};
+  const steps = Array.isArray(job?.steps) ? job.steps.map(step => {
+    if (!isObject(step)) return null;
+    const { name, conclusion, started_at, completed_at } = step;
+    const facts = { name, conclusion, started_at, completed_at };
+    if (Object.hasOwn(step, "number")) facts.number = step.number;
+    return facts;
+  }) : null;
+  return { id, name, run_id, run_attempt, head_sha, conclusion, started_at, steps };
+}
+
+// Compare membership across replies, including jobs without file results.
+// A contradictory job alone cannot invalidate a retry under a different name.
+function collectJobs({ groups, disputed }, page, run) {
+  const ids = new Map();
+  for (const { job, ...identity } of jobsWithKeys(page.rows, run)) {
+    if (!ids.has(identity.jobId)) ids.set(identity.jobId, new Set());
+    const attempt = positive(job?.run_attempt) ? job.run_attempt : null;
+    const name = identity.key ?? identity.jobKey;
+    ids.get(identity.jobId).add(JSON.stringify([name, identity.key !== null, attempt, job?.run_id === run.id]));
+    const id = identity.jobId ?? identity; // An invalid ID never merges unrelated observations.
+    const facts = jobFacts(job), first = groups.get(id);
+    if (!first) groups.set(id, { run: run.id, job: facts, identity });
+    else if (first.run === run.id && isDeepStrictEqual(first.job, facts)) {
+      if (identity.attempt === null) first.identity.attempt = null;
+    } else {
+      if (first.run !== run.id) {
+        disputed.add(first.run);
+        disputed.add(run.id);
+      }
+      first.conflicts ??= [first.job];
+      first.conflicts.push(facts);
+    }
+  }
+  return { ids, head: run.head_sha, attempt: run.run_attempt };
+}
+
+// No log or success can be attributed safely to contradictory observations.
+// Keep each file's latest failure and each negative Cargo outcome once for the ID.
+function conflictingRuns(jobs, steps, cargo) {
+  const failures = new Map(), counts = new Map();
+  for (const job of jobs) {
+    if (!job.steps) continue;
+    for (const row of partialRuns(job, { key: null, jobKey: null, jobId: job.id, attempt: null }, steps, counts)) {
+      const prior = failures.get(row.test);
+      if (!prior || row.at > prior.at || row.at === prior.at && row.seconds > prior.seconds) failures.set(row.test, row);
+    }
+  }
+  for (const label of counts.keys()) cargo.set(label, (cargo.get(label) ?? 0) + 1);
+  return failures.values();
+}
+
+function workflowJobs(repo, wf, count, gh, warn) {
+  const base = `repos/${repo}/actions`, seen = new Map();
+  const listing = { groups: new Map(), disputed: new Set(), incomplete: new Set(), partial: false, failed: false };
+  const ids = workflowIds(base, wf, count, gh, warn);
+  if (ids === null) return null;
+  for (const run of ids) {
+    if (!positive(run?.id)) {
+      warn("Incomplete test record: unreadable Actions run ID. Check the workflow history.");
+      continue;
+    }
+    const page = records(gh, `${base}/runs/${run.id}/jobs?filter=all&per_page=100`, "jobs", 100, warn);
+    if (!page || page.unreadable) {
+      listing.incomplete.add(run.id);
+      if (!page) { listing.failed = true; break; }
+      continue;
+    }
+    const observed = collectJobs(listing, page, run);
+    if (!completeJobs(page, observed.ids)) {
+      listing.incomplete.add(run.id);
+      listing.partial = true;
+    } else if (!seen.has(run.id)) seen.set(run.id, observed);
+    else if (observed.ids.has(null) || !isDeepStrictEqual(seen.get(run.id), observed)) listing.disputed.add(run.id);
+  }
+  return listing;
+}
+
+function workflowEvidence(repo, wf, count, steps, tests, gh = ghApi, warn = console.error) {
+  const listing = workflowJobs(repo, wf, count, gh, warn);
+  if (!listing) return { runs: [], failed: true };
+  const { groups, incomplete, disputed, failed } = listing;
+  const runs = [], cargo = new Map();
+  let missing = 0, conflict = disputed.size > 0;
+  for (const { run, job, identity, conflicts } of groups.values()) {
+    if (conflicts) {
+      conflict = true;
+      for (const result of conflictingRuns(conflicts, steps, cargo)) runs.push(result);
+      continue;
+    }
+    if (!job.steps) { missing++; continue; }
+    if (incomplete.has(run) || disputed.has(run)) identity.attempt = null;
+    if (!job.steps.every(isObject)) {
+      missing++;
+      for (const result of partialRuns(job, identity, steps, cargo)) runs.push(result);
+      continue;
+    }
+    const { results, gaps } = jobResults(job, steps, tests, gh, repo, cargo);
+    missing += gaps;
+    for (const result of jobRuns(job, identity, steps, results)) runs.push(result);
+  }
+  if (listing.partial) warn("Incomplete test record: partial Actions jobs list. Check the full run before matching retries.");
+  if (conflict) warn("Incomplete test record: conflicting Actions job records. Check the run and its jobs before matching retries.");
+  reportCargo(cargo, steps, tests, warn, incomplete.size > 0 || conflict);
+  if (missing) warn(`Incomplete test record: ${missing} test step(s) had no readable, consistent job log. Check Actions log access and retention.`);
+  return { runs, failed };
+}
+
 function runsOf(opts, tests) {
-  const runs = [];
+  let evidence = { runs: [], failed: false };
   if (opts["--repo"]) {
     const wf = opts["--workflow"];
     if (!/^[\w.-]+\/[\w.-]+$/u.test(opts["--repo"]) || !/^[\w.-]+\.ya?ml$/u.test(wf ?? "")) refuse("--repo needs <owner>/<name> and --workflow the file of the workflow that runs the tests", "run it with --repo <owner>/<name> --workflow <file>.yml");
@@ -345,14 +548,14 @@ function runsOf(opts, tests) {
     let steps;
     try { steps = stepsOf(workflow, tests); }
     catch { console.error("Incomplete test record: cannot read the workflow. Check its YAML and the core's parser and packages."); }
-    if (steps) for (const r of workflowRuns(opts["--repo"], wf, Number(opts["--count"] ?? COUNT), steps, tests)) runs.push(r);
+    if (steps) evidence = workflowEvidence(opts["--repo"], wf, Number(opts["--count"] ?? COUNT), steps, tests);
   }
-  if (opts["--junit"]) {
+  if (!evidence.failed && opts["--junit"]) {
     const dir = opts["--junit"], files = fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith(".xml")).sort() : refuse(`there is no folder at ${dir}`, "name the folder that holds the JUnit reports, one a run");
     // (a run's report can pass a mebibyte where it holds many tests)
-    runs.push(...fromJunit(Object.fromEntries(files.map(f => [f, asOwn(() => readOwn(path.join(dir, f), { root: dir, bound: 64 * MIB }))]))));
+    evidence.runs.push(...fromJunit(Object.fromEntries(files.map(f => [f, asOwn(() => readOwn(path.join(dir, f), { root: dir, bound: 64 * MIB }))]))));
   }
-  return runs;
+  return evidence;
 }
 
 function main(argv) {
@@ -370,8 +573,10 @@ function main(argv) {
   const of = kind => new Set(ids.filter(id => id.startsWith(`${kind}: `)).map(id => id.slice(kind.length + 2, id.indexOf(" -> "))));
   const proof = matcher(config.select.proof);
   const caught = mutation ? alone(mutation, new Set(testsListed(config))) : null;
-  const rows = record({ tests: now.tests, runs: runsOf(opts, now.tests), alone: caught, named: references(now.tests), claims: new Set([...now.tests].filter(t => saysWhatItGuards(now.texts[t] ?? ""))), proof: new Set([...now.tests].filter(proof)), screens: of("screen"), clocks: of("timed"), processes: of("process") });
+  const evidence = runsOf(opts, now.tests);
+  const rows = record({ tests: now.tests, runs: evidence.runs, alone: caught, named: references(now.tests), claims: new Set([...now.tests].filter(t => saysWhatItGuards(now.texts[t] ?? ""))), proof: new Set([...now.tests].filter(proof)), screens: of("screen"), clocks: of("timed"), processes: of("process") });
   console.log(table(rows).join("\n"));
+  checked(evidence);
   return 0;
 }
 

@@ -9,6 +9,7 @@
   `scripts/outcomes-read.mjs`, `scripts/outcome-issues.mjs`, `tests/outcome-issues-test.mjs`, `scripts/usage-attempts.mjs`, `tests/usage-attempts-test.mjs`, `tests/outcomes-budget-test.mjs`, `scripts/stand-in-record.mjs`, `scripts/review-record.mjs`, `scripts/review-comments.mjs`, `scripts/review-lines.mjs`, `scripts/review-rounds.mjs`, `scripts/review-checks.mjs`,
   `scripts/gh-pages.mjs`, `tests/comment-pages-test.mjs`,
   `scripts/core-cost.mjs`, `scripts/builder-trial.mjs`, `scripts/cheaper-trial.mjs`, `scripts/replay.mjs`, `scripts/replay-record.mjs`, `scripts/replay-read.mjs`, `scripts/replay-attribution.mjs`, `scripts/replay-run.mjs`, `scripts/replay-ops.mjs`, `scripts/replay-start.mjs`, `scripts/replay-judge.mjs`, `scripts/replay-results.mjs`, `scripts/replay-decide.mjs`, `tests/replay-setups-test.mjs`, `tests/replay-revised-test.mjs`, `tests/replay-results-test.mjs`, `tests/replay-report-test.mjs`, `tests/replay-historical-count-test.mjs`, `tests/trial-setups-test.mjs`, `scripts/fixes.mjs`, `scripts/shallow.mjs`, `scripts/pull-number.mjs`, `scripts/scratch-shallow.mjs`, `scripts/test-record.mjs`,
+  `scripts/cargo-tests.mjs`, `tests/cargo-tests-test.mjs`,
   `scripts/test-step.mjs`, `scripts/test-job-log.mjs`, `tests/test-job-log-test.mjs`, `scripts/job-log.mjs`,
   `reports/2026-12-16-the-further-reading-trial-schedule.mjs`, `tests/replay-schedule-test.mjs`,
   `scripts/tools-read.mjs`, `scripts/tool-bots.json`, `scripts/stage-order.mjs`, `scripts/merge-line.mjs`, `scripts/merge-line-measure.mjs`, `scripts/new-lane.mjs`, `tests/new-lanes-test.mjs`, `tests/new-lane-peak-test.mjs`, `scripts/reasons.mjs`, `scripts/busy-records.mjs`, `scripts/evidence.mjs`, `scripts/staged-rates.mjs`), a part the
@@ -16,6 +17,8 @@
   `scripts/labels.mjs` (the labels and openers, and beside them in the core `scripts/reasons-said.mjs`, #765), `scripts/state-report.mjs`, `scripts/pruning.mjs` and `scripts/test-record.mjs`.
   At an audit the test record reads file results from the core runner's job logs via `gh`. It uses the existing
   YAML package to read workflow steps and the tree-sitter Bash grammar to identify single-file commands (#1615).
+  Cargo command scope and step outcomes stay separate from file evidence (#3392). Stable
+  libtest summaries can suggest omissions but any test can print one.
   **Keep** the checks on the runner's file pairs and totals. The host gives only the whole step's result.
   The further trial's receiver calculates assignments from the reviewed slots and keeps
   the record in its private folder.

@@ -85,6 +85,7 @@
 import { ENTRANCE_MEND, isObject, KIT, parseBaseConfig, parseConfig, parseFields, refuse, Refused, TEMPLATE, unchecked } from "./shape-config.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { auditRecord } from "./audit-record.mjs";
+import { cargoScope } from "./cargo-tests.mjs";
 import { spawnSync } from "node:child_process";
 import { logged, loggedAlone, opener, reportRules, withoutMark } from "./guards.mjs";
 import fs from "node:fs";
@@ -131,15 +132,20 @@ function timed(name, rest, usage) {
   const start = process.hrtime.bigint();
   // (a project's suite, code the core did not write, so it is given no mark: own-mend.mjs)
   const r = spawnSync(rest[1], rest.slice(2), { env: withoutMark(), stdio: "inherit" });
+  const cargo = cargoScope(rest.slice(1));
+  if (cargo) {
+    const outcome = r.error ? "could not start" : r.status === null ? "interrupted" : `exit ${r.status}`;
+    console.log(`\nCargo test request (${cargo}), ${outcome}. Case execution unverified. Check for empty, ignored and filtered tests.`);
+  }
   if (r.error) notRun(`the suite ${name} could not be started (${rest[1]})`, "name a command that runs here, with no shell, after the --");
-  return { took: Number(process.hrtime.bigint() - start) / 1e9, status: r.status ?? 1 };
+  return { took: Number(process.hrtime.bigint() - start) / 1e9, status: r.status ?? 1, cargo };
 }
 
 function suite(config, at, self, [name, ...rest]) {
   const mark = config.suites[name ?? ""];
   if (mark === undefined) notRun(`${at} gives the suite ${JSON.stringify(name ?? "")} no time mark`, `name it under "suites" in ${at} with its mark in seconds, set with room above what it takes today so that a slow runner fails nothing`);
   const limit = isObject(mark) ? mark[process.platform] : mark;
-  const { took, status } = timed(name, rest, `run node ${self} ${at} --suite ${name} -- <command>`);
+  const { took, status, cargo } = timed(name, rest, `run node ${self} ${at} --suite ${name} -- <command>`);
   if (status !== 0) {
     // Only a command that actually ran may receive the failure. It never has the printer's mark.
     if (markOf() && !isFile(2)) console.error(opener("suite-failed"));
@@ -150,7 +156,7 @@ function suite(config, at, self, [name, ...rest]) {
     console.log(ownMend`${opener("warning")}the suite ${name} took ${Math.round(took)} s, past its mark of ${limit}, which fails nothing. Mend: add it to the open task on the tests' time, or file one where none is open: make it faster (set up only what each test needs, run only what the change can reach), or split it so that each part runs alone under a mark of its own; only where it cannot be, raise its mark in ${at} with the reason under "grown" in ${config.baseline} and in the pull request`);
     return 0;
   }
-  console.log(`ok   the suite ${name} took ${Math.round(took)} s${limit === undefined ? `; ${at} gives it no mark on ${process.platform}` : `, within its mark of ${limit}`}`);
+  console.log(`${cargo ? "time" : "ok  "} the suite ${name} took ${Math.round(took)} s${limit === undefined ? `; ${at} gives it no mark on ${process.platform}` : `, within its mark of ${limit}`}`);
   return 0;
 }
 
