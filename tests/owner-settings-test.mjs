@@ -5,7 +5,8 @@
 // prints one line where no setting is new, and fails only a wrong call, saying its mend. Git and Node's own modules.
 //
 //   node tests/owner-settings-test.mjs
-import child, { execFileSync, spawnSync } from "node:child_process";
+// The licence scan recognises the local clone through a named import. The mocks need the default export too.
+import { default as child, execFileSync, spawnSync } from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 import { mock } from "node:test";
 import { processFailure } from "./scratch-core-test.mjs";
