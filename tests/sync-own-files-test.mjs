@@ -15,7 +15,7 @@ import { kits, plan } from "../scripts/converge.mjs";
 import { differences, fresh } from "../scripts/fresh.mjs";
 import { providerChanges } from "../scripts/provider-changes.mjs";
 import { project as held, notDone, STEPS } from "../scripts/steps.mjs";
-import { hostSays, removeScratch, scratch, scratchEnv, tally } from "../scripts/scratch-core.mjs";
+import { hostSays, removeScratch, root, scratch, scratchEnv, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
 const { tmp, git, run, core, pin, env, project, fresh: empty, script } = scratch("sync-own-files-test-");
@@ -208,6 +208,106 @@ commit();
 const unprepared = scoped(target);
 ok(unprepared.status === 1 && unprepared.out.includes("scripts/install.mjs") && !git(legacy, "status", "--porcelain"),
   "a missing workflow reader stops the upgrade before writes", unprepared.out);
+
+// #2697. Same required call move, but the trusted full sync installs both sets
+// itself. Stand in only for npm ci, linking the suite's locked packages on
+// success. Count calls across processes, including a consumer's self-install.
+{
+  const flag = "--require-install", probe = path.join(tmp, "install.cjs"), log = path.join(tmp, "attempts");
+  const locks = [".packages/package-lock.json", ".packages/parser/package-lock.json"];
+  const track = () => fs.readFileSync(log, "utf8").trim().split("\n").filter(Boolean);
+  fs.writeFileSync(probe, `
+    const child = require("node:child_process"), fs = require("node:fs"), path = require("node:path");
+    const spawn = child.spawnSync, log = ${JSON.stringify(log)};
+    const calls = () => fs.readFileSync(log, "utf8").trim().split("\\n").filter(Boolean);
+    const record = line => fs.appendFileSync(log, line + "\\n");
+    const script = path.basename(process.argv[1] || "");
+    if (script === "converge.mjs" || script === "steps.mjs") record(script + " " + process.argv[2]);
+    if (script === "install.mjs" && process.argv[2] !== "--required") record("unexpected install");
+    child.spawnSync = (cmd, args, options) => {
+      if (args[1] === "--required" && process.env.ANSWERS === "silent") return { status: 0, stdout: "", stderr: "" };
+      if (!/^npm$/u.test(cmd) || args[0] !== "ci") return spawn(cmd, args, options);
+      const reply = process.env.ANSWERS.split(" ")[calls().length];
+      const name = process.argv[3], folder = name === "parser" ? ".packages/parser" : ".packages";
+      record((args.includes("--omit=dev") ? "copy " : "target ") + name);
+      const text = "private diagnostic", diagnostic = code => cmd + " error code " + code + "\\n" + text;
+      const fetch = diagnostic("ETIMEDOUT");
+      if (reply === "fetch") return { status: 1, stderr: fetch };
+      if (reply === "stop") return { status: null, signal: "SIGTERM", stderr: fetch };
+      if (reply === "error") return { status: 0, error: new Error(text), stderr: fetch };
+      if (reply === "fail") return { status: 1, stderr: diagnostic("EINTEGRITY") };
+      if (reply === "empty") return { status: 0 };
+      if (reply !== "ok" || !args.includes("--ignore-scripts") || !args.includes("--fetch-retries=0")) throw new Error(text);
+      fs.symlinkSync(path.join(${JSON.stringify(root)}, folder, "node_modules"), path.join(options.cwd, "node_modules"), "junction");
+      return { status: 0, stdout: text, stderr: text };
+    };
+    require("node:module").syncBuiltinESMExports();`);
+  const previous = { ...env };
+  Object.assign(env, { NODE_OPTIONS: `${env.NODE_OPTIONS ?? ""} --require "${probe.replaceAll("\\", "/")}"`,
+    GITHUB_EVENT_NAME: "pull_request", GITHUB_ENV: path.join(tmp, "job-env") });
+  fs.writeFileSync(env.GITHUB_ENV, "");
+  function prepare(name, answers, writes = true) {
+    const dir = writes ? path.join(tmp, name) : legacy;
+    if (writes) {
+      git(legacy, "clone", "-q", "--no-hardlinks", ".", dir);
+      hostSays(dir, false);
+    }
+    fs.writeFileSync(log, "");
+    env.ANSWERS = answers;
+    const result = run(dir, sync, flag, target, "--writers", "2");
+    for (const lock of locks) {
+      const modules = path.join(core, path.dirname(lock), "node_modules");
+      if (fs.lstatSync(modules, { throwIfNoEntry: false })?.isSymbolicLink()) fs.unlinkSync(modules);
+    }
+    ok(!result.out.includes("private diagnostic") && !fs.readFileSync(env.GITHUB_ENV, "utf8"),
+      `${name}: keep npm output private and ordinary PR job state untouched`);
+    return { ...result, dir, calls: track(), read: f => fs.readFileSync(path.join(dir, f), "utf8") };
+  }
+  fs.writeFileSync(log, "");
+  const parserLock = path.join(core, locks[1]), aside = path.join(tmp, "missing-lock");
+  fs.renameSync(parserLock, aside);
+  try {
+    const missing = run(core, "scripts/install.mjs", "--required", "parser");
+    ok(missing.status === 1 && missing.out === `${locks[1]} refused\n` && !track().length,
+      "a required lock cannot be skipped or passed to npm when missing", missing.out);
+  } finally { fs.renameSync(aside, parserLock); }
+  const required = ["target npm", "target parser", "copy npm", "copy parser"];
+  const inside = run(legacy, "core/scripts/sync.mjs", flag, target);
+  ok(inside.status === 1 && inside.out.includes("separate clean checkout") && !git(legacy, "status", "--porcelain"),
+    "the installed caller cannot prepare its own replacement", inside.out);
+  for (const [name, answers, expected, evidence] of [
+    ["silent", "silent", [], `target ${locks[0]} unconfirmed`],
+    ["integrity", "fail ok", required.slice(0, 1), `target ${locks[0]} failed`],
+    ["interrupted", "stop ok", required.slice(0, 1), `target ${locks[0]} unknown`],
+    ["process-error", "error ok", required.slice(0, 1), `target ${locks[0]} unknown`],
+    ["no-record", "ok empty ok", required.slice(0, 2), `target ${locks[1]} incomplete`],
+    ["fetch-fault", "ok ok fetch fetch ok", [...required.slice(0, 3), "copy npm"], `copy ${locks[0]} fetch fetch`],
+    ["copy-parser", "ok ok ok fail ok", required, `copy ${locks[1]} failed`],
+  ]) {
+    const r = prepare(name, answers, expected.length > 2);
+    ok(r.status === 1 && r.out.includes(`Install ${target} ${evidence}\n`) && r.out.includes("Mend:")
+      && r.calls.join() === expected.join() && r.read(workflow) === read(changedWorkflow)
+      && (expected.length > 2 || !git(r.dir, "status", "--porcelain")),
+      `${name}: stop before dependent use or an unsupported retry`, () => [r.calls, r.out.slice(-500)]);
+    if (r.dir !== legacy) removeScratch(r.dir);
+  }
+  const r = prepare("confirmed", "ok ok fetch ok ok");
+  const proof = r.out.split("\n").filter(line => line.startsWith("Install "));
+  ok(r.status === 0 && proof.join() === ["target", "copy"].flatMap(stage => locks.map((lock, i) =>
+    `Install ${target} ${stage} ${lock} ${stage === "copy" && !i ? "fetch " : ""}installed`)).join()
+    && r.calls.slice(0, 6).join() === [...required.slice(0, 3), ...required.slice(2), "converge.mjs --write"].join()
+    && !r.calls.includes("steps.mjs --write") && !r.calls.includes("unexpected install")
+    && !git(r.dir, "stash", "list") && r.out.includes("The steps' writers did not run") && r.out.includes("attached:")
+    && r.read("core-manifest.md") === manifest.replace(pin, target)
+    && r.read("core/" + changedWorkflow).includes("# New revision")
+    && r.read(workflow) === read(changedWorkflow).replaceAll(pin, target)
+    && r.read(".github/workflows/look.yml").includes(target),
+    "four confirmed installs, one genuine fetch retry, full kit and call move, no separate step writes", () => [r.calls, r.out.slice(0, 700)]);
+  removeScratch(r.dir);
+  for (const key of Object.keys(env)) if (!(key in previous)) delete env[key];
+  Object.assign(env, previous);
+}
+
 const reader = run(core, "scripts/install.mjs");
 ok(reader.status === 0, "prepare the separate checkout's workflow reader", reader.out);
 const blocked = scoped(target);

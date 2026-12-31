@@ -35,6 +35,29 @@ Read the [sync notes](sync-notes.md) the script names, inspect what changed and 
 for the separate steps. See [the release policy](#what-a-project-follows) before updating a copy
 older than release-1. If a library carries the copy, update it there (point 8).
 
+### Requiring installation during a full upgrade
+
+Where first use needs positive installation evidence, verify the complete update and its
+effects independently before invoking any of it. Check authority, the project's update policy,
+the exact green commit on the core's `main` and the project's current base separately.
+Use two fresh, complete, disposable clones without installed packages, one of the project
+on its own branch and one trusted checkout of that new core commit. From the project root run
+`node <target checkout>/scripts/sync.mjs --require-install <full SHA>` with that checkout's
+SHA. Keep the flag first. Release 11's installed script cannot enforce it. The command
+includes the target's setup, so omit the separate install for this option.
+
+Check the exit status and four `Install` lines for that SHA. The target and then the copy
+each need `.packages/package-lock.json` and `.packages/parser/package-lock.json`.
+`installed` means npm succeeded and the reader found its locked entries. `fetch installed`
+records success after the one retry for a registry failure. A second fetch failure is
+a fault to file. Missing or conflicting evidence stops use. Discard the clones on failure,
+even if the copy and pin already moved. Keep diagnostics private.
+
+This prepares the full kit and workflow call changes. Inspect the resulting tree, pins,
+reports and integrations separately. As with the entries option below, the steps' writers
+do not run. Any separate baseline changes remain outstanding. Installation alone proves
+neither delivery nor adoption and confers no authority.
+
 ### Preparing an upgrade separately from integrations
 
 For an existing installation, including one before release-1, use a complete, clean disposable clone

@@ -34,6 +34,9 @@
 //   node <target clone>/scripts/sync.mjs --entries <full SHA>
 //      On a clean existing installation prepare just the copy, manifest pin and existing entry blocks.
 //      Report remaining changes without running the steps' writers. See setup/reference-adoption.md.
+//   node <target clone>/scripts/sync.mjs --require-install <full SHA>
+//      Full update including workflow calls, with fresh installs in both checkouts.
+//      Leave the steps' separate proposals for later. See setup/reference-adoption.md.
 //
 // The first copy: a project with its manifest written and no copy yet runs this file from a clone of the core's main
 // (`node <the clone>/scripts/sync.mjs`, a full SHA after it for another commit), and the copy is written at the commit its
@@ -54,7 +57,7 @@ import { rewritePins, workflowPins } from "./workflow-pins.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
 import { readCore } from "./core-path.mjs";
 import { READ_MOST, ownFiles } from "./own-files.mjs";
-import { everyInstall, guardedStep, installed, notInstalled } from "./packages.mjs";
+import { EVERY, INSTALLS, everyInstall, guardedStep, installed, notInstalled } from "./packages.mjs";
 import { started } from "./started.mjs";
 import { NOTES, ReleaseHistoryError, absentRef, asksLeft, fetchCore, followsOf, gitDirOf, greenMain, hostSaid, inBare, jumped, newestRelease, pinAncestor, pinOnLine, pinsBefore, plainEnv, releasesIn, staysAt, untar } from "./releases.mjs";
 import { FOLDER } from "./sync-notes.mjs";
@@ -72,6 +75,8 @@ lookOnlyOnPath();
 // (the core's main and its releases, fetched into a bare repository of its own, which every call names outright, with
 // git's own variables that point elsewhere left out: releases.mjs)
 const entriesOnly = process.argv.slice(2).includes("--entries");
+const requireInstall = process.argv.slice(2).includes("--require-install");
+const option = requireInstall ? "--require-install" : entriesOnly ? "--entries" : null;
 const git = (args, tmp) => inBare(tmp, args).trim();
 class Failure extends Error {}
 const fail = msg => { throw new Failure(msg); };
@@ -100,6 +105,7 @@ function ownCopy(text) {
     if (st.isSymbolicLink()) fail(ownMend`${parts.slice(0, i).join("/")}, on the way to the copy's path ${line.path}, is a link, which could lead out of the project. Mend: make it a folder of the project's own, or name another path in the "Core:" line`);
   }
   if (line.form === "copied") return line;
+  if (requireInstall) fail(ownMend`No copy to update here. Mend: use the repository holding the copy`);
   console.log(`the core here is the one the library at ${line.library} carries, at that library's pin: it is synced in the library's own repository, and reaches this one when this repository takes the library at a newer version (kinds/repositories.md). Nothing to sync here.`);
   return null;
 }
@@ -112,11 +118,11 @@ export const writersAsked = (argv = process.argv) => {
 };
 
 // Keep the flag first so a reader predating this option refuses it as a bad SHA.
-function entryTarget(first) {
+function upgradeTarget(first) {
   const [flag, pin, ...rest] = process.argv.slice(2);
   const valid = !rest.length || (rest.length === 2 && rest[0] === "--writers" && writersAsked().length);
-  if (first || flag !== "--entries" || !valid || !/^[0-9a-f]{40}$/.test(pin)) {
-    fail(ownMend`--entries needs an existing copy and a full SHA. Mend: use the target checkout's scripts/sync.mjs --entries <full SHA> [--writers <n>] for an upgrade, or the starter kit for a first copy`);
+  if (first || flag !== option || !valid || !/^[0-9a-f]{40}$/.test(pin)) {
+    fail(ownMend`${option} needs an existing copy and a full SHA. Mend: use the target checkout's scripts/sync.mjs ${option} <full SHA> [--writers <n>] for an upgrade, or the starter kit for a first copy`);
   }
   return { pin, release: "" };
 }
@@ -125,7 +131,7 @@ function entryTarget(first) {
 // manifest names for the first copy, or the newest of what the project follows; null, said, where there is nothing to
 // sync.
 function targetOf({ manifest, text, old, first, at }, tmp) {
-  if (entriesOnly) return entryTarget(first);
+  if (option) return upgradeTarget(first);
   const given = process.argv.slice(2), w = given.indexOf("--writers");
   const arg = (w < 0 ? given : given.filter((_, i) => i !== w && i !== w + 1))[0];
   if (arg && !/^[0-9a-f]{40}$/.test(arg)) fail(ownMend`the commit given is no full SHA. Mend: give the core's commit as its 40 hex characters (git rev-parse <it>), or give none to take what the manifest follows`);
@@ -312,9 +318,9 @@ function syncHistory(manifest, old, pin, tmp) {
 // labels and openers lack, as the new copy reads them, and then whether the core is attached (#1081); for the sync PR's description. (A copy from before these scripts has neither: nothing is said of them.)
 function report(at, dir, kits, old) {
   console.log("For the sync PR's description (each a task, none in this PR; nothing waits on them):");
-  if (entriesOnly) console.log("The steps' writers did not run. Review outstanding steps and integrations separately. All required checks and reviews still apply.");
+  if (option) console.log("The steps' writers did not run. Review outstanding steps and integrations separately. All required checks and reviews still apply.");
   for (const [script, ...args] of REPORTS(kits, old, writersAsked())) {
-    if (!entriesOnly || !args.includes("--write")) reportOf(at, dir, script, args);
+    if (!option || !args.includes("--write")) reportOf(at, dir, script, args);
   }
 }
 
@@ -333,8 +339,8 @@ function reportOf(at, dir, script, args) {
 
 // A clean status can hide skipped or assumed-unchanged files. Require the
 // ordinary tracked state (H) and the same paths the project reader saw.
-function completeCheckout(listed) {
-  const inventory = gitSync(["ls-files", "-v", "-z", "--cached"], { encoding: "utf8", maxBuffer: 1 << 28 });
+function completeCheckout(listed, cwd = ".") {
+  const inventory = gitSync(["ls-files", "-v", "-z", "--cached"], { cwd, encoding: "utf8", maxBuffer: 1 << 28 });
   if (inventory.status !== 0) return false;
   const remaining = new Set(listed);
   for (const row of inventory.stdout.split("\0")) {
@@ -343,19 +349,23 @@ function completeCheckout(listed) {
   return remaining.size === 0;
 }
 
-// Do not leave a caller pinned to a workflow that has changed, or run an
-// older kit writer which cannot limit its writes to existing entry blocks.
-function checkEntries({ dir, old, pin, own, manifest }, tmp) {
+function checkUpgrade({ dir, old, pin, own, manifest }, tmp) {
   for (const file of [manifest, ...BLOCKS.filter(f => own.listed.includes(f))]) {
-    if (ownText(file, { linked: false, single: true, bound: READ_MOST }) === null) fail(ownMend`--entries cannot update ${file} safely. Mend: use a regular file with no links within the size limit`);
+    if (ownText(file, { linked: false, single: true, bound: READ_MOST }) === null) fail(ownMend`${option} cannot update ${file} safely. Mend: use a regular file with no links within the size limit`);
   }
-  if (!pinOnLine(old, pin, tmp)) fail(ownMend`--entries needs an upgrade. Mend: choose the current pin or a later commit on its line`);
+  if (!pinOnLine(old, pin, tmp)) fail(ownMend`${option} needs an upgrade. Mend: choose the current pin or a later commit on its line`);
   const status = gitSync(["--no-optional-locks", "status", "--porcelain"]), repo = gitDirOf(".");
   if (status.status !== 0 || status.stdout.length || !coreIsFolder("HEAD", repo, dir)
       || entries(`HEAD:${dir}`, repo) !== entries(copyTree(old, tmp), tmp)) {
-    fail(ownMend`--entries needs a clean project with its exact pinned copy. Mend: use a clean clone and verify the copy against the manifest's pin`);
+    fail(ownMend`${option} needs a clean project with its exact pinned copy. Mend: use a clean clone and verify the copy against the manifest's pin`);
   }
-  if (!completeCheckout(own.listed)) fail(ownMend`--entries needs a complete checkout. Mend: use a full clean clone with every tracked file present and checked by Git`);
+  if (!completeCheckout(own.listed)) fail(ownMend`${option} needs a complete checkout. Mend: use a full clean clone with every tracked file present and checked by Git`);
+  if (requireInstall) prepareTarget(pin, old);
+  else checkEntries(pin, own, tmp);
+}
+
+// An entries-only upgrade needs the same limited writer and no call changes.
+function checkEntries(pin, own, tmp) {
   let writer;
   try { writer = git(["show", `${pin}:scripts/converge.mjs`], tmp); } catch { /* no writer at an old pin */ }
   if (writer !== coreText("scripts/converge.mjs").replaceAll("\r\n", "\n").trim()) {
@@ -366,6 +376,49 @@ function checkEntries({ dir, old, pin, own, manifest }, tmp) {
   }
   const { moved, unread } = moveCalls(pin, tmp, own, undefined, false);
   if (moved.length || unread.length) fail(ownMend`--entries cannot resolve workflow calls (${[...moved, ...unread].join(", ")}). Mend: check unread workflows, use the core's exact address and full SHA, and reconcile required pins with the ordinary sync under review`);
+}
+
+// The calling process keeps its original imports after replacing a copy.
+// Start outside the project at the reviewed target and prepare its readers first.
+function prepareTarget(pin, old) {
+  const read = (...args) => gitSync(["--no-optional-locks", ...args], { cwd: CORE_ROOT, encoding: "utf8" });
+  const head = read("rev-parse", "--verify", "HEAD"), status = read("status", "--porcelain");
+  if (pin === old || !liesOutside(".", CORE_ROOT) || !liesOutside(CORE_ROOT, ".")
+      || head.status !== 0 || head.stdout.trim() !== pin || status.status !== 0 || status.stdout
+      || !completeCheckout(ownFiles(CORE_ROOT).listed, CORE_ROOT)) {
+    fail(ownMend`--require-install needs a separate clean checkout of the new pin. Mend: start from fresh complete clones and run the reviewed target's sync from the project root`);
+  }
+  if (process.env.CORE_PACKAGES_UNREACHED === "1") fail(ownMend`The job already reported a failed fetch. Mend: resolve that failure before preparing the update`);
+  installRequired(CORE_ROOT, pin, "target");
+  // From here on no reader may silently repair a missing install (#1093).
+  process.env.CORE_PACKAGES_UNREACHED = "1";
+}
+
+// Read only the exact lock's bounded result from its own invocation. A zero
+// exit alone, diagnostic prose, extra lines or interrupted delivery prove nothing.
+function installRequired(dir, pin, stage) {
+  const script = path.join(dir, "scripts", "install.mjs");
+  for (const name of EVERY) {
+    const lock = `${INSTALLS[name]}/package-lock.json`;
+    const r = spawnSync(process.execPath, [script, "--required", name], { encoding: "utf8", timeout: 660000, maxBuffer: 4096 });
+    const results = ["installed", "fetch installed", "refused", "failed", "unknown", "incomplete",
+      "fetch fetch", "fetch failed", "fetch unknown", "fetch incomplete"];
+    const result = !r.error && !r.signal && !r.stderr && results.find(s => r.stdout === `${lock} ${s}\n`);
+    const success = result === "installed" || result === "fetch installed";
+    const outcome = result && r.status === (success ? 0 : 1) ? result : "unconfirmed";
+    console.log(`Install ${pin} ${stage} ${lock} ${outcome}`);
+    if (outcome === "fetch fetch") fail(ownMend`The registry did not answer twice. Mend: file the fetch fault and discard this proposal before further use`);
+    if (!success || r.status !== 0) fail(ownMend`The required install was not proved. Mend: discard the disposable clones and resolve the reported install before further use`);
+  }
+}
+
+function installAndMove(dir, pin, tmp, own) {
+  if (requireInstall) installRequired(dir, pin, "copy");
+  else install(dir);
+  if (entriesOnly) return [];
+  const { moved, unread } = moveCalls(pin, tmp, own);
+  if (requireInstall && unread.length) fail(ownMend`The full upgrade could not read all workflow calls. Mend: discard this clone and resolve the unread workflows under review`);
+  return moved;
 }
 
 function sync(tmp) {
@@ -385,7 +438,7 @@ function sync(tmp) {
   if (!target) return;
   const { pin, release } = target;
   if (!pinOnLine(pin, "refs/heads/main", tmp)) fail(ownMend`${pin} is not a commit of the core's main. Mend: give a commit the core's main holds (git log origin/main in a clone of the core), or give none to take what the manifest follows`);
-  if (entriesOnly) checkEntries({ dir, old, pin, own, manifest }, tmp);
+  if (option) checkUpgrade({ dir, old, pin, own, manifest }, tmp);
   const history = first ? null : syncHistory(manifest, old, pin, tmp);
   if (pin === old && !first) { samePin({ at, dir, pin, manifest }, tmp, history); return; }
 
@@ -394,9 +447,7 @@ function sync(tmp) {
   untar(dir, inBare(tmp, ["archive", pin], { encoding: "buffer", maxBuffer: 1 << 28 }));
   fs.writeFileSync(manifest, text.replace(lineRe, line => line.replace(old, pin)));
   recordModes(dir, pin, tmp);
-  install(dir);
-
-  const { moved } = entriesOnly ? { moved: [] } : moveCalls(pin, tmp, own);
+  const moved = installAndMove(dir, pin, tmp, own);
   if (first) { console.log(`${at} written at ${pin.slice(0, 7)}, the first copy; ${manifest} names it.`); converge(dir, null, true); reportOf(at, dir, "owner-settings.mjs", ["--report"]); return; }
   sayMoved({ at, old, pin, release, manifest, moved }, tmp);
   const { kits, jump } = history;
@@ -426,8 +477,9 @@ function samePin({ at, dir, pin, manifest }, tmp, { kits, before, jump }) {
 // the process refused, the sync says so in a line of its own and exits 1: the copy moved, the core's files did not.
 function converge(dir, kits, first = false) {
   const script = path.join(dir, "scripts", "converge.mjs");
-  if (!fs.existsSync(script)) return;
+  if (!requireInstall && !fs.existsSync(script)) return;
   const r = spawnSync(process.execPath, [script, entriesOnly ? "--write-entries" : "--write", ...(kits ? ["--older", kits] : []), ...(first ? ["--first"] : [])], { encoding: "utf8", timeout: 600000, maxBuffer: 1 << 26 });
+  if (requireInstall && (r.status !== 0 || r.signal || r.error)) fail(ownMend`The full kit was not confirmed. Mend: discard the proposal and resolve the kit failure before further use`);
   const said = `${r.stdout ?? ""}${String(r.stderr ?? "").split("\n").filter(l => l.startsWith("FAIL")).join("\n")}`.trim();
   console.log(said || `${dir}/scripts/converge.mjs failed: run it again by itself to see why`);
   if (r.status !== 0) {
@@ -464,7 +516,8 @@ if (started(import.meta.url)) {
   try {
     sync(tmp);
   } catch (e) {
-    console.error(`FAIL: ${e instanceof Failure || e instanceof ReleaseHistoryError ? e.message : e.stack}`);
+    const unexpected = requireInstall ? ownMend`The update could not be verified. Mend: discard these clones and check the inputs and setup privately` : e.stack;
+    console.error(`FAIL: ${e instanceof Failure || e instanceof ReleaseHistoryError ? e.message : unexpected}`);
     process.exitCode = 1;
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true, ...RETRIED });

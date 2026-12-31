@@ -735,6 +735,15 @@ function upgrade(p, from, ownChanges, expect) {
   // the sync, as the project's own copy of the release's sync.mjs makes it
   git(p.dir, "checkout", "-q", "-B", "sync", main0);
   const hadFolder = fs.existsSync(path.join(p.dir, "core", FOLDER));
+  if (from.tag === "release-11") {
+    // The running caller controls what follows an install, even once its files change.
+    // Release 11 must reject the first argument before replacing its own copy.
+    const before = git(p.dir, "status", "--porcelain");
+    const refused = node(p.dir, "core/scripts/sync.mjs", "--require-install", head);
+    ok(refused.status === 1 && refused.out.includes("no full SHA") && !refused.out.includes("Install ")
+      && git(p.dir, "status", "--porcelain") === before,
+      `${p.name}: the installed Release 11 caller cannot prepare a proof-required sync`, refused.out);
+  }
   const s = node(p.dir, "core/scripts/sync.mjs");
   ok(s.status === 0 && s.out.includes(carrying), `${p.name}: its own sync script takes the release that carries the change, ${carrying}`, s.out);
   if (starts.includes(from.tag) && p.choices.includes("Modules:")) {
