@@ -224,7 +224,11 @@ function findingsOf(ctx, reach, last, notices) {
       if (missed.hostUnread?.length) say(`Steps not read on the host this run: ${missed.hostUnread.map(u => `${u.lead} (${u.why})`).join("; ")}.`);
     } catch { add(TITLES.steps, null, "the steps could not be read here"); }
     // the settings only the owner gives, as the job's token reads them, and each write refused (#1092)
-    if (host) { ctx.hostRead = at; findings.push({ title: TITLES.settings, what: settingsTask(repo, settingsOf(host, process.cwd()), refused), unread: null, owner: true }); }
+    if (host) {
+      ctx.hostRead = at;
+      const what = settingsTask(repo, settingsOf(host, process.cwd()), refused, notices.kept?.get(TITLES.settings));
+      findings.push({ title: TITLES.settings, what, unread: null, owner: true });
+    }
     else add(TITLES.settings, null, "GitHub's answers for the repository could not be read here");
   }
   // labels and openers
