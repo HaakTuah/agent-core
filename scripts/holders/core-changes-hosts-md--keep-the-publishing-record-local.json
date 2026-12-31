@@ -1,0 +1,7 @@
+{
+  "rule": "core-changes/hosts.md: Keep the publishing record local",
+  "behind": ["#3193.3"],
+  "moment": "task",
+  "number": "findings; outcome: robust; rare harm",
+  "holder": "check: scripts/security-review.mjs, in part"
+}

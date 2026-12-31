@@ -14,6 +14,8 @@ pushes, merges, posts and auto-merge calls. Keep required supervision and approv
 Nothing changes it. A separate command grants no permission to retry a refusal.
 Reason: tools can refuse or misread a chain. Held by nothing yet.
 
+In the core itself, apply `core-changes/hosts.md` before any proposal push, submission, update or merge.
+
 ## Cloud calls
 
 ```bash
