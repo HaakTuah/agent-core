@@ -19,8 +19,9 @@
 // dependency review stands in by its lists over what a pull request brings into an npm lock file (#1310), and GitHub's API is a stand-in that gives the security-review check
 // one completed review; to the private project it answers as a private repository does, its own routes only as each job's
 // token is granted, a checkout that keeps no token reaching no origin, and a called job asking no more than its caller
-// grants (#2265, point 8). The sync's pull request is pure, as pure-sync.mjs reads it from the release it moves to, in
-// both projects, save one that takes out a part of a tool's own, which it reads as not pure for those parts alone (#2370). Each holds old content too, a breach of each kind a check reads (a long file, a function past a mark,
+// grants (#2265, point 8). The sync is pure unless it removes a tool's own parts (#2370) or adds the contribution
+// skills on a Kinds manifest (#2697). Require ordinary review for exactly those files.
+// Each holds old content too, a breach of each kind a check reads (a long file, a function past a mark,
 // two files that import each other, a module its manifest's list does not name, a copy in its prose): none fails, a
 // pull request that adds a function past a mark does, saying its mend, and the copy stands in its
 // baseline. After the sync, a pull request that adds a copy fails, and the mend as the failure words it passes; every
@@ -67,7 +68,7 @@ import kindsStep from "../scripts/steps/880-the-kinds-of-a-project.mjs";
 import { keepLegacy } from "../scripts/stages/880-the-kinds-of-a-project.mjs";
 import { ruleTexts, wordsKept } from "../scripts/steps-kit.mjs";
 import { BLOCKS, SKILLS, blockOf, whole } from "../scripts/core-owned.mjs";
-import { FORMS, nameOf, toolPart, toolSkill } from "../scripts/kit-skills.mjs";
+import { FORMS, nameOf, skillText, toolPart, toolSkill } from "../scripts/kit-skills.mjs";
 import { configs } from "../scripts/check-configs.mjs";
 import { copyAt } from "../scripts/workflow-calls.mjs";
 import { importsOf, projectFilesByContent, readProject } from "../scripts/nuget.mjs";
@@ -392,6 +393,20 @@ function project(name, from, { owner, kit, isPrivate, windows, files, as }) {
   return { name, dir, owner, isPrivate, named: !!as, repo: `${owner}/${name}`, kit, files };
 }
 
+// Releases 10 and 11 used Kinds before this topic existed. Expect both forms even if the sync and fresh kit omit one.
+function contributionSkills(p, from, sync) {
+  const file = "floor/topics/contributions.md", name = "core-floor-topics-contributions";
+  if (p.choices !== "Floor: whole. Kinds: none." || fs.existsSync(path.join(from.dir, file))) return [];
+  const skills = [`.agents/skills/${name}/SKILL.md`, `.claude/skills/${name}/SKILL.md`];
+  const forms = FORMS.map(form => form.to(name));
+  const entries = git(p.dir, "ls-tree", sync, "--", ...forms);
+  const oid = /^100644 blob ([0-9a-f]+)\t/u.exec(entries)?.[1];
+  const expected = skillText({ file, name, description: "Read for delegated contributor work." });
+  ok(oid && !git(p.dir, "ls-tree", p.main0, "--", ...forms) && entries === skills.map(f => `100644 blob ${oid}\t${f}`).join("\n")
+    && blobTexts(p.dir, [oid]).get(oid) === expected, `${p.name}: the sync adds both contribution skills with the project's pointer`, entries);
+  return skills;
+}
+
 // pure-sync.mjs from the commit under test, as the session that merges a sync runs it in the project's clone: its
 // origin by its address on GitHub, which git takes to the bare repository, and the host's answer, whether it is
 // private, from GitHub's event, since the proof honours no test's stand-in (scripts/host-private.mjs); gh a stand-in
@@ -400,13 +415,18 @@ function project(name, from, { owner, kit, isPrivate, windows, files, as }) {
 let host = null;
 // (a sync that takes out a part of a tool's own is never proved pure, and is read so for exactly those parts: a skill of
 // a tool's form only where the head keeps the skill in a form for every tool, so the kit still writes its module: #2370)
-function readPure(dir, from, head, pure) {
-  const kept = new Set(git(dir, "ls-tree", "-r", "--name-only", head).split("\n"));
+function readPure(dir, from, sync, pure, skills = []) {
+  const kept = new Set(git(dir, "ls-tree", "-r", "--name-only", sync).split("\n"));
   const shared = f => { const form = FORMS.find(o => o.tool && f.startsWith(`${o.folder}/`)), name = f.slice(form.folder.length + 1).split("/")[0]; return FORMS.some(o => !o.tool && kept.has(o.to(name))); };
-  const parts = git(dir, "diff", "--name-only", "--no-renames", "--diff-filter=D", `${from}...${head}`).split("\n").filter(f => f && toolPart(f) && (!toolSkill(f) || shared(f))).sort();
-  if (!parts.length) return pure.status === 0 && pure.out.includes(`sha=${head}`);
+  const parts = git(dir, "diff", "--name-only", "--no-renames", "--diff-filter=D", `${from}...${sync}`).split("\n").filter(f => f && toolPart(f) && (!toolSkill(f) || shared(f))).sort();
+  const count = (pure.out.match(/NOT PURE /gu) ?? []).length;
+  if (!parts.length && !skills.length) return pure.status === 0 && !count && pure.out.includes(`sha=${sync}`);
+  const lines = lf(pure.out).trimEnd().split("\n");
+  const reason = `a skill, where the manifest uses "Kinds:", which earlier pins cannot read, so whether the process at ${head} writes, changes or takes it out is not proved here and the sync gets its reviews`;
   const named = [...pure.out.matchAll(/NOT PURE (\S+): deleted, a part of a tool's own /gu)].map(m => m[1]).sort();
-  return pure.status === 1 && (pure.out.match(/NOT PURE /gu) ?? []).length === parts.length && named.join() === parts.join();
+  return pure.status === 1 && count === parts.length + skills.length && named.join() === parts.join()
+    && skills.every(file => lines.includes(`  NOT PURE ${file}: ${reason}`))
+    && lines.length === count + 1 && lines.at(-1) === "not a pure sync: it gets its reviews as any PR (floor rule 8)";
 }
 function provePure(p) {
   host ??= ghStandIn(env, fs.mkdtempSync(path.join(tmp, "gh-")), path.join(tmp, "no-origin.git"));
@@ -785,8 +805,9 @@ function upgrade(p, from, ownChanges, expect) {
     ok(run.status === 0, `${p.name}: and a job that runs core/scripts/work-saved.sh by its path, in a clone of it, runs it`, `${run.error ?? ""}${run.stdout}${run.stderr}`);
     fs.rmSync(runner, { recursive: true, force: true, ...RETRIED });
   }
+  const skills = contributionSkills(p, from, syncHead);
   const pure = provePure(p);
-  ok(readPure(p.dir, main0, syncHead, pure), `${p.name}: the sync is pure, as pure-sync.mjs reads it from the release it moves to, whatever modes git here records, save the parts of a tool's own it takes out`, pure.out);
+  ok(readPure(p.dir, main0, syncHead, pure, skills), `${p.name}: the sync requires review only for the expected Kinds skills and tool deletions, otherwise it is pure`, pure.out);
 
   // merged, as its merger merges it, and pushed to main
   git(p.dir, "checkout", "-q", "main");
