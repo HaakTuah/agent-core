@@ -305,9 +305,8 @@ const lost = { ...same, id: 71, run_id: 8, run_attempt: 1, steps: [broken] };
 const won = { ...lost, id: 72, run_attempt: 2, steps: [{ ...client, started_at: stamp(6), completed_at: stamp(7) }] };
 const peer = { ...lost, id: 73, steps: [] };
 const clientChecks = stepsOf("jobs:\n  test:\n    steps:\n      - { name: client, run: node tests/client.mjs }", tests);
-function listed(pages, named = clientChecks) {
+function listed(pages, named = clientChecks, workflow_runs = pages.map((_, i) => ({ id: 8 + i, run_attempt: 2 }))) {
   const warnings = [], logs = [];
-  const workflow_runs = pages.map((_, i) => ({ id: 8 + i, run_attempt: 2 }));
   let calls = 0;
   const gh = route => {
     if (route.includes("/workflows/")) return JSON.stringify({ workflow_runs });
@@ -315,6 +314,7 @@ function listed(pages, named = clientChecks) {
       logs.push(route);
       return group(6, "node tests/client.mjs", ["ok"]);
     }
+    assert.ok(route.includes(`/runs/${workflow_runs[calls].id}/jobs?`));
     return JSON.stringify(pages[calls++]);
   };
   const runs = workflowRuns("org/sample", "checks.yml", pages.length, named, new Set(named.values()), gh, w => warnings.push(w));
@@ -361,6 +361,52 @@ const independent = listed([{ jobs: [lost, won], total_count: 3 },
   { jobs: [lost, won].map(job => ({ ...job, run_id: 9, id: job.id + 10 })), total_count: 2 }]);
 assert.equal(independent.warnings.length, 1);
 assert.deepEqual([independent.row.runs, independent.row.real, independent.row.flaky], [4, 1, 1]);
+
+// A retry needs one consistent history. A peer with no file results still belongs to the run.
+const original = { jobs: [lost, won], total_count: 2 }, current = { id: 8, run_attempt: 2 };
+function relisted(pages, retried, second = current) {
+  const { row, warnings, logs } = listed(pages, clientChecks, [current, second]);
+  assert.deepEqual([row.runs, row.real, row.flaky, row.last, row.verdict.includes("check failure")],
+    retried ? [2, 0, 1, null, false] : [2, 1, 0, broken.started_at, true]);
+  assert.equal(warnings.length, retried ? 0 : 1);
+  assert.deepEqual(logs, ["repos/org/sample/actions/jobs/72/logs"]);
+  return warnings[0];
+}
+relisted([original, { jobs: [won, { ...lost, url: "other" }, won] }], true, { ...current, url: "other" });
+for (const [one, two] of [
+  [original, { jobs: [peer, won], total_count: 2 }],
+  [{ jobs: [lost] }, { jobs: [won] }],
+  [original, { jobs: [] }],
+]) {
+  for (const pages of [[one, two], [two, one]]) assert.match(relisted(pages, false), /conflicting Actions job records/u);
+}
+// Even the same set of IDs is insufficient when a job changes identity.
+const buildPeer = { ...peer, name: "build" };
+for (const changed of [{ ...peer, name: "lint" }, { ...buildPeer, run_attempt: 2 }]) {
+  relisted([{ jobs: [lost, won, buildPeer] }, { jobs: [won, changed, lost] }], false);
+}
+relisted([original, original], false, { ...current, run_attempt: 3 });
+relisted([original, original], false, { ...current, head_sha: "other" });
+relisted([original, { ...original, total_count: 3 }], false);
+for (const pages of [[{}, original], [original, {}]]) assert.match(relisted(pages, false), /unreadable Actions jobs/u);
+const separate = listed([original, { jobs: [lost, won].map(job => ({ ...job, run_id: 9, id: job.id + 10 })) },
+  { jobs: [peer, won] }, original], clientChecks, [current, { ...current, id: 9 }, current, current]);
+assert.deepEqual([separate.row.runs, separate.row.real, separate.row.flaky, separate.row.last], [4, 1, 1, broken.started_at]);
+assert.equal(separate.warnings.length, 1);
+assert.equal(separate.logs.length, 2);
+
+// Contradictory attempt numbers for one ID leave an unrelated, verified retry intact.
+for (const numbered of [true, false]) {
+  const direct = job => numbered ? job : { ...job, steps: job.steps.map(step => ({ ...step, number: undefined })) };
+  const other = { ...direct(won), id: 74, name: "build" }, earlier = { ...other, run_attempt: 1 };
+  for (const [first, second] of [[other, earlier], [earlier, other]]) {
+    const { row, warnings, logs } = listed([{ jobs: [first, direct(lost), second, direct(won)], total_count: 3 }]);
+    assert.deepEqual([row.runs, row.real, row.flaky, row.last, row.cases.passed, row.cases.failed], [2, 0, 1, null, 1, 1]);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /conflicting Actions job records/u);
+    assert.deepEqual(logs, numbered ? ["repos/org/sample/actions/jobs/72/logs"] : []);
+  }
+}
 
 // The same ID cannot supply opposite conclusions, even under the same name and attempt.
 for (const contrary of [{ ...won, id: lost.id }, { ...lost, steps: won.steps }, { ...lost, steps: [{ ...broken, conclusion: "success" }] }]) {

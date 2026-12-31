@@ -400,7 +400,7 @@ function records(gh, route, field, limit, warn) {
   const rows = page?.[field];
   if (Array.isArray(rows)) return { rows: rows.slice(0, limit), total: page.total_count, cropped: rows.length > limit };
   warn(`Incomplete test record: unreadable Actions ${field} list. Check the workflow and job records.`);
-  return { rows: [] };
+  return { rows: [], unreadable: true };
 }
 
 function workflowIds(base, wf, count, gh, warn) {
@@ -423,11 +423,10 @@ function checked({ runs, failed }) {
 }
 
 // Older responses have no total. Only a short page then shows the list ended.
-function completeJobs({ rows, total, cropped }) {
+function completeJobs({ rows, total, cropped }, ids) {
   if (cropped) return false;
   if (total === undefined) return rows.length < 100;
-  const ids = rows.map(job => job?.id);
-  return ids.every(positive) && total === new Set(ids).size;
+  return !ids.has(null) && total === ids.size;
 }
 
 // Compare just the observations the audit uses. Leave unrelated host data on its page.
@@ -443,18 +442,30 @@ function jobFacts(job) {
   return { id, name, run_id, run_attempt, head_sha, conclusion, started_at, steps };
 }
 
-function collectJobs(groups, page, run) {
+// Compare membership across replies, including jobs without file results.
+// A contradictory job alone cannot invalidate a retry under a different name.
+function collectJobs({ groups, disputed }, page, run) {
+  const ids = new Map();
   for (const { job, ...identity } of jobsWithKeys(page.rows, run)) {
+    if (!ids.has(identity.jobId)) ids.set(identity.jobId, new Set());
+    const attempt = positive(job?.run_attempt) ? job.run_attempt : null;
+    const name = identity.key ?? identity.jobKey;
+    ids.get(identity.jobId).add(JSON.stringify([name, identity.key !== null, attempt, job?.run_id === run.id]));
     const id = identity.jobId ?? identity; // An invalid ID never merges unrelated observations.
     const facts = jobFacts(job), first = groups.get(id);
     if (!first) groups.set(id, { run: run.id, job: facts, identity });
     else if (first.run === run.id && isDeepStrictEqual(first.job, facts)) {
       if (identity.attempt === null) first.identity.attempt = null;
     } else {
+      if (first.run !== run.id) {
+        disputed.add(first.run);
+        disputed.add(run.id);
+      }
       first.conflicts ??= [first.job];
       first.conflicts.push(facts);
     }
   }
+  return { ids, head: run.head_sha, attempt: run.run_attempt };
 }
 
 // No log or success can be attributed safely to contradictory observations.
@@ -473,29 +484,37 @@ function conflictingRuns(jobs, steps, cargo) {
 }
 
 function workflowJobs(repo, wf, count, gh, warn) {
-  const base = `repos/${repo}/actions`, groups = new Map(), incomplete = new Set();
+  const base = `repos/${repo}/actions`, seen = new Map();
+  const listing = { groups: new Map(), disputed: new Set(), incomplete: new Set(), partial: false, failed: false };
   const ids = workflowIds(base, wf, count, gh, warn);
   if (ids === null) return null;
-  let failed = false;
   for (const run of ids) {
     if (!positive(run?.id)) {
       warn("Incomplete test record: unreadable Actions run ID. Check the workflow history.");
       continue;
     }
     const page = records(gh, `${base}/runs/${run.id}/jobs?filter=all&per_page=100`, "jobs", 100, warn);
-    if (page === null) { failed = true; break; }
-    if (!completeJobs(page)) incomplete.add(run.id);
-    collectJobs(groups, page, run);
+    if (!page || page.unreadable) {
+      listing.incomplete.add(run.id);
+      if (!page) { listing.failed = true; break; }
+      continue;
+    }
+    const observed = collectJobs(listing, page, run);
+    if (!completeJobs(page, observed.ids)) {
+      listing.incomplete.add(run.id);
+      listing.partial = true;
+    } else if (!seen.has(run.id)) seen.set(run.id, observed);
+    else if (observed.ids.has(null) || !isDeepStrictEqual(seen.get(run.id), observed)) listing.disputed.add(run.id);
   }
-  return { groups, incomplete, failed };
+  return listing;
 }
 
 function workflowEvidence(repo, wf, count, steps, tests, gh = ghApi, warn = console.error) {
   const listing = workflowJobs(repo, wf, count, gh, warn);
   if (!listing) return { runs: [], failed: true };
-  const { groups, incomplete, failed } = listing;
+  const { groups, incomplete, disputed, failed } = listing;
   const runs = [], cargo = new Map();
-  let missing = 0, conflict = false;
+  let missing = 0, conflict = disputed.size > 0;
   for (const { run, job, identity, conflicts } of groups.values()) {
     if (conflicts) {
       conflict = true;
@@ -503,7 +522,7 @@ function workflowEvidence(repo, wf, count, steps, tests, gh = ghApi, warn = cons
       continue;
     }
     if (!job.steps) { missing++; continue; }
-    if (incomplete.has(run)) identity.attempt = null;
+    if (incomplete.has(run) || disputed.has(run)) identity.attempt = null;
     if (!job.steps.every(isObject)) {
       missing++;
       for (const result of partialRuns(job, identity, steps, cargo)) runs.push(result);
@@ -513,9 +532,9 @@ function workflowEvidence(repo, wf, count, steps, tests, gh = ghApi, warn = cons
     missing += gaps;
     for (const result of jobRuns(job, identity, steps, results)) runs.push(result);
   }
-  if (incomplete.size) warn("Incomplete test record: partial Actions jobs list. Check the full run before matching retries.");
-  if (conflict) warn("Incomplete test record: conflicting Actions job records. Check the failed steps and job identities.");
-  reportCargo(cargo, steps, tests, warn, failed || incomplete.size > 0 || conflict);
+  if (listing.partial) warn("Incomplete test record: partial Actions jobs list. Check the full run before matching retries.");
+  if (conflict) warn("Incomplete test record: conflicting Actions job records. Check the run and its jobs before matching retries.");
+  reportCargo(cargo, steps, tests, warn, incomplete.size > 0 || conflict);
   if (missing) warn(`Incomplete test record: ${missing} test step(s) had no readable, consistent job log. Check Actions log access and retention.`);
   return { runs, failed };
 }
