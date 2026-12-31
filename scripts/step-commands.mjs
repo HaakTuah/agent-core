@@ -105,8 +105,8 @@ function guideOptions(words, i, options) {
 // Use the same wrapper boundaries for simple paths and parsed commands.
 function guideCommand(words) {
   const options = { elsewhere: false };
-  const program = words[pastWrappers(words, options)];
-  return { program, ...options };
+  const at = pastWrappers(words, options);
+  return { at, ...options };
 }
 export function simpleRun(run) {
   if (!/^[\w ./-]+$/u.test(run)) return false;
@@ -126,14 +126,17 @@ function receiver(command, interpreted) {
     }
   }
   const words = [name, ...args].map(node => wordOf(node, s => s));
-  const { program, elsewhere } = guideCommand(words);
+  const { at, elsewhere } = guideCommand(words), program = words[at];
   if (CHDIR.test(program?.text)) return "moved";
   // A wrapper changes only this command. If a redirection carries some
   // of its arguments the command's own text alone is insufficient.
   if (elsewhere) return command.parent?.type === "redirected_statement" ? "moved" : "wrapped";
-  if (program?.dynamic || SHELL.test(program?.text)) {
-    for (const arg of args) interpreted.add(arg.id);
-  }
+  // A utility may forward arguments to a shell. Start after the known
+  // wrapper options and their values. A data-only receiver ends the search.
+  if (!program || !program.dynamic && NO_RUNNER.has(path.posix.basename(program.text))) return;
+  const shell = program.dynamic ? at : words.findIndex((word, i) => i >= at && SHELL.test(word.text));
+  // args omits the command name, so args[shell] follows words[shell].
+  if (shell >= 0) for (const arg of args.slice(shell)) interpreted.add(arg.id);
 }
 
 // Quoted arguments to a shell can be programs in their own right.

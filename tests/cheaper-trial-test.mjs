@@ -275,6 +275,22 @@ for (const wrapper of ["env ", "/usr/bin/env -i X=y ", "command env ", "sudo -u 
     wrappedCases.push({ flow: block(wrapper + command), expected });
   }
 }
+// A utility can forward a quoted program. A shell name consumed by a
+// wrapper option or used as a search pattern is just data.
+for (const prefix of ["env -u UNUSED ", "command /usr/bin/time -f bash ", "exec -a sh ", ""]) {
+  for (const via of ["timeout 30 bash", "nice -n 5 /bin/sh", 'timeout 5 env "ba"sh']) {
+    for (const script of ['cat "./REA"DME.md', "echo ok # ./README.md"]) {
+      wrappedCases.push({ flow: block(prefix + via + " -c '" + script + "'"), expected: null });
+    }
+  }
+  for (const command of ["cat", "grep -e bash"]) {
+    wrappedCases.push({ flow: block(prefix + command + ' "./REA"DME.md'), expected: false },
+      { flow: block(prefix + command + ' "scripts/"README.md'), expected: true });
+  }
+}
+const forwarded = powerOf(block("env -u DEBUG timeout 5 bash -c 'echo ok # README.md'\ncat QUEUE.md"), true);
+ok(plain(["README.md"], [forwarded], "tests") === null && plain(["QUEUE.md"], [forwarded], "tests") === false,
+  "a forwarded argument leaves an independent exclusion intact");
 // GNU env can change directory with a joined value and clustered options.
 // A value belonging to another flag or command cannot move the guide.
 for (const flags of ["-Cdocs", "-iCdocs", "-i -Cdocs", "-ivC docs", "--chdir docs", "-u CACHE -Cdocs",
@@ -585,6 +601,18 @@ for (const [kind, arm] of Object.entries({ ...ARMS, ...REVIEWER_ARM })) {
     const haiku = "Built by Haiku at high", outside = "Built by Opus at high";
     for (const state of ["installed", "absent", "stale"]) {
       const reader = state === "installed" ? builderRow : await withoutMarkdown(state);
+      for (const [opening, name] of [[haiku, "Haiku"], [outside, "Opus"], ["Built by Codex", "Codex"]]) {
+        for (const [spelling, match] of [[name, true], ["**" + name + "**", true], ["_" + name + "_", true],
+          [name.slice(0, 2) + "_" + name.slice(2), false], [name.slice(0, 3) + "_" + name.slice(3), false],
+          [name + "*", false], ["__" + name + "_", false]]) {
+          const body = opening + ".\nBuilder: " + spelling + (name === "Codex" ? "." : " at high.");
+          const row = loss => bugRow(41, body, loss, 1 - loss, undefined, undefined, reader);
+          const entry = row(1), counts = match && opening === haiku, excluded = match && opening !== haiku;
+          ok(entry.group === (counts ? arm[0] : null) && entry.excluded === excluded && stopsWith(entry) === counts
+            && reconciled([...bugs, row(0)]).includes("moves to Haiku") === excluded,
+          state + " Markdown must preserve the spelling of the builder: " + body);
+        }
+      }
       for (const [opening, conflict] of [[haiku, "Sonnet at high"], [haiku, "Built at medium"],
         ["Built by Codex", "**Built on Haiku at high**"], [outside, "__Haiku__ at high"]]) {
         for (const [heading, disputed] of [["## " + conflict, true], ["## " + conflict + " ##", true],

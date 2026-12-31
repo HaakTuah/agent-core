@@ -104,14 +104,18 @@ function claimsOf(visible) {
   const styled = line => /[*_]/u.test(line.prose) || heading.test(line.prose);
   if (!visible.some(styled)) return text;
   if (!installed("marked", { install: false })) {
-    // Without the lexer, a possible claim may dispute the plain opening
-    // but cannot supply one. Compare later claims by the usual rules.
-    const possible = text.map(line => {
-      const title = heading.test(line) ? line.replace(heading, "").trimEnd().replace(/[ \t]#+$/u, "") : line;
-      return title.replace(/[*_]/gu, "");
+    // Without the lexer only paired marks around whole words can confirm
+    // a plain opening. Removing other marks can suggest a claim, never
+    // prove one: underscores inside a name can be literal.
+    const possible = visible.map((line, i) => {
+      if (!styled(line)) return line.text;
+      const title = heading.test(line.text) ? line.text.replace(heading, "").trimEnd().replace(/[ \t]#+$/u, "") : line.text;
+      const plain = title.replace(/(?<!\S)(\*{1,3}|_{1,3})(?!\s)([^*_]+)(?<!\s)\1(?=[.,:\s]|$)/gu, "$2");
+      if (i && !/[*_]/u.test(plain)) return plain;
+      const parts = partsOf(plain.replace(/[*_]/gu, ""));
+      return parts.some(p => role.test(p) || declaration(p)) ? null : line.text;
     });
-    if (styled(visible[0]) && partsOf(possible[0]).some(p => role.test(p) || declaration(p))) return null;
-    return [text[0], ...possible.slice(1)];
+    return possible.includes(null) ? null : possible;
   }
   // A single span can cover several statements. Preserve gaps for omitted
   // quotes and code, then recover the individual lines after reading emphasis.
