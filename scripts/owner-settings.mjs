@@ -125,6 +125,18 @@ function onBranch(root, branch) {
   };
 }
 
+// For a verified posting caller, distinguish an unread host requirement from an absent one.
+function postingStatus(host, required, pending) {
+  if (required) return given();
+  if (required === undefined) {
+    const state = unread(host.rules?.why ?? host.repo.why);
+    return pending === false ? noAction(state) : state;
+  }
+  if (pending === null) return unread("an advisory call can post, but another review call could not be verified");
+  if (pending) return notGiven("advisory is off. Check whether the project wants GitHub to enforce this status");
+  return noAction(notGiven("optional for advisory reporting. Keep the project's independent reviews"));
+}
+
 // Keep the host's answer separate from the project's choice to turn advisory off.
 function reviewOf(host, rules, root) {
   const repo = host.repo.body;
@@ -144,14 +156,7 @@ function reviewOf(host, rules, root) {
   const { posts, pending } = reviewCalls(text, repo.private === false, f => typeof read(f) === "string");
   if (posts === null) return unknown(`the project's \`.github/workflows/security-review.yml\` on ${branch} could not be read as YAML, calls no security review of the core's repository, gives it a \`root\` that does not hold the core there, starts on some pull requests alone, runs its call on a condition other than the kit's, is not in the kit's form (each job a call of the core's two workflows granted what it asks and given only the inputs it defines, needing only those jobs and none itself, no other key, \`concurrency\` among them), or gives \`private\` or \`advisory\` a value read only at its run, so whether its call posts the status on every pull request is not known`);
   if (!posts) return apart("in a private repository the check posts its status only where its call is given `with: private: true` or `advisory: false`, and a status required that never comes would hold every pull request");
-  if (required) return given();
-  if (!rules) {
-    const state = unread(host.rules?.why ?? host.repo.why);
-    return pending === false ? noAction(state) : state;
-  }
-  if (pending === null) return unread("an advisory call can post, but another review call could not be verified");
-  if (pending) return notGiven("advisory is off. Check whether the project wants GitHub to enforce this status");
-  return noAction(notGiven("optional for advisory reporting. Keep the project's independent reviews"));
+  return postingStatus(host, required, pending);
 }
 
 // The secret PERSONAL_TERMS, by its name alone: from the list of the repository's secrets, and where the list runs past
