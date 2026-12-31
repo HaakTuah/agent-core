@@ -31,8 +31,8 @@
      on standard input (`scripts/speed-budget.mjs`). Limits: 1 MiB per input, 100 costs each, 10,000 samples
      per cost up to 9,007,199,254,740,991, names up to 64 characters, labels up to 120, base revision up to
      256 characters and 5 s per git call. Hostile tests: `tests/speed-budget-test.mjs`.
-   - the core's revision pair and changes for the publishing record hold (`scripts/review-trial.mjs`).
-     Limits: 2 commit IDs of 40 lowercase hex digits, 16 MiB and 10 seconds per Git call.
+   - the core's revisions and changes for the publishing record hold (`scripts/review-trial.mjs`).
+     Limits: 2 commit IDs (3 at merge) of 40 lowercase hex digits, 16 MiB and 10 seconds per Git call.
      The status uses the pull request and files under the API limits below.
      Hostile tests: `tests/review-trial-test.mjs`.
    - a pull request's description: read by the description checks (`scripts/pr-description.mjs`, and the lines it asks in `pr-waits.mjs`, `pr-cost.mjs`, `pr-follow-ups.mjs` for follow-up issues, `pr-speed.mjs` for speed comparisons, `pr-number.mjs`, `pr-reasons.mjs`, `pr-head.mjs`, `pr-figures.mjs` for exact byte counts in the core, `pr-form.mjs`, which reads the lines "Reading only:", "Reads from:" and "Floor guide unchanged:", and `pr-obvious.mjs`, which reads the line "Taken as obvious:", beside it, and the line

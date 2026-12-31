@@ -2,8 +2,9 @@
 // Invented Git trees and workflow files only. No release data, pushes or host calls.
 import fs from "node:fs";
 import path from "node:path";
-import { CORE, CORE_ID } from "../scripts/core-address.mjs";
+import { CORE, CORE_ID, OWNER } from "../scripts/core-address.mjs";
 import { mended } from "../scripts/mend.mjs";
+import { trialStatus } from "../scripts/review-trial.mjs";
 import { root, scratchRepositories, tally } from "../scripts/scratch-core.mjs";
 
 const { ok, done } = tally();
@@ -49,7 +50,23 @@ ok(g("write-tree") === index && g("rev-parse", "HEAD") === base, "review leaves 
 trust(edit);
 ok(ordinary(check(edit, alternative)) && blocked(check(edit, tree(base, record, "two"))),
   "a main-only change is ordinary but a branch proposing the same edit still changes the record");
+// The same proposal can leave main's record intact or restore its earlier value.
+tree(edit, other, "one");
+const kept = snapshot(edit, alternative), both = snapshot(base);
+g("read-tree", alternative);
+const lost = snapshot(edit, alternative);
+const merge = (...args) => run(dir, script, "--trial-merge", ...args);
+ok(check(edit, alternative).out.includes("--trial-merge"), "proposal clearance alone leaves the merge to check");
+ok(ordinary(merge(edit, alternative, kept)), "the exact merge retaining main's edit is ordinary");
+ok(blocked(merge(edit, alternative, lost)), "the same proposal restoring an earlier record is held at merge");
+ok(held(merge(edit, alternative)) && held(merge(edit, alternative, alternative))
+  && held(merge(edit, mention, kept)), "missing result, divergent head alone or a different pair holds");
+ok(held(merge(edit, alternative, "a".repeat(41))) && held(merge(edit, alternative, kept, base)),
+  "a malformed or extra result holds");
+g("read-tree", edit);
+ok(blocked(merge(edit, removed, snapshot(edit, removed))), "an unchanged result cannot clear a proposed deletion");
 ok(held(check(base, alternative)), "stale base is held");
+ok(held(merge(base, alternative, kept)), "stale main cannot supply a merge check");
 g("replace", mixed, alternative);
 trust(base);
 ok(blocked(check(base, mixed)), "replacement objects cannot change the committed comparison");
@@ -69,12 +86,18 @@ const repo = { id: CORE_ID, full_name: CORE, default_branch: "main" };
 const pull = { number: 17, state: "open", draft: false, head: { sha: edit }, base: { ref: "main", sha: base, repo }, changed_files: 1 };
 Object.assign(env, { ROOT: ".", REPO: CORE, SERVER: "https://github.com", DEFAULT: "main", REVIEW_BASE: base,
   PURE: edit, REVERTED: base, ADVISORY: "false" });
-function review(files, pr = pull) {
-  const args = [pr, [[{ body: "Release 13 active", user: { login: "author" } }]], [], [], files].map((value, i) => {
+function review(files, pr = pull, evidence) {
+  const comments = evidence?.comments ?? [[{ body: "Release 13 active", user: { login: "author" } }]];
+  const args = [pr, comments, [], evidence?.commits ?? [], files].map((value, i) => {
     const file = path.join(tmp, i + ".json");
     fs.writeFileSync(file, JSON.stringify(value));
     return file;
   });
+  if (evidence) {
+    const code = run(dir, path.join(root, "scripts/code-review-wait.mjs"), args[0], args[1], args[3], args[4]);
+    if (code.status !== 0 || !JSON.parse(code.out).done) throw new Error(code.out);
+    fs.writeFileSync(env.CODE, code.out);
+  }
   const r = run(dir, script, ...args);
   if (r.status !== 0) throw new Error(r.out);
   return JSON.parse(r.out).status;
@@ -84,6 +107,12 @@ const waits = (...args) => {
   return verdict?.state === "pending" && verdict.description.includes("#3193") && verdict.description.includes("Mend:");
 };
 const safe = { filename: other, status: "modified" }, changed = { ...safe, filename: record };
+const scope = (...files) => trialStatus({ ...pull, changed_files: files.length }, [files], env);
+ok(scope(safe) === null && scope(safe, changed)?.includes("trial record held")
+  && scope({ ...safe, status: "renamed", previous_filename: record })?.includes("trial record held"),
+  "one changed record among ordinary paths or as a former name is enough");
+ok(scope(safe, safe)?.includes("unknown") && scope({ ...safe, status: "renamed" })?.includes("unknown"),
+  "duplicates and missing rename sources leave the scope unknown");
 ok(review([[safe]]).state === "success" && waits([[changed]]) && waits([[{ ...safe, previous_filename: record, status: "renamed" }]]),
   "the default branch status holds both names even for an exempt change");
 ok(waits([[safe], [changed]], { ...pull, changed_files: 2 }) && waits([[safe]], { ...pull, changed_files: 2 })
@@ -102,4 +131,23 @@ env.REPO = CORE;
 env.ROOT = ".";
 env.SERVER = "https://example.invalid";
 ok(review([[changed]]).state === "success", "another host is outside the core decision");
+
+delete env.PURE;
+delete env.REVERTED;
+put("SECURITY.md", "**the rule files:** `AGENTS.md`;");
+Object.assign(env, { SERVER: "https://github.com", EVENTS: path.join(tmp, "events.json"), CODE: path.join(tmp, "code.json") });
+fs.writeFileSync(env.EVENTS, "[]");
+function reviewed(sha, files) {
+  const pr = { ...pull, head: { sha }, base: { ...pull.base, repo: { ...repo, owner: { login: OWNER } } },
+    created_at: "2026-12-15T10:00:00Z", changed_files: files.length, commits: 1 };
+  const at = "2026-12-15T12:00:00Z";
+  const body = [`Code review: ${sha}`, `Base: ${base}`, "Reader: one", "Writers: builder", "Effects: none",
+    "Reason: An ordinary copy.", `Checks: Read \`${other}\` in the proposed tree.`, "Stance: regular.", "No findings.", "Score: 9 of 10."].join("\n");
+  const comments = [[{ id: 1, user: { login: OWNER, type: "User" }, author_association: "OWNER", body, created_at: at, updated_at: at }]];
+  return review([files], pr, { comments, commits: [[{ sha, parents: [{ sha: base }] }]] });
+}
+ok(reviewed(alternative, [safe]).state === "success", "ordinary combined review clears without an exemption");
+const heldReview = reviewed(both, [safe, changed]);
+ok(heldReview.state === "pending" && heldReview.description.includes("#3193 trial record held"),
+  "the record holds otherwise successful combined review");
 done("the publishing record hold");

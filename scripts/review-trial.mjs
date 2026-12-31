@@ -11,8 +11,8 @@ import { guardProcess } from "./revision.mjs";
 import { TRIAL } from "./trial-path.mjs";
 guardProcess();
 
-const held = own`#3193 trial record held. Mend: keep the record local and remove its change from the proposal`;
-const unknown = own`#3193 record scope unknown. Mend: verify the core and complete changes on current main and head before acting`;
+const held = own`#3193 trial record held. Mend: keep the record local and remove its change from the proposal or result`;
+const unknown = own`#3193 record scope unknown. Mend: verify the core, current main, proposal and any merge result before acting`;
 const affects = name => name === TRIAL || TRIAL.startsWith(name + "/") || name.startsWith(TRIAL + "/");
 
 function git(...args) {
@@ -22,12 +22,18 @@ function git(...args) {
   return r.stdout;
 }
 
-// A change on main alone is not the proposal. Require a unique fork and count
-// both ends of moves without rename heuristics. Git includes mode-only changes.
-export function trialPath(args) {
-  const [base, head] = args;
-  if (args.length !== 2 || !aCommit(base) || !aCommit(head))
-    return own`#3193 revision pair missing. Mend: give --trial-path the full current main and proposed commit IDs`;
+// Count both ends of moves without rename heuristics. Git includes mode-only changes.
+function changes(from, to) {
+  const paths = pathList(git("diff", "--name-only", "-z", "--no-relative", "--no-renames", "--ignore-submodules=none", from, to, "--"));
+  return !paths ? unknown : paths.some(affects) ? held : null;
+}
+
+// Main-only edits are outside the proposal. At merge they must survive in the
+// result for this pair. Only the actor can verify which tree the host will use.
+export function trialPath(args, merge = false) {
+  const [base, head, result] = args;
+  if (args.length !== (merge ? 3 : 2) || !args.every(aCommit))
+    return own`#3193 revisions missing. Mend: supply full main and head commit IDs, plus the result commit for --trial-merge`;
   try {
     const origin = git("config", "--get-all", "remote.origin.url").toString();
     if (repoOf(origin)?.toLowerCase() !== CORE.toLowerCase()) return unknown;
@@ -35,8 +41,11 @@ export function trialPath(args) {
     if (refs.toString() !== `false\n${base}\n${base}\n${head}\n`) return unknown;
     const fork = git("merge-base", "--all", base, head).toString().trim();
     if (!aCommit(fork)) return unknown;
-    const paths = pathList(git("diff", "--name-only", "-z", "--no-relative", "--no-renames", "--ignore-submodules=none", fork, head, "--"));
-    return !paths ? unknown : paths.some(affects) ? held : null;
+    const stop = changes(fork, head);
+    if (stop || !merge) return stop;
+    const parents = git("rev-list", "-1", "--parents", result, "--").toString();
+    if (parents !== `${result} ${base} ${head}\n`) return unknown;
+    return changes(base, result);
   } catch { return unknown; }
 }
 

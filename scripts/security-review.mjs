@@ -19,8 +19,8 @@
 // both statuses by procedure. Advisory reports the same wait with a green state.
 // Done: the applicable reviews stand, with no blocking security finding left
 // open, and code-review agrees on the revision and evidence (withCode, #1339).
-// In the core also hold publishing record changes (#3193). Before submission and merge:
-//   node scripts/security-review.mjs --trial-path <current main SHA> <proposed SHA> (core-changes/hosts.md)
+// Core record hold (#3193, core-changes/hosts.md): --trial-path main head
+// before submission, --trial-merge main head result before merge (full IDs).
 // Usage:  node scripts/security-review.mjs <the pull request, as GitHub's API gives it> <its comments, the same>
 //           [<its review comments, the same> [<its commits, the same> [<its files, the same> [<the merges proved>]]]]
 //         ADVISORY=false for a status that waits; BOUND=false for a pull request from before the check, with SINCE
@@ -298,10 +298,12 @@ export const dependabots = (pull, all, sha, merges) => {
 
 if (guard(import.meta.url)) {
   const [pullFile, commentsFile, reviewCommentsFile, commitsFile, filesFile, mergesFile] = process.argv.slice(2);
-  if (pullFile === "--trial-path") {
-    const stop = trialPath(process.argv.slice(3));
+  const merge = pullFile === "--trial-merge";
+  if (merge || pullFile === "--trial-path") {
+    const stop = trialPath(process.argv.slice(3), merge);
     if (stop) console.error("FAIL " + stop);
-    else console.log("Core proposal has no record change. No release authority granted.");
+    else console.log(merge ? "Proposal and result show no record change. No release authority granted."
+      : "Proposal shows no record change. Check the result with --trial-merge before merging. No release authority granted.");
     process.exit(stop ? 1 : 0);
   }
   if (!pullFile || !commentsFile) {
