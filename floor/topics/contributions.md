@@ -104,20 +104,27 @@ No rewrite is required. Missing evidence permits no such step.
 6. The project builder keeps the usual readiness, review and merge duties (`tasks/reviews.md`,
    points 1, 3, 7, 10 and 12). Use the project verifier's isolated run for local proof.
    Brief authorised readers with the kind `contribution`. The project reads and assesses
-   its rules. Preserve the author's account. For missing description evidence prefer a
-   separately attributed project supplement within authority. Meet every check. Fields and
-   matching paths prove neither reading nor testing nor cost. Never request private usage,
-   reuse old totals for a new revision or claim unobserved work.
-   Check what the host would close against the whole outstanding scope at readiness and
-   through merge, even after a description edit on the same head. Under `tasks/planning.md`
+   its rules. Leave a complete, accurate account intact. A comment cannot fill a field
+   required in the PR body. For gaps seek an update or, with explicit authority to edit,
+   add clearly attributed project evidence to the body, preserving the author's words.
+   Before editing, recheck the current body and what the edit can trigger (point 3).
+   Read back the resulting body. Verify its fields, checks and actual effects even on
+   an unchanged head. Hold the step if proof is missing or a required edit cannot be
+   made safely within authority. Meet every check. Keep independent review verdicts
+   separate from the supplement.
+   Fields and matching paths prove neither reading nor testing nor cost. Never request
+   private usage, reuse old totals for a new revision or claim unobserved work.
+   Check what the host would close against the whole outstanding scope after each edit,
+   at readiness and through merge. Under `tasks/planning.md`
    keep a partial line open (`Part of #n`). Close only on completion of the whole line
    (`Fixes #n`). Keep required host checks, approvals,
    stronger gates and both independent judgments for material effects under rule 3.
    Recheck affected evidence if authority, revision, workflow, attempt, scope or protections
    change. Preserve authorship, credit and notices. Identify edits separately. Prefer a
    history-preserving merge where compatible.
-   Keep the verified pair and tree current through merge, including any queue. Hold if that
-   cannot be guaranteed. Check resulting parents and tree against the intended merge.
+   Verify what the host enforces. A head pin alone cannot prevent base drift.
+   Keep the verified base, head and tree current through merge, including any queue. Hold if
+   that cannot be guaranteed. Check resulting parents and tree against the intended merge.
 7. Where integration can publish, require existing release authority and all its conditions
    first. Keep rule 12. Separately verify what users actually receive through the normal
    delivery path, including adoption where required. Preserve failures and limits in the
