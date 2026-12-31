@@ -1,9 +1,6 @@
-// Tests rules.mjs (what counts as a rule, and its text) and holders.mjs (what holds each and what fails: the entries'
-// files, the bound on reading, the list's form, the numbers, a rule moved to the hidden place), on rule files and holders written in a scratch folder, and
-// on the core's own; the script as a check is run once on a copy with no packages. Its tests workflow runs it on every
-// pull request here, after the core's install: the file's form is read by ajv (schemas.mjs). Split by the part of
-// holders.mjs each case tests (#852): the archive's cases are in holders-archive-test.mjs, a project's own rules and the
-// share a check holds in holders-own-test.mjs.
+// Tests rules.mjs and holders.mjs on scratch rules and the core's own entries. Runs the installed check
+// and a copy without packages, distinguishing process errors from the expected exits (#3443).
+// Archive cases are in holders-archive-test.mjs and project rules and shares in holders-own-test.mjs (#852).
 //
 //   node tests/holders-test.mjs
 import { spawnSync } from "node:child_process";
@@ -18,6 +15,7 @@ import { installed } from "../scripts/packages.mjs";
 import { shapeFaults } from "../scripts/schemas.mjs";
 import { projectIn, text } from "../scripts/holders-scratch.mjs";
 import { loadedBy, scratchDir } from "../scripts/scratch-core.mjs";
+import { processFailure } from "./scratch-core-test.mjs";
 
 // (the file's form is read by ajv, which the core's install brings; without it the cases that read the form could only
 // fail on a message they never get, among the lines of the cases that ran, so the test stops and says what it lacks, #905)
@@ -113,7 +111,6 @@ const keyRule = JSON.parse(fs.readFileSync(path.join(root, "scripts", "schemas",
 ok(keyRule.pattern === KEY.source && keyRule.maximum === LAST_NUMBERED && keyRule.mend.includes(`up to ${LAST_NUMBERED} `), "the schema's form of a key is the archive's own (archive.mjs's KEY and LAST_NUMBERED), its mend naming the last numbered item", JSON.stringify(keyRule));
 
 // ---- the core's own, and the script as a check ----
-const own = spawnSync(process.execPath, [path.join(root, "scripts", "holders.mjs")], { encoding: "utf8" });
 const numbersBad = holders(project({ "tasks/x.md: Its own item": "check: scripts/a-check.mjs" }, { numbers: { "tasks/x.md: Gone": "findings; outcome: robust", "tasks/x.md: Numbered": "findings", "tasks/x.md: Its own item": "check fires; outcome: fast" } }), []);
 ok(numbersBad.wrong.length === 2 && numbersBad.wrong.some(w => w.includes("(\"number\") names \"tasks/x.md: Gone\"")) && numbersBad.wrong.some(w => w.includes("tasks-x-md--numbered.json (\"number\"): \"findings\" is in no form")) && numbersBad.wrong.every(w => /Mend: /.test(w)),
   "numbers: a key that is no rule, and a number with no outcome, each fail, saying the mend; one in its form passes", numbersBad.wrong.join("\n"));
@@ -140,16 +137,27 @@ const still = holders(project({ "tasks/x.md: 1. A rule of a paragraph": "audit",
 const stillOf = key => still.wrong.filter(w => w.includes(`gives "${key}" the number "check fires", but none of its holders is a check`) && /Mend: give the rule a number a holder of its own can move \("findings", or "correction: <kind>"\)/.test(w));
 ok(["1. A rule of a paragraph", "A rule inside it", "2. The next one", "The second numbered"].every(k => stillOf(`tasks/x.md: ${k}`).length === 1) && still.wrong.length === 4 && mended(still.wrong.map(w => `FAIL ${w}`).join("\n")),
   "\"check fires\" fails where the rule is held by the audit, by what describes, by a staged case or by nothing, saying the mend; held by a check, whole or in part, or with another number, it passes", still.wrong.join("\n"));
-ok(own.status === 0 && !own.stderr, "the core's own entries in scripts/holders/ name only rules that stand, and checks that are there", own.stderr);
+
+function failure(result, expected, validOutput) {
+  return processFailure(result, expected, r => `${r.stdout}${r.stderr}`, r => validOutput(r.stdout, r.stderr));
+}
+for (const status of [0, 1]) {
+  const denied = { status, error: { code: "EPERM" }, stdout: "", stderr: "" };
+  ok(failure(denied, status, () => true) === "process error EPERM", `a process error overrides exit ${status} (#3443)`);
+}
+
+const check = dir => spawnSync(process.execPath, [path.join(dir, "scripts", "holders.mjs")], { encoding: "utf8" });
+const ownFailure = failure(check(root), 0, (_, stderr) => !stderr);
+ok(!ownFailure, "holders.mjs accepts the core's own entries without errors", ownFailure);
 const failing = project({ "tasks/x.md: Gone": "audit" });
 fs.mkdirSync(path.join(failing, "scripts", "staged"));
 fs.mkdirSync(path.join(failing, "scripts", "schemas"));
 for (const f of [...loadedBy("holders.mjs", { staticOnly: true, supplied: ["staged.mjs", "outcomes.mjs"] }), "schemas/holders.json"]) fs.copyFileSync(path.join(root, "scripts", f), path.join(failing, "scripts", f));
 fs.writeFileSync(path.join(failing, "scripts", "staged.mjs"), "export const CASES = [];\n");
 fs.writeFileSync(path.join(failing, "scripts", "outcomes.mjs"), "export const NUMBER = /^$/u;\n");
-const run = spawnSync(process.execPath, [path.join(failing, "scripts", "holders.mjs")], { encoding: "utf8" });
-ok(run.status === 1 && mended(`${run.stdout}${run.stderr}`) && /^::warning::The form of scripts\/holders\/ was not checked: the package ajv is not installed in \S+ as \S+ names it\. Mend: run `if \[ -f \S*scripts\/install\.mjs \]; then node \S*scripts\/install\.mjs; fi`/mu.test(run.stdout),
-  "where an entry is wrong the check fails, each failure saying its mend; on a copy with no packages its form goes unchecked, said as a warning with its mend, and the rest is read as ever", `${run.stdout}${run.stderr}`);
+const fixtureFailure = failure(check(failing), 1, (stdout, stderr) => mended(`${stdout}${stderr}`)
+  && /^::warning::The form of scripts\/holders\/ was not checked: the package ajv is not installed in \S+ as \S+ names it\. Mend: run `if \[ -f \S*scripts\/install\.mjs \]; then node \S*scripts\/install\.mjs; fi`/mu.test(stdout));
+ok(!fixtureFailure, "holders.mjs without packages warns about ajv and gives a mend for each failure", fixtureFailure);
 
 console.log(failed ? `${failed} of ${count} failed` : `all ${count} passed`);
 process.exit(failed ? 1 : 0);

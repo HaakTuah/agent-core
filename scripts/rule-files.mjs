@@ -132,6 +132,8 @@ export function placeAt(commit, run = args => gitExec(args, { encoding: "utf8", 
   };
   const show = at => { try { return run(["show", `${commit}:${at}`]); } catch { return null; } };
   const size = at => (mode(at) === undefined ? undefined : sizes.get(at));
+  // Test the entry itself without reading a link or resolving its target.
+  const regular = file => /^100(?:644|755)$/u.test(mode(file) ?? "");
   let folders = null;
   const isFolder = at => {
     if (!folders) { mode(""); folders = parentFolders(modes.keys()); }
@@ -169,7 +171,7 @@ export function placeAt(commit, run = args => gitExec(args, { encoding: "utf8", 
     }
     return true;
   };
-  return Object.assign(place, { follow: f => follow(f), links, gitlinks, submodule, show, size, held });
+  return Object.assign(place, { follow: f => follow(f), links, gitlinks, submodule, show, size, regular, held });
 }
 // The files an agent tool takes its instructions from, as `read` and `list` find them: those of TOOL_FILES, then those
 // git tracks under FOLDERS, each that `read` reads (so a link that leads out of the project is none, at a commit too).

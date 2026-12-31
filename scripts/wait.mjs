@@ -19,7 +19,7 @@ import { rulesFile } from "./core-path.mjs";
 import { andHidden } from "./hidden.mjs";
 import { ghApi } from "./labels.mjs";
 import { closedPage, listPage } from "./pull-pages.mjs";
-import { notLinked, parseConfig, where } from "./shape.mjs";
+import { notLinked, parseFields, where } from "./shape.mjs";
 import { started } from "./started.mjs";
 import { named as asNamed, unreadWhy } from "./mend.mjs";
 import { own } from "./own-mend.mjs";
@@ -127,7 +127,7 @@ export function billedLine(m, hosted = false) {
 // The mark the config at `at` gives under "wait": { mark } (undefined where it gives none or stands nowhere), or, where it
 // cannot be read, { mark: null, why } (the cause and its mend, unreadWhy).
 export function markAt(at) {
-  try { return { mark: fs.existsSync(notLinked(at)) ? parseConfig(readOwn(at), at).wait : undefined }; } catch (e) { return { mark: null, why: unreadWhy(e) }; }
+  try { return { mark: fs.existsSync(notLinked(at)) ? parseFields(readOwn(at), at).wait : undefined }; } catch (e) { return { mark: null, why: unreadWhy(e) }; }
 }
 
 function main(argv) {

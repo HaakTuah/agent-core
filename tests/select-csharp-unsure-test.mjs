@@ -88,6 +88,31 @@ ok(pick(moved, "src/Rules.cs", was).all && pick(moved, "src/Rules.cs", "namespac
   && pick(app, "src/Unused.cs", `global using App;\n${app["src/Unused.cs"]}`).all,
   "a file of C# that no longer declares a type it declared at the base, its extension members or a global using directive, or whose base cannot be read, runs the whole suite", JSON.stringify(pick(moved, "src/Rules.cs", was)));
 ok(!pick(kept, "src/Rules.cs", was).all && !pick(app, "src/Unused.cs", null).all, "one that keeps what it declared, and one that is new, select by their reach", JSON.stringify(pick(kept, "src/Rules.cs", was)));
+// The indented directives survive blanking. The grammar accepts declarations in a conditional
+// inside the resulting method or initializer, even though each build sees just one of the two.
+for (const [open, close, name] of [["void Draw() {", "}", "Draw"], ["System.Action draw = () => {", "};", "draw"]]) {
+  const source = `namespace App {
+#if SCREEN
+class Display { ${open}
+#endif
+\u3000#if !SCREEN
+using App.Data;
+namespace Layout { struct Tile {} }
+public static class Rules { public static bool Allowed() => true; }
+\u3000#endif
+#if SCREEN
+${close} }
+#endif
+}
+`;
+  const r = readCsharp(source, true), observed = [r.functions?.map(f => f.name), r.usings, r.namespaces, r.types];
+  ok(same(observed, [[name], [{ target: "App.Data", static: false, alias: false }], ["App", "App.Layout"], ["App.Display", "App.Layout.Tile", "App.Rules"]]),
+    `a conditional under ${name} retains its imports, namespaces and types`, JSON.stringify(observed));
+  const choose = now => pick({ ...app, "src/Rules.cs": now }, "src/Rules.cs", source);
+  const changed = choose(source.replace("true", "false")), removed = choose(source.replace("Rules", "Retired"));
+  ok(same(changed.tests, ["tests/AliasTest.cs", "tests/InsideTest.cs", "tests/UsingTest.cs"]) && removed.all,
+    `changing the conditional type beside ${name} selects its callers and removing it selects all`, JSON.stringify({ changed, removed }));
+}
 const deep = Array.from({ length: 400 }, (_, k) => `N${k}`).join(".");
 let asked = 0, stopped = false;
 try { csharpReach({ "src/App.csproj": PROJ, "src/X.cs": `using System;\nnamespace ${deep};\nclass Y { }\n` }, () => { if (++asked > 50) throw new Error("late"); }, nothing); } catch { stopped = true; }

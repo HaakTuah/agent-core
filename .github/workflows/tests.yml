@@ -257,8 +257,8 @@ jobs:
         id: install
         shell: bash
         run: node scripts/printer.mjs node scripts/install.mjs all
-      - name: The type checkers for step 832 and the starter's first type baselines (#1110, #3186)
-        if: ${{ steps.node_setup.outcome == 'success' && (contains(matrix.parts, 'writes') || matrix.suite == 'suites-starter') }}
+      - name: The type checkers for step 832, the starter and the project round trips (#1110, #3186, #3393)
+        if: ${{ steps.node_setup.outcome == 'success' && (contains(matrix.parts, 'writes') || matrix.suite == 'suites-starter' || contains(matrix.parts, 'projects')) }}
         shell: bash
         run: node scripts/printer.mjs node scripts/install.mjs types # (refused before npm runs where it could reach past npm's registry, as each install's is)
       - name: zizmor, actionlint and ShellCheck, which the workflow check and its test run, fetched at their pins outside the repository (scripts/workflow-tools.sh; #580, #590)

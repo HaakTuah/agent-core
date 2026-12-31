@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { CORE } from "../scripts/core-address.mjs";
 import { root as core, scratchRepositories, tally } from "../scripts/scratch-core.mjs";
-import { fillable, lineOf, named, NO_TESTS, rowFor } from "../scripts/mutation-tools.mjs";
+import { fillable, lineOf, LIST, named, NO_TESTS, packageList, rowFor } from "../scripts/mutation-tools.mjs";
 import { selectionRuns, strengthNamed } from "../scripts/step-checks-tests.mjs";
 import { doneLeads, notDone, STEPS } from "../scripts/steps.mjs";
 
@@ -216,6 +216,29 @@ ok(suggested(wrote) && wrote.out.includes("node lib/core/scripts/strength.mjs wi
   && JSON.parse(fs.readFileSync(path.join(dir, "chosen.json"), "utf8")).skip.join() === "checks/mutation/package-lock.json",
   "the writer uses the verified manifest for size marks even if a second inventory would give a partial reply");
 
+// A separate Rust test is no reason to install a JavaScript mutation tool (#3392).
+const freshRust = fresh("mixed"), save = (file, text) => fs.writeFileSync(path.join(freshRust, file), text);
+save(manifest, original);
+save("client.js", "export const value = 1;");
+save("api.test.rs", "#[test] fn check() {}");
+git(freshRust, "add", "-A");
+const setup = () => run(freshRust, tool, "--write"), initial = setup();
+const deferred = fs.readFileSync(path.join(freshRust, manifest), "utf8");
+ok(initial.status === 0 && /`none`.*JavaScript.*TypeScript/u.test(deferred) && fillable(deferred)
+  && !fs.existsSync(path.join(freshRust, "checks/mutation")) && !notDone(freshRust, steps).length,
+  "Rust tests alone leave a retryable reason without a tool folder or repeated setup request", initial.out);
+save("client.test.ts", "import './client.js';");
+fs.mkdirSync(path.join(freshRust, "checks"));
+const configureRust = code => save("checks/shape.json", JSON.stringify({ baseline: "base.json", code, tests: ["*.test.*"] }));
+configureRust([".", ":!client.test.ts"]);
+git(freshRust, "add", "-A");
+const excluded = setup();
+ok(excluded.status === 0 && !suggested(excluded) && !fs.existsSync(path.join(freshRust, "checks/mutation"))
+  && fs.readFileSync(path.join(freshRust, manifest), "utf8") === deferred,
+  "a test excluded from the runner's combined list cannot qualify Stryker", excluded.out);
+configureRust(["client.js"]);
+ok(suggested(setup()), "a TypeScript test makes the mixed project eligible on retry");
+
 // A test path cannot tell us about inline tests. The tool row and sync report
 // have different jobs when a project already has a command (#3392).
 const sample = fresh("strength"), retryRust = () => run(sample, tool, "--write");
@@ -255,6 +278,28 @@ narrow(["client.js"], ["only.test.rs"]);
 const rustOnlyTests = gap();
 ok(rustOnlyTests && !rustOnlyTests.partial && /no .*test files/iu.test(rustOnlyTests.why),
   "a Rust test path cannot give the Stryker command credit for testing JavaScript", rustOnlyTests?.why);
+// The command generated before the test gap still uses the list's package.
+const list = "checks/mutation/package.json", packageAt = path.join(sample, list);
+const pendingTool = () => notDone(sample, steps.filter(s => s.check === named))[0]?.mend;
+const stale = packageList({ ...LIST.tools.Stryker, version: "9.0.0" });
+place(list, stale);
+const update = pendingTool();
+ok(update?.includes("9.0.0") && update.includes("node vendor/core/scripts/mutation-tools.mjs --write") && update.includes("--package-lock-only")
+  && retryRust().status === 0 && fs.readFileSync(packageAt, "utf8") === stale,
+  "sync requests a pin and lock refresh without overwriting the old list", update);
+fs.unlinkSync(packageAt);
+const missing = pendingTool();
+ok(missing?.includes(list) && missing.includes("Mend: run `node vendor/core/scripts/mutation-tools.mjs --write`") && missing.includes("--package-lock-only"),
+  "sync gives the writer for a missing list even when fresh setup would defer", missing);
+const custom = earlier.replace("node vendor/", "node ./vendor/");
+place(manifest, custom);
+ok(!pendingTool() && retryRust().status === 0 && row() === custom && !fs.existsSync(packageAt),
+  "a custom command with the list's attribution does not cede its package setup");
+place(manifest, earlier);
+const repaired = retryRust();
+ok(repaired.status === 0 && repaired.out.includes("keeps its existing Stryker command") && row() === earlier
+  && fs.existsSync(packageAt) && fs.readFileSync(packageAt, "utf8") === packageList(LIST.tools.Stryker)
+  && !pendingTool() && /no .*test files/iu.test(gap()?.why), "the remedy restores the exact package, keeps the command and gives no test credit", repaired.out);
 narrow(["absent/"]);
 ok(/no file.*Rust/u.test(gap()?.why), "a config that omits all code still names the Rust gap");
 narrow(["client.js"]);

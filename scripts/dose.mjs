@@ -26,7 +26,7 @@ import { atAudit, BASELINE_MAX, HISTORY } from "./dose-history.mjs";
 import { auditOf } from "./audit-record.mjs";
 export { auditOf };
 import path from "node:path";
-import { fileOf, notLinked, parseBaseline, parseConfig, standing, survey, where } from "./shape.mjs";
+import { fileOf, notLinked, parseBaseline, parseFields, standing, survey, where } from "./shape.mjs";
 import { bothSignals } from "./core-both.mjs";
 import { coreItself, manifestRead, manifestText } from "./core-path.mjs";
 import { andHidden } from "./hidden.mjs";
@@ -143,7 +143,7 @@ function shareGot(config, at, root) {
 export function configOf(rules, root = ".") {
   const at = where(rules);
   if (!fs.existsSync(notLinked(at, root))) return null;
-  return { at, config: parseConfig(readOwn(path.join(root, at), { root }), at) };
+  return { at, config: parseFields(readOwn(path.join(root, at), { root }), at) };
 }
 
 // The report can count both baselines without surveying the code (#2030).

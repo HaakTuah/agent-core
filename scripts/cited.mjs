@@ -19,7 +19,7 @@ import { codexs } from "./review-codex.mjs";
 import { WRITERS } from "./review-writers.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
-import { sinceIncluding } from "./moment.mjs";
+import { sinceIncluding, timeOf } from "./moment.mjs";
 import { own } from "./own-mend.mjs";
 
 export const HEADING = "The rules each role cites";
@@ -91,29 +91,57 @@ export function citedIn(text, { leads, numbered }) {
   return out;
 }
 
+// A repeated closure can displace a merge even if the repeated PR never merged.
+// Only an explicit null establishes that a closure was not a merge.
+function collectMerges(rows, numbers, pulls, start, end) {
+  if (!Array.isArray(rows) || rows.length > 100) throw new Error("invalid pull request page");
+  for (const p of rows) {
+    const { number, merged_at } = p;
+    if (!Number.isSafeInteger(number) || number < 1 || numbers.has(number)) throw new Error("invalid or repeated pull request number");
+    numbers.add(number);
+    if (merged_at === null) continue;
+    const merged = timeOf(merged_at);
+    if (merged === null) throw new Error("invalid pull request merge status");
+    if (merged >= start && merged < end) pulls.push(p);
+  }
+}
+
+// A bounded sample can serve the existing readers. A share needs a complete window.
+export function mergeWindow(repo, from, to, gh = ghApi, sample = false) {
+  const pulls = [], numbers = new Set();
+  const start = timeOf(from), end = timeOf(to);
+  if (!sample && (start === null || end === null)) throw new Error("invalid merge window");
+  const older = sample ? p => String(p.updated_at) < from : p => (timeOf(p.updated_at) ?? Infinity) < start;
+  for (let page = 1; page <= 50; page++) {
+    const answer = gh(`repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`);
+    const rows = parseBounded(answer || (sample ? "[]" : ""));
+    if (sample) pulls.push(...rows.filter(p => p.merged_at && p.merged_at >= from && p.merged_at < to));
+    else collectMerges(rows, numbers, pulls, start, end);
+    if (rows.length < 100 || rows.every(older)) return { pulls, numbers, complete: true };
+  }
+  return { pulls, numbers, complete: false };
+}
+
 // The pull requests of `repo` merged from `from` to `to` (ISO times), as GitHub lists them.
 export function mergedIn(repo, from, to, gh = ghApi) {
-  const out = [];
-  for (let page = 1; page <= 50; page++) {
-    const rows = parseBounded(gh(`repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`) || "[]");
-    out.push(...rows.filter(p => p.merged_at && p.merged_at >= from && p.merged_at < to));
-    if (rows.length < 100 || rows.every(p => String(p.updated_at) < from)) break;
-  }
-  return out;
+  return mergeWindow(repo, from, to, gh, true).pulls;
 }
 
 // The month after a month ("2026-12" gives "2027-01").
 export const after = month => { const [y, m] = month.split("-").map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`; };
 
 // What is read for `month` ("YYYY-MM"): [{ role, text }], with how many descriptions and comments were read.
-export function texts(repo, month, gh = ghApi) {
+export function texts(repo, month, gh = ghApi, checkIssueComment) {
   const from = `${month}-01T00:00:00Z`, to = `${after(month)}-01T00:00:00Z`, items = [];
   const since = sinceIncluding(Date.parse(from));
   const pulls = mergedIn(repo, from, to, gh).filter(p => WRITING.has(p.author_association));
   for (const p of pulls) items.push({ role: "builder", text: p.body ?? "" });
   let comments = 0;
-  const inMonth = c => c.created_at >= from && c.created_at < to ? c : null;
   for (const route of ["issues/comments", "pulls/comments"]) {
+    const inMonth = c => {
+      if (route === "issues/comments") checkIssueComment?.(c);
+      return c.created_at >= from && c.created_at < to ? c : null;
+    };
     for (const c of pagesOf(`repos/${repo}/${route}?since=${since}&sort=created&direction=asc`, gh, inMonth)) {
       // (Codex's findings are its comments on a pull request's lines; its receipts and summaries cite nothing)
       const role = codexs(c) ? (route === "pulls/comments" ? "reviewer" : null) : WRITING.has(c.author_association) ? roleOf(c.body) : null;

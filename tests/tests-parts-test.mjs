@@ -1,12 +1,5 @@
-// Tests the jobs a run of the core's tests started by hand runs where it names parts (scripts/tests-parts.mjs; #954):
-// the full run's jobs read from the workflow itself, each the whole of the lists the other events run; what words pick;
-// what is refused, each refusal read for its mend (mend.mjs); the script run as the workflow runs it, its outputs
-// written; and the workflow's own use of it, a narrowed run named and gated apart from a full one. Run by the core's
-// tests workflow (.github/workflows/tests.yml).
-//
-//   node tests/tests-parts-test.mjs
+// #954: dispatch picks real jobs, and a narrow run never counts as full proof.
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
@@ -24,8 +17,7 @@ const same = (a, b) => key([...a].map(key).sort()) === key([...b].map(key).sort(
 
 // ---- the full run, read from the workflow ----
 const lists = fullLists(text);
-// (every list each job's matrix holds: a pull request's where it has one apart (#2469, point 1), a push's, the hourly
-// run's, and the full run's)
+// Pull, push, hourly and full matrices (#2469).
 const all = job => { const at = text.indexOf(`\n  ${job}:\n`), line = text.slice(at).split("\n").find(l => /^\s+include: \$\{\{ fromJSON\(/u.test(l)); return [...line.matchAll(/'(\[[^']*\])'/gu)].map(m => JSON.parse(m[1])); };
 ok(lists && lists.suites.length > 0 && lists.upgrade.length > 0, "the jobs of a full run are read from the matrices of the jobs suites and upgrade", key(lists).slice(0, 300));
 ok(lists && ["suites", "upgrade"].every(job => { const l = all(job), [linux, hourly, full] = l.slice(-3); return [3, 4].includes(l.length) && l.slice(0, -3).every(pull => pull.every(x => linux.some(y => key(y) === key(x)))) && same(full, [...linux, ...hourly]) && same(lists[job], full); }),
@@ -34,9 +26,8 @@ ok(fullLists("jobs:\n  suites:\n    x: 1\n") === null && fullLists(text.replace(
   "a workflow whose matrices cannot be read gives no lists, never a list that does not end the expression");
 
 // ---- what words pick ----
-// #3186: the starter and the step writers exhausted one Windows job. Check actual placement,
-// including the starter alone, and that picking writes still runs the whole group once.
-const [pull, push] = all("suites");
+// #3186: starter and step writers shared a Windows timeout.
+const [pull, push, hourly] = all("suites");
 const map = readMap(fs.readFileSync(path.join(root, MAP), "utf8"));
 const commands = workflowRuns(text);
 if (commands.refused) {
@@ -66,6 +57,38 @@ for (const node of [".node-version", ".node-least"]) {
       && same(planned(selected, ` ${writer} `), [[writer, "writes", "writes"]]) && !planned(selected, "none").length,
       `${platform} ${node} respects the selection of either slow fixture or neither`);
 
+    // #3428: third timed out at test-first after both Rust fixtures.
+    const rust = new Map([
+      ["tests/copies-rust-adoption-test.mjs", "tools"],
+      ["tests/copies-rust-test.mjs", "converge"],
+      ["tests/test-first-test.mjs", "third"],
+    ]);
+    const targets = [...rust.keys()];
+    const actual = planned(lists.suites, "all", targets);
+    ok(same(actual.map(([file]) => file), targets) && new Set(actual.map(([, job]) => job)).size === targets.length
+      && !planned(lists.suites, "none", targets).length
+      && actual.every(([file, job, part]) => !own.has(file) && rust.get(file) === part
+        && same(planned(pick(lists, part).suites, "all", targets), [[file, job, part]])
+        && same(planned(lists.suites, ` ${file} `, targets), [[file, job, part]])),
+      `${platform} ${node} runs the Rust projects and test-first once in separate jobs, in full and by selection`, key(actual));
+
+    // #3428 and #3472: keep the measured loads out of third and kit fresh.
+    for (const [part, linux, names] of [
+      ["second", "second", "reading-project general codex-windows offline-fix"],
+      ["scans", "hostile scans", "steps-fresh copies-values copies-values-list mutation-advice holders-named"],
+      ["sync", "sync terms converge", "fresh-config-paths converge-config-paths converge-inputs"],
+    ]) {
+      const moved = names.split(" ").map(name => `tests/${name}-test.mjs`);
+      const want = moved.map(f => [f, windows ? part : linux, part]);
+      const runs = (rows, run = "all") => planned(rows, run, moved);
+      ok(!moved.some(f => own.has(f)) && same(runs(lists.suites), want)
+        && same(runs(pick(lists, part).suites), want) && same(runs(windows ? hourly : push), want)
+        && same(runs(pick(lists, `${windows ? "windows" : "linux"} ${part}`).suites), want)
+        && same(runs(pull), !windows && node === ".node-version" ? want : [])
+        && !runs(lists.suites, "none").length && want.every(row => same(runs(lists.suites, ` ${row[0]} `), [row])),
+        `${platform} ${node} runs ${names} once in ${part} when selected`, key(runs(lists.suites)));
+    }
+
     // Together these fixtures exhausted a Windows job (#3286). Compare jobs, since several parts can share one.
     const hooks = "tests/tool-hooks-test.mjs", slow = [hooks, "tests/round-trip-test.mjs", "tests/copies-parts-test.mjs"];
     const full = planned(lists.suites, "all", slow);
@@ -81,8 +104,7 @@ for (const node of [".node-version", ".node-least"]) {
       ok(same(planned(pull, "all", slow), node === ".node-version" ? full : []),
         `${node} follows the pin-only Linux pull request matrix for all three fixtures`);
 
-      // #3377: both old Linux jobs exhausted 900 seconds. Check the measured groups,
-      // including core (a direct step) and each word that can pick a job by hand.
+      // #3377: both former Linux groups exhausted 900 seconds.
       for (const group of ["kit core licences packages tools", "sync terms converge", "hostile scans"]) {
         const parts = group.split(" ");
         const wanted = Object.keys(map.parts).filter(f => parts.includes(map.parts[f]));
@@ -117,8 +139,7 @@ ok(isolated && same(pick(lists, "windows writes starter").suites, pick(lists, "w
   && pick(lists, "windows faults").suites.every(x => x.parts === "core faults"),
   "overlapping names select the Windows starter once, and faults stays independent");
 
-// The two parts together ran past the Linux job's limit on the least Node (#2678). A start by hand takes
-// each alone on both Nodes, as on a push, with the pin's job alone on a pull request.
+// #2678: second and third together timed out on Linux.
 for (const [part, suite] of [["second", "suites-rest-two"], ["third", "suites-rest-two-three"]]) {
   const picked = pick(lists, `linux ${part}`);
   const carrying = rows => rows.filter(x => x.parts.split(" ").includes(part));

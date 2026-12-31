@@ -6,7 +6,7 @@ import { coreText, ownText } from "./own-read.mjs";
 import { copyOf } from "./core-path.mjs";
 import { gitPaths, LARGE_LIST, listArgs } from "./shape-files.mjs";
 import { fill, TEMPLATES } from "./kit-files.mjs";
-import { RUST_TEMPLATE, rustBlocks, rustFiles } from "./rust-updates.mjs";
+import { RUST_TEMPLATE, keepsRustTargets, listedRustTarget, rustBlocks, rustFiles } from "./rust-updates.mjs";
 import { installed, notInstalled } from "./packages.mjs";
 import { parseToml } from "./toml.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
@@ -37,14 +37,48 @@ function updateEntry(entry) {
   return typeof schedule?.interval === "string" && schedule.interval.trim() !== "";
 }
 
+function policy(text) {
+  if (!text || Buffer.byteLength(text) > LONGEST) return null;
+  const data = parseYaml(text, { strict: true });
+  return data.version === 2 && Array.isArray(data.updates) && data.updates.every(updateEntry) ? data.updates : null;
+}
+
+// The cutoff can hide an entire ecosystem. Its kit settings still apply
+// to a returning directory that both Git and the old policy named.
+function earlierTemplate(old, expected, required, inputs) {
+  const ecosystem = old["package-ecosystem"];
+  const matches = entry => entry["package-ecosystem"] === ecosystem;
+  const before = expected.find(matches);
+  if (before) return before;
+  const current = required.find(matches);
+  const held = new Set(old.directories ?? [old.directory]);
+  if (current?.directories?.some(dir => held.has(dir) && listedRustTarget(inputs, ecosystem, dir))) return current;
+}
+
+// An old difference only excuses a change that preserves Rust coverage.
+// On a partial base, the retained targets may differ from the render by design,
+// so require a separate settings difference such as an edited schedule.
+export function inheritedPolicy(held, proposed, prior, rust, want) {
+  try {
+    const previous = policy(held), current = policy(proposed);
+    const expected = policy(prior.text), required = policy(want);
+    if (!previous || !current || !expected || !required) return false;
+    if (rust && !keepsRustTargets(previous, current, rust.inputs, expected, required, prior.inputs)) return false;
+    if (!prior.defer) return true;
+    const settings = ({ directory: _directory, directories: _directories, ...rest }) => rest;
+    return previous.some(old => {
+      const template = earlierTemplate(old, expected, required, prior.inputs);
+      return template && !isDeepStrictEqual(settings(old), settings(template));
+    });
+  } catch { return false; } // Neither an unreadable policy nor an unavailable parser proves old drift.
+}
+
 // Only confirm the kit's exact policy. A custom file may update another branch,
 // disable updates or ignore some packages even if the right directory is present.
 function matchesKit(root, rust) {
-  const text = ownText(path.join(root, ".github/dependabot.yml"), { root, linked: false, bound: LONGEST });
-  if (!text) return false;
-  const data = parseYaml(text, { strict: true });
-  if (data.version !== 2 || !Array.isArray(data.updates) || !data.updates.every(updateEntry)) return false;
-  const supplied = data.updates.filter(u => ["cargo", "rust-toolchain"].includes(u["package-ecosystem"]));
+  const updates = policy(ownText(path.join(root, ".github/dependabot.yml"), { root, linked: false, bound: LONGEST }));
+  if (!updates) return false;
+  const supplied = updates.filter(u => ["cargo", "rust-toolchain"].includes(u["package-ecosystem"]));
   const template = coreText(`${TEMPLATES}/${RUST_TEMPLATE}`);
   return isDeepStrictEqual(supplied, parseYaml(rustBlocks(rust, template, fill).join("")));
 }

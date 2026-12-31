@@ -15,7 +15,7 @@ export function groupOf(id) {
   if (kind === "function") return { kind, group: functionName(key).replace(/#\d+$/u, "") };
   if (kind === "crossing" || kind === "inside") return { kind, group: key.slice(0, key.indexOf(": ")) };
   if (kind === "cycle") return { kind, group: "cycle" };
-  if (kind === "lost") return { kind, group: key }; // (a file lost covers itself alone)
+  if (kind === "lost" || kind === "entrance") return { kind, group: key }; // Neither claim can move.
   if (kind === "clock" || kind === "global" || kind === "change") return { kind, group: key.slice(key.lastIndexOf(": ") + 2) };
   // (a test's reach, and what may keep it from running, is its file's: one that reaches another name, or skips by
   // another mark, stands under its old entry)
@@ -36,7 +36,8 @@ export function fileOf(id) {
 // The reader that found an entry: the reader of its file as the check reads it now, the shared space's own; null where
 // the file is not read now.
 const OWN_READER = { global: "scripts", screen: "screens", timed: "clocks", process: "processes", "not run": "skips", change: "changes", input: "inputs" };
-export const readerOf = (id, readers) => OWN_READER[groupOf(id).kind] ?? readers.get(fileOf(id)) ?? null;
+// A declaration belongs to the config, even when a parser also reads its file.
+export const readerOf = (id, readers) => id.startsWith("entrance: ") ? null : OWN_READER[groupOf(id).kind] ?? readers.get(fileOf(id)) ?? null;
 
 export const NUMBERS = ["lines", "depth", "branches", "count"];
 // Keep the recorded length for readers of the three numbers. It gives no credit, costs

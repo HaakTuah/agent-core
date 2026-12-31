@@ -7,7 +7,7 @@ import { onPullRequests, shown, WORKFLOW_REVIEW } from "./step-checks.mjs";
 import { onlySkipsDraft, suiteRun } from "./step-checks-ready.mjs";
 import { override } from "./merge-line.mjs";
 import { platformsOf } from "./runners.mjs";
-import { parseConfig, where as shapeAt } from "./shape.mjs";
+import { parseFields, where as shapeAt } from "./shape.mjs";
 
 // Each job of the project's own that a pull request's push starts and that runs, on the host's runners, a suite the
 // batch's schedule takes (tasks/test-runs.md, "The slow suites run once per batch, wherever they run"; #2216): one on a
@@ -40,7 +40,7 @@ export function batchOffPullRequests(p) {
   if ((override(p.manifest, "users get", ["merges", "releases"]) ?? "merges") === "merges") return null;
   readable(p, suiteRun);
   let slow = [];
-  try { slow = parseConfig(p.read(shapeAt(p.manifest)) ?? "", shapeAt(p.manifest)).slow; } catch { /* (a config not read names no slow suite: the shape check's own step says it) */ }
+  try { slow = parseFields(p.read(shapeAt(p.manifest)) ?? "", shapeAt(p.manifest)).slow; } catch { /* (a config not read names no slow suite: the shape check's own step says it) */ }
   const jobs = Object.entries(p.workflows).filter(([, { yaml }]) => onPullRequests(yaml?.on)).flatMap(([file, { yaml }]) => Object.entries(yaml.jobs ?? {}).map(([name, job]) => {
     const suites = (Array.isArray(job?.steps) ? job.steps : []).filter(st => typeof st?.run === "string" && suiteRun(st.run));
     if (!suites.length || (job?.if != null && !onlySkipsDraft(job.if)) || suites.some(st => st?.if != null)) return null;

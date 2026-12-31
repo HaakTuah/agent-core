@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { aCommit, liesOutside, parseBounded } from "./guards.mjs";
-import { TRIAL } from "./trial-path.mjs";
+import { RECORD_HOLD, TRIAL } from "./trial-path.mjs";
 import { AGAIN, PARTS, fixtures } from "./trial-fixtures.mjs";
 import { LIMIT } from "./adoption.mjs";
 import { timeOf } from "./moment.mjs";
@@ -27,11 +27,10 @@ const CHECKS_MAX = 10000, LEGS_MAX = 256;
 const RUN_FROM = "(run from)";
 
 // The record of the trial: counts alone, never a project's name, its jobs or its code.
-export { TRIAL };
+export { RECORD_HOLD, TRIAL };
 // The branch of the core's repository a trial pushes at its start to the commit it tries, read by release-due.mjs's
 // trialRuns (#2445): moved only forward, by a later trial.
 export const TRIAL_BRANCH = "release-trial";
-export const RECORD_HOLD = "Do not merge the Release 12 trial record before the owner's explicit final acceptance of the architectural outcome and the reviewed change lifting the hold (#3193).";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -175,10 +174,10 @@ function formed(r) {
 }
 
 export const RECORD = "node scripts/release.mjs --trial <the commit tried> --adoption <the measure>";
-const again = "follow `node scripts/trial-brief.mjs <the commit tried>` and record the fixture trial with `" + RECORD + "` in its own pull request";
+const again = "follow `node scripts/trial-brief.mjs <the commit tried>` and record the fixture trial locally with `" + RECORD + "`. " + RECORD_HOLD;
 
-// Historical trials stood for the tried commit and changes to the record alone. Keep their
-// original holds on failures and lost measurements (#1257, #1263) separate from fixture checks.
+// Historical trials covered the tried commit and record-only changes.
+// Preserve #1257 and #1263 holds. Retry only on core fixtures.
 export function historicalTrialAt(sha, git, from = sha) {
   let r = null;
   try { r = JSON.parse(git(["show", `${from}:${TRIAL}`])); } catch { /* (not there, or not read) */ }
@@ -254,5 +253,5 @@ export function trial(args, fail) {
   const { record, why } = trialResult(args);
   if (why) return fail(why);
   fs.writeFileSync(path.join(ROOT, TRIAL), `${JSON.stringify(record, null, 2)}\n`);
-  console.log(`${TRIAL} written. ${fixtureSaid(record)}`);
+  console.log(`${TRIAL} written. ${fixtureSaid(record)} ${RECORD_HOLD}`);
 }
