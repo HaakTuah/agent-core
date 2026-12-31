@@ -60,6 +60,15 @@ function uniquelyAssociated(pulls, request, pull) {
   return Array.isArray(pulls) && pulls.length === 1 && same(pulls[0], request) && sameRepositories(pulls[0], pull);
 }
 
+const identifiedAttempt = run => positive(run.run_attempt) && positive(run.check_suite_id);
+
+// A different source on the same commit needs its own unique link to a different PR.
+function anotherPR(run, request, pull) {
+  const number = run.pull_requests?.[0]?.number;
+  return positive(number) && number !== request.number && positive(run.head_repository?.id) && identifiedAttempt(run)
+    && uniquelyAssociated(run.pull_requests, { ...request, number }, { base: pull.base, head: { repo: run.head_repository } });
+}
+
 // A new ready_for_review run can coexist with a red draft check on the same head. Use workflow run numbers,
 // not the check with the latest start time (a rerun can start later), and don't fall back to an older run.
 function newest(api, request, pull, lines) {
@@ -68,13 +77,13 @@ function newest(api, request, pull, lines) {
   if (!runs || new Set(runs.map(r => r.run_number)).size !== runs.length) return null;
   if (!runs.every(r => positive(r.run_number) && r.path === `.github/workflows/${workflow}` && r.head_sha === head
     && r.event === "pull_request" && r.repository?.id === pull.base.repo.id && r.repository.full_name === repo
-    && r.head_repository?.id === pull.head.repo.id)) return null;
+    && (r.head_repository?.id === pull.head.repo.id || anotherPR(r, request, pull)))) return null;
   const latest = runs.reduce((a, b) => a.run_number > b.run_number ? a : b);
   if (!uniquelyAssociated(latest.pull_requests, request, pull)) {
     lines.push("The latest run lacks a unique matching PR association. A shared commit alone cannot identify the PR.");
     return null;
   }
-  return positive(latest.run_attempt) && positive(latest.check_suite_id) ? latest : null;
+  return identifiedAttempt(latest) ? latest : null;
 }
 
 function matches(job, check, run) {
