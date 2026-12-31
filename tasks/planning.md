@@ -143,10 +143,12 @@ Issue and PR citations refer to agent-core. Queue examples and `#n` use the proj
   names an issue on a line of its base's *progress file*, the builder uses GitHub's closing
   words there (e.g. "Fixes #n") for the whole or last step to close at merge. For earlier work
   write "Part of #n" or "Step k of #n" (leave open). Nothing changes it. No retroactive
-  closure required. Exclude PRs naming none, changing only that file or opening by closing
-  an unlisted issue (a bug's fix outside the queue, with later mentions in passing).
-  Before merging a step the builder compares intended closure for each issue (current
-  decisions and proof at source) with the host's expected action. Check the latest description,
+  closure required. The wording requirement excludes PRs naming none, changing only
+  that file or opening by closing an unlisted issue (a bug's fix outside the queue,
+  with later mentions in passing).
+  Before enabling auto-merge or merging by hand, even for these PRs, the builder
+  compares intended closure for each affected issue (current decisions and proof
+  at source) with the host's expected action. Check the latest description,
   issue links, target and which commits the chosen merge method sends to the default
   branch. Check their closing words even without a PR link. Recheck affected conclusions
   on change, including edits to text or links alone. Negation may still trigger closure.
