@@ -63,15 +63,27 @@ const ENV_VALUE = /^--(?:a(?:r|rg|rgv|rgv0)?|u(?:n|ns|nse|nset)?)$/u;
 const ENV_SWITCHES = ["--ignore-environment", "--debug", "--list-signal-handling",
   "--block-signal", "--default-signal", "--ignore-signal"];
 
-// Extra words consumed, or undefined for a directory change (-ivCdir),
-// a split string (which can supply options) or an unresolved option.
-function envValueWords(flag) {
+// Follow only options known to preserve the command's directory. In a
+// short cluster the first value option consumes the rest or the next word.
+const GUIDE_OPTIONS = {
+  env: { switches: "iv0", values: "au" },
+  exec: { switches: "cl", values: "a" },
+  sudo: { switches: "EHknS", values: "ugp", long: ["--user", "--group", "--prompt"] },
+  time: { switches: "apqv", values: "fo", long: ["--format", "--output"] },
+  command: { switches: "p", values: "" },
+};
+function valueWords(wrapper, flag) {
+  const options = GUIDE_OPTIONS[wrapper];
+  if (!options) return undefined;
   if (!flag.startsWith("--")) {
-    if (/^-[iv0]*[au]$/u.test(flag)) return 1;
-    if (/^-[iv0]+$/u.test(flag) || /^-[iv0]*[au]./su.test(flag)) return 0;
-    return undefined;
+    for (let i = 1; i < flag.length; i++) {
+      if (options.values.includes(flag[i])) return Number(i + 1 === flag.length);
+      if (!options.switches.includes(flag[i])) return undefined;
+    }
+    return 0;
   }
   const name = flag.split("=", 1)[0];
+  if (wrapper !== "env") return options.long?.includes(name) ? Number(name === flag) : undefined;
   if (ENV_VALUE.test(name)) return name === flag ? 1 : 0;
   const matches = ENV_SWITCHES.filter(option => option.startsWith(name));
   if (matches.length === 1 && (name === flag || matches[0].endsWith("-signal"))) return 0;
@@ -79,24 +91,20 @@ function envValueWords(flag) {
 }
 
 function guideOptions(words, i, options) {
-  const env = path.posix.basename(words[i++].text) === "env";
+  const wrapper = path.posix.basename(words[i++].text);
   while (words[i]?.text.startsWith("-")) {
     const flag = words[i++].text;
     if (flag === "--" || flag === "-") break;
-    options.seen = true;
-    if (!env) options.elsewhere ||= CHDIR_OPTION.test(flag);
-    else {
-      const extra = envValueWords(flag);
-      if (extra === undefined) options.elsewhere = true;
-      else i += extra;
-    }
+    const extra = valueWords(wrapper, flag);
+    if (extra === undefined) { options.elsewhere = true; break; }
+    i += extra;
   }
   return i;
 }
 
 // Use the same wrapper boundaries for simple paths and parsed commands.
 function guideCommand(words) {
-  const options = { seen: false, elsewhere: false };
+  const options = { elsewhere: false };
   const program = words[pastWrappers(words, options)];
   return { program, ...options };
 }
@@ -118,13 +126,12 @@ function receiver(command, interpreted) {
     }
   }
   const words = [name, ...args].map(node => wordOf(node, s => s));
-  const { program, seen, elsewhere } = guideCommand(words);
+  const { program, elsewhere } = guideCommand(words);
   if (CHDIR.test(program?.text)) return "moved";
   // A wrapper changes only this command. If a redirection carries some
   // of its arguments the command's own text alone is insufficient.
   if (elsewhere) return command.parent?.type === "redirected_statement" ? "moved" : "wrapped";
-  // An option taking a value can leave the command further along.
-  if (program?.dynamic || SHELL.test(program?.text) || seen && words.some(w => SHELL.test(w.text))) {
+  if (program?.dynamic || SHELL.test(program?.text)) {
     for (const arg of args) interpreted.add(arg.id);
   }
 }

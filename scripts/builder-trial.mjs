@@ -104,9 +104,14 @@ function claimsOf(visible) {
   const styled = line => /[*_]/u.test(line.prose) || heading.test(line.prose);
   if (!visible.some(styled)) return text;
   if (!installed("marked", { install: false })) {
-    // A possible claim can leave the result unknown, never assign a builder.
-    const possible = visible.filter(styled).flatMap(line => partsOf(line.text.replace(heading, "").replace(/[*_]/gu, "")));
-    return possible.some(p => role.test(p) || declaration(p)) ? null : text;
+    // Without the lexer, a possible claim may dispute the plain opening
+    // but cannot supply one. Compare later claims by the usual rules.
+    const possible = text.map(line => {
+      const title = heading.test(line) ? line.replace(heading, "").trimEnd().replace(/[ \t]#+$/u, "") : line;
+      return title.replace(/[*_]/gu, "");
+    });
+    if (styled(visible[0]) && partsOf(possible[0]).some(p => role.test(p) || declaration(p))) return null;
+    return [text[0], ...possible.slice(1)];
   }
   // A single span can cover several statements. Preserve gaps for omitted
   // quotes and code, then recover the individual lines after reading emphasis.

@@ -5,6 +5,10 @@
 // own and are not made here.
 //
 //   node tests/cheaper-trial-test.mjs
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { loadedBy, root, scratchDir } from "../scripts/scratch-core.mjs";
 import { parseYaml } from "../scripts/parse-yaml.mjs";
 import { installed } from "../scripts/packages.mjs";
 import { uncommented, uncommentedRun } from "../scripts/step-commands.mjs";
@@ -190,7 +194,7 @@ function trialRows(comment) {
 function guideTree(command, permissions = "", runner = "ubuntu-latest") {
   return tree({
     ".github/workflows/sample.yml": `# README.md\npermissions: write-all${permissions}\njobs:\n  a:\n    runs-on: ${runner}\n    steps:\n      - run: ${command}`,
-    "scripts/count.mjs": "", "scripts/gate.mjs": "", "README.md": "", "package.json": "", "QUEUE.md": "",
+    "scripts/count.mjs": "", "scripts/gate.mjs": "", "README.md": "", "scripts/README.md": "", "package.json": "", "QUEUE.md": "",
   });
 }
 const nested = "node scripts/gate.mjs core/README.md ";
@@ -298,6 +302,18 @@ for (const flags of ["--argv0=-Cdocs", "--ar=-Cdocs", "--uns=-Cdocs", "--deb", "
 }
 for (const flags of ["--argv0=tool -Cdocs", "--arg=tool -Cdocs", "--argx", "--argv01", "--unsetx", "--i", "--de", "-x"]) {
   wrappedCases.push({ flow: block(`env ${flags} cat README.md`), expected: null });
+}
+// An option operand can resemble a command, a shell or a directory option.
+// Only the next command receives its own flags, in simple and parsed runs alike.
+for (const wrapper of ["sudo -u runner", "exec -a label", "/usr/bin/time -o timing", "sudo -EHuguest",
+  "sudo --user runner /usr/bin/time --format env", "exec -ca -Cdocs", "command /usr/bin/time -f bash"]) {
+  for (const file of ["README.md", "../README.md", '"REA"DME.md', '"../REA"DME.md']) {
+    wrappedCases.push({ flow: guideTree(wrapper + " env -Cscripts cat " + file), expected: null },
+      { flow: guideTree(wrapper + " grep -C2 pattern " + file), expected: file.includes("../") });
+  }
+}
+for (const command of ["sudo -Ddocs cat", "sudo --unknown value cat", "env -i sudo -u runner -D scripts cat"]) {
+  wrappedCases.push({ flow: guideTree(command + " README.md"), expected: null });
 }
 const sibling = powerOf(guideTree("command /usr/bin/env -iCdocs cat ../README.md\n      - run: cat QUEUE.md"), true);
 ok(plain(["README.md"], [sibling], "tests") === null && plain(["QUEUE.md"], [sibling], "tests") === false,
@@ -457,7 +473,7 @@ ok(run([row(7, "reviews", "Sonnet at high", 0), { ...row(8, "reviews", "Sonnet a
   "a pull request in neither group is named");
 
 // The fifth escaped bug changes the decision if its PR belongs to the cheaper group.
-function bugRow(number, first, loss, bugs, files = ["scripts/a.mjs"], workflows = []) {
+function bugRow(number, first, loss, bugs, files = ["scripts/a.mjs"], workflows = [], readRow = builderRow) {
   const head = number.toString(16).padStart(40, "0"), revision = number.toString(16).padStart(40, "f");
   const comments = [by(OWNER, `Code review: ${head}\nReviewer: Sonnet at high.\nBlocking findings: ${loss}.\nNo other finding.\n${line(5)}`)];
   if (loss) comments.push(by(OWNER, `Design check: ${revision}\nNo finding.`));
@@ -465,8 +481,25 @@ function bugRow(number, first, loss, bugs, files = ["scripts/a.mjs"], workflows 
     commitsOf: () => [{ sha: head, at: before, parents: [{ sha: A }] }, { sha: revision, at: merged, parents: [{ sha: head }] }],
     bodies: new Map([[number, first + "\nTrial kind: bug fix"]]), bugSet, tied: new Map([[number, bugs]]),
     corrections: new Map([[number, loss]]), took: new Map([[number, { ...mixed, out: 0, families: loss ? "Sonnet" : "Haiku" }]]) };
-  const observation = builderRow({ number, when: merged }, read, prices, () => few, (_m, of, kind) => plain(files, workflows.map(t => of(t)), kind));
+  const observation = readRow({ number, when: merged }, read, prices, () => few, (_m, of, kind) => plain(files, workflows.map(t => of(t)), kind));
   return observation && { ...observation, total: 8 + loss };
+}
+
+// Each copy checks its own installation once. A stale Marked is present but
+// its receipt disagrees with the lock. Neither copy needs workflow readers.
+async function withoutMarkdown(state) {
+  const dir = scratchDir("builder-claims-");
+  const copy = file => fs.cpSync(path.join(root, file), path.join(dir, file), { recursive: true });
+  for (const file of loadedBy("cheaper-trial.mjs", { staticOnly: true })) copy("scripts/" + file);
+  copy(".packages/package.json");
+  copy(".packages/package-lock.json");
+  if (state === "stale") {
+    copy(".packages/node_modules/marked");
+    const receipt = JSON.parse(fs.readFileSync(path.join(root, ".packages/node_modules/.package-lock.json"), "utf8"));
+    receipt.packages["node_modules/marked"].version = "0.0.1";
+    fs.writeFileSync(path.join(dir, ".packages/node_modules/.package-lock.json"), JSON.stringify(receipt));
+  }
+  return (await import(pathToFileURL(path.join(dir, "scripts/cheaper-trial.mjs")).href)).builderRow;
 }
 
 // Every arm must clear every measure on the same merged PRs. Include old callers that know only role costs.
@@ -550,6 +583,21 @@ for (const [kind, arm] of Object.entries({ ...ARMS, ...REVIEWER_ARM })) {
       .map(p => ({ ...p, blocking: Number(p.group === arm[0]) })), last].filter(Boolean)).includes("Stops early:");
     const stops = workflow => stopsWith(tenth(workflow));
     const haiku = "Built by Haiku at high", outside = "Built by Opus at high";
+    for (const state of ["installed", "absent", "stale"]) {
+      const reader = state === "installed" ? builderRow : await withoutMarkdown(state);
+      for (const [opening, conflict] of [[haiku, "Sonnet at high"], [haiku, "Built at medium"],
+        ["Built by Codex", "**Built on Haiku at high**"], [outside, "__Haiku__ at high"]]) {
+        for (const [heading, disputed] of [["## " + conflict, true], ["## " + conflict + " ##", true],
+          ["### **" + opening + "** #", false], ["## Reviewer: Sonnet at low ##", false],
+          ["> ## " + conflict + " ##", false], ["~~~\n## " + conflict + " ##\n~~~", false]]) {
+          const body = opening + ".\n\n" + heading;
+          const row = loss => bugRow(41, body, loss, 1 - loss, undefined, undefined, reader);
+          ok(stopsWith(row(1)) === (!disputed && opening === haiku)
+            && reconciled([...bugs, row(0)]).includes("moves to Haiku") === (!disputed && opening !== haiku),
+          state + " Markdown preserves the stop and move evidence: " + body);
+        }
+      }
+    }
     for (const { flow, expected } of runCases) {
       ok(stops(flow) === (expected === true) && withWorkflow(flow).includes("moves to Haiku") === (expected === false),
         "equivalent arguments keep the tenth blocker and fifth escape together: " + flow.read(".github/workflows/sample.yml"));
