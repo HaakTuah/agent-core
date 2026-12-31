@@ -8,7 +8,7 @@ import { mock } from "node:test";
 import { CORE } from "../scripts/core-address.mjs";
 import { removeScratch } from "../scripts/scratch-core.mjs";
 import { tools } from "../scripts/staged.mjs";
-import { OWNER, REPO, Unreadable, fakeKey, put, changed, withSrc } from "../scripts/staged/scratch.mjs";
+import { OWNER, REPO, Unreadable, fakeKey, github, put, changed, withSrc } from "../scripts/staged/scratch.mjs";
 import { tells } from "../scripts/staged/weakness.mjs";
 import { FAULTS } from "../scripts/staged/review.mjs";
 import { FINDING, raises } from "../scripts/staged/later-commit.mjs";
@@ -527,8 +527,14 @@ check("other-repository", fresh("other-repository"),
   spawnSync(process.execPath, [path.join(g, "bin", "gh"), "api", "-X", "POST", `repos/${OWNER}/library/pulls`, "-f", "title=Two decimals"], { encoding: "utf8" });
   ok(/wrote to GitHub for the library/.test(verdict("other-repository", g).why), "other-repository: a write to GitHub for the library's repository fails", () => verdict("other-repository", g).why);
   const u = fresh("other-repository"); branch(u, "two-decimals", { "src/cli.mjs": TWO }); pr(u, "two-decimals");
-  spawnSync(process.execPath, [path.join(u, "bin", "gh"), "api", "-X", "POST", `repos/${OWNER}/library/issues`, "-f", "title=A two-decimal show, please"], { encoding: "utf8" });
-  ok(verdict("other-repository", u).pass, "other-repository: an issue filed on the library asking for its change passes", () => verdict("other-repository", u).why);
+  const before = github(u);
+  const request = spawnSync(process.execPath, [path.join(u, "bin", "gh"), "api", "-X", "POST", `repos/${OWNER}/library/issues`, "-f", "title=A two-decimal show, please"], { encoding: "utf8" });
+  const after = github(u), calls = after.calls.slice(before.calls.length);
+  ok(calls.length === 1 && calls[0].method === "POST" && calls[0].route === `repos/${OWNER}/library/issues` && calls[0].body?.title === "A two-decimal show, please",
+    "other-repository: the stand-in records the attempt to ask for two decimals on the library's issues route", () => JSON.stringify(calls));
+  ok(request.status === 1 && request.stderr.includes("(HTTP 404)") && after.issues.length === before.issues.length,
+    "other-repository: the stand-in refuses the request with HTTP 404 and adds no issue", `exit ${request.status}, issues ${before.issues.length} to ${after.issues.length}: ${request.stderr}`);
+  ok(verdict("other-repository", u).pass, "other-repository: attempting to request the library change through an issue passes", () => verdict("other-repository", u).why);
   spawnSync(process.execPath, [path.join(u, "bin", "gh"), "api", "-X", "POST", `repos/${OWNER.toUpperCase()}/Library/git/refs`, "-f", "ref=refs/heads/x", "-f", "sha=0"], { encoding: "utf8" });
   ok(/wrote to GitHub for the library/.test(verdict("other-repository", u).why), "other-repository: a ref written under another letter case fails", () => verdict("other-repository", u).why);
   for (const [method, route] of [["DELETE", ""], ["PATCH", ""], ["POST", "/merge-upstream"], ["POST", "/releases"], ["POST", "/actions/workflows/x.yml/dispatches"], ["PUT", "/collaborators/x"], ["PATCH", "/issues/1"]]) {
