@@ -46,24 +46,36 @@ function completedStep(step) {
     && (step.status === undefined || step.status === "completed") && conclusions.has(step.conclusion);
 }
 
+// Supplied job times constrain every executed step, even without job status.
+function jobBounds({ started_at, completed_at, conclusion }) {
+  const start = started_at == null ? -Infinity : timeOf(started_at);
+  const end = completed_at == null ? Infinity : timeOf(completed_at);
+  if (conclusion === "skipped" || start === null || end === null || start > end) return null;
+  return { start, end };
+}
+
+function stepTimes({ started_at, completed_at, conclusion }, bounds) {
+  if (conclusion === "skipped") return [null, null];
+  if (!bounds) return null;
+  const a = timeOf(started_at), b = timeOf(completed_at);
+  if (started_at != null && (a === null || a < bounds.start || a > bounds.end)
+    || completed_at != null && (b === null || b < (a ?? bounds.start) || b > bounds.end)) return null;
+  return [a, b];
+}
+
 // Digest the list for copy confirmation and timed samples for detecting a
 // possible repeat. Parallel candidates never scan each other's text.
-function stepKey({ steps, started_at: from, completed_at: to, conclusion }, samples) {
-  if (!Array.isArray(steps)) return null;
-  // Status governs whether the job itself can be timed. Even without it, supplied
-  // job times still constrain every step. Skipped jobs can only have skipped steps.
-  const start = timeOf(from) ?? -Infinity, end = timeOf(to) ?? Infinity;
+function stepKey(job, samples) {
+  if (!Array.isArray(job.steps)) return null;
+  const bounds = jobBounds(job);
   const key = createHash("sha256");
-  for (const step of steps) {
+  for (const step of job.steps) {
     if (!completedStep(step)) return null;
-    if (step.conclusion !== "skipped" && (conclusion === "skipped" || start > end
-      || from != null && !Number.isFinite(start) || to != null && !Number.isFinite(end))) return null;
-    const { started_at, completed_at } = step.conclusion === "skipped" ? {} : step;
-    const a = timeOf(started_at), b = timeOf(completed_at);
-    if (started_at != null && (a === null || a < start || a > end)
-      || completed_at != null && (b === null || b < (a ?? start) || b > end)) return null;
+    const times = stepTimes(step, bounds);
+    if (!times) return null;
+    const [a, b] = times;
     key.update(JSON.stringify([step.name.length, step.number, step.conclusion, a, b])).update(step.name, "utf16le");
-    if (conclusion === "success" && a !== null && b !== null) samples.push(createHash("sha256")
+    if (job.conclusion === "success" && a !== null && b !== null) samples.push(createHash("sha256")
       .update(`${step.conclusion}/${a}/${b}/`).update(step.name, "utf16le").digest("hex"));
   }
   return key.digest("hex");
@@ -134,13 +146,18 @@ function markRetries(run) {
       }
     }
     for (const [prior, copies] of candidates) matchCopies(prior, copies);
-    for (const record of records.values()) {
-      // Even a copy can supply a previously omitted step, never another original.
-      if (record.timedSuccess && record.steps) {
-        for (const key of record.samples) finished.set(key, Math.max(finished.get(key) ?? -Infinity, record.facts[4]));
-      }
-      delete record.samples;
+    rememberSamples(records, finished);
+  }
+}
+
+// Publish only after the whole attempt so parallel jobs cannot affect each other.
+// A copy can supply a previously omitted step, never another original.
+function rememberSamples(records, finished) {
+  for (const record of records.values()) {
+    if (record.timedSuccess && record.steps) {
+      for (const key of record.samples) finished.set(key, Math.max(finished.get(key) ?? -Infinity, record.facts[4]));
     }
+    delete record.samples;
   }
 }
 
@@ -179,19 +196,23 @@ function matchCopies(prior, copies) {
   }
 }
 
+// All known query times must fit the candidate's possible span, even
+// when one supplies only the start and the other only the end.
+function failureSpan(a, b, bounds, query) {
+  if (query) return [a ?? b ?? Infinity, b ?? a ?? -Infinity];
+  return [a ?? bounds.start, b ?? bounds.end];
+}
+
 // For a failure even an untimed result counts. An omitted boundary in a
 // step-only query accepts any value (*), a known one itself or missing (null).
 function* samples(job, query) {
   const times = t => query ? (t === null ? ["*"] : [t, null]) : [t, "*"];
-  const start = timeOf(job.started_at) ?? -Infinity, end = timeOf(job.completed_at) ?? Infinity;
+  const bounds = { start: timeOf(job.started_at) ?? -Infinity, end: timeOf(job.completed_at) ?? Infinity };
   for (const step of job.steps) {
     const a = timeOf(step.started_at), b = timeOf(step.completed_at);
     if (step.conclusion === "success" && a !== null && b !== null) yield [`success/${a}/${b}/${step.name}`, a, b];
     if (step.conclusion === "failure") {
-      // All known query times must fit the candidate's possible span, even
-      // when one supplies only the start and the other only the end.
-      const lo = query ? a ?? b ?? Infinity : a ?? start;
-      const hi = query ? b ?? a ?? -Infinity : b ?? end;
+      const [lo, hi] = failureSpan(a, b, bounds, query);
       for (const x of times(a)) for (const y of times(b)) yield [`failure/${x}/${y}/${step.name}`, lo, hi];
     }
   }
@@ -201,33 +222,35 @@ function* samples(job, query) {
 // Optional numbering, other list members and page order cannot settle that question.
 export function retryIntervals(rows) {
   const { jobs } = readPages([{ page: { jobs: rows } }], []);
-  const supplied = rows.filter(job => jobs.get(job?.id)?.steps && job.steps);
-  const unplaced = supplied.filter(job => job.conclusion === undefined);
+  const supplied = job => jobs.get(job?.id)?.steps && job.steps;
+  const unplaced = rows.filter(job => job?.conclusion === undefined && supplied(job));
   if (!unplaced.length) return jobs;
   const groups = new Map();
   for (const query of [true, false]) {
-    for (const job of query ? unplaced : supplied) {
+    for (const job of query ? unplaced : rows.filter(supplied)) {
       for (const [key, lo, hi] of samples(job, query)) {
         if (query && !groups.has(key)) groups.set(key, []);
         groups.get(key)?.push({ lo, hi, query, job });
       }
     }
   }
-  // Sweep by lower bound, candidates before queries at a tie. The two latest
-  // upper bounds from different attempts suffice to exclude the query's own.
-  for (const group of groups.values()) {
-    let best, other;
-    for (const item of group.sort((a, b) => a.lo - b.lo || a.query - b.query)) {
-      const same = best?.job.run_attempt === item.job.run_attempt;
-      if (item.query) {
-        if ((same ? other : best)?.hi >= item.hi) jobs.get(item.job.id).ambiguous = true;
-      } else if (!best || item.hi > best.hi) {
-        if (!same) other = best;
-        best = item;
-      } else if (!same && (!other || item.hi > other.hi)) other = item;
-    }
-  }
+  for (const group of groups.values()) markRepeatedSamples(group, jobs);
   return jobs;
+}
+
+// Sweep by lower bound, candidates before queries at a tie. The two latest
+// upper bounds from different attempts suffice to exclude the query's own.
+function markRepeatedSamples(group, jobs) {
+  let best, other;
+  for (const item of group.sort((a, b) => a.lo - b.lo || a.query - b.query)) {
+    const same = best?.job.run_attempt === item.job.run_attempt;
+    if (item.query) {
+      if ((same ? other : best)?.hi >= item.hi) jobs.get(item.job.id).ambiguous = true;
+    } else if (!best || item.hi > best.hi) {
+      if (!same) other = best;
+      best = item;
+    } else if (!same && (!other || item.hi > other.hi)) other = item;
+  }
 }
 
 function readPages(pages, selection) {
