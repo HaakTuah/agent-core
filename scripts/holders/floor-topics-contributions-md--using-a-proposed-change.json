@@ -1,0 +1,7 @@
+{
+  "rule": "floor/topics/contributions.md: Using a proposed change",
+  "behind": ["#2697.31"],
+  "moment": "task",
+  "number": "findings; outcome: robust; rare harm",
+  "noCheck": "A repository cannot prove the scope of local delegation, runtime isolation, every effect a host approval releases or the intended effect at the consumer."
+}

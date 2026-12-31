@@ -91,17 +91,20 @@ function needsSurvey(changed, ignored, copy, texts) {
   return first !== undefined && ((copy && first.startsWith(copy)) || !missing(first, texts));
 }
 
+// Look before exclusions, even on deletion of the last Rust path. A test can
+// depend on other languages and live inside a library or its documentation.
+export function rustAffected({ changed, texts, tests, copy }) {
+  return changed.some(f => !underCopy(f, copy) && rustPath(f)) || Object.keys(texts).some(rustPath) || [...tests].some(rustPath);
+}
+
 // What a pull request runs: { all, why, tests }, `why` the reason for the whole suite, or for each test selected.
 // `changed` the paths it changes (gone ones among them), `texts` and `tests` the project as the shape check reads it,
 // `reach` its imports (read here if not given), `failed` the tests that failed last time, `config` the shape check's, `before` a changed file's
 // text at the base (null where it was not there), `beside` what git holds of C# and MSBuild beside the texts (heldBeside).
 export function selection(input) {
-  const { changed, texts, tests, copy, watch } = input;
-  // Look before exclusions, even on deletion of the last Rust path. A test can
-  // depend on other languages and live inside a library or its documentation.
-  if (changed.some(f => !underCopy(f, copy) && rustPath(f)) || Object.keys(texts).some(rustPath) || [...tests].some(rustPath)) {
-    codeToRead(texts, watch);
-    return rustSelection(tests);
+  if (rustAffected(input)) {
+    codeToRead(input.texts, input.watch);
+    return rustSelection(input.tests);
   }
   return byReach(input);
 }

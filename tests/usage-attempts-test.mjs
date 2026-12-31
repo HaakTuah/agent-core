@@ -167,7 +167,7 @@ assert.equal(routes.length, 16);
 checkReply = { total_count: 1, check_runs: [{ ...timedFailure, completed_at: date(7) }] };
 const late = monthlyReport();
 assert.match(late, /0 after a recorded check failure, 1 multi-parent commits\. Preceding check lookups with unknown results — 0\./u);
-assert.match(late, /commits after a pull request was ready, by cause: .*a failed check 1/u);
+assert.match(late, /commits after a pull request was ready, by association: .*a failed check 1/u);
 for (const check of [{ completed_at: null }, { completed_at: date(6) }, { head_sha: first }]) {
   checkReply = { total_count: 1, check_runs: [{ ...timedFailure, ...check }] };
   const unknown = monthlyReport();
@@ -236,7 +236,7 @@ for (const pages of [
   [pageOne, [...olderAgain, commits[0], commits[1]], [...older.slice(0, 49), commits[2]]],
 ]) {
   const unread = commitReport(pages);
-  assert.match(unread.text, /commits after a pull request was ready, by cause: none read .*1 of 1 pull requests with unread commit sequences/u);
+  assert.match(unread.text, /commits after a pull request was ready, by association: none read .*1 of 1 pull requests with unread commit sequences/u);
   assert.match(unread.text, /open hours with no event for over an hour: none read/u);
   assert.match(unread.text, /Sampled commits after ready — none read\. Commit sequences unread — 1 of 1 sampled pull requests/u);
   assert.match(unread.text, /In 1 of 1 merges sampled, 9 original review posts read/u);
