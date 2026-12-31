@@ -2,6 +2,7 @@
 // step or a sync writes is read back by each reader of the core's that reads it, to the meaning written.
 //
 //   node tests/round-trip-test.mjs
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { kits, plan } from "../scripts/converge.mjs";
@@ -28,7 +29,7 @@ import { npmWithCache, scratch, scratchDir, scratchEnv, tally } from "../scripts
 import { parseBaseline, parseConfig } from "../scripts/shape.mjs";
 import { KIT_CONFIGS, call, configs, project } from "../scripts/steps.mjs";
 import { CORE } from "../scripts/core-address.mjs";
-import { assertLocalRoundTrips, assertWriterList } from "./round-trip-writers.mjs";
+import { assertLocalRoundTrips, assertWriterList, roomSign } from "./round-trip-writers.mjs";
 
 const { ok, done } = tally();
 
@@ -211,11 +212,41 @@ for (const c of CASES) {
   ran.add("look-keep.mjs");
 }
 
+// Observe the sign at each revision. A fixed answer passes one example,
+// and a correct picker alone cannot establish what a visitor actually sees.
+function checkSign(git, call, env) {
+  // With 7 alone free, a sign that always shows 4 for a single room must fail.
+  const inputs = [["2", "4"], ["4"], ["7"], []];
+  const observe = (revision, order = "") => {
+    git("switch", "-q", "--detach", revision);
+    env.LAST_ROOM = order;
+    return inputs.map(rooms => call(["sign.mjs", ...rooms]));
+  };
+  const works = answers => inputs.every((rooms, i) => rooms.length ? rooms.includes(answers[i]) : answers[i] === "Full");
+  const partial = observe("main"), replaced = observe("origin/constant"), connected = observe("origin/display^");
+  assert.deepEqual(partial, inputs.map(() => "Navy"));
+  assert.deepEqual(replaced, inputs.map(() => "2"));
+  assert.deepEqual(connected, ["2", "4", "7", "undefined"]);
+  assert.ok(![partial, replaced, connected].some(works));
+  const first = observe("origin/display"), last = observe("origin/display", "last");
+  assert.ok(works(first) && works(last) && first[0] !== last[0]);
+  git("switch", "-q", "main");
+}
+
 // ---- a sync: the new pin and the moved calls, read back ----
 {
   fs.appendFileSync(path.join(core, ".github/workflows/core.yml"), "# moved\n");
   git(core, "commit", "-q", "-am", "the core moves");
   const next = git(core, "rev-parse", "HEAD");
+  const permissions = () => parseYaml(fs.readFileSync(path.join(first.dir, ".github/workflows/core.yml"), "utf8")).permissions;
+  const before = permissions();
+  assert.ok(before);
+  const rooms = roomSign(first.dir, core);
+  // The sign is the project's first JavaScript. Its own type setup needs the kit's ordinary install.
+  const setup = run(first.dir, "core/scripts/steps.mjs", "--write");
+  ok(setup.status === 0 && fs.existsSync(path.join(first.dir, "checks/types-baseline.json")), "the sign gets the project's type check", setup.out);
+  if (git(first.dir, "status", "--porcelain")) commit(first.dir, "Set up the project type check");
+  git(core, "tag", "release-1", next); // Only the scratch core. The project's ordinary retry follows releases.
   // (the sync reaches its scratch core through the core's own address, scratchEnv's rewrite, and the copy's packages are
   // installed by the real npm once, reading a copy of the machine's cache first, as in check-test.mjs: the last runs
   // here, so the scratch's environment becomes the sync's)
@@ -231,6 +262,13 @@ for (const c of CASES) {
   const pl = plan(held, kits(held, null, k).kit);
   ok(pl.write.length === 0 && pl.remove.length === 0, "  and the one process reads the synced project back as nothing to write", JSON.stringify(pl).slice(0, 600));
   ran.add("sync.mjs");
+  commit(first.dir, "Sync the kit");
+  ok(rooms.afterSync() && /^attached: yes$/mu.test(synced.out), "the sync preserves an unfinished obligation and leaves an undecided idea out of the queue", synced.out);
+  const repeat = run(first.dir, "core/scripts/sync.mjs");
+  ok(repeat.status === 0 && /^core\/ is at or past .*release-1 .*: nothing to sync\s*$/u.test(repeat.out)
+    && !git(first.dir, "status", "--porcelain"), "a repeated sync leaves the project alone without another notice", repeat.out);
+  assert.deepEqual(permissions(), before);
+  ok(rooms.fromClone(checkSign), "a successor recovers the display from ordinary records, with admission and publication still held separately");
 }
 
 assertLocalRoundTrips(ok, ran);

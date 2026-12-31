@@ -38,3 +38,47 @@ separately. None of these three commands runs them.
 Compare the base and change under the same conditions. Separate existing findings from
 new ones by file and diagnostic or diff. The core's type baseline doesn't cover Rust.
 Preserve existing gates and report incomplete comparisons.
+
+## Compare one registry archive offline
+
+From the checkout root, use a **separately verified core** with its locked TOML reader
+already installed. Use trusted Node and Git in a clean, unprivileged environment without
+network, credentials or project-controlled tools. This optional command runs no Cargo
+and installs nothing.
+
+Prepare two regular files in a private local directory outside the checkout. Keep the
+directory and files immutable and inaccessible to the project and build. Use no links,
+including in parent directories. Set `proof` to its canonical absolute path (up to 4096
+characters) and `core` to the trusted core directory. In a POSIX shell run
+
+```sh
+CORE_CARGO_EVIDENCE="$proof" node "$core/scripts/cargo-archive.mjs"
+```
+
+- `package.crate` holds the original compressed archive, 1 byte to 16 MiB.
+- `reference.toml` holds exactly these eight fields in UTF-8 (8192 bytes maximum).
+  Replace the placeholders and example identity. From a trusted review of this revision,
+  take the full commit and lock blob IDs, exact Git path and one-based position among
+  **all** `[[package]]` rows. Include the full version, even build metadata.
+  Independently authenticate the registry and its index record for that identity.
+  Use its `cksum` (64 lowercase hex digits). Never derive it from the candidate lock,
+  archive, project files or build output. Without independent evidence report the gap.
+
+```toml
+commit = "<full HEAD commit ID>"
+blob = "<full Git blob ID for this Cargo.lock>"
+lock = "Cargo.lock"
+row = 2
+name = "cinder"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "<independent registry SHA-256>"
+```
+
+Exit zero means only that the supplied bytes, reference and pinned row agree. A false
+reference can agree too. Check the provider, publisher, effective sources, resolution,
+archive contents, actual build inputs, licences and advisories separately. No policy
+decision follows. A nonzero exit gives a remedy. Use a complete committed inventory,
+a lock of version 3 or 4 beside a manifest and a literal `registry+https://` or
+`sparse+https://` source in canonical URL form without credentials, query or fragment.
+Recheck after any revision change. Keep all evidence private.

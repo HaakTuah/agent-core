@@ -14,6 +14,8 @@ The index, and how an item is written: `archive/instructions.md`.
     prompted with personal information, such as names and professions, which gets sensitive material into the codebase,
     as had happened before. Decided: the codebase must be absolutely void of such personal information, completely,
     zero.
+    **Clarification, 28 December 2026 (#3379).** The owner was correcting the session for having introduced personal
+    details into earlier work.
 
 44. **2 November 2026** (Amarna Letters, item 171; for both games). Asked: whether the session being discussed should
     not read the progress file. Decided: it reads it, if that is worth it in the session's own opinion.
@@ -136,6 +138,8 @@ The index, and how an item is written: `archive/instructions.md`.
     to handle any model or effort set, not only an orchestrator started on medium or high effort: a Fable set to high
     effort should not start an Opus helper to plan for it. Sessions understand the stated efforts relative to their own,
     so that if a session is itself better suited, it does not hand off as described.
+    **Clarification, 28 December 2026 (#3379).** The owner challenged what seemed to be the session’s assumption
+    that the orchestrator would always start at medium or high effort.
 
 72. **6 November 2026** (Amarna Letters, item 229; for both games). Asked: a canary in which Codex missed two planted
     faults. Decided: Codex is not stopped, since there is not endless usage for Claude and Codex is still better than
@@ -151,6 +155,8 @@ The index, and how an item is written: `archive/instructions.md`.
     every session reads. Decided: all of them were agreed to. The owner added that Codex's usage has a cost too; the
     goal is still to maximise it, and Claude is the more important link, but that does not mean waste there does not
     matter.
+    **Clarification, 28 December 2026 (#3379).** Codex and Claude had separate allowances. The owner wanted to use
+    Codex fully while avoiding waste in either.
 
 75. **9 November 2026** (Amarna Letters, item 240; Barkstreet Snakes, 9 November 2026). Asked: whether this repository
     is to be made. Decided: it must be done, though the owner wants to experiment with dynamic governance, maybe on one
@@ -170,6 +176,8 @@ The index, and how an item is written: `archive/instructions.md`.
     every cloud session wastes time establishing that it can track its usage, and wastes tokens posting about it on
     every PR, possibly more.
     Changed by: 146.
+    **Clarification, 28 December 2026 (#3379).** Pacing depended on seeing usage. The owner hoped one setup would
+    also let sessions start each other directly.
 
 77. **9 November 2026** (Amarna Letters, item 243; Barkstreet Snakes, 9 November 2026). Asked: the owner's yes was asked
     for on this repository's first pull request and on the personal-terms fix in both games; the design session relayed

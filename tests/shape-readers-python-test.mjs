@@ -79,10 +79,12 @@ ok(pyBroken.functions === null && same(pyBroken.imports.map(i => `${i.module}${i
 ok(same(shown(readPython("def f():\n\tif a:\n\t\treturn '''x\nif y:\n  z'''\n\treturn 1\n").functions), ["f:1:6:1:1"]), "Python: a tab indents to the next multiple of 8, and a string's lines open no block");
 // Python's functions on the parser (#530, item 6): where the lexer misread, the grammar reads as the definition says.
 const pyMisread = "def a(x):\n    return x is ... or x\n\ndef b(value):\n    case = value[0]\n    if case:\n        return case.upper()\n";
-ok(same(shown(readPython(pyMisread).functions), ["a:1:2:0:1", "b:4:4:1:1"]), "Python: an or after ... is a branch, and case used as a name at a line's start is none", shown(readPython(pyMisread).functions));
+const pyMisreadFunctions = shown(readPython(pyMisread).functions);
+ok(same(pyMisreadFunctions, ["a:1:2:0:1", "b:4:4:1:1"]), "Python: an or after ... is a branch, and case used as a name at a line's start is none", pyMisreadFunctions);
 const pyEdges = "@pick(a or b)\ndef f(x=y and z) -> int:\n    if x:\n        return [i for i in x if i]  # c\n    # trailing\n\ndef g(t):\n    return f\"{t:=^80}\" if t else ''\nn = lambda: a if b else c\n";
-ok(same(shown(readPython(pyEdges).functions), ["f:2:3:1:3", "g:7:2:0:1"]),
-  "Python: a decorator's and a default's branches count where the function stands, a comment after the body is none of its lines, and a format's fill of = (which the grammar reads as :=) leaves the functions told", shown(readPython(pyEdges).functions));
+const pyEdgeFunctions = shown(readPython(pyEdges).functions);
+ok(same(pyEdgeFunctions, ["f:2:3:1:3", "g:7:2:0:1"]),
+  "Python: a decorator's and a default's branches count where the function stands, a comment after the body is none of its lines, and a format's fill of = (which the grammar reads as :=) leaves the functions told", pyEdgeFunctions);
 ok(readPython("def f():\n    return f\"{t:=or 80}\"\n").functions === null && readPython("def f(:\n    pass\n").functions === null,
   "Python: a file the grammar cannot read whole, an error in an f-string's { } that holds a word among them, has no functions told");
 const pySized = n => `${"x = 1\n".repeat(n)}def f():\n    pass\n`, pyUnder = Math.floor(MOST_NODES / 6); // (a line of x = 1 is five nodes)

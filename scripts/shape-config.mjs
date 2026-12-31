@@ -81,13 +81,52 @@ function readSystem(name, s, systems, at) {
   for (const k of ["uses", "wraps"]) s[k] = formed(s[k], strings, undefined);
   const other = (s.uses ?? []).find(u => !(u in systems) || u === name);
   if (other !== undefined) refuse(`${here} uses "${other}", which is no other system of the config`, "name a system the config holds, or take it out");
-  if (s.entrance !== undefined && !(plainPath(s.entrance) && s.paths.some(p => s.entrance.startsWith(p)))) refuse(`${here} names an "entrance" outside its own paths`, "name the one file of the system that the others import from");
+  if (s.entrance !== undefined && !plainPath(s.entrance)) refuse(`${here} names no plain path for its "entrance"`, "name the one file of the system that the others import from");
 }
 
-// What holds between the systems: the rules use nothing outward, a package is wrapped once, and no circle is declared.
-function readTogether(systems, at) {
-  const wrapped = new Map();
+// The first system wins a tie. Only hash folder prefixes of declared lengths:
+// hashing every prefix of a deep path takes quadratic time.
+function pathOwners(systems) {
+  const paths = new Map(), folderLengths = new Set();
+  for (const [name, system] of Object.entries(systems)) {
+    for (const p of system.paths) {
+      if (!paths.has(p)) paths.set(p, name);
+      if (p.endsWith("/")) folderLengths.add(p.length);
+    }
+  }
+  return { paths, folderLengths };
+}
+
+// Both entrances and imports try the exact file, then its folders from nearest to furthest.
+export function systemOf({ systems, owners = pathOwners(systems) }, file) {
+  if (owners.paths.has(file)) return owners.paths.get(file);
+  for (let i = file.lastIndexOf("/"); i > 0; i = file.lastIndexOf("/", i - 1)) {
+    if (!owners.folderLengths.has(i + 1)) continue;
+    const owner = owners.paths.get(file.slice(0, i + 1));
+    if (owner !== undefined) return owner;
+  }
+  return null;
+}
+
+export const ENTRANCE_MEND = 'name a file owned by this system as its "entrance" or correct the "paths". Use exact files or folders ending in /. The longest match wins, the first system on a tie';
+
+function checkEntrance(name, systems, owners, at, conflicts) {
+  const { entrance, paths } = systems[name];
+  if (entrance === undefined) return;
+  const owner = systemOf({ systems, owners }, entrance);
+  if (owner === name) return;
+  const why = owner === null ? "outside all system paths" : `owned by "${owner}"`;
+  const what = `the system "${name}" names an "entrance" ${entrance} ${why}`;
+  // Only the old prefix test can leave debt. No other invalid declaration ever counted.
+  if (!conflicts || !paths.some(p => entrance.startsWith(p))) refuse(`${at}: ${what}`, ENTRANCE_MEND);
+  conflicts.set(`entrance: ${entrance} -> ${JSON.stringify([name, owner])}`, what);
+}
+
+// Check relationships only after every system's own paths have been validated.
+function readTogether(systems, at, historical) {
+  const wrapped = new Map(), owners = pathOwners(systems), conflicts = new Map();
   for (const [name, s] of Object.entries(systems)) {
+    checkEntrance(name, systems, owners, at, historical ? conflicts : null);
     const out = s.domain === "rules" ? (s.uses ?? []).find(u => OUTWARD.includes(systems[u].domain)) : undefined;
     if (out !== undefined) refuse(`the system "${name}" in ${at}, of the rules, declares that it uses "${out}", of the domain ${systems[out].domain}`, `take "${out}" out of its "uses": the rules use nothing outward (the display, input, the network, storage, a platform), and what they need of it is passed in; the imports that stand are listed in the baseline`);
     for (const p of s.wraps ?? []) {
@@ -97,7 +136,7 @@ function readTogether(systems, at) {
   }
   const round = cycles(new Map(Object.entries(systems).map(([n, s]) => [n, new Set(s.uses ?? [])])))[0];
   if (round) refuse(`the systems ${round.map(n => `"${n}"`).join(", ")} in ${at} declare that they use one another in a circle`, "take one direction out of their \"uses\": dependencies point one way, and the imports that stand the other way are listed in the baseline");
-  return wrapped;
+  return { wrapped, owners, conflicts };
 }
 
 // Where ajv is not installed the config's shape went unchecked, as readShape says: said as a warning, and the check
@@ -106,15 +145,28 @@ export function unchecked() {
   if (!installed("ajv")) console.log(didNotRun("The config's shape was not checked", "ajv"));
 }
 
-// The config as the check reads it, every key filled; it throws a Refused, with its mend, for one it cannot hold to.
-export function parseConfig(text, at = KIT) {
-  let c;
-  try { c = JSON.parse(text); } catch { refuse(`${at} could not be read as JSON`, KIT_FORM); }
-  return configOf(c, at);
+// Keep the parser's message, which can quote the input, out of both config readers.
+function configData(text, at) {
+  try { return JSON.parse(text); } catch { refuse(`${at} could not be read as JSON`, KIT_FORM); }
 }
 
+// The config as the check reads it, every key filled; it throws a Refused, with its mend, for one it cannot hold to.
+export function parseConfig(text, at = KIT) {
+  return configOf(configData(text, at), at);
+}
+
+// Readers of marks, file lists and other independent fields must also work during an upgrade.
+// The shape command checks every recorded conflict against the project's own earlier declaration.
+export function parseFields(text, at = KIT) {
+  return baseConfigOf(configData(text, at), at);
+}
+export { parseFields as parseBaseConfig };
+
 // The advisory reader applies the input depth bound before sharing the shape check's interpretation.
-export function configOf(c, at = KIT) {
+export const configOf = (c, at = KIT) => readConfig(c, at, false);
+export const baseConfigOf = (c, at = KIT) => readConfig(c, at, true);
+
+function readConfig(c, at, historical) {
   if (!isObject(c)) refuse(`${at} is not a JSON object`, KIT_FORM);
   readShape(c, at);
   const systems = formed(c.systems, isObject, {});
@@ -122,5 +174,5 @@ export function configOf(c, at = KIT) {
   const list = k => formed(c[k], strings, []), select = Object.fromEntries(SELECT_KEYS.map(k => [k, formed(c.select?.[k], strings, [])]));
   const marks = { ...MARKS, ...Object.fromEntries(Object.entries(formed(c.marks, isObject, {})).filter(([k, n]) => Object.hasOwn(MARKS, k) && Number.isInteger(n) && n > 0)) };
   const suites = Object.fromEntries(Object.entries(formed(c.suites, isObject, {})).filter(([, v]) => aSecond(v) || (isObject(v) && Object.keys(v).length > 0 && Object.values(v).every(aSecond))));
-  return { baseline: c.baseline, code: c.code, tests: list("tests"), systems, platform: list("platform"), screens: list("screens"), clocks: list("clocks"), processes: list("processes"), changes: [...Object.entries(CHANGE_MARKS), ...formed(c.changes, marked, []).map(p => [JSON.stringify(p).replaceAll(": ", ":\\u0020"), { test: t => t.includes(p) }])], select, wait: formed(c.wait, aSecond, undefined), mergeWait: formed(c["merge-wait"], aSecond, MERGE_WAIT), bugAge: formed(c["bug-age"], aSecond, BUG_AGE), long: formed(c.long, aSecond, LONG), marks, aliases: formed(c.aliases, isObject, {}), suites, slow: list("slow"), wrapped: readTogether(systems, at) };
+  return { baseline: c.baseline, code: c.code, tests: list("tests"), systems, platform: list("platform"), screens: list("screens"), clocks: list("clocks"), processes: list("processes"), changes: [...Object.entries(CHANGE_MARKS), ...formed(c.changes, marked, []).map(p => [JSON.stringify(p).replaceAll(": ", ":\\u0020"), { test: t => t.includes(p) }])], select, wait: formed(c.wait, aSecond, undefined), mergeWait: formed(c["merge-wait"], aSecond, MERGE_WAIT), bugAge: formed(c["bug-age"], aSecond, BUG_AGE), long: formed(c.long, aSecond, LONG), marks, aliases: formed(c.aliases, isObject, {}), suites, slow: list("slow"), ...readTogether(systems, at, historical) };
 }

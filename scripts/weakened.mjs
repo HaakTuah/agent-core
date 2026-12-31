@@ -15,11 +15,11 @@
 //   node core/scripts/weakened.mjs                 each line, by its file, against where HEAD left origin/main
 //                                                  (with none, a merge commit against its first parent)
 //   node core/scripts/weakened.mjs --base <ref>    against where HEAD left <ref>, a base other than origin/main
-import { configOf } from "./shape-config.mjs";
+import { baseConfigOf } from "./shape-config.mjs";
 import { where } from "./shape-files.mjs";
 import { asText } from "./guards.mjs";
 import { guard } from "./mend.mjs";
-import { whole } from "./reading.mjs";
+import { attributeArgs, attributeSourceAvailable, whole } from "./reading.mjs";
 import { NOT_RUN } from "./not-run.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
@@ -140,7 +140,7 @@ export function baseOf(dir = ".", ref = null) {
 
 // The shape reader may default a malformed declaration to [] without schema validation.
 // Only an omitted or genuinely empty list is evidence that no tests were named.
-export function testConfig(text, at, read = configOf) {
+export function testConfig(text, at, read = baseConfigOf) {
   try {
     const raw = JSON.parse(text), config = read(raw, at);
     if (raw.tests !== undefined && (!Array.isArray(raw.tests) || raw.tests.length !== config.tests.length)) return null;
@@ -167,10 +167,12 @@ export function configAt(dir = ".", base = "HEAD^1") {
 export function testFiles(dir = ".", base = "HEAD^1", { kept = false, config = configAt(dir, base) } = {}) {
   const tests = config?.tests ?? [];
   if (!tests.length) return null;
+  const attrs = attributeArgs(tests, base);
+  if (!attributeSourceAvailable(dir, attrs)) return null;
   const git = gitIn(dir);
   // (each file by its name, read whole from git's list and given back as a literal path, so that no name git would
   // quote, and no attribute a pull request sets, keeps a line from its own file)
-  const names = git("diff", "--name-only", "-z", "--no-renames", ...(kept ? ["--diff-filter=d"] : []), base, "HEAD", "--", ...tests);
+  const names = git(...attrs, "diff", "--name-only", "-z", "--no-renames", ...(kept ? ["--diff-filter=d"] : []), base, "HEAD", "--", ...tests);
   return names === null ? null : names.split("\0").filter(Boolean);
 }
 

@@ -62,6 +62,7 @@ The index, and how an item is written: `archive/instructions.md`.
 93. **31 October 2026** (Barkstreet Snakes, 31 October 2026). Asked: the design session's line that the
     no-solutions-only-trade-offs principle would be approved. Decided: That principle should be included, so that the
     builder understands it.
+    **Clarification, 28 December 2026 (#3379).** The owner tentatively suggested including the principle.
 
 94. **10 November 2026** (the core). Asked: "Yes to PR #19, and to the six readings in #20?" (#19: the last of what both
     games keep twice, a pin check, and the core read whole before step 3; #20: its six readings), with the design
@@ -148,6 +149,8 @@ The index, and how an item is written: `archive/instructions.md`.
      versions, for both games, and whether the owner had asked for the update. Decided: The owner had not; the owner
      figured the game should have updated itself, without having to ask. It should update when the game starts: the
      prompt always pops up before the owner has started a game, and there is no reason not to want the latest version.
+     **Clarification, 28 December 2026 (#3379).** The earlier record omits the question behind the initial reply. It
+     establishes a preference for automatic updates at launch.
 
 110. **30 October 2026** (Amarna Letters, item 65). Asked: a king correcting for corruption in the taxes the king is paid.
      Decided: There must be levers for the king to pull, or it is just random.
@@ -217,6 +220,8 @@ The index, and how an item is written: `archive/instructions.md`.
      design session's answer (nothing in it is secret, every defence in it holds when known, and it is the one place
      that says how; a guide in the core that only the setup reads, and floor rule 18 keeping out of repositories only
      the machine's name and address), on the condition that nothing is read that anyone does not need.
+     **Clarification, 28 December 2026 (#3379).** A guide delivered separately could disappear, leaving no other
+     setup instructions.
 
 121. **10 November 2026** (the core). Asked: the core repository's name. Decided: The owner asked whether it should be
      called agent-core or core-rules instead, since agent-rules is an awkward name for a repository. Told that

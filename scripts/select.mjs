@@ -36,8 +36,8 @@ import { DEFAULT, MANIFEST, OWN, readCore } from "./core-path.mjs";
 import { asText, loggedAlone } from "./guards.mjs";
 import { Late, hurry } from "./hurry.mjs";
 import { ownText, readOwn } from "./own-read.mjs";
-import { notLinked, parseConfig, standing, where } from "./shape.mjs";
-import { rustSelection, selection } from "./select-reach.mjs";
+import { notLinked, parseFields, standing, where } from "./shape.mjs";
+import { rustAffected, rustSelection, selection } from "./select-reach.mjs";
 import { pinMovesOnly } from "./select-copy.mjs";
 import { git, passedWhole } from "./select-passed.mjs";
 import { REVISION } from "./revision.mjs";
@@ -110,7 +110,7 @@ function baseOf() {
 function configOf(at) {
   try {
     const text = ownText(notLinked(at), { linked: false });
-    return text === null ? null : parseConfig(text, at);
+    return text === null ? null : parseFields(text, at);
   } catch { return null; }
 }
 
@@ -118,8 +118,20 @@ function configOf(at) {
 function selectedFrom(from, { now, config, failed, copy }) {
   const changes = changedSince(from), changed = [...changes.keys()], watch = hurry({ files: new Set(changed) });
   const before = f => changes.get(f) === "A" ? null : textAt(from, f);
-  const pinned = pinMovesOnly(from, changed.filter(f => changes.get(f) === "M"), textAt);
-  return selection({ changed, texts: now.texts, tests: now.tests, unread: unreadConftests(now.texts), failed, config, watch, before, copy, pinned });
+  const input = { changed, texts: now.texts, tests: now.tests, failed, config, watch, before, copy };
+  try {
+    const pinned = pinMovesOnly(from, changed.filter(f => changes.get(f) === "M"), textAt);
+    return selection({ ...input, unread: unreadConftests(now.texts), pinned });
+  } catch (e) {
+    if (!(e instanceof Late || e instanceof Unread)) throw e;
+    // Keep the diff's evidence even when a limit or a failed read stops the selection.
+    // Neither can prove a whole run for replay.
+    if (rustAffected(input)) {
+      const s = rustSelection(now.tests);
+      return { ...s, why: `${s.why}. ${e.message}` };
+    }
+    return { all: true, incomplete: true, why: e.message, tests: [...now.tests].sort() };
+  }
 }
 
 // What a run takes, { all, why, tests }: the whole suite where the config cannot be read or no base is told, what the
@@ -148,17 +160,12 @@ function checkPullRequest(passed, missing) {
   if (missing) refuse(`${missing} is missing or marked skip-worktree in the pull request's checkout`, mend);
 }
 
-// Catch failed reads and limits outside passedWhole: neither proves the pull request ran the whole suite.
-async function selectOrRunAll({ config, at, base, passed, now, failed, unread, copy }) {
+function selectOrRunAll({ config, at, base, passed, now, failed, unread, copy }) {
   if (base || process.env.GITHUB_EVENT_NAME?.startsWith("pull_request")) checkPullRequest(passed, now?.missing);
   if (now?.missing) return { all: true, why: `${now.missing} is listed by git but missing from the checkout` };
   if (!unread && now && rustPaths(".", copy, LARGE_LIST).size) return rustSelection(now.tests);
   const select = from => selectedFrom(from, { now, config, failed, copy });
-  try { return await chosen({ config, at, base, passed, select, unread }); }
-  catch (e) {
-    if (!(e instanceof Late || e instanceof Unread)) throw e;
-    return { all: true, why: e.message, tests: [...now.tests].sort() };
-  }
+  return chosen({ config, at, base, passed, select, unread });
 }
 
 // The PR and its replay need the same settings. A missing file is optional only if the tree

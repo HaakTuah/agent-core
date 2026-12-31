@@ -1,11 +1,12 @@
 - **What a session runs by hand** (`scripts/session-cost.mjs`, `scripts/usage.mjs`,
   `scripts/codex-exec-usage.mjs`, `tests/codex-exec-usage-test.mjs`, `tests/codex-exec-launcher.mjs`,
   `setup/reference-codex-exec-usage.md`, `setup/reference-claude-sdk-usage.md`,
+  `scripts/daily-cost.mjs`, `tests/daily-cost-test.mjs`, `setup/reference-daily-cost.md`,
   `scripts/current-usage.mjs`, `tests/current-usage-test.mjs`, `tests/usage-test.mjs`, `scripts/labels.mjs`, `tests/labels-window-test.mjs`, `scripts/reasons-said.mjs`, `scripts/labels.json`,
   `scripts/pruning-pages.mjs`, `tests/pruning-pages-test.mjs`,
   `scripts/pruning-note.mjs`, `tests/pruning-counts-test.mjs`, `scripts/pruning-history.mjs`,
   `scripts/inbox.mjs`, `scripts/state-report.mjs`, `scripts/pruning.mjs`, `scripts/pruning-list.mjs`, `scripts/pruning-read.mjs`, `scripts/pruning-record.mjs`, `scripts/pruning-questions.mjs`, `tests/pruning-questions-test.mjs`, `scripts/check-cost.mjs`, `scripts/check-findings.mjs`, `tests/pruning-unheld-test.mjs`, `scripts/pruning-scratch.mjs`, `scripts/cited.mjs`, `scripts/outcomes.mjs`,
-  `scripts/outcomes-read.mjs`, `scripts/usage-attempts.mjs`, `tests/usage-attempts-test.mjs`, `tests/outcomes-budget-test.mjs`, `scripts/stand-in-record.mjs`, `scripts/review-record.mjs`, `scripts/review-comments.mjs`, `scripts/review-lines.mjs`, `scripts/review-rounds.mjs`, `scripts/review-checks.mjs`,
+  `scripts/outcomes-read.mjs`, `scripts/outcome-issues.mjs`, `tests/outcome-issues-test.mjs`, `scripts/usage-attempts.mjs`, `tests/usage-attempts-test.mjs`, `tests/outcomes-budget-test.mjs`, `scripts/stand-in-record.mjs`, `scripts/review-record.mjs`, `scripts/review-comments.mjs`, `scripts/review-lines.mjs`, `scripts/review-rounds.mjs`, `scripts/review-checks.mjs`,
   `scripts/gh-pages.mjs`, `tests/comment-pages-test.mjs`,
   `scripts/core-cost.mjs`, `scripts/builder-trial.mjs`, `scripts/cheaper-trial.mjs`, `scripts/replay.mjs`, `scripts/replay-record.mjs`, `scripts/replay-read.mjs`, `scripts/replay-attribution.mjs`, `scripts/replay-run.mjs`, `scripts/replay-ops.mjs`, `scripts/replay-start.mjs`, `scripts/replay-judge.mjs`, `scripts/replay-results.mjs`, `scripts/replay-decide.mjs`, `tests/replay-setups-test.mjs`, `tests/replay-revised-test.mjs`, `tests/replay-results-test.mjs`, `tests/replay-report-test.mjs`, `tests/replay-historical-count-test.mjs`, `tests/trial-setups-test.mjs`, `scripts/fixes.mjs`, `scripts/shallow.mjs`, `scripts/pull-number.mjs`, `scripts/scratch-shallow.mjs`, `scripts/test-record.mjs`,
   `scripts/test-step.mjs`, `scripts/test-job-log.mjs`, `tests/test-job-log-test.mjs`, `scripts/job-log.mjs`,
@@ -44,6 +45,8 @@
   **Keep** the [Claude SDK result projection](../../setup/reference-claude-sdk-usage.md).
   An existing TypeScript SDK consumer already receives per-model usage. Reuse those cumulative counters
   and the launcher's independent identity. The projection uses the existing report path.
+  **Keep** the [daily tally](../../setup/reference-daily-cost.md) of supplied records.
+  Local usage tools cannot establish which work records share a session or its task.
   Else for the labels, the host's CLI (`gh label create --force`), which writes a
   list of labels, dropped on fact: `labels.mjs` writes none and reads the issues' labels and openers, which no tool
   found does; for the state report, pruning, the records and the order of a pull request's checks and reviews (#397),

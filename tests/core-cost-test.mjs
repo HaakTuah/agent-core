@@ -1,11 +1,11 @@
 // #534 and #515. Historical estimates, coverage and the move cap, using local Git fixtures.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { line } from "../scripts/session-cost.mjs";
-import { scratchDir, tally } from "../scripts/scratch-core.mjs";
+import { ghStandIn, scratchDir, tally } from "../scripts/scratch-core.mjs";
 import { mended } from "../scripts/mend.mjs";
-import { CAP_DAYS, mergedPulls, EVERY, REPO, cap, classify, pullsOf, sumOf, summed, sums, rulesFor, defaultRef, median, priced, print, reading, readings, table, weekOf } from "../scripts/core-cost.mjs";
+import { CAP_DAYS, mergedPulls, EVERY, REPO, cap, classify, pullsOf, sumOf, summed, sums, rulesFor, defaultRef, median, priced, print, reading, readings, table, taskReader, weekOf } from "../scripts/core-cost.mjs";
 import { SHOWN_LEAD, shownSince } from "../scripts/review-record.mjs";
 import { dayOf, shallowGap } from "../scripts/shallow.mjs";
 import { CORE } from "../scripts/core-address.mjs";
@@ -96,11 +96,71 @@ const merged = [
   { number: 4, when: "2026-11-11T11:00:00Z", kind: "upkeep", lines: 0, took: null },
   { number: 5, when: "2026-11-12T11:00:00Z", kind: "update", lines: 0, took: { answers: 5, out: 50 } },
 ];
-const rows = table(merged, m => `week of ${weekOf(m.when)}`);
+const week = m => `week of ${weekOf(m.when)}`;
+const tasks = merges => JSON.stringify({ version: 1, repo, merges });
+const history = merged.map(m => ({ ...m, sha: String(m.number).repeat(40) }));
+const decisions = history.map(({ number, sha }) => ({ number, sha, task: 100 + number,
+  purpose: ["product", "product", "sync", "upkeep", "update"][number - 1] }));
+const rows = table(history, week, taskReader(repo, tasks(decisions)));
 ok(rows.length === 2 && rows[0].key === "week of 2026-11-02" && rows[1].all === 4 && rows[1].own === 1 && rows[1].sync === 1 && rows[1].upkeep === 1 && rows[1].update === 1 && rows[1].lines === 40 && rows[1].unpriced === 1, "the weeks in order, each with its counts");
 const text = print(rows, true).split("\n");
 ok(text.length === 3 && /\b50%/.test(text[2]) && /\b0%/.test(text[1]) && text[2].includes("30 (of 1)") && text[2].includes("80 (of 1)") && text[2].includes("3 of 4"), "the table: the core's share is its syncs and upkeep of all merged, and each median says of how many", text.join("\n     "));
 ok(!print(rows, false).includes("answers"), "without --cost the table says nothing of cost");
+const absent = table(history, week);
+ok([absent, rows].every(set => /30 \(of 3\) +3,000/u.test(print(set, true).split("\n")[2])),
+  "all priced merges contribute to both historical medians whether or not the purpose is known");
+ok(absent[1].tasks?.unknown === 4 && !absent[1].took.own.length && !absent[1].took.core.length &&
+  !print(absent, true).includes("%") && print(absent, true).includes("3 of 4"),
+  "the same prices without originating tasks give coverage but neither purpose medians nor a share");
+const recast = table(history, week, taskReader(repo.toUpperCase(), tasks([
+  { ...decisions[1], purpose: "upkeep" }, { ...decisions[2], purpose: "mixed" },
+  { ...decisions[3], sha: "f".repeat(40) }, { ...decisions[4], purpose: "product" },
+])));
+ok(recast[1].tasks?.mixed === 1 && recast[1].tasks.unknown === 1 && recast[1].tasks.product === 1 &&
+  recast[1].took.own[0]?.answers === 5 && recast[1].took.core.length === 1 && recast[1].took.core[0].answers === 30 &&
+  !print(recast, true).includes("%"), "mixed tasks and stale SHAs leave the share unknown, with prices grouped only by exact task evidence");
+// #2043. The licence adjustment, requested sync and setup all came from the decision on PR 15.
+const direct = [16, 15, 17].map((number, i) => ({ number, sha: "bac"[i].repeat(40),
+  pr: 15, purpose: number === 15 ? "sync" : "upkeep" }));
+const fromPR = taskReader(repo, tasks(direct));
+const changes = direct.map(({ number, sha }) => ({ number, sha, kind: "own", lines: 1 }));
+const byPR = table(changes, () => "Nov", fromPR);
+ok(byPR[0].own === 3 && byPR[0].tasks.sync === 1 && byPR[0].tasks.upkeep === 2 && print(byPR, false).includes("100%"),
+  "three merges can have distinct purposes from a single PR decision without a separate issue");
+ok(fromPR({ ...changes[1], sha: changes[0].sha }) === "unknown" && fromPR({ ...changes[1], number: 18 }) === "unknown",
+  "the originating PR alone cannot match a stale merge or a missing decision");
+const first = decisions[0], badRow = props => tasks([{ ...first, ...props }]);
+const directRow = pr => badRow({ task: undefined, pr });
+for (const order of [history, history.toReversed()]) {
+  let grouped = false, conflict = false;
+  try { table(order, m => { grouped = true; return week(m); }, taskReader(repo, badRow({ task: 5 }))); }
+  catch (e) { conflict = e.message.includes("Mend:") && !e.message.includes(repo); }
+  const valid = table(order, week, taskReader(repo, directRow(5)));
+  ok(!grouped && conflict && valid[0].tasks.product === 1 && valid[1].tasks.unknown === 4,
+    "a PR in another week with no decision can be an originating PR but never an issue, in either order");
+}
+ok(taskReader(repo, directRow(1))(history[0]) === "product" && taskReader(repo, badRow({ task: 5 }))(history[0]) === "product",
+  "a product change may originate on the PR itself or in a separate issue");
+const one = taskReader(repo, tasks([first, first]));
+ok(one(history[0]) === "product" && one({ ...history[0], number: 2 }) === "unknown" &&
+  one({ ...history[0], sha: null }) === "unknown" && one({ ...history[0], sha: "a".repeat(40) }) === "unknown",
+  "a repeated identical decision joins once, only to the same pull request and merge");
+const bad = ["", null, [], "[]", "{", tasks([]).replace('"version":1', '"version":2'), tasks([]).replace(repo, "other/repo"),
+  badRow({ pr: 15 }), directRow(0), directRow("15"), directRow(null), directRow(1e17),
+  directRow(15).replace('"pr":15', '"pr":15.0000000000000001'), tasks([...direct, { ...direct[1], pr: 16 }]),
+  tasks([direct[0], { ...first, task: 15 }]), tasks([{ ...first, task: 16 }, direct[0]]),
+  tasks([]).replace(repo, "../some"), tasks([]).replace(repo, "a/" + "b".repeat(139)),
+  tasks([]).replace('"version":1', '"version":2,"version":1'), tasks([null]), tasks([first, { ...first, number: 2 }]),
+  tasks([first, { ...first, task: 102 }]), tasks([first, { ...first, sha: "a".repeat(40) }]),
+  tasks([]).padEnd((1 << 20) + 1), tasks(Array(5001).fill(first)), tasks([first, { ...first, purpose: "mixed" }]),
+  badRow({ purpose: "<b>product</b>" }), badRow({ purpose: "__proto__" }), badRow({ purpose: null }), badRow({ purpose: ["product"] }),
+  badRow({ sha: first.sha.slice(1) }), badRow({ task: undefined }), badRow({ task: -1 }), badRow({ task: "1" }),
+  badRow({ task: 1e17 }), badRow({ number: 0 }), badRow({ number: "1" }), badRow({ number: 1, task: 1 }),
+  badRow({ note: "extra" }), badRow({}).replace('"task":101', '"task":101.0000000000000001')];
+ok(bad.every(input => {
+  try { taskReader(repo, input); return false; }
+  catch (e) { return e.message.includes("Mend:") && !e.message.includes("other/repo"); }
+}), "refuse malformed, excessive, conflicting or foreign task records as a whole with a fixed mend");
 
 // A shallow clone holds only the merges after its boundary: a reader says so, with its mend, never counts a part as the whole (#1027).
 {
@@ -184,6 +244,52 @@ ok(!print(rows, false).includes("answers"), "without --cost the table says nothi
     delete process.env.GITHUB_REPOSITORY; console.error = () => {};
     const unknown = read(); console.error = noted;
     ok(unknown.includes("7:own:1") && unknown.includes("14:own:2"), "where the repository is not known, no squash commit counts as an update of Dependabot's, as no merge does", unknown);
+    process.env.GITHUB_REPOSITORY = repo;
+    writeFileSync(join(dir, "SECURITY.md"), "3. **the rule files:** `AGENTS.md`;\n");
+    commit("2026-11-23", "Update the copy (#26)", { "core/a.md": "version\n", "checks/defaults.json": "{}\n" });
+    commit("2026-11-24", "Adjust the licence configuration (#27)", { "checks/licences.json": "{}\n" });
+    commit("2026-11-25", "Update setup (#28)", { "setup/build.js": "setup\n" });
+    commit("2026-11-30", "Add a product export (#29)", { "src/export.js": "export\n" });
+    const evidence = mergedPulls(rules, "2026-11-23").merged;
+    const recorded = tasks(evidence.map(({ number, sha }) => ({ number, sha, task: number + 10,
+      purpose: ["sync", "upkeep", "upkeep", "product"][number - 26] })));
+    const report = table(evidence, week, taskReader(repo, recorded));
+    ok(report[0].tasks?.sync === 1 && report[0].tasks.upkeep === 2 && report[0].tasks.product === 0 &&
+      report[0].mixed === 1 && report[0].own === 2 && report[0].lines === 3 && report[1].tasks.product === 1,
+      "a sync with project files, its licence configuration and setup are core tasks, while an export is product work");
+    const records = scratchDir("task-records-"), output = join(records, "report");
+    const { env, ghData } = ghStandIn(process.env, records, dir);
+    const jsonLines = [30, 80, 5].map((n, i) => {
+      const amounts = body(n).replace(/out \d+/u, "out " + n * 100);
+      return [26 + i, repo, amounts + amounts.replace("Session so far:", " This pull request:")];
+    });
+    writeFileSync(ghData, JSON.stringify({ "pulls[?]state=all": { jsonLines: [...jsonLines, [55, repo, ""]] } }));
+    writeFileSync(join(records, "private.json"), recorded);
+    const runReport = (...args) => {
+      const input = openSync(join(records, "private.json"), "r"), out = openSync(output, "w");
+      try {
+        execFileSync(process.execPath, [join(here, "scripts/core-cost.mjs"), "--since", "2026-11-23", ...args],
+          { env, stdio: [input, out, "pipe"], timeout: 30000 });
+      } finally { closeSync(input); closeSync(out); }
+      return readFileSync(output, "utf8");
+    };
+    const plain = runReport(), supplied = runReport("--tasks");
+    ok(supplied.includes("declared purpose per merge") && supplied.includes("unverified"),
+      "the weekly report distinguishes supplied purposes from verified tasks and outcomes");
+    ok(/week of 2026-11-23 +3 +0 +1 +2 .*100%/u.test(supplied) && /week of 2026-11-30 +1 +1 .* 0%/u.test(supplied) &&
+      !supplied.includes(repo) && !supplied.includes(evidence[0].sha) && !plain.includes("%") && plain.includes("--tasks"),
+      "the plain git command accepts historical evidence privately and shows no share without it", supplied + plain);
+    const costs = runReport("--cost");
+    ok(/week of 2026-11-23 +3 +0 +0 +0 +0 +0 +3 +unknown .*30 \(of 3\) +3,000 +- +- +- +3 of 3/u.test(costs) &&
+      !costs.includes("%"), "the public page command gives historical amounts without assigning a purpose", costs);
+    for (const task of [29, 55]) {
+      const { number, sha } = evidence.find(m => m.number === 26);
+      writeFileSync(join(records, "private.json"), tasks([{ number, sha, task, purpose: "sync" }]));
+      let conflict = false;
+      try { runReport("--tasks", "--cost"); }
+      catch (e) { conflict = e.status === 1 && String(e.stderr).includes("conflicting task evidence") && !String(e.stderr).includes(sha); }
+      ok(conflict && !readFileSync(output, "utf8"), "a PR known only from history or the price list cannot be cited as an issue");
+    }
   } finally { console.error = noted; process.chdir(here); if (was === undefined) delete process.env.GITHUB_REPOSITORY; else process.env.GITHUB_REPOSITORY = was; }
 }
 

@@ -1,0 +1,513 @@
+// #3393: retain leads beyond a summary and closing words, without disclosing their text or deciding scope.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import tty from "node:tty";
+import { recover, readRecords } from "../scripts/queue-recovery.mjs";
+import { mended } from "../scripts/mend.mjs";
+import { CURRENT } from "../scripts/done-when.mjs";
+
+const repo = "fixture/example", url = "https://api.github.com/repos/" + repo;
+const issue = (number, comments = 0, body = null) => ({
+  number, title: "private title", state: "closed", body, comments, url: url + "/issues/" + number,
+});
+const comment = (n, id, body) => ({
+  id, body, url: url + "/issues/comments/" + id, issue_url: url + "/issues/" + n,
+});
+const sha = n => n.toString(16).padStart(40, "0");
+const commit = (n, message, ...parents) => ({
+  sha: sha(n), commit: { message }, parents: parents.map(p => ({ sha: sha(p) })), url: url + "/commits/" + sha(n),
+});
+const args = [repo, "41"];
+const run = (rows, queue = "- #41 private line") => recover(args, () => JSON.stringify(rows), () => queue);
+const link = "https://github.com/Fixture/Example/issues/20#issuecomment-201";
+
+test("one link each way retrieves earlier discussions even after the queue line was cleared", () => {
+  const records = [
+    [issue(41, 2), issue(20, 1), issue(80, 2), issue(90, 0, "#80")],
+    [comment(41, 410, link), comment(41, 412, CURRENT + "\nDemo only"),
+      comment(20, 201, "private agreement"), comment(80, 800, "first part of #41"), comment(80, 801, "changed decision")],
+    [{ ...issue(71, 0, "Step 1 of 2 of #41\nHand-off: private"), url: url + "/pulls/71" },
+      { ...issue(73, 0, "Fixes #41"), pull_request: { url: url + "/pulls/73" } }],
+  ];
+  const result = run(records, "- #90");
+  assert.equal(result.status, 0);
+  assert.match(result.out, /11 records/);
+  assert.match(result.out, /No matching issue line/);
+  assert.match(result.out, /#41 issue closed.*410.*412.*current text marker/);
+  assert.match(result.out, /#20 issue closed.*201/);
+  assert.match(result.out, /#80 issue closed.*800.*801/);
+  assert.match(result.out, /#71 PR closed.*partial.*hand-off/);
+  assert.match(result.out, /#73 PR closed.*closing/);
+  assert.match(result.out, /authority.*proof/);
+  assert.doesNotMatch(result.out, /private|#90|Demo|agreement|changed decision|not supplied/);
+  assert.deepEqual(run(records, "- #90"), result);
+});
+
+test("missing records remain visible, including a missing exact comment despite matching counts", () => {
+  const { out } = run([comment(41, 413, link + " and #21"), issue(20, 1), comment(20, 202, "#41")], null);
+  assert.match(out, /queue unavailable/i);
+  assert.match(out, /#41 .*not supplied.*413/);
+  assert.match(out, /#21 .*not supplied/);
+  assert.match(out, /#20:201/);
+  assert.match(run([issue(41, 3), comment(41, 410, "demo")]).out, /1 of 3.*mismatch/);
+  assert.match(run([issue(41), comment(41, 410, "demo")]).out, /1 of 0.*mismatch/);
+});
+
+test("a partial commit and its unmentioned neighbour survive, even in reverse order", () => {
+  const { out } = run([commit(3, "Next: private", 2), commit(2, "Part of #41", 1), commit(4, "other work", 3)]);
+  assert.match(out, /Issue lines: 1/);
+  assert.ok(out.includes(sha(2)));
+  assert.ok(out.includes(sha(3)));
+  assert.ok(!out.includes(sha(4)));
+  assert.match(out, /adjacent.*Next/);
+  assert.doesNotMatch(out, /private/);
+  assert.ok(run([commit(2, "test", 1), commit(3, "Fixes #41", 2)]).out.includes(sha(2)));
+});
+
+test("never expand through a merge or a shared parent, never conflate a reference in another project", () => {
+  const rows = [issue(41), issue(10, 0, "elsewhere/repo#41 &#41; #410 https://github.com/other/example/issues/41"),
+    commit(1, "root"), commit(2, "#41", 1), commit(3, "unrelated", 1), commit(4, "merged", 2, 3),
+    commit(5, "#41", 4, 3), commit(6, "after", 5)];
+  const { out } = run(rows);
+  for (const n of [1, 3, 4, 6]) assert.ok(!out.includes(sha(n)));
+  for (const n of [2, 5]) assert.ok(out.includes(sha(n)));
+  assert.doesNotMatch(out, /#10|adjacent/);
+});
+
+test("only a local reference selects a pull, comment, commit and its neighbour", () => {
+  const select = ref => run([
+    { ...issue(10, 0, "Waits on: " + ref), url: url + "/pulls/10" },
+    comment(11, 110, ref), commit(1, ref), commit(2, "next", 1),
+  ]).out;
+  const bare = select("#41");
+  assert.match(bare, /#10 PR closed, mention/);
+  assert.match(bare, /#11 .*110 \(mention\)/);
+  assert.ok(bare.includes(sha(1) + " mention, " + sha(2) + " adjacent"));
+  for (const ref of [repo + "#41", "(FIXTURE/Example#41),", "https://github.com/" + repo + "/issues/41"])
+    assert.equal(select(ref), bare);
+  for (const ref of ["_Fixture/Example#41_", "__fixture/example#41__", "*fixture/example#41*", "#40/#41", "#39/#40/#41"])
+    assert.equal(select(ref), bare, ref);
+  for (const ref of ["_#41_", "__#41__", "_#40/#41_", "#40/fixture/example#41", "#41/other/example#40"])
+    assert.equal(select(ref), bare, ref);
+  for (const ref of ["**#40**/#41", "**#40**/fixture/example#41", "*#40*/_#41_", "**#41**/other/example#40",
+    "**other/example#40**/**#41**", "_#40/**fixture/example#41**_", "_https://github.com/fixture/example/issues/41_"])
+    assert.equal(select(ref), bare, ref);
+  for (const ref of ["~~#40~~/#41", "~~other/example#40~~/fixture/example#41", "`#40`/#41",
+    "~~#40~~/~~fixture/example#41~~", "_~~#40~~/#41_"])
+    assert.equal(select(ref), bare, ref);
+  for (const ref of ["~~#40~~/other/example#41", "path/~~#40~~/#41", "path/`#41`", "**#40**/other/example#41", "#40//fixture/example#41", "path/**#40**/#41",
+    "#41_word", "#41x", "fixture/example#41_suffix", "path/fixture/example#41", "other/example-#41",
+    "build#40#41", "https://github.com/other/example/issues/40#41", "https://github.com/other/example/issues/40?q=x#41"])
+    assert.equal(select(ref), select("none"), ref);
+  for (const ref of ["word_#41_", "_#41_word", "build-_#41_", "path/_#41_", "&#41;",
+    "#40/other/example#41", "#40/fixture/example_#41"])
+    assert.equal(select(ref), select("none"), ref);
+  for (const ref of ["_other/example-#41_", "_fixture/example-#41_", "_fixture/example_#41_", "path/#41", "&#40/#41"])
+    assert.equal(select(ref), select("none"), ref);
+  for (const ref of ["fixture/else-#41", "other/example.#41", "other/example#41", repo + "#410", "other/" + repo + "#41",
+    "https://github.com/other/example/issues/41"]) assert.equal(select(ref), select("none"));
+});
+
+test("shared rows keep the leading local number and resolve each later project independently", () => {
+  for (const ref of ["#28/fixture/example#29", "_#28/#29_", "fixture/example#28/#29", "_#28_/_#29_",
+    "~~#28~~/#29", "`#28`/fixture/example#29", "**#28**/#29", "**#28**/fixture/example#29", "**#28**/__#29__", "__#28__/**#29**",
+    "_#28/https://github.com/fixture/example/issues/29_", "_https://github.com/fixture/example/issues/28_/#29",
+    "[source](https://github.com/fixture/example/issues/28)/#29"]) {
+    const rows = [issue(41, 0, ref), issue(28), issue(29)];
+    assert.match(run(rows).out, /#28 issue closed\n#29 issue closed/, ref);
+  }
+  const { out } = run([issue(41, 0, "#28/other/example#29/fixture/example#30"), issue(28), issue(29), issue(30)]);
+  assert.match(out, /#28 issue closed/);
+  assert.doesNotMatch(out, /#29/);
+  assert.match(out, /#30 issue closed/);
+});
+
+// Each explicit endpoint works in both directions. An inferred number would
+// add the wrong thread, commit and neighbour.
+function checkReferences(body, expected) {
+  const outbound = run([issue(41, 0, body)]).out;
+  assert.deepEqual(visible(outbound), [41, ...expected], body);
+  for (const n of [26, 27, 28, 29]) {
+    const rows = [comment(53, 110, body), commit(1, body), commit(2, "next", 1)];
+    const find = input => recover([repo, String(n)], () => JSON.stringify(input), () => "").out;
+    const hit = expected.includes(n);
+    for (const out of [find(rows), find(rows.toReversed())]) {
+      assert.equal(out.includes("110 (mention)"), hit, body);
+      assert.equal(out.includes(sha(1) + " mention"), hit, body);
+      assert.equal(out.includes(sha(2) + " adjacent"), hit, body);
+    }
+  }
+}
+
+test("compact ranges keep explicit local endpoints without inventing other leads", () => {
+  for (const separator of ["-", "..", "...", "–", "~", " through "]) {
+    checkReferences("#26" + separator + "#28", [26, 28]);
+    checkReferences("_#26" + separator + "#27_", [26, 27]);
+  }
+  for (const body of ["fixture/example#26-#27", "**#26**-__#27__", "#26-_#27_", "#26-fixture/example#27"])
+    checkReferences(body, [26, 27]);
+  for (const body of ["#27-28", "_#27-28_", "#27..28", "other/example#26-#27", "#27-other/example#28"])
+    checkReferences(body, [27]);
+  for (const body of ["#27-28abc", "#27-word", "#27.28", "build-#27", "path/#26-#27", "&#26..#27",
+    "#27-28_tag", "#27-28.name", "#27-28-build", "#27-1234567890",
+    "other/example-#27", "other/example..#27", "other/fixture/example#26-#27"])
+    checkReferences(body, []);
+});
+
+test("an unmarked endpoint finishes a range without hiding the next range", () => {
+  for (const separator of ["-", "..", " through "]) {
+    checkReferences("#26" + separator + "27/#28-#29", [26, 28, 29]);
+    checkReferences("#26" + separator + "#27/other/example#28-#29", [26, 27, 29]);
+    checkReferences("_#26" + separator + "27_/fixture/example#28-#29", [26, 28, 29]);
+  }
+});
+
+test("a URL endpoint owns its whole query and fragment, even for another project", () => {
+  for (const project of [repo, "other/example"]) {
+    const link = "https://github.com/" + project + "/issues/28?view=(all)#27";
+    const local = project === repo ? [26, 28] : [26];
+    checkReferences("#26-" + link, local);
+    checkReferences("#26-_" + link + "_/#29", [...local, 29]);
+    checkReferences("#26-" + link + "/#29", local);
+    checkReferences("#26-_[link](<" + link + ">)_/#29", [...local, 29]);
+    checkReferences("path/" + link, []);
+  }
+});
+
+test("the next explicit citation starts after the whole link closes", () => {
+  const link = "https://github.com/other/example/issues/26/#27";
+  checkReferences("~~" + link.replace("/#27", "?v=a~b&q=(all)#27") + "~~/#28", [28]);
+  checkReferences("_https://github.com/fixture/example/issues/26_-fixture/example#28", [26, 28]);
+  for (const closed of ["[link](<" + link + ">)", "**" + link + "**", "_[link](<" + link + ">)_"]) {
+    checkReferences(closed + "/#28", [28]);
+    checkReferences(closed + "-fixture/example#28", [28]);
+    checkReferences(closed + "/other/example#28", []);
+  }
+});
+
+test("a URL owns its fragment until the destination closes", () => {
+  for (const project of [repo, "other/example"]) for (const route of ["issues", "pull"]) {
+    const link = "https://github.com/" + project + "/" + route + "/26";
+    const first = project === repo ? [26] : [];
+    for (const wrap of [s => s, s => "<" + s + ">", s => "[link](" + s + ")"]) {
+      checkReferences(wrap(link + "/#27"), first);
+      checkReferences(wrap(link + "/?view=(all)#27"), first);
+      checkReferences(wrap(link + "/#27") + " #28", [...first, 28]);
+    }
+    checkReferences(link + "/[source](https://github.com/fixture/example/issues/27)", [...first, 27]);
+    checkReferences("<" + link + "/#27-#28>", first);
+    checkReferences("[link](" + link + "/#27)/#28", [...first, 28]);
+    for (const closed of ["<" + link + ">", "[link](" + link + ")", "_" + link + "_", "<" + link + "/#28>"])
+      checkReferences(closed + "/#27", [...first, 27]);
+  }
+});
+
+test("long range qualifiers and URL fragments stay separate from the next citation", () => {
+  const link = "<https://github.com/other/example/issues/26/";
+  const ref = (link + "#27".repeat(21000) + ">/#28").padStart(65536);
+  assert.deepEqual(visible(run([issue(41, 0, ref)]).out), [41, 28]);
+  const names = "#26-" + "/other#27-#28".padStart(65532, "a");
+  assert.deepEqual(visible(run([issue(41, 0, names)]).out), [41, 26, 28]);
+});
+
+test("qualified links from the target retain the project and PR markers refer to the requested issue", () => {
+  const { out } = run([
+    { ...issue(41, 1, "fixture/else-#12"), title: repo + "#10" },
+    comment(41, 410, repo + "#11 and other/example.#13"),
+    { ...issue(10, 0, "Fixes #11\nPart of #12"), url: url + "/pulls/10" }, issue(11),
+  ]);
+  assert.match(out, /^#10 PR closed$/mu);
+  assert.match(out, /#11 issue closed/);
+  assert.doesNotMatch(out, /#12|#13|closing words|partial words|hand-off marker/);
+});
+
+test("omitted candidates are counted, even when the queue is empty", () => {
+  const rows = Array.from({ length: 21 }, (_, i) => comment(41, i + 1, "hold"));
+  const { out } = run([issue(41, 21), ...rows], "");
+  assert.match(out, /queue unavailable/i);
+  assert.match(out, /20.*1 more/);
+  assert.match(out, /unknown/);
+});
+
+function refused(result) {
+  assert.equal(result.status, 1);
+  assert.ok(mended(result.out));
+  assert.match(result.out, /Mend:/);
+  assert.doesNotMatch(result.out, /private|fixture|\.\.\/|<b>|Issue lines/);
+}
+
+test("one project and one positive local issue only, no routes or writes", () => {
+  for (const bad of [[], [repo, 41], [repo, "01"], [repo, "0"], [repo, "1000000000"], [repo, "1", "--clear"],
+    ["../private", "41"], ["<b>/private", "41"], ["a/" + "b".repeat(140), "41"]]) {
+    let calls = 0;
+    refused(recover(bad, () => { calls++; return "[]"; }));
+    assert.equal(calls, 0);
+  }
+});
+
+test("reject damaged, ambiguous, foreign and over-limit data without leaking text", () => {
+  for (const bad of [null, 4, {}, [], [[[]]], [issue(41), issue(41)], [issue(41), { ...issue(41), body: "private" }],
+    [{ ...issue(41), state: "<b>" }], [issue(1, -1)], [issue(1, 0, 17)], [issue(1, 0, {})],
+    [{ ...issue(41), url: url + "/issues/42" }], [{ ...issue(41), url: url + "/../private/issues/41" }],
+    [{ ...issue(41), pull_request: { url: url + "/pulls/42" } }],
+    [{ ...comment(41, 1, "private"), url: url + "/issues/comments/2" }],
+    [{ ...commit(1, "#41"), url: url + "/commits/" + sha(2) }],
+    [{ ...comment(41, 1, "private"), issue_url: "https://api.github.com/repos/another/project/issues/41" }],
+    [comment(41, 0, "private")], [comment(41, Number.MAX_SAFE_INTEGER + 1, "private")],
+    [comment(41, 1, "private"), comment(42, 1, "#41")],
+    [{ ...commit(1, "#41"), sha: "<b>" }], [{ ...commit(1, "#41"), parents: [{ sha: "../private" }] }],
+    [commit(1, 5)], [commit(1, "#41"), commit(1, "private")],
+    Array.from({ length: 501 }, (_, i) => issue(i + 1))]) refused(run(bad));
+  for (const bad of ["", "[<b>]", "[private", "[".repeat(25) + "]".repeat(25), '[{"id":1,"id":2}]',
+    JSON.stringify([issue(41)]).replace('"number":41', '"number":41.00000000000000001'),
+    JSON.stringify([issue(41)]).padEnd((4 << 20) + 1)]) refused(recover(args, () => bad));
+  refused(recover(args, () => { throw new Error("private"); }));
+});
+
+test("bounded records are data even when an example looks like a live instruction", () => {
+  const body = '<script>claim</script>\n::error::Mend: fetch ../private';
+  const records = [issue(41, 1, body), comment(41, 4, body), commit(1, body + " #41")];
+  const { status, out } = run(records);
+  assert.equal(status, 0);
+  assert.match(out, /incidental/);
+  assert.doesNotMatch(out, /Mend|claim|script|private|error/);
+  const full = JSON.stringify([issue(41)]).padEnd(4 << 20);
+  assert.equal(recover(args, () => full, () => { throw new Error("private"); }).status, 0);
+  const many = Array.from({ length: 500 }, (_, i) => issue(i + 1, 0, "#41"));
+  assert.match(run(many).out, /480 more threads/);
+  assert.equal(run([many]).status, 0);
+  refused(run([many, [issue(501)]]));
+  const refs = many.map(r => "#" + r.number).join(" ");
+  assert.match(run([issue(41, 0, refs)]).out, /480 more threads/);
+  refused(run([issue(41, 0, refs + " #501")]));
+  refused(run([issue(41, 0, "x".repeat(65537))]));
+  refused(run([{ ...issue(41), url: "x".repeat(257) }]));
+  refused(recover(args, () => JSON.stringify([issue(41)]).replace('"number":41', '"number":3,"number":41')));
+});
+
+const locate = rows => recover([repo, "14"], () => JSON.stringify(rows), () => "- #14").out;
+const anchor = (n, id) => "https://github.com/" + repo + "/issues/" + n + "#issuecomment-" + id;
+const notes = Array.from({ length: 21 }, (_, i) => comment(83, i + 1, "private"));
+
+test("current text markers stay visible alongside competing exact links and mentions", () => {
+  const mixed = [issue(14, 0, "#83"), issue(83, 22), comment(83, 1, CURRENT), ...notes.slice(1), comment(83, 22, CURRENT)];
+  assert.match(locate(mixed), /current text markers: 1, 22/);
+  const source = issue(14, 0, notes.map(r => anchor(83, r.id)).join(" "));
+  const mentions = notes.map(r => comment(83, r.id + 100, "#14"));
+  const markers = notes.map(r => comment(83, r.id + 200, CURRENT + "\nprivate"));
+  for (const count of [2, 21]) {
+    const rows = [source, issue(83, 42 + count), ...notes, ...mentions, ...markers.slice(0, count)];
+    const out = locate(rows);
+    assert.equal(out, locate(rows.toReversed()));
+    assert.match(out, /linked: 1, 2, .* 20 and 1 more/);
+    assert.match(out, /mentions: 101, 102, .* 120 and 1 more/);
+    assert.match(out, count === 2 ? /current text markers: 201, 202$/mu : /current text markers: 201, 202, .* 220 and 1 more/);
+    assert.doesNotMatch(out, /private|not supplied/);
+  }
+});
+
+const visible = out => [...out.matchAll(/^#(\d+) /gmu)].map(m => Number(m[1]));
+
+test("an omitted related thread can carry a current marker, an unrelated one supplies none", () => {
+  const rows = notes.map(r => issue(100 + r.id, 0, "#14"));
+  const records = [issue(14), ...rows, comment(121, 701, CURRENT), comment(122, 702, CURRENT)];
+  const out = locate(records);
+  assert.equal(out, locate(records.toReversed()));
+  assert.deepEqual(visible(out), [14, ...rows.slice(0, 19).map(r => r.number)]);
+  assert.match(out, /current text markers.*#121:701/iu);
+  assert.doesNotMatch(out, /702/);
+});
+
+test("truncating missing links and commits keeps the same leads even with matching IDs elsewhere", () => {
+  const id = n => n < 20 ? n : "999999999999999999" + n;
+  const rows = [issue(14, 21), issue(83), ...notes.map(r => comment(14, r.id, anchor(83, id(r.id)))),
+    commit(0, "private"), ...notes.map(r => commit(r.id, "#14", r.id - 1))];
+  const out = locate(rows);
+  assert.equal(out, locate(rows.toReversed()));
+  assert.match(out, /Linked comments not supplied: #83:1, #83:2, .*#83:99999999999999999920 and 1 more/);
+  assert.ok(out.includes(sha(20) + " mention and 2 more"));
+  assert.ok(!out.includes(sha(21)));
+});
+
+test("a direct mention survives neutral comments, behind exact links and ahead of incidental notes", () => {
+  const inbound = [issue(14), issue(83, 21), ...notes.slice(0, 20), comment(83, 21, "#14")];
+  assert.match(locate(inbound), /#83 issue closed, comments 21 of 21: 21 \(mention\), /);
+  assert.equal(locate(inbound), locate(inbound.toReversed()));
+  const rows = [issue(14, 0, anchor(83, 22)), issue(83, 22), ...notes.slice(0, 20),
+    comment(83, 21, "#13/#14"), comment(83, 22, "private")];
+  for (const page of [rows, rows.toReversed()]) {
+    const out = locate(page);
+    assert.match(out, /comments 22 of 22: 22, 21 \(mention\), .* and 2 more/);
+    assert.doesNotMatch(out, /#13|private/);
+  }
+});
+
+test("identify the exact linked comment even when all comments fit", () => {
+  for (const id of [1, 2]) {
+    const out = locate([issue(14, 0, anchor(83, id)), issue(83, 2), ...notes.slice(0, 2)]);
+    assert.match(out, new RegExp("^#83 .*linked: " + id + "$", "mu"));
+    assert.doesNotMatch(out, /not supplied/);
+  }
+});
+
+function checkExactComment(find, source) {
+  for (const order of [notes, notes.toReversed()]) {
+    const rows = [source, issue(83, 21), ...order];
+    const hit = find(rows);
+    assert.match(hit, /comments 21 of 21: 21, .*linked: 21/);
+    assert.doesNotMatch(hit, /not supplied/);
+    const missing = find(rows.map(r => r.id === 21 ? comment(83, 22, "") : r));
+    assert.match(missing, /comments 21 of 21/);
+    assert.match(missing, /Linked comments not supplied: #83:21/);
+  }
+}
+
+test("incoming and outgoing comment links keep balanced queries within their own destination", () => {
+  for (const inbound of [true, false]) {
+    const target = inbound ? "83" : "14";
+    const find = rows => recover([repo, target], () => JSON.stringify(rows), () => "- #" + target).out;
+    const link = anchor(83, 21).replace("#", "?view=(all)&release=v(2(3))#");
+    const body = inbound ? "<" + link + ">" : "[source](" + link + ")";
+    const source = inbound ? issue(14, 0, body) : { ...issue(14, 0, body), url: url + "/pulls/14" };
+    checkExactComment(find, source);
+    const adjacent = "[one](" + link.split("#")[0] + ")[two](" + link.replace(repo, "other/else-") + ")";
+    assert.doesNotMatch(find([issue(14, 0, adjacent)]), /#83:21/);
+    const second = "[one](" + link.split("#")[0].replace(repo, "other/else-") + ")[two](" + link + ")";
+    assert.match(find([issue(14, 0, second)]), /#83:21/);
+  }
+});
+
+test("angle brackets let a query contain a literal closing parenthesis before the exact comment", () => {
+  const link = anchor(83, 21).replace("#", "?q=review+item+2)#");
+  checkExactComment(locate, issue(14, 0, "<" + link.replace("?", "/?") + ">"));
+  checkExactComment(locate, issue(14, 0, "<" + link + ">"));
+  const pair = "<" + link.split("#")[0] + "><" + link.replace(repo, "other/example") + ">";
+  assert.doesNotMatch(locate([issue(14, 0, pair)]), /#83:21/);
+});
+
+test("underscore emphasis around URLs keeps the issue and exact fragment distinct from identifier suffixes", () => {
+  const link = anchor(83, 21), url = link.split("#")[0];
+  for (const mark of ["_", "__", "**"]) {
+    assert.match(locate([issue(14, 0, mark + url + mark)]), /#83 record/);
+    checkExactComment(locate, issue(14, 0, mark + link + mark));
+  }
+  assert.doesNotMatch(locate([issue(14, 0, url + "_")]), /#83/);
+  assert.doesNotMatch(locate([issue(14, 0, link + "_")]), /#83:21/);
+  for (const suffix of ["_word", "x", "_2", "-word", ".name"]) {
+    assert.doesNotMatch(locate([issue(14, 0, "_" + url + suffix)]), /#83/);
+    assert.doesNotMatch(locate([issue(14, 0, "_" + link + suffix)]), /#83:21/);
+  }
+});
+
+test("escaped query parentheses belong to their own Markdown destination", () => {
+  for (const query of ["review\\)", "review\\(", "review(a\\)b)", "review\\\\\\)"]) {
+    const link = anchor(83, 21).replace("#", "?q=" + query + "#");
+    const first = "[one](" + link.split("#")[0] + ")";
+    const other = link.replace(repo, "other/project");
+    checkExactComment(locate, issue(14, 0, "[source](" + link + ")"));
+    assert.doesNotMatch(locate([issue(14, 0, first + "[two](" + other + ")")]), /#83:21/);
+  }
+  const end = "[one](" + anchor(83, 21).split("#")[0] + "?q=review\\\\)";
+  assert.doesNotMatch(locate([issue(14, 0, end + "#issuecomment-21")]), /#83:21/);
+});
+
+test("a query before the fragment keeps a late comment visible or specifically missing", () => {
+  const link = anchor(83, 21).replace("#", "?view=all#");
+  const source = issue(14, 0, link);
+  for (const order of [notes, notes.toReversed()]) {
+    const out = locate([source, issue(83, 21), ...order]);
+    assert.match(out, /comments 21 of 21: 21, /);
+    assert.doesNotMatch(out, /not supplied/);
+    const missing = locate([source, issue(83, 21), ...order.map(r => r.id === 21 ? comment(83, 22, "") : r)]);
+    assert.match(missing, /comments 21 of 21/);
+    assert.match(missing, /Linked comments not supplied: #83:21/);
+  }
+  const foreign = link.replace(repo, "other/example");
+  assert.doesNotMatch(locate([issue(14, 0, foreign)]), /#83/);
+  const adjacent = "[local](" + link.split("#")[0] + ")[other](" + foreign + ")";
+  assert.doesNotMatch(locate([issue(14, 0, adjacent)]), /#83:21/);
+});
+
+test("count distinct exact comment links even within a single thread", () => {
+  const refs = Array.from({ length: 500 }, (_, i) => anchor(41, i + 1)).join(" ");
+  assert.match(run([issue(41, 0, refs)]).out, /#41:20 and 480 more/);
+  refused(run([issue(41, 0, refs + " " + anchor(41, 501))]));
+});
+
+test("a supplied direct comment link survives the display limit in either order", () => {
+  const source = issue(14, 0, anchor(83, 21));
+  for (const order of [notes, notes.toReversed()]) {
+    const out = locate([source, issue(83, 21), ...order]);
+    assert.match(out, /#83 issue closed, comments 21 of 21: 21, .* and 1 more/);
+    assert.doesNotMatch(out, /not supplied|private/);
+  }
+  const partial = locate([source, ...notes]);
+  assert.match(partial, /#83 record not supplied, comments 21 of unknown: 21, /);
+  assert.doesNotMatch(partial, /Linked comments not supplied/);
+  const missing = locate([source, issue(83, 21), ...notes.slice(0, 20), comment(81, 21, "elsewhere")]);
+  assert.match(missing, /#83 issue closed, comments 20 of 21 \(count mismatch\)/);
+  assert.match(missing, /Linked comments not supplied: #83:21/);
+});
+
+test("a linked comment's thread remains visible among incidental mentions", () => {
+  const incidental = Array.from({ length: 20 }, (_, i) => issue(i + 20, 0, "#14"));
+  const records = [...incidental, issue(14, 0, anchor(83, 21)), issue(83, 1), comment(83, 21, anchor(75, 22))];
+  for (const order of [records, records.toReversed()]) {
+    const out = locate(order);
+    assert.match(out, /#14 issue closed\n#83 issue closed, comments 1 of 1: 21/);
+    assert.equal(out.match(/^#\d+ issue/gmu).length, 20);
+    assert.deepEqual(visible(out), [14, 83, ...incidental.slice(0, 18).map(r => r.number)]);
+    assert.match(out, /2 more threads not shown/);
+    assert.doesNotMatch(out, /#75/);
+  }
+});
+
+test("too many exact links still give a bounded, counted list without losing the requested thread", () => {
+  const links = notes.map(r => anchor(83, r.id)).join(" ");
+  const all = [issue(14, 0, links), issue(83, 21), ...notes];
+  assert.equal(locate(all), locate(all.toReversed()));
+  assert.match(locate(all), /comments 21 of 21: 1, 2, .* 20 and 1 more/);
+  const threads = notes.map((_, i) => i === 0 ? 1 : i + 100);
+  const records = threads.map((n, i) => comment(n, i + 1, ""));
+  const urls = threads.map((n, i) => anchor(n, i + 1));
+  const out = locate([issue(14, 0, urls.join(" ")), ...records]);
+  assert.equal(out, locate([...records.toReversed(), issue(14, 0, urls.toReversed().join(" "))]));
+  assert.deepEqual(visible(out), [14, ...threads.slice(0, 19)]);
+  assert.match(out, /#14 issue closed\n#1 record/);
+  assert.doesNotMatch(out, /Linked comments not supplied/);
+  assert.equal(out.match(/^#\d+ record/gmu).length, 19);
+  assert.match(out, /2 more threads not shown/);
+});
+
+test("piped records stay on the blocking descriptor and a terminal is never read", t => {
+  const input = Buffer.from(JSON.stringify([issue(41)]).padEnd(1 << 18));
+  let at = 0, terminal = true;
+  t.mock.method(tty, "isatty", fd => fd === 0 && terminal);
+  const stream = t.mock.getter(process, "stdin", () => { throw new Error("opening the stream can change pipe mode"); });
+  t.mock.method(fs, "readSync", (fd, buffer, offset, length) => {
+    assert.equal(fd, 0);
+    const count = input.copy(buffer, offset, at, at + Math.min(length, 8192));
+    at += count;
+    return count;
+  });
+  refused(recover(args, readRecords));
+  assert.equal(at, 0);
+  terminal = false;
+  const result = recover(args, readRecords, () => "- #41");
+  assert.equal(result.status, 0);
+  assert.match(result.out, /#41 issue closed/);
+  assert.equal(at, input.length);
+  assert.equal(stream.mock.callCount(), 0);
+});
+
+test("the descriptor itself stops one byte beyond 4 MiB", t => {
+  let bytes = 0;
+  t.mock.method(tty, "isatty", () => false);
+  t.mock.method(fs, "readSync", (fd, buffer, offset, length) => {
+    bytes += length;
+    return bytes <= (4 << 20) + 1 ? length : 0;
+  });
+  assert.throws(readRecords, { code: "ENOTOWN" });
+  assert.equal(bytes, (4 << 20) + 1);
+});

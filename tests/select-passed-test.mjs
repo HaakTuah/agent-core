@@ -60,6 +60,29 @@ put("CHANGES.md", "a commit straight on main\n"); git("add", "-A"); git("commit"
 p = await passedHere(yes);
 ok(p.all === true && /merges no two commits/.test(p.why), "a commit that merges nothing, as a squash or a rebase makes, runs the whole suite", p.why);
 
+// The last Rust path is visible only in the diff. Replaying that diff must keep the uncertainty (#3392).
+for (const [file, large] of [["src/lib.rs"], ["test/api.rs"], ["Cargo.toml"], ["Cargo.lock"], ["src/lib.rs", true]]) {
+  put(file, "");
+  if (large) {
+    put("src/large.js", " ".repeat(CHARACTERS + 1));
+    git("add", "src/large.js");
+  }
+  git("add", file); git("commit", "-qm", "one Rust path");
+  fs.unlinkSync(path.join(dir, file));
+  merged();
+  const summary = path.join(dir, "summary");
+  for (const push of [false, true]) {
+    const env = { ...process.env, SELECT_BASE: push ? "" : "HEAD^1", GH_TOKEN: "", GITHUB_EVENT_NAME: "push", GITHUB_ENV: envFile, GITHUB_STEP_SUMMARY: summary };
+    const out = execFileSync(process.execPath, [script, "--env", "RUN", "--first", "off", ...push ? ["--passed", "tests"] : []], { cwd: dir, env, encoding: "utf8" });
+    ok(fs.readFileSync(envFile, "utf8") === "RUN=all\n" && fs.readFileSync(summary, "utf8") === out &&
+      (!large || /large\.js.*leaves as it was.*past the .*selection reads/u.test(out)) &&
+      /whole suite.*Rust test reach is unknown.*cannot verify execution/u.test(out) && !/\d+ tests/u.test(out),
+      `removing ${file}${large ? " over the size limit" : ""} gives no test count on ${push ? "replay" : "selection"}`, out);
+    fs.unlinkSync(envFile); fs.unlinkSync(summary);
+  }
+  if (large) fs.unlinkSync(path.join(dir, "src/large.js"));
+}
+
 // (from the command line: the host asked with the token, a test server standing in for it)
 head = merged();
 const asks = [];
