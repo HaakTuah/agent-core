@@ -61,21 +61,40 @@ const SLOWEST = {
   "src/tuple.py": size => filled("def f():\n    x = a", ",a", "\n", size),
 };
 const largestOf = file => LARGEST[{ ".py": "python", ".js": "javascript", ".cs": "csharp" }[path.extname(file)]];
+
+// A successful exit can still mean the reader ran out of time (#3442). Report only known fixture
+// choices and the timing clauses from hurry.mjs. Never print arbitrary process or environment text.
+function selectionDetail(selected, stdout) {
+  const known = /^RUN=(?:all|none|  | (?:test\/(?:(?:a|big|list)\.test\.mjs|EvilTest\.cs|t\d{1,3}\.js) ){1,2})\n$/u.test(selected);
+  const run = known ? JSON.stringify(selected) : !selected ? "missing RUN" : selected.length > 100 ? "RUN withheld" : "invalid RUN";
+  const cutoff = /^The selection: the whole suite, \d{1,3} tests: ((?:reading the project's files of code and linking them|reading the changed files of code|linking the files and following the links from the tests) took \d{1,9} ms, past the \d{1,9} ms) the selection allows,/u.exec(stdout)?.[1];
+  return cutoff ? `${run}, cutoff: ${cutoff} limit` : run;
+}
+
+function timedSelection(key, base, expected) {
+  fs.writeFileSync(envFile, "");
+  const from = Date.now(), timed = spawnSync(process.execPath, [path.join(root, "scripts", "select.mjs"), "--env", "RUN", "--first", "off"], { cwd: p, env: { ...env, SELECT_BASE: base, GITHUB_ENV: envFile }, encoding: "utf8", maxBuffer: 1 << 28, timeout: 5000 });
+  const elapsed = Date.now() - from, selected = said();
+  const { status, signal, error, stdout, stderr } = timed;
+  let failure = "";
+  if (error?.code === "ETIMEDOUT") failure = "process timeout (ETIMEDOUT)";
+  else if (error || signal || status !== 0) failure = "process failed";
+  else if (raw(`${stdout}${stderr}`)) failure = "raw error";
+  else if (!(expected instanceof RegExp ? expected.test(selected) : selected === expected)) failure = `unexpected selection, expected ${JSON.stringify(expected.source ?? expected)}`;
+  console.log(`     ${key}: ${elapsed} ms exit=${status} signal=${signal ?? "none"} ${selectionDetail(selected, stdout)}, ${failure || "expected selection"}`);
+  return !failure;
+}
+
 for (const [file, made] of Object.entries(SLOWEST)) {
   const text = made(largestOf(file));
   branch(`sel-${path.basename(file)}`, () => write(file, text));
-  fs.writeFileSync(envFile, "");
-  const timed = spawnSync(process.execPath, [path.join(root, "scripts", "select.mjs"), "--env", "RUN", "--first", "off"], { cwd: p, env: { ...env, SELECT_BASE: MAIN, GITHUB_ENV: envFile }, encoding: "utf8", maxBuffer: 1 << 28, timeout: 5000 });
-  ok(timed.status === 0 && !raw(`${timed.stdout}${timed.stderr}`) && /^RUN=/u.test(said()), `select: ${file} of ${text.length} characters, the largest its reader takes, is read within 5 s and selects`, `${timed.signal ?? ""}${timed.stderr}`);
+  ok(timedSelection(file, MAIN, /^RUN=/u), `select: ${file} of ${text.length} characters, the largest its reader takes, is read within 5 s and selects`);
 }
 // (the count is no limit of its own: several files each at the largest its reader takes, and one file past it that the
 // lexer alone reads, together take the selection past 5 s unless it stops reading and runs the whole suite; #881)
 const together = (key, what, files, whole = true) => {
   branch(`sel-${key}`, () => { for (const [file, text] of Object.entries(files)) write(file, text); });
-  fs.writeFileSync(envFile, "");
-  const from = Date.now(), timed = spawnSync(process.execPath, [path.join(root, "scripts", "select.mjs"), "--env", "RUN", "--first", "off"], { cwd: p, env: { ...env, SELECT_BASE: MAIN, GITHUB_ENV: envFile }, encoding: "utf8", maxBuffer: 1 << 28, timeout: 5000 });
-  console.log(`     ${key}: ${Date.now() - from} ms`);
-  ok(timed.status === 0 && !raw(`${timed.stdout}${timed.stderr}`) && (whole ? said() === "RUN=all\n" : /^RUN=/u.test(said())), `select: ${what} are read within 5 s${whole ? ", and the whole suite runs" : " and select"}`, `${timed.signal ?? ""}${timed.stderr}${said()}`);
+  ok(timedSelection(key, MAIN, whole ? "RUN=all\n" : /^RUN=/u), `select: ${what} are read within 5 s${whole ? ", and the whole suite runs" : " and select"}`);
 };
 // (and the linking of each file to the files whose names it holds, which took time in step with the count of files times their
 // text, and the search from each test: the answer is the whole suite where the pace is passed, else the tests it selects)
@@ -106,10 +125,7 @@ const large = (key, what, files, change, said1) => {
   git(p, "reset", "-q", "--hard", base);
   change();
   git(p, "commit", "-q", "-am", `${key}: the change`);
-  fs.writeFileSync(envFile, "");
-  const from = Date.now(), timed = spawnSync(process.execPath, [path.join(root, "scripts", "select.mjs"), "--env", "RUN", "--first", "off"], { cwd: p, env: { ...env, SELECT_BASE: base, GITHUB_ENV: envFile }, encoding: "utf8", maxBuffer: 1 << 28, timeout: 5000 });
-  console.log(`     ${key}: ${Date.now() - from} ms`);
-  ok(timed.status === 0 && !raw(`${timed.stdout}${timed.stderr}`) && (said1 instanceof RegExp ? said1.test(said()) : said() === said1), `select: ${what}, within 5 s`, `${timed.signal ?? ""}${timed.stderr}${said()}`);
+  ok(timedSelection(key, base, said1), `select: ${what}, within 5 s`);
 };
 const jsUnit = (i, j) => `export function f${i}x${j}(a, b) { return a > b ? [a, b].map(x => x * ${j}) : { a, b }; }\n`;
 large("own-js", "a project of 300 files of JavaScript, 6.5 million characters, one changed, selects the test that reaches it",
