@@ -292,9 +292,9 @@ for (const changed of [{ created_at: null }, { steps: [{ ...copy.steps[0], name:
   try { measured({ ...copy, ...changed }); } catch (e) { error = e; }
   ok(/retry.*--record/iu.test(error?.message), "no recording a doubtful retry as distinct work");
 }
-function refused(rows, reason) {
+function refused(rows, reason, attempts = 2) {
   let error;
-  try { strictRun(rows); } catch (e) { error = e; }
+  try { strictRun(rows, attempts); } catch (e) { error = e; }
   ok(/--record/u.test(error?.message) && !error.message.includes("private step"), reason);
 }
 for (const field of ["started_at", "completed_at", "status"]) {
@@ -356,4 +356,28 @@ refused([stepOnly(withFailure(copy)), project(withFailure(original), { completed
   "the original failure may lack its end time");
 ok(strictRun([project(original, { status: undefined }), stepOnly(recovered)]).ran[id("B")].seconds.join() === "10,6",
   "different times still distinguish steps without status");
+
+const extended = { ...copy, created_at: undefined, completed_at: timed(3, 2, 0, 11).completed_at };
+const ends = job => project(withFailure(job), { started_at: null });
+const starts = job => project(withFailure(job), { completed_at: null });
+for (const order of [rows => rows, rows => rows.toReversed()]) {
+  refused(order([original, failed, extended, recovered]), "a different job end cannot prove a repeated sample ran again");
+  refused(order([original, { ...recovered, conclusion: "skipped" }]), "a skipped job cannot have a timed step");
+  for (const conclusion of ["failure", "cancelled"]) {
+    const bad = { ...stale, conclusion, status: undefined }, later = timed(5, 3, 40, 46);
+    refused(order([original, failed, bad, later]), `a job ending in ${conclusion} still bounds its steps without status`, 3);
+    refused(order([withFailure(original), withFailure(bad)]), "missing status cannot hide a misplaced failure");
+    const valid = strictRun(order([original, failed, { ...bad, steps: recovered.steps }, later]), 3);
+    ok(valid.ran[id("B")].seconds.length === 4, "a fitting step survives missing job status");
+  }
+  refused(order([starts(original), ends(recovered)]), "both partial failures could be one execution");
+  refused(order([ends(original), starts(timed(3, 2, 10, 20))]), "a zero-duration common failure is possible");
+  const disjoint = strictRun(order([ends(original), starts(recovered)]));
+  ok(disjoint.fired[id("B")] === 2 && !disjoint.ran[id("B")].seconds.length,
+    "a step cannot end before it starts, so these failures are separate");
+  const bounded = { ...recovered, created_at: undefined, steps: [{ name: "B", conclusion: "failure" }] };
+  ok(strictRun(order([ends(original), bounded])).fired[id("B")] === 2, "a job start also separates two failures");
+  refused(order([ends(original), { ...bounded, started_at: original.completed_at }]),
+    "an enclosing job can still admit the same partial failure");
+}
 done("a pruning's step names");

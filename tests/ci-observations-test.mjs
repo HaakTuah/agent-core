@@ -94,6 +94,22 @@ const compare = (...jobs) => read(page([checked, retried, ...jobs]));
 const different = { ...copy, steps: parallel.steps };
 const uncertainTime = result => [result, result.runs[0], result.runs[0].attempts[1]]
   .map(r => [r.snapshotCoverage, r.observedRowSeconds, r.observedJobSeconds, r.ambiguousJobs]);
+const extended = { ...copy, created_at: undefined, completed_at: at(11) };
+for (const jobs of [[original, extended], [extended, original]]) {
+  assert.deepEqual(uncertainTime(compare(...jobs)),
+    [["partial", 31, null, 1], ["partial", 31, null, 1], ["partial", 17, null, 1]]);
+}
+assert.equal(compare(original, { ...extended, steps: [{ ...step, number: 1 }, ...parallel.steps] }).observedJobSeconds, null);
+assert.equal(compare(original, { ...extended, run_attempt: 1 }).observedJobSeconds, 31, "parallel workers");
+assert.equal(compare(original, { ...extended, steps: parallel.steps }).observedJobSeconds, 31, "different steps");
+assert.equal(compare(build, copy, { ...extended, id: 8, run_attempt: 3 }).observedJobSeconds, null,
+  "a confirmed carry can supply step times omitted on the first row");
+const boundary = [{ ...step, started_at: at(10) }];
+assert.equal(compare({ ...original, steps: boundary }, { ...extended, started_at: at(10), steps: boundary }).observedJobSeconds,
+  21, "a zero-second step on adjacent job boundaries can run twice");
+const skippedWork = read(page([build, { ...skipped, steps: [step] }]));
+assert.deepEqual([skippedWork.snapshotCoverage, skippedWork.observedRowSeconds, skippedWork.observedJobSeconds],
+  ["partial", 10, null], "a skipped job cannot report an execution");
 for (const steps of [parallel.steps, [], [{ ...step, conclusion: "failure" }], [{ ...step, completed_at: at(9) }],
   [{ ...step, started_at: at(20), completed_at: at(26) }], "<tag>", "../x", 42, [null], [{ ...step, number: -1 }]]) {
   const result = compare(original, { ...copy, steps });
@@ -123,6 +139,7 @@ assert.equal(compare(original, { ...fresh, steps: outside }).observedJobSeconds,
 for (const conclusion of ["failure", "cancelled"]) {
   const retry = { ...fresh, conclusion, steps: [step] };
   assert.equal(compare(original, retry).observedJobSeconds, null, "a contradictory step also casts doubt on failed work");
+  assert.equal(compare(original, { ...retry, status: undefined }).observedJobSeconds, null, "bounds survive missing status");
   assert.equal(compare(original, { ...retry, steps: outside }).observedJobSeconds, 30);
 }
 assert.equal(compare(original, parallel, copy).observedJobSeconds, 30, "one of two earlier executions agrees");
