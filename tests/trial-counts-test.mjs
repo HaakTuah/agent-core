@@ -4,7 +4,7 @@ import path from "node:path";
 import { CORE, CORE_ID } from "../scripts/core-address.mjs";
 import { TESTS } from "../scripts/full-tests.mjs";
 import { PARTS, STEP, fixtures } from "../scripts/trial-fixtures.mjs";
-import { compared, fixtureLosses, fixtureVerdicts, regressions, trialAt, trialResult } from "../scripts/release-trial.mjs";
+import { compared, fixtureLosses, fixtureVerdicts, RECORD_HOLD, regressions, trialAt, trialResult } from "../scripts/release-trial.mjs";
 import { run } from "../scripts/trial-brief.mjs";
 import { whyNot } from "../scripts/release.mjs";
 import { answerOf } from "../scripts/adoption.mjs";
@@ -52,6 +52,13 @@ const hold = (gh = host(), value = record) => whyNot("release-10", sha, sha, { h
 ok(record?.commit === sha && record.fixtures === 5 && record.run === 77 && record.attempt === 2 && record.adoption.seconds === 9
   && !Object.hasOwn(record, "projects") && read(record).said.includes("were not measured") && hold() === null,
   "a complete push qualifies only as a synthetic trial for the precise commit and attempt");
+ok(read(null).held?.includes("do not submit or merge the trial record or publish"),
+  "the mend for a missing fixture record keeps both holds");
+const retry = "no fixture trial stands for this exact commit. Mend: follow `node scripts/trial-brief.mjs <the commit tried>` and record the fixture trial locally with "
+  + "`node scripts/release.mjs --trial <the commit tried> --adoption <the measure>`. " + RECORD_HOLD;
+const retries = [read(null).held, read(record, other).held];
+ok(retries.every(message => message === retry && !/check\.mjs|--verdicts|--draft|--sync|--repo|--cut|pull request/u.test(message)),
+  "a missing or mismatched record calls for the local fixture retry with adoption and no project or publication step", retries.join("\n"));
 const brief = run([sha], host());
 ok(brief.text?.includes("run 77, attempt 2") && asked.every(a => a.startsWith(`repos/${CORE}/`) || a === "--paginate"),
   "the brief, record and cut read only the core and identify one attempt", brief.why);
