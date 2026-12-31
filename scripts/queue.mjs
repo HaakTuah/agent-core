@@ -13,8 +13,8 @@
 // GH_TOKEN where GitHub's job sets them; else the repository origin names, or, in the core, its own address, and gh's
 // sign-in); writes the progress file with --clear alone.
 //
-//   node core/scripts/queue.mjs           the open lines in order, and every line free to start: each that waits on
-//                                         no open line whose code it needs, with the open lines it merges after
+//   node core/scripts/queue.mjs           the open lines in order, and the candidate issues on each free line,
+//                                         with the open lines it merges after
 //   node core/scripts/queue.mjs --trace ISSUE[:COMMENT]   locate a decision's possible lines locally, without gh
 //   node core/scripts/queue-recovery.mjs OWNER/REPO ISSUE   trace with related records already in hand on stdin
 //   node core/scripts/queue.mjs --clear   takes out the line of each closed issue, in the pull request that changes
@@ -36,6 +36,7 @@ import { aRepository, inProject, parseBounded } from "./guards.mjs";
 import { trace } from "./queue-trace.mjs";
 import { formFails } from "./queue-form.mjs";
 import { repoOf } from "./inbox.mjs";
+import { STATES } from "./labels.mjs";
 import { folded, ruleByName, ruleFiles } from "./rule-files.mjs";
 import { guard } from "./mend.mjs";
 import { ownText } from "./own-read.mjs";
@@ -128,17 +129,20 @@ function wrapped(all, at, indent) {
   return { span, wraps };
 }
 
-// The progress file as its readers take it, given `closed` (a number => whether that issue or pull request has
-// closed): { open, gone, stale, free, next }, `gone` the lines all of whose issues have closed, `stale` the lines kept,
-// their issues not read whole, though each issue read has closed, which only a hand takes out, `free` the open lines
-// free to start: not stale, held for the owner by no one, and waiting on no open line whose code it needs (what it
-// waits on empty, or naming, outside its "after", only what has closed, and nothing else, such as a hold), `next` the
-// first of them, or null.
+// Keep whole lines for recovery and confirmation. Only free and next narrow the issues to suggest.
+// A conflict on the open list does not close an issue or release a wait for its code.
 export function read(text, closed) {
   const lines = linesOf(text), done = l => !l.kept && l.issues.every(closed);
   const gone = lines.filter(done), open = lines.filter(l => !done(l)), stale = open.filter(l => l.kept && l.issues.every(closed));
-  const free = open.filter(l => !l.owner && !stale.includes(l) && l.waits.every(closed) && beyond(l.words) === "");
-  return { open, gone, stale, free, next: free[0] ?? null };
+  const conflicts = new Map();
+  const candidate = n => {
+    const why = closed.conflict?.(n);
+    if (why) conflicts.set(n, why);
+    return !why && closed(n) === false;
+  };
+  const free = open.filter(l => !l.owner && l.waits.every(closed) && beyond(l.words) === "")
+    .map(l => ({ ...l, issues: l.issues.filter(candidate) })).filter(l => l.issues.length);
+  return { open, gone, stale, free, next: free[0] ?? null, conflicts };
 }
 
 // The text with each line all of whose issues have closed taken out, and nothing else changed.
@@ -150,28 +154,42 @@ function without(text, gone) {
   return String(text).split("\n").filter((_, at) => !out.has(at)).join("\n");
 }
 
-// Which numbers name an open issue or pull request, read from GitHub's list of the open ones (a page at a time,
-// through `gh`): a number => whether it has closed, every number not open counted closed, so that a line naming one
-// that does not exist goes, never stays. Each row is checked against its form; a page that is not a list, or a row
-// that is no open item with a whole number, throws, as does gh failing: the reading never guesses.
+// Shared with the pull request inventory in stalled.mjs.
+export const labelName = name => typeof name === "string" && /^[^\u0000-\u001f\u007f-\u009f]{1,50}$/u.test(name) && name === name.trim();
+// Labels are optional. A waiting state or the lease label, even alongside queued, calls for a source check.
+function issueConflict({ labels = [], pull_request }) {
+  if (pull_request) return "pull request";
+  if (!Array.isArray(labels)) return "labels unread";
+  for (const label of labels) {
+    const name = typeof label === "string" ? label : label?.name;
+    if (!labelName(name)) return "labels unread";
+    const state = name.toLowerCase();
+    if (state !== "queued" && STATES.includes(state)) return state;
+  }
+  return null;
+}
+
+// Preserve the closed predicate used for waits and provisional removal. Carry conflicts separately
+// from the same open pages. A missing item still needs confirmation before removing its line.
 export function statesOf(repo, gh = route => {
   const r = spawnSync("gh", ["api", route], { encoding: "utf8", maxBuffer: 1 << 26 });
   if (r.status !== 0) throw new Error(`gh could not read ${route.split("?")[0]}: ${String(r.stderr ?? r.error).trim().slice(0, 200)}`);
   return r.stdout;
 }) {
-  const open = new Set();
+  const open = new Map();
   for (let page = 1; ; page++) {
     let rows;
     try { rows = parseBounded(gh(`repos/${repo}/issues?state=open&per_page=100&page=${page}`)); } catch (e) { throw new Error(e instanceof SyntaxError ? "GitHub's list of open issues is no JSON" : e.message); }
     if (!Array.isArray(rows)) throw new Error("GitHub's list of open issues is no list");
     for (const row of rows) {
       if (row === null || typeof row !== "object" || !Number.isSafeInteger(row.number) || row.number < 1 || row.state !== "open") throw new Error("GitHub's list of open issues holds a row that is no open issue with its number");
-      open.add(row.number);
+      // A repeated entry as pages move cannot erase a conflict.
+      open.set(row.number, open.get(row.number) ?? issueConflict(row));
     }
     if (rows.length < 100) break;
     if (page >= 100) throw new Error("GitHub's list of open issues runs past 100 pages");
   }
-  return n => !open.has(n);
+  return Object.assign(n => !open.has(n), { conflict: n => open.get(n) });
 }
 
 // Whether one issue or pull request has closed, read alone, so that --clear takes out no line whose issue the list
@@ -210,10 +228,13 @@ export function command(flag, at, args = []) {
   if (got.fail) return { status: 1, out: got.fail };
   if (flag === "--trace") return trace(linesOf(got.text, true), args);
   if (flag === "--check") return checking(FILE, got, at);
-  const { open, gone, free } = got.all;
+  const { open, gone, free, conflicts } = got.all;
   if (flag === "--clear") return clearing(FILE, got, at);
   const ahead = l => l.after.filter(n => !got.closed(n)), startable = free.map(l => `${l.issues.map(n => `#${n}`).join(" and ")}${ahead(l).length ? ` (merges after ${ahead(l).map(n => `#${n}`).join(", ")})` : ""}`);
-  const last = [`${open.length} open lines${gone.length ? `, ${gone.length} of closed issues skipped (${namesOf(gone)}), which the next pull request that changes the queue takes out` : ""}`, free.length ? `free to start, ${free.length}: ${startable.join("; ")}` : "free to start: none that a session takes waits on no open line whose code it needs"];
+  const last = [`${open.length} open lines${gone.length ? `, ${gone.length} of closed issues skipped (${namesOf(gone)}), confirm before removal` : ""}`];
+  if (conflicts.size) last.push("Check at source before starting " + Array.from(conflicts, ([n, why]) => `#${n} (${why})`).join(", "));
+  last.push("Candidates for the listed parts only. Verify scope, holds and delivery at source. Labels cannot grant or revoke approval. The open list can miss issues.",
+    free.length ? `free to start, ${free.length}: ${startable.join("; ")}` : "free to start: none");
   return { status: 0, out: [...open.map(l => l.text), ...last].join("\n") };
 }
 const namesOf = lines => lines.map(l => l.issues.map(n => `#${n}`).join(" and ")).join(", ");

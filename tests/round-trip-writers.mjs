@@ -150,7 +150,10 @@ export function roomSign(dir, core) {
   for (const key of Object.keys(env)) delete env[key];
   Object.assign(env, host.env, { GITHUB_REPOSITORY: repo });
   const setOpen = (...numbers) => fs.writeFileSync(host.ghData, JSON.stringify({
-    ["^repos/" + repo + "/issues\\?state=open&per_page=100&page=1$"]: numbers.map(number => number === 9 ? idea : { number, state: "open" }),
+    ["^repos/" + repo + "/issues\\?state=open&per_page=100&page=1$"]: [
+      ...numbers.map(number => number === 9 ? idea : { number, state: "open" }),
+      { number: 12, state: "open", labels: [{ name: "on-hold" }] },
+    ],
   }));
   const call = (cwd, args, fd) => {
     const r = runFrom(cwd, fd, args);
@@ -186,7 +189,8 @@ export function roomSign(dir, core) {
   assert.equal(git(dir, "status", "--porcelain"), "");
 
   // Model the writer's separate reviewed admission after checking #6 and the decision.
-  const admitted = "|#7|builder|#6|\n" + held;
+  const shared = "|#12, #13, #14|builder||";
+  const admitted = "|#7|builder|#6|\n" + held + shared + "\n";
   put(progress, admitted);
   save("Admit the missing display after the input arrived");
   const ready = local();
@@ -204,6 +208,14 @@ export function roomSign(dir, core) {
   setOpen(8, 9);
   const closed = local();
   assert.match(closed, /closed issues skipped \(#7\)[\s\S]*free to start: none/u);
+  const checkMixed = cwd => {
+    setOpen(8, 9, 14);
+    const offered = call(cwd, [queue]);
+    assert.ok(offered.includes(shared));
+    assert.match(offered, /free to start, 1: #14$/u);
+    setOpen(8, 9);
+  };
+  checkMixed(dir);
   const data = records(git, dir);
   const file = path.join(tmp, "records.json");
   const read = (cwd, source = "7") => {
@@ -223,6 +235,7 @@ export function roomSign(dir, core) {
   assert.match(undecided, /#9 issue open.*91/u);
 
   const afterSync = () => {
+    checkMixed(dir);
     assert.equal(local(), closed);
     assert.match(local("--trace", "7:71"), /Issue lines: 1 \(wait\)/u);
     assert.equal(read(dir), report);
@@ -233,6 +246,7 @@ export function roomSign(dir, core) {
     git(tmp, "clone", "-q", "--no-hardlinks", "--", dir, receive);
     const successor = (...args) => git(receive, ...args);
     briefing(receive, "claude");
+    checkMixed(receive);
     assert.equal(call(receive, [queue]), closed);
     assert.equal(read(receive), report);
     assert.equal(read(receive, "9"), undecided);
