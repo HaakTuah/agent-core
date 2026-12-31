@@ -14,8 +14,8 @@ const stamp = n => `2026-11-11T00:00:0${n}.000Z`;
 const group = (n, run, text) => [`##[group]Run ${run}`, "##[endgroup]", ...text].map(line => `${stamp(n)} ${line}`).join("\n");
 const summary = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s";
 const unit = "cargo test --workspace --frozen --no-fail-fast";
-function audit(run, { conclusion = "success", output = group(1, run, [summary]), mixed = false, known = tests } = {}) {
-  const spec = [{ name: "native", run }];
+function audit(run, { conclusion = "success", output = group(1, run, [summary]), mixed = false, known = tests, directory } = {}) {
+  const spec = [{ name: "native", run, "working-directory": directory }];
   const steps = [{ name: "native", number: 1, conclusion, started_at: stamp(1), completed_at: stamp(2) }];
   if (mixed) {
     spec.push({ name: "client", run: "node tests/client.mjs" });
@@ -84,6 +84,19 @@ for (const run of ["node tests/client.mjs", "echo cargo test", "cargo test || tr
 
 const other = audit("echo hello", { known: new Set(["tests/a.js"]) });
 assert.deepEqual(other, { runs: [], reads: 0, report: "" });
+
+// The only Rust case is inline in native/src/lib.rs, outside the test globs.
+const known = new Set(["tests/client.mjs"]), directory = "native";
+const library = "cargo test --lib --frozen";
+const outside = audit(library, { known, directory });
+assert.match(outside.report, /Cargo case execution unverified/u);
+assert.match(outside.report, /working directory/u);
+assert.doesNotMatch(outside.report, /Missing Cargo|step success|summary seen|library unit/u);
+assert.deepEqual([outside.runs, outside.reads], [[], 0]);
+assert.deepEqual(audit("node tests/client.mjs", { known, directory }), other);
+assert.match(audit(library, { known }).report, /library unit only.*step success/u);
+assert.match(audit("cargo test --manifest-path native/Cargo.toml --lib --frozen", { known }).report, /unknown scope/u);
+
 const late = audit(unit, { output: group(1, unit, []) + "\n" + stamp(3) + " " + summary, mixed: true });
 assert.match(late.report, /missing/u);
 assert.equal(late.runs.length, 1);
@@ -430,6 +443,29 @@ assert.match(diagnostics, /step failure.*: 1/u);
 assert.doesNotMatch(diagnostics, /private|step success/u);
 const partialList = listed([{ jobs: [lost, won], total_count: 3 }], mixedSteps);
 assert.doesNotMatch(partialList.warnings.join("\n"), /Missing Cargo/u);
+for (const job of [{}, { steps: [null] }]) {
+  assert.doesNotMatch(listed([{ jobs: [job] }], commands).warnings.join("\n"), /Missing Cargo/u);
+}
+
+// An empty listing can show an omission. A gap anywhere in the sample cannot.
+for (const [page, missing, count = 30] of [
+  [{ workflow_runs: [] }, true], [{ workflow_runs: [{ id: 1 }] }, true],
+  [{ workflow_runs: [], total_count: 1 }, false], [{ workflow_runs: [], total_count: "0" }, false],
+  [{ workflow_runs: [{ id: 1 }], total_count: 2 }, true, 1],
+  [{ workflow_runs: [{ id: 1 }, { id: 2 }] }, false, 1],
+  [{}, false], [{ workflow_runs: [null, { id: "../private" }] }, false],
+  [{ workflow_runs: [{ id: 1 }, { id: 0 }] }, false],
+]) {
+  const warnings = [], gh = route => {
+    if (route.includes("/workflows/")) return JSON.stringify(page);
+    assert.match(route, /\/runs\/1\/jobs\?/u);
+    return '{"jobs":[]}';
+  };
+  assert.deepEqual(workflowRuns("org/sample", "checks.yml", count, commands, tests, gh, w => warnings.push(w)), []);
+  assert.match(warnings.join("\n"), /Cargo case execution unverified/u);
+  assert.equal(warnings.includes("Missing Cargo test steps."), missing);
+  assert.doesNotMatch(warnings.join("\n"), /private/u);
+}
 
 const notices = [];
 const failedList = () => { throw new SyntaxError("<private>"); };
@@ -449,6 +485,7 @@ for (const [count, expected] of [[-1, 0], [1, 1], [101, 100]]) {
   workflowRuns("org/sample", "checks.yml", count, commands, tests, gh, w => warnings.push(w));
   assert.equal(pages, expected);
   assert.doesNotMatch(warnings.join("\n"), /step failure/u);
+  assert.doesNotMatch(warnings.join("\n"), /Missing Cargo/u);
 }
 
 const { fresh, run, env, tmp } = scratchRepositories("cargo-suite-");

@@ -215,7 +215,11 @@ without `noise`, `target`, `mode` or `grown`.
   `--no-run` only compiles and a filter can select nothing.
   At audit, `test-record.mjs --repo <owner>/<name> --workflow <file>.yml` reports
   host step outcomes for identifiable direct Cargo test commands at the project root.
-  Check the current workflow against each revision. Review log hints for empty,
+  A direct request with a working directory the audit cannot identify as the root
+  warns of unobserved scope, even when inline tests fall outside the test globs.
+  Incomplete listings cannot establish that steps are missing.
+  Check the current workflow, expected targets and named cases against each revision
+  and job attempt. Review log hints for empty,
   ignored, filtered and failed cases and explicit `not run:` lines. Any test can print
   a summary or a non-run marker. No Cargo command
   or log adds a pass to the file table. Check each expected target separately,

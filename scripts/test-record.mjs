@@ -46,15 +46,20 @@ function remember(map, name, value) {
   map.set(name, map.has(name) && map.get(name) !== value ? null : value);
 }
 
-function atRoot(step, job, wf) {
+function rootTargets(step, job, wf, tests) {
   const dir = step["working-directory"] ?? job.defaults?.run?.["working-directory"] ?? wf.defaults?.run?.["working-directory"] ?? ".";
-  return typeof step.run === "string" && !step.uses && [".", "./"].includes(dir) ? step.run.trim() : "";
+  const run = typeof step.run === "string" && !step.uses ? step.run.trim() : "";
+  const targets = run === RUNNER ? { test: RUNNER } : stepTargets(run, tests);
+  if ([".", "./"].includes(dir)) return { run, ...targets };
+  // A different working directory can change the workspace and configuration.
+  return { run: "", test: null, outsideCargo: Boolean(targets.scope) };
 }
 
 // Only a step naming exactly one test gives that file its time. The core's runner has its own
 // results instead. GitHub gives a step's name, so leave out a name that could mean another step.
 export function stepsOf(workflowText, tests) {
   const named = new Map(), commands = new Map(), cargo = new Map();
+  let outsideCargo = false;
   const wf = parseYaml(workflowText);
   for (const job of Object.values(wf.jobs ?? {})) {
     if (!Array.isArray(job?.steps)) continue;
@@ -62,15 +67,15 @@ export function stepsOf(workflowText, tests) {
       if (!isObject(step)) continue;
       const name = step.name ?? (typeof step.run === "string" ? `Run ${step.run.split("\n", 1)[0].trim()}` : null);
       if (typeof name !== "string") continue;
-      const run = atRoot(step, job, wf);
-      const { test, scope } = run === RUNNER ? { test: RUNNER } : stepTargets(run, tests);
+      const { run, test, scope, outsideCargo: outside } = rootTargets(step, job, wf, tests);
+      if (outside) outsideCargo = true;
       if (scope) cargo.set(name, scope);
       remember(commands, name, run);
       remember(named, name, test);
     }
   }
   for (const name of cargo.keys()) if (!commands.get(name)) cargo.delete(name);
-  return Object.assign(new Map([...named].filter(([, test]) => test)), { commands, cargo });
+  return Object.assign(new Map([...named].filter(([, test]) => test)), { commands, cargo, outsideCargo });
 }
 
 // A skipped step counts as one non-run, except after a failure stopped the job. A skipped
@@ -369,10 +374,10 @@ function references(tests) {
 }
 
 function reportCargo(cargo, steps, tests, warn, incomplete) {
-  if (incomplete && !cargo.size) return; // An incomplete listing cannot show that Cargo steps are missing.
-  if (cargo.size || steps.cargo?.size || [...tests].some(rustPath)) {
+  if (cargo.size || steps.cargo?.size || steps.outsideCargo || [...tests].some(rustPath)) {
     warn("Incomplete test record: Cargo case execution unverified. Match step names to the current workflow and check unit, integration and documentation results separately.");
-    if (!cargo.size) warn("Missing Cargo test steps.");
+    if (steps.outsideCargo) warn("Cargo test scope unobserved. Check the working directory, target, revision and job attempt.");
+    else if (!incomplete && !cargo.size) warn("Missing Cargo test steps.");
     for (const [label, count] of cargo) warn(`${label}: ${count}`);
   }
 }
@@ -403,13 +408,21 @@ function records(gh, route, field, limit, warn) {
   return { rows: [], unreadable: true };
 }
 
-function workflowIds(base, wf, count, gh, warn) {
+function workflowPage(base, wf, count, gh, warn) {
   if (!Number.isSafeInteger(count) || count <= 0) {
     warn("Incomplete test record: use a positive integer for the workflow run count.");
-    return [];
+    return { rows: [], unreadable: true };
   }
   const limit = Math.min(100, count);
-  return records(gh, `${base}/workflows/${wf}/runs?status=completed&per_page=${limit}`, "workflow_runs", limit, warn)?.rows ?? null;
+  const page = records(gh, `${base}/workflows/${wf}/runs?status=completed&per_page=${limit}`, "workflow_runs", limit, warn);
+  if (!page || page.unreadable) return page;
+  // The host's total can exceed the requested sample.
+  const { rows, total, cropped } = page;
+  if (cropped || total !== undefined && (!Number.isSafeInteger(total) || rows.length !== Math.min(total, limit))) {
+    warn("Incomplete test record: partial Actions runs list. Check the workflow history.");
+    return { rows, unreadable: true };
+  }
+  return page;
 }
 
 // The audit reads each job once, including separate attempts of the same job on one commit.
@@ -485,12 +498,13 @@ function conflictingRuns(jobs, steps, cargo) {
 
 function workflowJobs(repo, wf, count, gh, warn) {
   const base = `repos/${repo}/actions`, seen = new Map();
-  const listing = { groups: new Map(), disputed: new Set(), incomplete: new Set(), partial: false, failed: false };
-  const ids = workflowIds(base, wf, count, gh, warn);
-  if (ids === null) return null;
-  for (const run of ids) {
+  const history = workflowPage(base, wf, count, gh, warn);
+  if (!history) return null;
+  const listing = { groups: new Map(), disputed: new Set(), incomplete: new Set(), partial: false, failed: false, unobserved: history.unreadable };
+  for (const run of history.rows) {
     if (!positive(run?.id)) {
       warn("Incomplete test record: unreadable Actions run ID. Check the workflow history.");
+      listing.unobserved = true;
       continue;
     }
     const page = records(gh, `${base}/runs/${run.id}/jobs?filter=all&per_page=100`, "jobs", 100, warn);
@@ -514,17 +528,18 @@ function workflowEvidence(repo, wf, count, steps, tests, gh = ghApi, warn = cons
   if (!listing) return { runs: [], failed: true };
   const { groups, incomplete, disputed, failed } = listing;
   const runs = [], cargo = new Map();
-  let missing = 0, conflict = disputed.size > 0;
+  let missing = 0, conflict = disputed.size > 0, unobserved = listing.unobserved;
   for (const { run, job, identity, conflicts } of groups.values()) {
     if (conflicts) {
       conflict = true;
       for (const result of conflictingRuns(conflicts, steps, cargo)) runs.push(result);
       continue;
     }
-    if (!job.steps) { missing++; continue; }
+    if (!job.steps) { missing++; unobserved = true; continue; }
     if (incomplete.has(run) || disputed.has(run)) identity.attempt = null;
     if (!job.steps.every(isObject)) {
       missing++;
+      unobserved = true;
       for (const result of partialRuns(job, identity, steps, cargo)) runs.push(result);
       continue;
     }
@@ -534,7 +549,7 @@ function workflowEvidence(repo, wf, count, steps, tests, gh = ghApi, warn = cons
   }
   if (listing.partial) warn("Incomplete test record: partial Actions jobs list. Check the full run before matching retries.");
   if (conflict) warn("Incomplete test record: conflicting Actions job records. Check the run and its jobs before matching retries.");
-  reportCargo(cargo, steps, tests, warn, incomplete.size > 0 || conflict);
+  reportCargo(cargo, steps, tests, warn, unobserved || incomplete.size > 0 || conflict);
   if (missing) warn(`Incomplete test record: ${missing} test step(s) had no readable, consistent job log. Check Actions log access and retention.`);
   return { runs, failed };
 }
