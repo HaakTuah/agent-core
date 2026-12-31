@@ -277,12 +277,12 @@ for (const page of ["{", null, '{"jobs":"../file"}', '{"jobs":null}', [1]]) {
 const { fromJobs, fromJunit, record } = await import("../scripts/test-record.mjs");
 const same = { head_sha: "rev", name: "unit tests.xml" };
 function pairing(passed, failed) {
-  const runs = [...passed, ...fromJobs([{ ...failed, steps: [broken] }], mixedSteps)];
+  const runs = [...passed, ...fromJobs([{ run_id: 9, id: 51, run_attempt: 1, ...failed, steps: [broken] }], mixedSteps)];
   const [row] = record({ tests: new Set(), runs, proof: new Set(), named: new Set(), screens: new Set() });
   assert.equal(row.runs, 2);
   return [row.real, row.flaky];
 }
-const pass = identity => fromJobs([{ ...identity, steps: [client] }], mixedSteps);
+const pass = identity => fromJobs([{ run_id: 9, id: 52, run_attempt: 2, ...identity, steps: [client] }], mixedSteps);
 assert.deepEqual(pairing(pass(same), { ...same }), [0, 1]);
 for (const missing of [{ head_sha: "rev" }, { name: same.name }]) assert.deepEqual(pairing(pass(missing), missing), [1, 0]);
 for (const bad of [unreadable, null, "", " \t"]) {
@@ -295,6 +295,41 @@ for (const other of [{ ...same, name: "unit tests.xml " }, { ...same, head_sha: 
 }
 const reportPass = fromJunit({ "rev unit tests.xml": '<testcase file="tests/client.mjs"/>' });
 assert.deepEqual(pairing(reportPass, same), [1, 0]);
+for (const other of [{ run_attempt: 1 }, { run_attempt: null }, { run_attempt: "2" }, { id: 51 }, { id: 0 }, { run_id: 10 }, { run_id: undefined }]) {
+  assert.deepEqual(pairing(pass({ ...same, ...other }), same), [1, 0]);
+}
+assert.deepEqual(pairing(pass(same), { ...same, run_attempt: 3 }), [1, 0]);
+
+// A later pass cannot resolve a name shared by two jobs, even when one gave no test result.
+const lost = { ...same, id: 71, run_id: 8, run_attempt: 1, steps: [broken] };
+const won = { ...lost, id: 72, run_attempt: 2, steps: [{ ...client, started_at: stamp(6), completed_at: stamp(7) }] };
+const peer = { ...lost, id: 73, steps: [] };
+const clientChecks = stepsOf("jobs:\n  test:\n    steps:\n      - { name: client, run: node tests/client.mjs }", tests);
+function history(jobs, retried, gaps = 0) {
+  const gh = route => {
+    if (route.includes("/workflows/")) return '{"workflow_runs":[{"id":8,"run_attempt":2}]}';
+    if (route.endsWith("/logs")) return group(6, "node tests/client.mjs", ["ok"]);
+    return JSON.stringify({ jobs });
+  };
+  const warnings = [];
+  const runs = workflowRuns("org/sample", "checks.yml", 1, clientChecks, new Set(clientChecks.values()), gh, w => warnings.push(w));
+  assert.equal(warnings.length, gaps);
+  const [row] = record({ runs, tests: [], proof: new Set(), named: new Set(), screens: new Set() });
+  assert.deepEqual([row.runs, row.real, row.flaky, row.last, row.verdict.includes("check failure")],
+    retried ? [2, 0, 1, null, false] : [2, 1, 0, broken.started_at, true]);
+}
+history([won, lost, lost], true);
+history([lost, { ...won, run_attempt: 1 }], false);
+history([won, { ...lost, steps: [null, broken] }, peer], false, 1);
+history([won, peer, lost], false);
+history([won, { ...peer, head_sha: undefined }, lost], false);
+history([won, { ...peer, name: "another" }, lost], true);
+history([lost, won, { ...peer, run_attempt: 2 }], false);
+history([lost, { ...won, run_attempt: undefined }], false);
+history([won, { ...lost, run_attempt: undefined }], false);
+history([won, { ...lost, id: undefined }], false);
+history([lost, { ...won, run_attempt: 3 }], false);
+history([{ ...won, run_id: 9 }, { ...lost, run_id: 9 }], false);
 
 const notices = [];
 const failedList = () => { throw new SyntaxError("<private>"); };

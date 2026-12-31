@@ -88,20 +88,63 @@ function stepRuns(test, step, stopped, results) {
   return seconds >= 0 ? [{ test, conclusion, seconds }] : [];
 }
 
+const positive = n => Number.isSafeInteger(n) && n > 0;
+
+// A display name shared by two jobs in one attempt cannot identify either on a retry.
+// Repeated observations of the same job are harmless unless the identities disagree.
+function ambiguous(rows) {
+  const revisions = new Map(), slots = new Map(), ids = new Map(), unclear = new Set();
+  for (const { key, jobKey, jobId, attempt } of rows) {
+    if (!jobKey) continue;
+    if (!key || !positive(jobId) || !positive(attempt)) { unclear.add(jobKey); continue; }
+    const slot = `${attempt} ${jobKey}`;
+    remember(revisions, jobKey, key);
+    remember(slots, slot, jobId);
+    remember(ids, jobId, slot);
+  }
+  for (const { jobKey, jobId, attempt } of rows) {
+    if (jobKey && (revisions.get(jobKey) === null || slots.get(`${attempt} ${jobKey}`) === null || ids.get(jobId) === null)) unclear.add(jobKey);
+  }
+  return unclear;
+}
+
+function validAttempt(job, run) {
+  if (!positive(job.run_attempt)) return false;
+  if (!run) return true;
+  return job.run_id === run.id && (run.head_sha === undefined || job.head_sha === run.head_sha)
+    && (run.run_attempt === undefined || positive(run.run_attempt) && job.run_attempt <= run.run_attempt);
+}
+
+// Include namesakes with no usable steps. The run list's attempt is the latest,
+// never a substitute for the individual jobs' attempts in a filter=all reply.
+function jobsWithKeys(jobs, run) {
+  const rows = jobs.map(job => {
+    const named = typeof job?.name === "string" && job.name.trim();
+    const key = named && typeof job.head_sha === "string" && /^\S+$/u.test(job.head_sha) ? `${job.head_sha} ${job.name}` : null;
+    const runId = run?.id ?? job?.run_id;
+    const jobKey = named && positive(runId) ? `${runId} ${job.name}` : null;
+    const jobId = positive(job?.id) ? job.id : null;
+    const attempt = jobKey && validAttempt(job, run) ? job.run_attempt : null;
+    return { job, key, jobKey, jobId, attempt };
+  });
+  const unclear = ambiguous(rows);
+  for (const row of rows) if (unclear.has(row.jobKey)) row.attempt = null;
+  return rows;
+}
+
 export function fromJobs(jobs, steps, results = new Map()) {
+  return jobsWithKeys(jobs).flatMap(({ job, ...identity }) => jobRuns(job, identity, steps, results));
+}
+
+function jobRuns(job, identity, steps, results = new Map()) {
   const out = [];
-  for (const job of jobs) {
-    // Keep the exact job name. A revision has no spaces, so the first space separates the pair.
-    const key = typeof job.head_sha === "string" && /^\S+$/u.test(job.head_sha) && typeof job.name === "string" && job.name.trim()
-      ? `${job.head_sha} ${job.name}` : null;
-    let stopped = false;
-    for (const step of job.steps ?? []) {
-      const at = [step.started_at, job.started_at].find(t => timeOf(t) !== null) ?? null;
-      for (const { test, seconds, conclusion } of stepRuns(steps.get(step.name), step, stopped, results)) {
-        out.push({ test, key, jobKey: key, at, seconds, passed: conclusion === "skipped" ? null : conclusion === "success", cases: CASES[conclusion] });
-      }
-      if (step.conclusion === "failure") stopped = true;
+  let stopped = false;
+  for (const step of job.steps ?? []) {
+    const at = [step.started_at, job.started_at].find(t => timeOf(t) !== null) ?? null;
+    for (const { test, seconds, conclusion } of stepRuns(steps.get(step.name), step, stopped, results)) {
+      out.push({ test, ...identity, at, seconds, passed: conclusion === "skipped" ? null : conclusion === "success", cases: CASES[conclusion] });
     }
+    if (step.conclusion === "failure") stopped = true;
   }
   return out;
 }
@@ -242,12 +285,17 @@ export function alone(report, tests) {
 // ---- the record ----
 
 export function record({ tests, runs, alone: caught, named, claims = new Set(), proof, screens, clocks = new Set(), processes = new Set() }) {
+  const unclear = ambiguous(runs); // Callers can combine observations from separate reads.
   return [...new Set([...tests, ...runs.map(r => r.test)])].sort().map(test => {
     const all = runs.filter(r => r.test === test), mine = all.filter(r => r.passed !== null), fails = mine.filter(r => !r.passed);
     // A JUnit report name can equal a job's key without identifying that job.
-    const passedOn = new Set(mine.filter(r => r.passed && r.jobKey).map(r => r.jobKey));
+    const passedOn = new Map();
+    for (const { passed, jobKey, attempt } of mine) {
+      if (passed && jobKey && !unclear.has(jobKey)) passedOn.set(jobKey, Math.max(attempt, passedOn.get(jobKey) ?? 0));
+    }
+    const matched = r => passedOn.get(r.jobKey) > r.attempt;
     const cases = Object.fromEntries(["passed", "failed", "notRun"].map(k => [k, all.reduce((n, r) => n + r.cases[k], 0)]));
-    const flaky = fails.filter(r => passedOn.has(r.jobKey)), real = fails.filter(r => !passedOn.has(r.jobKey));
+    const flaky = fails.filter(matched), real = fails.filter(r => !matched(r));
     const only = caught?.get(test) ?? null;
     const review = proof.has(test) ? "kept: the project's proof" : only === null ? "not weighed" : caught.eligibleOnly ? "not weighed (eligible tests only)" : only ? `alone catches ${only}` : "proposed";
     const verdict = [review, claims.has(test) && "opening claim", named.has(test) && "rule reference", real.length && "check failure"].filter(Boolean).join(", ");
@@ -330,7 +378,7 @@ function reportCargo(cargo, steps, tests, warn, failed) {
 
 // Broken ordering rules out log attribution. Keep known file failures and
 // negative Cargo conclusions without treating the surviving steps as a full job.
-function partialRuns(job, steps, cargo) {
+function partialRuns(job, identity, steps, cargo) {
   const failures = [];
   for (const step of job.steps) {
     if (!isObject(step)) continue;
@@ -338,7 +386,7 @@ function partialRuns(job, steps, cargo) {
     if (scope && step.conclusion !== "success") noteCargo(cargo, scope, step.conclusion);
     if (step.conclusion === "failure") failures.push(step);
   }
-  return fromJobs([{ ...job, steps: failures }], steps);
+  return jobRuns({ ...job, steps: failures }, identity, steps);
 }
 
 // A malformed reply leaves independent runs readable. A failed request stops the audit.
@@ -385,18 +433,18 @@ function workflowEvidence(repo, wf, count, steps, tests, gh = ghApi, warn = cons
     }
     const jobs = records(gh, `${base}/runs/${run.id}/jobs?filter=all&per_page=100`, "jobs", 100, warn);
     if (jobs === null) { failed = true; break; }
-    for (const job of jobs) {
+    for (const { job, ...identity } of jobsWithKeys(jobs, run)) {
       if (!Array.isArray(job?.steps)) { missing++; continue; }
       if (seen.has(job.id)) continue;
-      if (Number.isSafeInteger(job.id) && job.id > 0) seen.add(job.id);
+      if (positive(job.id)) seen.add(job.id);
       if (!job.steps.every(isObject)) {
         missing++;
-        for (const result of partialRuns(job, steps, cargo)) runs.push(result);
+        for (const result of partialRuns(job, identity, steps, cargo)) runs.push(result);
         continue;
       }
       const { results, gaps } = jobResults(job, steps, tests, gh, repo, cargo);
       missing += gaps;
-      for (const result of fromJobs([job], steps, results)) runs.push(result);
+      for (const result of jobRuns(job, identity, steps, results)) runs.push(result);
     }
   }
   reportCargo(cargo, steps, tests, warn, failed);
