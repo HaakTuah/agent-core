@@ -177,18 +177,23 @@ function* citations(content, repo) {
 
 const closingWords = (body, target) => closes(body).includes("#" + target);
 
+function collectCitations(row, repo, target, anchors, closing) {
+  const content = row.title ? row.title + "\n" + row.body : row.body;
+  const refs = new Set();
+  for (const [n, id, phrase] of citations(content, repo)) {
+    refs.add(n);
+    if (row.sha && n === target && !closing.has(row) && closingWords(phrase, target)) closing.add(row);
+    if (id && (row.n === target || n === target)) anchors.add("#" + n + ":" + id);
+  }
+  return refs;
+}
+
 // One edge either way from the requested thread, including any of its older comments.
 // No transitive expansion: e.g. one queue PR may mention dozens of independent issues.
 function leads(rows, repo, target) {
   const threads = new Set([target]), anchors = new Set(), mentions = new Set(), closing = new Set();
   for (const row of rows) {
-    const content = row.title ? row.title + "\n" + row.body : row.body;
-    const refs = new Set();
-    for (const [n, id, phrase] of citations(content, repo)) {
-      refs.add(n);
-      if (row.sha && n === target && !closing.has(row) && closingWords(phrase, target)) closing.add(row);
-      if (id && (row.n === target || n === target)) anchors.add("#" + n + ":" + id);
-    }
+    const refs = collectCitations(row, repo, target, anchors, closing);
     if (row.n === target) {
       for (const n of refs) if (n) threads.add(n);
     }
