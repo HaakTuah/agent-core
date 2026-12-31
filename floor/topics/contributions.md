@@ -15,9 +15,25 @@ or an assignment. Keep stronger limits and the same safeguards on repeat offers.
   within scope. Never infer one from another, change settings or terms, grant access, spend
   more or override a refusal. Hold only steps missing protection. Escalate substantive exceptions
   under "Owner decisions" in `tasks/tools.md`.
-- Before relying on this route verify the reviewed release, installed rules, local adoption and
-  effective protections for the step. A copy alone enables nothing. Before adoption the
-  orchestrator checks what unguided arrivals can trigger, from issues to drafts, comments,
+- Before relying on this route the project orchestrator verifies delivery on this policy's
+  terms, the installed rules, local adoption and effective protections for the step.
+  Require the reviewed general release containing this policy. A draft, copy or pin alone
+  enables nothing.
+  - Earlier delivery counts only within the exact limit in core #2697 comment 8247065705.
+    Check that decision at source. It names no submission. Before each step verify
+    locally against the core owner's original instruction that this exact repository and
+    submission match the single designation made on 31 December 2026. The authority
+    changes timing alone and expires at disposition. No transfer, renewal or local override.
+    On doubt or a stop, hold the affected step.
+    Require a separately reviewed, complete update to the exact verified revision
+    of the core's green `main` under rule 12 and the project's update rules. Keep
+    every safeguard and both independent judgments even for a pure sync.
+    Before any step can invoke the update, have independent readers verify the full
+    update and safe first use under the rules already in force. Include intervening
+    and unrelated changes, setup, hooks, workflow calls and automatic effects.
+    Independently verify the installed result and local adoption before relying on it.
+    Keep existing restrictions until then.
+- Before adoption the orchestrator checks what unguided arrivals can trigger, from issues to drafts, comments,
   pushes, reruns and later events. Trace installed apps, agents, workflows and calls through
   downstream jobs and publication. Verify host and organisation restrictions, permissions
   and resource limits at source (`setup/reference-settings.md` covers only part). Require enforced bounds

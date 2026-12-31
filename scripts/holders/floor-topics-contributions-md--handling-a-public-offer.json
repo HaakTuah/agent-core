@@ -1,7 +1,7 @@
 {
   "rule": "floor/topics/contributions.md: Handling a public offer",
   "holder": "check: tests/contribution-reading-test.mjs, in part",
-  "behind": ["#2697.31", "#2697.32"],
+  "behind": ["#2697.31", "#2697.32", "#2697.33"],
   "moment": "task",
   "number": "findings; outcome: usable"
 }
