@@ -305,18 +305,29 @@ const lost = { ...same, id: 71, run_id: 8, run_attempt: 1, steps: [broken] };
 const won = { ...lost, id: 72, run_attempt: 2, steps: [{ ...client, started_at: stamp(6), completed_at: stamp(7) }] };
 const peer = { ...lost, id: 73, steps: [] };
 const clientChecks = stepsOf("jobs:\n  test:\n    steps:\n      - { name: client, run: node tests/client.mjs }", tests);
-function history(jobs, retried, gaps = 0) {
+function listed(pages, named = clientChecks) {
+  const warnings = [], logs = [];
+  const workflow_runs = pages.map((_, i) => ({ id: 8 + i, run_attempt: 2 }));
+  let calls = 0;
   const gh = route => {
-    if (route.includes("/workflows/")) return '{"workflow_runs":[{"id":8,"run_attempt":2}]}';
-    if (route.endsWith("/logs")) return group(6, "node tests/client.mjs", ["ok"]);
-    return JSON.stringify({ jobs });
+    if (route.includes("/workflows/")) return JSON.stringify({ workflow_runs });
+    if (route.endsWith("/logs")) {
+      logs.push(route);
+      return group(6, "node tests/client.mjs", ["ok"]);
+    }
+    return JSON.stringify(pages[calls++]);
   };
-  const warnings = [];
-  const runs = workflowRuns("org/sample", "checks.yml", 1, clientChecks, new Set(clientChecks.values()), gh, w => warnings.push(w));
-  assert.equal(warnings.length, gaps);
+  const runs = workflowRuns("org/sample", "checks.yml", pages.length, named, new Set(named.values()), gh, w => warnings.push(w));
+  assert.equal(calls, pages.length);
   const [row] = record({ runs, tests: [], proof: new Set(), named: new Set(), screens: new Set() });
+  return { row, warnings, logs };
+}
+function history(jobs, retried, gaps = 0, total_count) {
+  const { row, warnings } = listed([{ jobs, total_count }]);
+  assert.equal(warnings.length, gaps);
   assert.deepEqual([row.runs, row.real, row.flaky, row.last, row.verdict.includes("check failure")],
     retried ? [2, 0, 1, null, false] : [2, 1, 0, broken.started_at, true]);
+  return warnings;
 }
 history([won, lost, lost], true);
 history([lost, { ...won, run_attempt: 1 }], false);
@@ -330,6 +341,49 @@ history([won, { ...lost, run_attempt: undefined }], false);
 history([won, { ...lost, id: undefined }], false);
 history([lost, { ...won, run_attempt: 3 }], false);
 history([{ ...won, run_id: 9 }, { ...lost, run_id: 9 }], false);
+
+// A missing job could share either attempt's name. Limit the uncertainty to its run.
+history([lost, won], true, 0, 2);
+history([won, lost, lost], true, 0, 2);
+const repeated = listed([{ jobs: [won, lost, { ...won, url: "<private>" }], total_count: 2 }]);
+assert.deepEqual(repeated.logs, ["repos/org/sample/actions/jobs/72/logs"]);
+assert.deepEqual(repeated.warnings, []);
+assert.deepEqual([repeated.row.runs, repeated.row.flaky], [2, 1]);
+for (const jobs of [[lost, won], [won, lost]]) {
+  assert.match(history(jobs, false, 1, 3)[0], /partial Actions jobs list/u);
+}
+const full = [lost, won, ...Array.from({ length: 98 }, (_, i) => ({ id: i + 100, steps: [] }))];
+history(full, true, 0, 100);
+history(full, false, 1);
+history(full, false, 1, 101);
+history([...full, peer], false, 1, 100);
+const independent = listed([{ jobs: [lost, won], total_count: 3 },
+  { jobs: [lost, won].map(job => ({ ...job, run_id: 9, id: job.id + 10 })), total_count: 2 }]);
+assert.equal(independent.warnings.length, 1);
+assert.deepEqual([independent.row.runs, independent.row.real, independent.row.flaky], [4, 1, 1]);
+
+// The same ID cannot supply opposite conclusions, even under the same name and attempt.
+for (const contrary of [{ ...won, id: lost.id }, { ...lost, steps: won.steps }, { ...lost, steps: [{ ...broken, conclusion: "success" }] }]) {
+  for (const jobs of [[lost, contrary], [contrary, lost]]) {
+    const { row, warnings, logs } = listed([{ jobs }]);
+    assert.deepEqual([row.runs, row.real, row.flaky, row.last, row.cases.passed], [1, 1, 0, broken.started_at, 0]);
+    assert.match(row.verdict, /check failure/u);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /conflicting Actions job records/u);
+    assert.deepEqual(logs, []);
+  }
+}
+const stillFailed = listed([{ jobs: [won, lost, { ...lost, steps: won.steps }] }]);
+assert.deepEqual([stillFailed.row.real, stillFailed.row.flaky, stillFailed.row.last], [1, 0, broken.started_at]);
+const damaged = { ...lost, steps: [failure, null, broken] };
+const dispute = listed([{ jobs: [{ ...lost, name: "<private>", steps: [native] }, damaged, damaged] }], mixedSteps);
+assert.equal(dispute.row.real, 1);
+assert.deepEqual(dispute.logs, []);
+const diagnostics = dispute.warnings.join("\n");
+assert.match(diagnostics, /step failure.*: 1/u);
+assert.doesNotMatch(diagnostics, /private|step success/u);
+const partialList = listed([{ jobs: [lost, won], total_count: 3 }], mixedSteps);
+assert.doesNotMatch(partialList.warnings.join("\n"), /Missing Cargo/u);
 
 const notices = [];
 const failedList = () => { throw new SyntaxError("<private>"); };

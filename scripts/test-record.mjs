@@ -10,6 +10,7 @@
 //       Reads only; gh, git, Node and the core's installed packages.
 import fs from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { timeOf } from "./moment.mjs";
 import { rustPath } from "./rust-source.mjs";
 import { noteCargo } from "./cargo-tests.mjs";
@@ -367,8 +368,8 @@ function references(tests) {
   return new Set([...tests].filter(t => rules.includes(t)));
 }
 
-function reportCargo(cargo, steps, tests, warn, failed) {
-  if (failed && !cargo.size) return; // An interrupted listing cannot show that Cargo steps are missing.
+function reportCargo(cargo, steps, tests, warn, incomplete) {
+  if (incomplete && !cargo.size) return; // An incomplete listing cannot show that Cargo steps are missing.
   if (cargo.size || steps.cargo?.size || [...tests].some(rustPath)) {
     warn("Incomplete test record: Cargo case execution unverified. Match step names to the current workflow and check unit, integration and documentation results separately.");
     if (!cargo.size) warn("Missing Cargo test steps.");
@@ -391,14 +392,15 @@ function partialRuns(job, identity, steps, cargo) {
 
 // A malformed reply leaves independent runs readable. A failed request stops the audit.
 function records(gh, route, field, limit, warn) {
-  let text, rows;
+  let text, page;
   try { text = gh(route); }
   catch { return null; }
-  try { if (typeof text === "string") rows = parseBounded(text)?.[field]; }
+  try { if (typeof text === "string") page = parseBounded(text); }
   catch (error) { if (!(error instanceof SyntaxError)) throw error; }
-  if (Array.isArray(rows)) return rows.slice(0, limit);
+  const rows = page?.[field];
+  if (Array.isArray(rows)) return { rows: rows.slice(0, limit), total: page.total_count, cropped: rows.length > limit };
   warn(`Incomplete test record: unreadable Actions ${field} list. Check the workflow and job records.`);
-  return [];
+  return { rows: [] };
 }
 
 function workflowIds(base, wf, count, gh, warn) {
@@ -407,7 +409,7 @@ function workflowIds(base, wf, count, gh, warn) {
     return [];
   }
   const limit = Math.min(100, count);
-  return records(gh, `${base}/workflows/${wf}/runs?status=completed&per_page=${limit}`, "workflow_runs", limit, warn);
+  return records(gh, `${base}/workflows/${wf}/runs?status=completed&per_page=${limit}`, "workflow_runs", limit, warn)?.rows ?? null;
 }
 
 // The audit reads each job once, including separate attempts of the same job on one commit.
@@ -420,34 +422,100 @@ function checked({ runs, failed }) {
   return runs;
 }
 
-function workflowEvidence(repo, wf, count, steps, tests, gh = ghApi, warn = console.error) {
-  const base = `repos/${repo}/actions`, seen = new Set(), runs = [];
-  const cargo = new Map();
+// Older responses have no total. Only a short page then shows the list ended.
+function completeJobs({ rows, total, cropped }) {
+  if (cropped) return false;
+  if (total === undefined) return rows.length < 100;
+  const ids = rows.map(job => job?.id);
+  return ids.every(positive) && total === new Set(ids).size;
+}
+
+// Compare just the observations the audit uses. Leave unrelated host data on its page.
+function jobFacts(job) {
+  const { id, name, run_id, run_attempt, head_sha, conclusion, started_at } = job ?? {};
+  const steps = Array.isArray(job?.steps) ? job.steps.map(step => {
+    if (!isObject(step)) return null;
+    const { name, conclusion, started_at, completed_at } = step;
+    const facts = { name, conclusion, started_at, completed_at };
+    if (Object.hasOwn(step, "number")) facts.number = step.number;
+    return facts;
+  }) : null;
+  return { id, name, run_id, run_attempt, head_sha, conclusion, started_at, steps };
+}
+
+function collectJobs(groups, page, run) {
+  for (const { job, ...identity } of jobsWithKeys(page.rows, run)) {
+    const id = identity.jobId ?? identity; // An invalid ID never merges unrelated observations.
+    const facts = jobFacts(job), first = groups.get(id);
+    if (!first) groups.set(id, { run: run.id, job: facts, identity });
+    else if (first.run === run.id && isDeepStrictEqual(first.job, facts)) {
+      if (identity.attempt === null) first.identity.attempt = null;
+    } else {
+      first.conflicts ??= [first.job];
+      first.conflicts.push(facts);
+    }
+  }
+}
+
+// No log or success can be attributed safely to contradictory observations.
+// Keep each file's latest failure and each negative Cargo outcome once for the ID.
+function conflictingRuns(jobs, steps, cargo) {
+  const failures = new Map(), counts = new Map();
+  for (const job of jobs) {
+    if (!job.steps) continue;
+    for (const row of partialRuns(job, { key: null, jobKey: null, jobId: job.id, attempt: null }, steps, counts)) {
+      const prior = failures.get(row.test);
+      if (!prior || row.at > prior.at || row.at === prior.at && row.seconds > prior.seconds) failures.set(row.test, row);
+    }
+  }
+  for (const label of counts.keys()) cargo.set(label, (cargo.get(label) ?? 0) + 1);
+  return failures.values();
+}
+
+function workflowJobs(repo, wf, count, gh, warn) {
+  const base = `repos/${repo}/actions`, groups = new Map(), incomplete = new Set();
   const ids = workflowIds(base, wf, count, gh, warn);
-  if (ids === null) return { runs, failed: true };
-  let missing = 0, failed = false;
+  if (ids === null) return null;
+  let failed = false;
   for (const run of ids) {
-    if (!Number.isSafeInteger(run?.id) || run.id <= 0) {
+    if (!positive(run?.id)) {
       warn("Incomplete test record: unreadable Actions run ID. Check the workflow history.");
       continue;
     }
-    const jobs = records(gh, `${base}/runs/${run.id}/jobs?filter=all&per_page=100`, "jobs", 100, warn);
-    if (jobs === null) { failed = true; break; }
-    for (const { job, ...identity } of jobsWithKeys(jobs, run)) {
-      if (!Array.isArray(job?.steps)) { missing++; continue; }
-      if (seen.has(job.id)) continue;
-      if (positive(job.id)) seen.add(job.id);
-      if (!job.steps.every(isObject)) {
-        missing++;
-        for (const result of partialRuns(job, identity, steps, cargo)) runs.push(result);
-        continue;
-      }
-      const { results, gaps } = jobResults(job, steps, tests, gh, repo, cargo);
-      missing += gaps;
-      for (const result of jobRuns(job, identity, steps, results)) runs.push(result);
-    }
+    const page = records(gh, `${base}/runs/${run.id}/jobs?filter=all&per_page=100`, "jobs", 100, warn);
+    if (page === null) { failed = true; break; }
+    if (!completeJobs(page)) incomplete.add(run.id);
+    collectJobs(groups, page, run);
   }
-  reportCargo(cargo, steps, tests, warn, failed);
+  return { groups, incomplete, failed };
+}
+
+function workflowEvidence(repo, wf, count, steps, tests, gh = ghApi, warn = console.error) {
+  const listing = workflowJobs(repo, wf, count, gh, warn);
+  if (!listing) return { runs: [], failed: true };
+  const { groups, incomplete, failed } = listing;
+  const runs = [], cargo = new Map();
+  let missing = 0, conflict = false;
+  for (const { run, job, identity, conflicts } of groups.values()) {
+    if (conflicts) {
+      conflict = true;
+      for (const result of conflictingRuns(conflicts, steps, cargo)) runs.push(result);
+      continue;
+    }
+    if (!job.steps) { missing++; continue; }
+    if (incomplete.has(run)) identity.attempt = null;
+    if (!job.steps.every(isObject)) {
+      missing++;
+      for (const result of partialRuns(job, identity, steps, cargo)) runs.push(result);
+      continue;
+    }
+    const { results, gaps } = jobResults(job, steps, tests, gh, repo, cargo);
+    missing += gaps;
+    for (const result of jobRuns(job, identity, steps, results)) runs.push(result);
+  }
+  if (incomplete.size) warn("Incomplete test record: partial Actions jobs list. Check the full run before matching retries.");
+  if (conflict) warn("Incomplete test record: conflicting Actions job records. Check the failed steps and job identities.");
+  reportCargo(cargo, steps, tests, warn, failed || incomplete.size > 0 || conflict);
   if (missing) warn(`Incomplete test record: ${missing} test step(s) had no readable, consistent job log. Check Actions log access and retention.`);
   return { runs, failed };
 }
