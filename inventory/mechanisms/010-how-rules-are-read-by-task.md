@@ -1,5 +1,6 @@
 - **How rules are read by task** (`scripts/reading.mjs`, `scripts/reading-pathspec.mjs`, `scripts/system-coverage.mjs`,
   the core's trial `core-changes/offline-fix.mjs`, `tests/offline-fix-start-test.mjs` and `tests/offline-fix-test.mjs`,
+  `tests/contribution-reading-test.mjs` for the optional procedure's selection and kit pointers,
   the selector's tests `tests/system-coverage-test.mjs`, `tests/reading-when-test.mjs`, `tests/reading-matcher-test.mjs`, `tests/reading-role-test.mjs`, `tests/reading-assignment-test.mjs`, `tests/reading-check-test.mjs`, `tests/displayed-paths-test.mjs`, `tests/short-diagnostics-test.mjs`, `tests/reading-project-test.mjs` and `tests/reading-hook-test.mjs`, split by the part each tests (#852), their `scripts/reading-scratch.mjs` and `scripts/reading-contrast.mjs`): prints what a role reads at its start and what a task's issue
   and paths call for. With `--changed`, it reports systems against named places and the supplied issue.
   Only here, Codex builders and independent reviewers assigned an offline script fix with existing tests

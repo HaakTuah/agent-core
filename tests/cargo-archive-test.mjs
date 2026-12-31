@@ -152,15 +152,30 @@ console.log("ok   no fallback to the project, relative paths, linked directories
 
 const outside = join(realpathSync.native(tmp), "outside");
 mkdirSync(outside);
-mkdirSync(join(root, "app"));
+const member = join(root, "app/member");
+mkdirSync(member, { recursive: true });
 const file = join(root, "app/Cargo.lock");
-writeFileSync(join(root, "app/Cargo.toml"), manifest);
+writeFileSync(join(root, "app/Cargo.toml"), '[workspace]\nmembers=["member"]\n[workspace.dependencies]\ncinder="=1.0.0"\n');
 writeFileSync(file, lock);
-git(root, "add", "app");
-git(root, "commit", "-qm", "first");
 const pins = () => expected(git(root, "rev-parse", "HEAD"), git(root, "rev-parse", "HEAD:app/Cargo.lock"));
-write(pins(), bytes, outside);
 const { pinnedCargo } = await import("../scripts/cargo-committed.mjs");
+function committedMember(declaration) {
+  writeFileSync(join(member, "Cargo.toml"), manifest + "[dependencies]\ncinder = " + declaration + "\n");
+  git(root, "add", "app");
+  git(root, "commit", "-qm", "member");
+  write(pins(), bytes, outside);
+  return pinnedCargo(root);
+}
+const blank = committedMember('"   "');
+assert.deepEqual(blank.inventory.unread, []);
+assert.equal(blank.inventory.origins.has("unread"), true, "spaces alone leave the dependency unread");
+refused(compare(blank, outside), /Incomplete/u);
+const inherited = committedMember("{ workspace = true }");
+assert.ok(inherited.inventory.origins.has("workspace"));
+assert.equal(inherited.inventory.origins.has("unread"), false, "workspace inheritance stays readable");
+assert.equal(compare(inherited, outside), null);
+console.log("ok   only the blank requirement stops comparison with the same lock row and archive");
+
 const result = () => compare(pinnedCargo(root), outside);
 writeFileSync(file, lock.replace(digest, other));
 git(root, "add", "app");

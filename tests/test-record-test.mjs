@@ -53,9 +53,9 @@ ok(same([...steps], [["The a check", "test/a-test.mjs"], ["The b check, timed", 
 const t = s => new Date(Date.UTC(2026, 10, 16, 12, 0, s)).toISOString();
 const step = (name, from, to, conclusion = "success") => ({ name, started_at: t(from), completed_at: t(to), conclusion });
 const jobs = [
-  { name: "suites (linux)", head_sha: "s1", created_at: "2026-11-10T00:00:00Z", steps: [step("The a check", 0, 4), step("The b check, timed", 4, 14, "failure"), step("Not a test", 14, 15)] },
-  { name: "suites (linux)", head_sha: "s1", created_at: "2026-11-10T01:00:00Z", steps: [step("The a check", 0, 6), step("The b check, timed", 6, 16)] },
-  { name: "suites (windows)", head_sha: "s1", created_at: "2026-11-10T00:00:00Z", steps: [step("The b check, timed", 0, 1, "skipped"), step("The a check", 1, 2, "failure")] },
+  { id: 11, run_id: 7, run_attempt: 1, name: "suites (linux)", head_sha: "s1", created_at: "2026-11-10T00:00:00Z", steps: [step("The a check", 0, 4), step("The b check, timed", 4, 14, "failure"), step("Not a test", 14, 15)] },
+  { id: 12, run_id: 7, run_attempt: 2, name: "suites (linux)", head_sha: "s1", created_at: "2026-11-10T01:00:00Z", steps: [step("The a check", 0, 6), step("The b check, timed", 6, 16)] },
+  { id: 13, run_id: 7, run_attempt: 1, name: "suites (windows)", head_sha: "s1", created_at: "2026-11-10T00:00:00Z", steps: [step("The b check, timed", 0, 1, "skipped"), step("The a check", 1, 2, "failure")] },
   // (a step skipped because an earlier step of its job failed is no case that did not run: #2019, point 3)
   { name: "suites (macos)", head_sha: "s1", created_at: "2026-11-10T00:00:00Z", steps: [step("Not a test", 0, 2, "failure"), step("The b check, timed", 2, 3, "skipped")] },
 ];
