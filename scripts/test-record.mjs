@@ -91,12 +91,14 @@ function stepRuns(test, step, stopped, results) {
 export function fromJobs(jobs, steps, results = new Map()) {
   const out = [];
   for (const job of jobs) {
-    const key = typeof job.head_sha === "string" && typeof job.name === "string" ? `${job.head_sha} ${job.name}` : null;
+    // Keep the exact job name. A revision has no spaces, so the first space separates the pair.
+    const key = typeof job.head_sha === "string" && /^\S+$/u.test(job.head_sha) && typeof job.name === "string" && job.name.trim()
+      ? `${job.head_sha} ${job.name}` : null;
     let stopped = false;
     for (const step of job.steps ?? []) {
       const at = [step.started_at, job.started_at].find(t => timeOf(t) !== null) ?? null;
       for (const { test, seconds, conclusion } of stepRuns(steps.get(step.name), step, stopped, results)) {
-        out.push({ test, key, at, seconds, passed: conclusion === "skipped" ? null : conclusion === "success", cases: CASES[conclusion] });
+        out.push({ test, key, jobKey: key, at, seconds, passed: conclusion === "skipped" ? null : conclusion === "success", cases: CASES[conclusion] });
       }
       if (step.conclusion === "failure") stopped = true;
     }
@@ -242,9 +244,10 @@ export function alone(report, tests) {
 export function record({ tests, runs, alone: caught, named, claims = new Set(), proof, screens, clocks = new Set(), processes = new Set() }) {
   return [...new Set([...tests, ...runs.map(r => r.test)])].sort().map(test => {
     const all = runs.filter(r => r.test === test), mine = all.filter(r => r.passed !== null), fails = mine.filter(r => !r.passed);
-    const passedOn = new Set(mine.filter(r => r.passed && r.key !== null).map(r => `${r.test}\n${r.key}`));
+    // A JUnit report name can equal a job's key without identifying that job.
+    const passedOn = new Set(mine.filter(r => r.passed && r.jobKey).map(r => r.jobKey));
     const cases = Object.fromEntries(["passed", "failed", "notRun"].map(k => [k, all.reduce((n, r) => n + r.cases[k], 0)]));
-    const flaky = fails.filter(r => passedOn.has(`${r.test}\n${r.key}`)), real = fails.filter(r => !passedOn.has(`${r.test}\n${r.key}`));
+    const flaky = fails.filter(r => passedOn.has(r.jobKey)), real = fails.filter(r => !passedOn.has(r.jobKey));
     const only = caught?.get(test) ?? null;
     const review = proof.has(test) ? "kept: the project's proof" : only === null ? "not weighed" : caught.eligibleOnly ? "not weighed (eligible tests only)" : only ? `alone catches ${only}` : "proposed";
     const verdict = [review, claims.has(test) && "opening claim", named.has(test) && "rule reference", real.length && "check failure"].filter(Boolean).join(", ");
@@ -316,7 +319,8 @@ function references(tests) {
   return new Set([...tests].filter(t => rules.includes(t)));
 }
 
-function reportCargo(cargo, steps, tests, warn) {
+function reportCargo(cargo, steps, tests, warn, failed) {
+  if (failed && !cargo.size) return; // An interrupted listing cannot show that Cargo steps are missing.
   if (cargo.size || steps.cargo?.size || [...tests].some(rustPath)) {
     warn("Incomplete test record: Cargo case execution unverified. Match step names to the current workflow and check unit, integration and documentation results separately.");
     if (!cargo.size) warn("Missing Cargo test steps.");
@@ -337,9 +341,11 @@ function partialRuns(job, steps, cargo) {
   return fromJobs([{ ...job, steps: failures }], steps);
 }
 
-// Refuse a malformed page without discarding evidence from independent runs.
-function records(text, field, limit, warn) {
-  let rows;
+// A malformed reply leaves independent runs readable. A failed request stops the audit.
+function records(gh, route, field, limit, warn) {
+  let text, rows;
+  try { text = gh(route); }
+  catch { return null; }
   try { if (typeof text === "string") rows = parseBounded(text)?.[field]; }
   catch (error) { if (!(error instanceof SyntaxError)) throw error; }
   if (Array.isArray(rows)) return rows.slice(0, limit);
@@ -353,20 +359,32 @@ function workflowIds(base, wf, count, gh, warn) {
     return [];
   }
   const limit = Math.min(100, count);
-  return records(gh(`${base}/workflows/${wf}/runs?status=completed&per_page=${limit}`), "workflow_runs", limit, warn);
+  return records(gh, `${base}/workflows/${wf}/runs?status=completed&per_page=${limit}`, "workflow_runs", limit, warn);
 }
 
 // The audit reads each job once, including separate attempts of the same job on one commit.
 export function workflowRuns(repo, wf, count, steps, tests, gh = ghApi, warn = console.error) {
+  return checked(workflowEvidence(repo, wf, count, steps, tests, gh, warn));
+}
+
+function checked({ runs, failed }) {
+  if (failed) refuse("Incomplete test record: cannot list Actions runs or jobs", "check gh access to the workflow and rerun the audit");
+  return runs;
+}
+
+function workflowEvidence(repo, wf, count, steps, tests, gh = ghApi, warn = console.error) {
   const base = `repos/${repo}/actions`, seen = new Set(), runs = [];
   const cargo = new Map();
-  let missing = 0;
-  for (const run of workflowIds(base, wf, count, gh, warn)) {
+  const ids = workflowIds(base, wf, count, gh, warn);
+  if (ids === null) return { runs, failed: true };
+  let missing = 0, failed = false;
+  for (const run of ids) {
     if (!Number.isSafeInteger(run?.id) || run.id <= 0) {
       warn("Incomplete test record: unreadable Actions run ID. Check the workflow history.");
       continue;
     }
-    const jobs = records(gh(`${base}/runs/${run.id}/jobs?filter=all&per_page=100`), "jobs", 100, warn);
+    const jobs = records(gh, `${base}/runs/${run.id}/jobs?filter=all&per_page=100`, "jobs", 100, warn);
+    if (jobs === null) { failed = true; break; }
     for (const job of jobs) {
       if (!Array.isArray(job?.steps)) { missing++; continue; }
       if (seen.has(job.id)) continue;
@@ -381,13 +399,13 @@ export function workflowRuns(repo, wf, count, steps, tests, gh = ghApi, warn = c
       for (const result of fromJobs([job], steps, results)) runs.push(result);
     }
   }
-  reportCargo(cargo, steps, tests, warn);
+  reportCargo(cargo, steps, tests, warn, failed);
   if (missing) warn(`Incomplete test record: ${missing} test step(s) had no readable, consistent job log. Check Actions log access and retention.`);
-  return runs;
+  return { runs, failed };
 }
 
 function runsOf(opts, tests) {
-  const runs = [];
+  let evidence = { runs: [], failed: false };
   if (opts["--repo"]) {
     const wf = opts["--workflow"];
     if (!/^[\w.-]+\/[\w.-]+$/u.test(opts["--repo"]) || !/^[\w.-]+\.ya?ml$/u.test(wf ?? "")) refuse("--repo needs <owner>/<name> and --workflow the file of the workflow that runs the tests", "run it with --repo <owner>/<name> --workflow <file>.yml");
@@ -395,14 +413,14 @@ function runsOf(opts, tests) {
     let steps;
     try { steps = stepsOf(workflow, tests); }
     catch { console.error("Incomplete test record: cannot read the workflow. Check its YAML and the core's parser and packages."); }
-    if (steps) for (const r of workflowRuns(opts["--repo"], wf, Number(opts["--count"] ?? COUNT), steps, tests)) runs.push(r);
+    if (steps) evidence = workflowEvidence(opts["--repo"], wf, Number(opts["--count"] ?? COUNT), steps, tests);
   }
-  if (opts["--junit"]) {
+  if (!evidence.failed && opts["--junit"]) {
     const dir = opts["--junit"], files = fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith(".xml")).sort() : refuse(`there is no folder at ${dir}`, "name the folder that holds the JUnit reports, one a run");
     // (a run's report can pass a mebibyte where it holds many tests)
-    runs.push(...fromJunit(Object.fromEntries(files.map(f => [f, asOwn(() => readOwn(path.join(dir, f), { root: dir, bound: 64 * MIB }))]))));
+    evidence.runs.push(...fromJunit(Object.fromEntries(files.map(f => [f, asOwn(() => readOwn(path.join(dir, f), { root: dir, bound: 64 * MIB }))]))));
   }
-  return runs;
+  return evidence;
 }
 
 function main(argv) {
@@ -420,8 +438,10 @@ function main(argv) {
   const of = kind => new Set(ids.filter(id => id.startsWith(`${kind}: `)).map(id => id.slice(kind.length + 2, id.indexOf(" -> "))));
   const proof = matcher(config.select.proof);
   const caught = mutation ? alone(mutation, new Set(testsListed(config))) : null;
-  const rows = record({ tests: now.tests, runs: runsOf(opts, now.tests), alone: caught, named: references(now.tests), claims: new Set([...now.tests].filter(t => saysWhatItGuards(now.texts[t] ?? ""))), proof: new Set([...now.tests].filter(proof)), screens: of("screen"), clocks: of("timed"), processes: of("process") });
+  const evidence = runsOf(opts, now.tests);
+  const rows = record({ tests: now.tests, runs: evidence.runs, alone: caught, named: references(now.tests), claims: new Set([...now.tests].filter(t => saysWhatItGuards(now.texts[t] ?? ""))), proof: new Set([...now.tests].filter(proof)), screens: of("screen"), clocks: of("timed"), processes: of("process") });
   console.log(table(rows).join("\n"));
+  checked(evidence);
   return 0;
 }
 

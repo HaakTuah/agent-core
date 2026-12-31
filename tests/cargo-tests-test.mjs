@@ -1,7 +1,7 @@
 // #3392: an Actions step, a Cargo build and text from a test cannot certify Rust case results.
 import assert from "node:assert/strict";
 import path from "node:path";
-import { root, scratchRepositories } from "../scripts/scratch-core.mjs";
+import { ghStandIn, root, scratchRepositories } from "../scripts/scratch-core.mjs";
 import { write } from "../scripts/stage-helpers.mjs";
 import { stepsOf, workflowRuns } from "../scripts/test-record.mjs";
 import { mended } from "../scripts/mend.mjs";
@@ -177,6 +177,7 @@ function observations(steps, log) {
 const single = group(1, unit, [summary]);
 const seen = observations([native, next], single);
 assert.match(seen[0][0], /summary seen/u);
+assert.doesNotMatch(seen[0][0], /not run/u);
 const absent = observations([native], "");
 assert.match(absent[0][0], /missing/u);
 const afterHeader = time => group(1, unit, []) + "\n" + time + " " + summary;
@@ -194,9 +195,10 @@ assert.deepEqual(observations([native], limit), seen);
 assert.deepEqual(observations([native], limit + "x"), absent);
 
 // One mixed job keeps the separate file's non-run. A Rust summary in that file's output stays there.
-const mixedSteps = stepsOf(JSON.stringify({ jobs: { check: { steps: [
+const mixedWorkflow = JSON.stringify({ jobs: { check: { steps: [
   { name: "native", run: unit }, { name: "client", run: "node tests/client.mjs" },
-] } } }), tests);
+] } } });
+const mixedSteps = stepsOf(mixedWorkflow, tests);
 const client = { ...next, name: "client", started_at: stamp(3) };
 const log = group(1, unit, []) + "\n" + group(3, "node tests/client.mjs", [summary, NOT_RUN + " tool unavailable"]);
 const evidence = new Map();
@@ -217,7 +219,9 @@ for (const conclusion of ["success", "failure"]) {
     assert.deepEqual(result.runs, []);
   }
 }
-assert.deepEqual(observations([native], group(1, unit, [summary, "echo " + marker])), seen);
+const echoed = observations([native], group(1, unit, [summary, "echo " + marker]));
+assert.doesNotMatch(echoed[0][0], /not run/u);
+assert.deepEqual(echoed, seen);
 assert.deepEqual(observations([native], group(1, unit, [marker]) + "\n" + single), absent);
 assert.deepEqual(observations([native], single + "\n" + stamp(3) + " " + marker), absent);
 assert.deepEqual(observations([native, next], single + "\n" + stamp(2) + " " + marker), absent);
@@ -270,13 +274,33 @@ for (const page of ["{", null, '{"jobs":"../file"}', '{"jobs":null}', [1]]) {
   assert.doesNotMatch(warnings.join("\n"), /private|file|passed/u);
 }
 
-const { fromJobs, record } = await import("../scripts/test-record.mjs");
-for (const name of ["same", unreadable, null]) {
-  const jobs = [client, broken].map(step => ({ name, head_sha: "rev", steps: [step] }));
-  const runs = fromJobs(jobs, mixedSteps);
+const { fromJobs, fromJunit, record } = await import("../scripts/test-record.mjs");
+const same = { head_sha: "rev", name: "unit tests.xml" };
+function pairing(passed, failed) {
+  const runs = [...passed, ...fromJobs([{ ...failed, steps: [broken] }], mixedSteps)];
   const [row] = record({ tests: new Set(), runs, proof: new Set(), named: new Set(), screens: new Set() });
-  assert.deepEqual([row.real, row.flaky], name === "same" ? [0, 1] : [1, 0]);
+  assert.equal(row.runs, 2);
+  return [row.real, row.flaky];
 }
+const pass = identity => fromJobs([{ ...identity, steps: [client] }], mixedSteps);
+assert.deepEqual(pairing(pass(same), { ...same }), [0, 1]);
+for (const missing of [{ head_sha: "rev" }, { name: same.name }]) assert.deepEqual(pairing(pass(missing), missing), [1, 0]);
+for (const bad of [unreadable, null, "", " \t"]) {
+  for (const identity of [{ ...same, name: bad }, { ...same, head_sha: bad }]) {
+    assert.deepEqual(pairing(pass(identity), identity), [1, 0]);
+  }
+}
+for (const other of [{ ...same, name: "unit tests.xml " }, { ...same, head_sha: "other" }, { head_sha: "rev unit", name: "tests.xml" }]) {
+  assert.deepEqual(pairing(pass(same), other), [1, 0]);
+}
+const reportPass = fromJunit({ "rev unit tests.xml": '<testcase file="tests/client.mjs"/>' });
+assert.deepEqual(pairing(reportPass, same), [1, 0]);
+
+const notices = [];
+const failedList = () => { throw new SyntaxError("<private>"); };
+assert.throws(() => workflowRuns("org/sample", "checks.yml", 1, commands, tests, failedList, w => notices.push(w)),
+  error => /Incomplete test record: .*Mend:/u.test(error.message) && !error.message.includes("private"));
+assert.deepEqual(notices, []);
 
 // One bounded page of runs and jobs, including with a bad count.
 for (const [count, expected] of [[-1, 0], [1, 1], [101, 100]]) {
@@ -292,7 +316,7 @@ for (const [count, expected] of [[-1, 0], [1, 1], [101, 100]]) {
   assert.doesNotMatch(warnings.join("\n"), /step failure/u);
 }
 
-const { fresh, run, env } = scratchRepositories("cargo-suite-");
+const { fresh, run, env, tmp } = scratchRepositories("cargo-suite-");
 env.SHAPE_BASE = ""; // This new project has no commits. The caller's base belongs to another repository.
 const dir = fresh("project");
 write(dir, "checks/shape.json", JSON.stringify({ baseline: "baseline.json", code: ["."], suites: { native: 30 } }));
@@ -305,3 +329,21 @@ assert.ok(mended(unavailable.out));
 const ordinary = suite(process.execPath, "-e", "console.log('cargo test')");
 assert.equal(ordinary.status, 0);
 assert.doesNotMatch(ordinary.out, /Cargo/u);
+
+// The second jobs request fails. Report the earlier file and Cargo failures before refusing.
+const stub = ghStandIn(env, tmp, dir);
+Object.assign(env, stub.env);
+write(tmp, path.basename(stub.ghData), JSON.stringify({
+  "/workflows/": { workflow_runs: [{ id: 1 }, { id: 2 }] },
+  "/runs/1/jobs": { jobs: [{ steps: [failure, broken] }] },
+}));
+write(dir, ".github/workflows/checks.yml", mixedWorkflow);
+write(dir, "checks/record.json", JSON.stringify({ baseline: "baseline.json", code: ["tests"], tests: ["tests/"] }));
+write(dir, "tests/client.mjs", "// #3392\n");
+const result = run(dir, path.join(root, "scripts/test-record.mjs"), "checks/record.json", "--repo", "org/sample", "--workflow", "checks.yml");
+assert.equal(result.status, 1);
+assert.equal(result.out.match(/step failure/gu)?.length, 1);
+assert.ok(result.out.includes("| `tests/client.mjs` | 1 | 0 | 1 |"));
+assert.match(result.out, /FAIL: Incomplete test record: .*Mend:/u);
+assert.ok(mended(result.out));
+assert.doesNotMatch(result.out, /HTTP 404|Not Found|unreadable Actions|Missing Cargo/u);
