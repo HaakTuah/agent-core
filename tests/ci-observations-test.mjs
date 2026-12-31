@@ -107,6 +107,33 @@ assert.equal(compare(build, copy, { ...extended, id: 8, run_attempt: 3 }).observ
 const boundary = [{ ...step, started_at: at(10) }];
 assert.equal(compare({ ...original, steps: boundary }, { ...extended, started_at: at(10), steps: boundary }).observedJobSeconds,
   21, "a zero-second step on adjacent job boundaries can run twice");
+// Removing step times cannot prove that overlapping attempts did separate work.
+const omissions = [{}, { completed_at: null }, { started_at: undefined }, { started_at: null, completed_at: undefined }];
+for (const conclusion of ["success", "failure"]) {
+  const sample = (job, fields) => ({ ...job, steps: [{ ...step, conclusion, ...fields }] });
+  for (const left of omissions) for (const right of omissions) {
+    const a = sample(original, left), b = sample(extended, right);
+    assert.deepEqual(uncertainTime(compare(a, b)),
+      [["partial", 31, null, 1], ["partial", 31, null, 1], ["partial", 17, null, 1]]);
+    assert.deepEqual(compare(b, a), compare(a, b));
+    assert.equal(compare(a, { ...b, run_attempt: 1 }).observedJobSeconds, 31);
+  }
+  const start = sample(original, { completed_at: null });
+  const end = sample(extended, { started_at: null, completed_at: at(11) });
+  assert.equal(compare(start, end).observedJobSeconds, 31, "the earlier job cannot contain the end");
+  assert.equal(compare(start, { ...end, started_at: at(1), steps: [{ ...step, conclusion, started_at: null }] })
+    .observedJobSeconds, 30, "the later job cannot contain the start");
+  assert.equal(compare(start, sample(extended, { started_at: at(1), completed_at: null })).observedJobSeconds, 31);
+  assert.equal(compare(sample(original, { started_at: null }), end).observedJobSeconds, 31, "different ends");
+  assert.equal(compare(sample(original, {}), sample(extended, { completed_at: at(9) })).observedJobSeconds, 31,
+    "the same named step with a different complete interval is distinct");
+  const adjacent = sample({ ...extended, started_at: at(10) }, { started_at: null });
+  const untimed = sample(original, { started_at: null, completed_at: null });
+  assert.equal(compare(untimed, adjacent).observedJobSeconds, 21, "a real retry can start on the boundary");
+  assert.equal(compare(untimed, { ...adjacent, started_at: new Date(Date.parse(at(10)) - 1).toISOString() }).observedJobSeconds,
+    null, "a millisecond earlier the same step is possible");
+  assert.equal(compare(start, sample(copy, { completed_at: null })).observedJobSeconds, 20, "confirmed copy");
+}
 const skippedWork = read(page([build, { ...skipped, steps: [step] }]));
 assert.deepEqual([skippedWork.snapshotCoverage, skippedWork.observedRowSeconds, skippedWork.observedJobSeconds],
   ["partial", 10, null], "a skipped job cannot report an execution");

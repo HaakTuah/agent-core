@@ -361,6 +361,25 @@ const extended = { ...copy, created_at: undefined, completed_at: timed(3, 2, 0, 
 const ends = job => project(withFailure(job), { started_at: null });
 const starts = job => project(withFailure(job), { completed_at: null });
 for (const order of [rows => rows, rows => rows.toReversed()]) {
+  const failures = job => [withFailure(job), { ...job, ...starts(job) }, { ...job, ...ends(job) },
+    { ...job, steps: [{ name: "B", conclusion: "failure" }] }];
+  for (const a of failures(original)) for (const b of failures(extended)) {
+    refused(order([a, failed, b, recovered]), "omitting times from a possible repeated failure proves no new fire");
+    refused(order([stepOnly(a), b]), "the first job may also lack its bounds");
+    refused(order([a, stepOnly(b)]), "the second job may also lack its bounds");
+  }
+  const first = { ...original, ...starts(original) }, last = { ...extended, ...ends(extended) };
+  ok(strictRun(order([first, failed, { ...last, run_attempt: 1 }, recovered])).fired[id("B")] === 3,
+    "parallel failures inside successful jobs still count");
+  ok(strictRun(order([first, { ...copy, ...starts(copy) }])).fired[id("B")] === 1, "a confirmed partial carry fires once");
+  ok(strictRun(order([first, { ...recovered, ...ends(recovered) }])).fired[id("B")] === 2,
+    "disjoint job bounds prove distinct partial failures");
+  const other = timed(3, 2, 1, 11);
+  ok(strictRun(order([first, { ...last, started_at: other.started_at }])).fired[id("B")] === 2,
+    "overlapping jobs still prove separate failures if one cannot contain the other start");
+  const partial = { ...extended, steps: [{ ...extended.steps[0], completed_at: null }] };
+  refused(order([original, partial]), "a missing end cannot establish independent work");
+  refused(order([stepOnly(original), partial]), "an omitted enclosing interval supplies no new evidence");
   refused(order([original, failed, extended, recovered]), "a different job end cannot prove a repeated sample ran again");
   refused(order([original, { ...recovered, conclusion: "skipped" }]), "a skipped job cannot have a timed step");
   for (const conclusion of ["failure", "cancelled"]) {

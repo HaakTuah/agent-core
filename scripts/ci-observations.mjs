@@ -63,7 +63,7 @@ function stepTimes({ started_at, completed_at, conclusion }, bounds) {
   return [a, b];
 }
 
-// Digest the list for copy confirmation and timed samples for detecting a
+// Digest the list for copy confirmation and individual results for detecting a
 // possible repeat. Parallel candidates never scan each other's text.
 function stepKey(job, samples) {
   if (!Array.isArray(job.steps)) return null;
@@ -75,8 +75,10 @@ function stepKey(job, samples) {
     if (!times) return null;
     const [a, b] = times;
     key.update(JSON.stringify([step.name.length, step.number, step.conclusion, a, b])).update(step.name, "utf16le");
-    if (job.conclusion === "success" && a !== null && b !== null) samples.push(createHash("sha256")
-      .update(`${step.conclusion}/${a}/${b}/`).update(step.name, "utf16le").digest("hex"));
+    if (step.conclusion !== "skipped") samples.push({
+      key: createHash("sha256").update(step.conclusion + "/").update(step.name, "utf16le").digest("hex"),
+      a, b, ...bounds, success: job.conclusion === "success", unplaced: job.conclusion == null,
+    });
   }
   return key.digest("hex");
 }
@@ -123,18 +125,16 @@ function timedSuccess({ conflicting, facts: [, , conclusion, start, end] }) {
 // A new job ID can carry an old success (#3474). Require an earlier execution on this head
 // and completion before the new ID was created. A matching interval alone proves nothing.
 function markRetries(run) {
-  const earlier = new Map(), finished = new Map();
-  for (const [attempt, records] of ordered(run.attempts)) {
+  const earlier = new Map(), attempts = ordered(run.attempts);
+  markSamples(attempts);
+  for (const [attempt, records] of attempts) {
     const candidates = new Map();
     for (const record of records.values()) {
       if (!timedSuccess(record)) continue;
       record.timedSuccess = true;
       const [, , , start, end, created, head] = record.facts;
       const key = `${start}/${end}`, prior = earlier.get(key);
-      // A different job end cannot prove the very same timed step ran
-      // again before its earlier job finished. Distinct parallel steps can overlap.
-      if (prior?.attempt < attempt || created !== null && created > start
-        || record.samples?.some(key => finished.get(key) > start)) {
+      if (prior?.attempt < attempt || created !== null && created > start || record.steps && record.ambiguous) {
         record.ambiguous = true;
         if (canMatch(prior, record, run)) {
           if (!candidates.has(prior)) candidates.set(prior, []);
@@ -146,18 +146,6 @@ function markRetries(run) {
       }
     }
     for (const [prior, copies] of candidates) matchCopies(prior, copies);
-    rememberSamples(records, finished);
-  }
-}
-
-// Publish only after the whole attempt so parallel jobs cannot affect each other.
-// A copy can supply a previously omitted step, never another original.
-function rememberSamples(records, finished) {
-  for (const record of records.values()) {
-    if (record.timedSuccess && record.steps) {
-      for (const key of record.samples) finished.set(key, Math.max(finished.get(key) ?? -Infinity, record.facts[4]));
-    }
-    delete record.samples;
   }
 }
 
@@ -196,61 +184,117 @@ function matchCopies(prior, copies) {
   }
 }
 
-// All known query times must fit the candidate's possible span, even
-// when one supplies only the start and the other only the end.
-function failureSpan(a, b, bounds, query) {
-  if (query) return [a ?? b ?? Infinity, b ?? a ?? -Infinity];
-  return [a ?? bounds.start, b ?? bounds.end];
+// Completed observations use exact endpoint pairs. Keep the latest enclosing end,
+// because a new job starting on that boundary can independently run a zero-time step.
+function completeSamples() {
+  const finished = new Map();
+  const key = ({ a, b }) => `${a}/${b}`;
+  return {
+    add: s => finished.set(key(s), Math.max(finished.get(key(s)) ?? -Infinity, s.end)),
+    matches: s => finished.get(key(s)) > s.start,
+  };
 }
 
-// For a failure even an untimed result counts. An omitted boundary in a
-// step-only query accepts any value (*), a known one itself or missing (null).
-function* samples(job, query) {
-  const times = t => query ? (t === null ? ["*"] : [t, null]) : [t, "*"];
-  const bounds = { start: timeOf(job.started_at) ?? -Infinity, end: timeOf(job.completed_at) ?? Infinity };
-  for (const step of job.steps) {
-    const a = timeOf(step.started_at), b = timeOf(step.completed_at);
-    if (step.conclusion === "success" && a !== null && b !== null) yield [`success/${a}/${b}/${step.name}`, a, b];
-    if (step.conclusion === "failure") {
-      const [lo, hi] = failureSpan(a, b, bounds, query);
-      for (const x of times(a)) for (const y of times(b)) yield [`failure/${x}/${y}/${step.name}`, lo, hi];
+// Each earlier sample with a known end is indexed by that end. With neither
+// endpoint known index the job start, otherwise the known start. A range maximum
+// answers the remaining inequality without comparing all pairs of parallel jobs.
+function rangeIndex(rows, point, value) {
+  rows.sort((l, r) => point(l) - point(r) || l.end - r.end);
+  const positions = new Map(rows.map((r, i) => [r, i + rows.length]));
+  const tree = new Float64Array(2 * rows.length).fill(-Infinity);
+  function add(row) {
+    for (let i = positions.get(row); i; i >>= 1) tree[i] = Math.max(tree[i], value(row));
+  }
+  function before(test) {
+    let lo = 0, hi = rows.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (test(rows[mid])) lo = mid + 1;
+      else hi = mid;
     }
+    return lo + rows.length;
+  }
+  function best(min, max, start = -Infinity) {
+    // Tied ends sort by job end. Exclude a job finishing exactly as this one starts.
+    let l = before(r => point(r) < min || point(r) === start && r.end === start);
+    let r = before(row => point(row) <= max), result = -Infinity;
+    for (; l < r; l >>= 1, r >>= 1) {
+      if (l & 1) result = Math.max(result, tree[l++]);
+      if (r & 1) result = Math.max(result, tree[--r]);
+    }
+    return result === -Infinity ? undefined : result;
+  }
+  return { add, best };
+}
+
+// Both observations must allow the same ordered pair of endpoints. Shared
+// endpoints must agree. Missing ones can range only inside their own job.
+function partialSamples(group) {
+  const complete = group.filter(s => s.a !== null && s.b !== null);
+  const byStart = Map.groupBy(complete, s => s.a);
+  for (const [a, rows] of byStart) byStart.set(a, rangeIndex(rows, s => s.b, s => s.end));
+  const both = rangeIndex(complete, s => s.b, s => s.a);
+  const ends = rangeIndex(group.filter(s => s.a === null && s.b !== null), s => s.b, s => -s.start);
+  const starts = rangeIndex(group.filter(s => s.a !== null && s.b === null), s => s.a, s => s.end);
+  const neither = rangeIndex(group.filter(s => s.a === null && s.b === null), s => s.start, s => s.end);
+  function add(s) {
+    if (s.b === null) return (s.a === null ? neither : starts).add(s);
+    if (s.a === null) return ends.add(s);
+    both.add(s);
+    byStart.get(s.a).add(s);
+  }
+  function matches({ a, b, start, end }) {
+    const firstStart = a ?? start, lastStart = a ?? b ?? end;
+    const firstEnd = b ?? a ?? start, lastEnd = b ?? end;
+    // For a fixed end, the earlier start must fit. For an omitted end,
+    // its job must reach the earliest possible end and finish after our start.
+    const finish = Math.max(firstEnd, start + 1); // integer milliseconds
+    return (a === null ? both.best(firstEnd, lastEnd, start) >= start : byStart.get(a)?.best(firstEnd, lastEnd) > start)
+      || ends.best(firstEnd, lastEnd, start) >= -lastStart
+      || starts.best(firstStart, lastStart) >= finish || neither.best(-Infinity, lastStart) >= finish;
+  }
+  return { add, matches };
+}
+
+// Index only preceding attempts. Parallel workers on one attempt cannot
+// provide evidence against each other, even if their observations coincide.
+function compareSamples(group, query) {
+  if (group.length < 2 || group[0].attempt === group.at(-1).attempt) return;
+  const prior = group.every(s => s.a !== null && s.b !== null) ? completeSamples() : partialSamples(group);
+  let i = 0;
+  for (const sample of group) {
+    while (group[i].attempt !== sample.attempt) prior.add(group[i++]);
+    if (query(sample) && prior.matches(sample)) sample.record.ambiguous = true;
   }
 }
 
-// Without job metadata a repeated sample cannot be attributed to another execution.
-// Optional numbering, other list members and page order cannot settle that question.
-export function retryIntervals(rows) {
-  const { jobs } = readPages([{ page: { jobs: rows } }], []);
-  const supplied = job => jobs.get(job?.id)?.steps && job.steps;
-  const unplaced = rows.filter(job => job?.conclusion === undefined && supplied(job));
-  if (!unplaced.length) return jobs;
+// Copies may supply previously omitted steps. Only a successful job can be
+// carried. A step-only row has no such evidence, so compare it in both directions.
+function markSamples(attempts) {
   const groups = new Map();
-  for (const query of [true, false]) {
-    for (const job of query ? unplaced : rows.filter(supplied)) {
-      for (const [key, lo, hi] of samples(job, query)) {
-        if (query && !groups.has(key)) groups.set(key, []);
-        groups.get(key)?.push({ lo, hi, query, job });
+  for (const [attempt, records] of attempts) for (const record of records.values()) {
+    if (attempts.length > 1 && !record.conflicting && record.steps) {
+      for (const sample of record.samples) {
+        if (!groups.has(sample.key)) groups.set(sample.key, []);
+        sample.record = record;
+        sample.attempt = attempt;
+        groups.get(sample.key).push(sample);
       }
     }
+    delete record.samples;
   }
-  for (const group of groups.values()) markRepeatedSamples(group, jobs);
-  return jobs;
+  const unplaced = s => s.unplaced;
+  for (const group of groups.values()) {
+    compareSamples(group.filter(s => s.success), () => true);
+    if (group.some(unplaced)) {
+      compareSamples(group, unplaced);
+      compareSamples(group.reverse(), unplaced);
+    }
+  }
 }
 
-// Sweep by lower bound, candidates before queries at a tie. The two latest
-// upper bounds from different attempts suffice to exclude the query's own.
-function markRepeatedSamples(group, jobs) {
-  let best, other;
-  for (const item of group.sort((a, b) => a.lo - b.lo || a.query - b.query)) {
-    const same = best?.job.run_attempt === item.job.run_attempt;
-    if (item.query) {
-      if ((same ? other : best)?.hi >= item.hi) jobs.get(item.job.id).ambiguous = true;
-    } else if (!best || item.hi > best.hi) {
-      if (!same) other = best;
-      best = item;
-    } else if (!same && (!other || item.hi > other.hi)) other = item;
-  }
+export function retryIntervals(rows) {
+  return readPages([{ page: { jobs: rows } }], []).jobs;
 }
 
 function readPages(pages, selection) {
