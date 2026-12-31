@@ -107,7 +107,8 @@ function unresolved(repo, unread, prior) {
 // Keep each outstanding action in the owner's single issue until read back or known
 // not to apply. Unread settings alone never open one. A refused write stands on its own.
 export function settingsTask(repo, states, refused = [], prior = null) {
-  const off = SETTINGS.filter(s => states[s.id]?.given === false), unread = SETTINGS.filter(s => states[s.id]?.given === null && !/^does not apply/.test(states[s.id].said));
+  const off = SETTINGS.filter(s => states[s.id]?.given === false && !states[s.id].optional);
+  const unread = SETTINGS.filter(s => states[s.id]?.given === null && !/^does not apply/.test(states[s.id].said));
   const check = unresolved(repo, unread, prior);
   if (!off.length && !check.length && !refused.length) return null;
   return [

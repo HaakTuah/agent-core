@@ -11,6 +11,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SETTINGS, checklist, forReport, idsAt, readHost, statesOf } from "../scripts/owner-settings.mjs";
 import { CORE, CORE_ID } from "../scripts/core-address.mjs";
+import { settingsOf, settingsTask } from "../scripts/host.mjs";
+import { plan } from "../scripts/look-keep.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
 let failed = 0, count = 0;
@@ -104,6 +106,31 @@ try {
   ok(s["security-review-required"].given === null && /with: private: true/.test(s["security-review-required"].said), "a private repository whose call does not run the check: not asked for", s["security-review-required"].said);
   review(call("    with:\n      private: true\n"));
   ok(statesOf(privately, root)["security-review-required"].given === true, "a private repository whose call is given `private: true`: read from the ruleset");
+  const kit = fs.readFileSync(new URL("../setup/template/workflows/security-review.yml.tmpl", import.meta.url), "utf8")
+    .replaceAll("{{core}}", CORE).replaceAll("{{pin}}", "a".repeat(40));
+  const absent = { body: rules(["core / core", "tests"]) }, denied = { why: "403" };
+  const notice = (h, answer = absent, prior) => settingsTask("o/r", settingsOf({ ...h, rules: answer }, root), [], prior);
+  review(kit + "      advisory: false\n");
+  const open = { state: "open", body: notice(all) };
+  ok(plan(open.body, null) === "open" && open.body?.includes("`security-review`") && notice(privately) === open.body,
+    "a call asking for a pending status flags its absence in either kind of repository");
+  const pending = notice(all, denied, open);
+  ok(!notice(all, denied) && pending?.includes("not read this time") && plan(notice(all, all.rules, open), open) === "close",
+    "an unread requirement keeps a confirmed action for verification, a positive read clears it");
+  review(kit);
+  const optional = settingsOf({ ...all, rules: absent }, root)["security-review-required"];
+  ok(optional.given === false && /optional/.test(optional.said) && !notice(all) && plan(notice(all, absent, open), open) === "close",
+    "the public kit reports an absent optional requirement without opening or keeping a request");
+  ok(notice(all, denied, open) === pending && !notice(privately), "an unread ruleset preserves the earlier action and the private default asks nothing");
+  const missing = notice(all, { body: [] });
+  ok(missing?.includes("A ruleset") && !missing.includes("`security-review`"), "no rules still calls for the ruleset alone");
+  review(kit + "      private: true\n      advisory: true\n");
+  ok(!notice(privately) && !notice(all), "explicit advisory reporting asks for no host gate");
+  const mixed = kit + kit.slice(kit.indexOf("  security-review:")).replace("security-review:", "other:") + "      advisory: false\n";
+  review(mixed);
+  ok(notice(all) === open.body, "an advisory job cannot hide a second call that turns advisory off");
+  review(mixed + "      root: elsewhere\n");
+  ok(!notice(all) && notice(all, absent, open)?.includes("not read this time"), "a call with an unknown root gets no credit from the advisory one");
   review(call("").replace("if: ${{ !cancelled() }}", "if: false"));
   s = statesOf(none, root)["security-review-required"];
   ok(s.given === null && /^not read: /.test(s.said), "a call not read as posting (review-caller-test.mjs tries each): said not read, never asked for", s.said);

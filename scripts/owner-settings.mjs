@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import { repoOf } from "./inbox.mjs";
 import { READ_MOST } from "./own-files.mjs";
 import { coreText } from "./own-read.mjs";
-import { callsPosting } from "./review-caller.mjs";
+import { reviewCalls } from "./review-caller.mjs";
 import { inBare, plainEnv } from "./releases.mjs";
 import { CORE, CORE_ID } from "./core-address.mjs";
 import { CONTEXT } from "./review-status.mjs";
@@ -123,7 +123,7 @@ function onBranch(root, branch) {
   };
 }
 
-// The status `security-review` required, where the project's own workflow at `root` posts it on every pull request.
+// Keep the host's answer separate from the project's choice to turn advisory off.
 function reviewOf(host, rules, root) {
   const repo = host.repo.body;
   if (!repo) return unread(host.repo.why);
@@ -136,11 +136,14 @@ function reviewOf(host, rules, root) {
   if (!read) return unread(`${branch} is not fetched here, and the check runs that branch's copy of the core: fetch it (git fetch origin) and run this again`);
   const text = read(".github/workflows/security-review.yml");
   if (text === null) return apart(`the project has no \`.github/workflows/security-review.yml\` on ${branch} as last fetched, so nothing posts the status, and a status required that never comes would hold every pull request`);
-  const posts = callsPosting(text, repo.private === false, f => read(f) !== null);
+  const { posts, pending } = reviewCalls(text, repo.private === false, f => read(f) !== null);
   if (posts === null) return unread(`the project's \`.github/workflows/security-review.yml\` on ${branch} could not be read as YAML, calls no security review of the core's repository, gives it a \`root\` that does not hold the core there, starts on some pull requests alone, runs its call on a condition other than the kit's, is not in the kit's form (each job a call of the core's two workflows granted what it asks and given only the inputs it defines, needing only those jobs and none itself, no other key, \`concurrency\` among them), or gives \`private\` or \`advisory\` a value read only at its run, so whether its call posts the status on every pull request is not known`);
   if (!posts) return apart("in a private repository the check posts its status only where its call is given `with: private: true` or `advisory: false`, and a status required that never comes would hold every pull request");
   if (!rules) return unread(host.rules?.why ?? host.repo.why);
-  return rules.checks.has(CONTEXT) ? given() : notGiven();
+  if (rules.checks.has(CONTEXT)) return given();
+  if (pending === null) return unread("an advisory call can post, but another review call could not be verified");
+  if (pending) return notGiven("advisory is off. Check whether the project wants GitHub to enforce this status");
+  return { ...notGiven("optional for advisory reporting. Keep the project's independent reviews"), optional: true };
 }
 
 // The secret PERSONAL_TERMS, by its name alone: from the list of the repository's secrets, and where the list runs past
