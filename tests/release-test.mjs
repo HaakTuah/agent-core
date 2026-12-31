@@ -18,7 +18,7 @@ import { cutWay, shipped, stays } from "../scripts/release-way.mjs";
 import { kept as keptInCore } from "../scripts/copy-tree.mjs";
 import { matters } from "../scripts/releases.mjs";
 import { ownMendOf } from "../scripts/own-mend.mjs";
-import { TRIAL } from "../scripts/release-trial.mjs";
+import { RECORD_HOLD, TRIAL } from "../scripts/release-trial.mjs";
 import { CASES, RECORD, TOOL } from "../scripts/staged.mjs";
 import { STEPS } from "../scripts/steps.mjs";
 import { NOTICE } from "../scripts/sync-notes.mjs";
@@ -134,11 +134,17 @@ record(c4);
 dir = fetched();
 ok(tried(dir) === c4 && next(dir).sha === git(core, "rev-parse", "main"), "or where it names the newest release's own commit");
 const tags = git(core, "tag"), stale = repeat(c4);
-ok(stale.status === 0 && stale.stdout.includes(`release-5 already tags ${c4.slice(0, 7)}`) && /Mend: When the next trial is due, try the release on a newer commit of main and record that trial/.test(stale.stdout)
-  && git(core, "tag") === tags, "a record still naming the newest release explains how to get a new tag without failing a duplicate cut", stale.stderr || stale.stdout);
+const localRetry = "Mend: When the next trial is due and authorised, try the release on a newer commit of main using core fixtures and record that trial locally only. " + RECORD_HOLD;
+ok(stale.status === 0 && stale.stderr === "" && stale.stdout === `No new tag. release-5 already tags ${c4.slice(0, 7)}, the commit main's trial record still names. ${localRetry}\n`
+  && git(core, "tag") === tags, "a record still naming the newest release gives only local preparation for the next trial without failing a duplicate cut", stale.stderr || stale.stdout);
 const preview = repeat(c4, true);
-ok(preview.status === 0 && /nothing to release/.test(preview.stdout) && !/Mend:/.test(preview.stdout),
+ok(preview.status === 0 && !preview.stderr && /nothing to release/.test(preview.stdout) && !/Mend:/.test(preview.stdout) && preview.stdout === superseded.stdout,
   "previewing the same commit gives no cut instructions", preview.stderr || preview.stdout);
+for (const [sha, why] of [[side, "is no commit of main's"], [c2, "does not follow release-5, the newest release"]]) {
+  const result = repeat(sha);
+  ok(result.status === 1 && result.stdout === "" && result.stderr === `FAIL: ${sha.slice(0, 7)} ${why}. ${localRetry}\n` && git(core, "tag") === tags,
+    `the cut fails before tagging when the candidate ${why} and permits only local recovery`, result.stderr || result.stdout);
+}
 // (what the release says of the commit tried: the trial's record and the staged cases' newest verdicts, read on main's
 // newest commit, a verdict on a commit after the one tried, a fix it lacks, never standing for it)
 // (a run the commit tried holds itself stands whatever commit it names, one of a branch merged whole into one commit too)
@@ -281,6 +287,16 @@ ok(JSON.stringify(release.on.push) === JSON.stringify({ branches: ["main"], path
     return { status: r.status, said: fs.readFileSync(out, "utf8"), log: r.stdout, err: r.stderr };
   };
   const pushed = step("push"), byHand = step("workflow_dispatch"), noRecord = step("push", { record: "" });
+  // The workflow exits before release.mjs can explain the holds. No record data belongs in this error.
+  const refusal = "::error::the trial's record on main's newest commit (reports/release-trial.json) names no commit that was tried, or could not be read. "
+    + "Mend: Recheck the file and its commit field. " + RECORD_HOLD
+    + " If a fresh record is needed and authorised, follow core-changes/releases.md to prepare it locally on core fixtures only.\n";
+  for (const event of ["push", "workflow_dispatch"]) {
+    const missing = event === "push" ? noRecord : step(event, { record: "" });
+    const invalid = step(event, { record: named + "invalid" });
+    ok([missing, invalid].every(r => r.status === 1 && r.said === "" && r.err === "" && r.log === refusal),
+      `on ${event} a missing or invalid commit fails without outputs and gives only local recovery with both holds`, JSON.stringify({ missing, invalid }));
+  }
   const eight = "refs/tags/release-8", several = "refs/tags/release-9\nrefs/tags/release-10\nrefs/tags/release-x\nrefs/tags/release-08x";
   const held = step("schedule", { refs: eight }), cutAlready = step("schedule", { refs: eight, status: "identical" });
   const cutAfter = step("schedule", { refs: eight, status: "behind" }), diverged = step("schedule", { refs: eight, status: "diverged" });
@@ -355,6 +371,10 @@ ok(JSON.stringify(release.on.push) === JSON.stringify({ branches: ["main"], path
     && [notMain, notCommit, before].every(r => !r.sha && /no commit of main's at or after/.test(r.failed ?? "")),
     "the cut tags the commit tried, or main's newest that ships the same once its checks passed; it fails, with its mend, where what ships changed, the checks there hold it, or main's newest is no later commit of main's",
     JSON.stringify({ same, onHead, headHeld, renewed, notMain, notCommit, before, unreadRuns }));
+  ok(renewed.failed?.includes("the orchestrator gives a lane by itself")
+    && renewed.failed.endsWith("If authorised, prepare the record locally on core fixtures only. " + RECORD_HOLD)
+    && !renewed.failed.includes("the merge of its record"),
+    "a changed payload still needs a separate renewal on main without authority to submit the record", renewed.failed);
   // (a failure where checks hold the cut carries its mend as the check's own, last, and true of each reason above it: a
   // check that failed, a list not read, one still going, none passed yet, and the tests not run in full, whose own
   // reason says the way, #2416, point 5)
@@ -368,6 +388,9 @@ ok(JSON.stringify(release.on.push) === JSON.stringify({ branches: ["main"], path
     && ownMendOf(why(neutral, noFull, tried0)) === mend,
     "before any check or after only skipped or neutral checks, the cut waits and explains when to rerun checks or renew the trial and who can retry the cut (#2416)", JSON.stringify(noPass));
   const holds = [headHeld.failed, unreadRuns.failed, at(tried0, kept, going).failed, noPass[0].failed, why(failedRuns, noFull, tried0), why(passed, noFull, ships), why(passed, path.join(tmp, "no-such-full.json"), tried0)];
+  ok(holds[5]?.split("\n")[1]?.endsWith("try the release on a newer commit of main whose tests in full have passed. If authorised, prepare the record locally on core fixtures only. " + RECORD_HOLD)
+    && !holds[5].includes("record's merge"),
+    "if main moved on without a full run, only local preparation is allowed on a newer fully tested commit", holds[5]);
   ok(holds.every(f => f?.endsWith(`\nMend: ${mend}`) && ownMendOf(f) === mend && f.split("\n").length === 3)
     && /\n  tests: failure\n/.test(holds[0]) && /\n  the list of the checks on it could not be read\n/.test(holds[1]) && /\n  tests: in_progress\n/.test(holds[2]) && /\n  no check has passed on it yet\n/.test(holds[3])
     && /\n  tests: failure; the tests have not run in full on it yet[^\n]*start the tests workflow on main by hand[^\n]*\n/.test(holds[4]) && /\n  the tests have not run in full on it[^\n]*try the release on a newer commit of main[^\n]*\n/.test(holds[5]) && /\n  the tests' runs on it could not be read\n/.test(holds[6])
@@ -392,7 +415,10 @@ ok(JSON.stringify(release.on.push) === JSON.stringify({ branches: ["main"], path
   ok(covered === null, "a release standing on a later commit that ships the same as the commit tried leaves nothing to release", JSON.stringify(covered));
 }
 
-// #3193. No input to a cut can stand for the owner's architectural judgment.
+// #3193. Prospective delegation leaves the current publication hold intact.
+const explainsHold = text => /Release 12.*do not submit or merge the trial record or publish/.test(text)
+  && /independent verification and activation.*independent acceptance.*separate concurrence.*all ordinary gates/.test(text)
+  && !text.includes("explicit final acceptance");
 const stopped = decide("release-12", "the switch stands", null);
 const reserved = decide("release-12", null, null);
 ok(!stopped.cut && stopped.said?.includes("switch stands") && !stopped.failed
@@ -426,7 +452,7 @@ ok(!stopped.cut && stopped.said?.includes("switch stands") && !stopped.failed
   ok(ordinary.status === 0 && ordinary.stdout.includes(older("release-7", sha)), "an ordinary preview still explains how older copies take the release");
   git(core, "tag", "release-11", c4);
   const planned = repeat(sha, true);
-  ok(planned.status === 0 && /explicit final acceptance/.test(planned.stdout) && !/cuts it by itself/.test(planned.stdout),
+  ok(planned.status === 0 && explainsHold(planned.stdout) && !/cuts it by itself/.test(planned.stdout),
     "the preview explains why a qualifying record cannot publish release 12", planned.stderr || planned.stdout);
   for (const event of ["push", "workflow_dispatch", "schedule"]) {
     if (event === "schedule") {
@@ -437,7 +463,7 @@ ok(!stopped.cut && stopped.said?.includes("switch stands") && !stopped.failed
       // A mistaken tag off main takes a number, leaving release-11 the last real release.
       if (name === "release-13") git(core, "tag", "release-12", side);
       const tags = git(core, "tag"), result = repeat(sha, false, { runs, full: tests, gh, event });
-      ok(result.status === 1 && result.stderr.includes(`${name} is not cut:`) && /explicit final acceptance/.test(result.stderr)
+      ok(result.status === 1 && result.stderr.includes(`${name} is not cut:`) && explainsHold(result.stderr)
         && git(core, "tag") === tags, `${event} cannot publish the next batch as ${name} after a passing trial`, result.stderr || result.stdout);
       if (name === "release-13") git(core, "tag", "-d", "release-12");
     }

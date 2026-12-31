@@ -9,3 +9,4 @@ The index, and how an item is written: `archive/instructions.md`.
        Keep protections, all eight criteria and final acceptance before release. Behind
        `core-changes/offline-fix.md` and its entry in `AGENTS.md`.
        Changes: 234, #692.5, #692.8, #692.9, #2474.4.
+       Changed by: #3193.

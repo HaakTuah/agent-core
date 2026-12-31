@@ -2,8 +2,9 @@
 // a release waits on the tests' runs there that ran once an hour or were started by hand, which hold the Windows
 // suites: none unfinished, the newest passed. Read by release.mjs, which a release's cut waits on, by trial-brief.mjs,
 // before a trial starts, and by release-due.mjs, for a fault of the commit tried (#2445), which cannot import
-// release.mjs. Node's own modules alone, through tests-parts.mjs.
+// release.mjs. Node's own modules only.
 import { FULL, NARROWED } from "./tests-parts.mjs";
+import { RECORD_HOLD } from "./trial-path.mjs";
 
 export const TESTS = ".github/workflows/tests.yml";
 // The newest of runs, by when each last started (a re-run moves it), the higher id of two that started together, as
@@ -24,7 +25,7 @@ export const inFull = list => (Array.isArray(list?.workflow_runs) ? list.workflo
 export function fullRun(list, behind = false) {
   const runs = inFull(list);
   if (!runs.length) return behind
-    ? "the tests have not run in full on it, the Windows suites with them, and main has moved on from it, so no run can be started there any more: try the release on a newer commit of main whose tests in full have passed, record that trial, whose record's merge starts the release again"
+    ? "the tests have not run in full on it, the Windows suites with them, and main has moved on from it, so no run can be started there any more: try the release on a newer commit of main whose tests in full have passed. If authorised, prepare the record locally on core fixtures only. " + RECORD_HOLD
     : "the tests have not run in full on it yet, the Windows suites with them: start the tests workflow on main by hand (its page under Actions), naming no part, or wait for its hourly run; once it has passed, the release workflow tries the cut again by itself in its daily run, or at once where the owner starts it (its page under Actions)";
   const going = runs.find(r => r?.status !== "completed");
   if (going) return `the tests in full (their ${going?.event === "schedule" ? "hourly" : "hand-started"} run): ${going?.status ?? "unreadable"}`;

@@ -33,9 +33,13 @@ ok(cli.stderr?.trimEnd().endsWith("Mend: run `node scripts/trial-brief.mjs <the 
 ok(cli.stdout === "", "the refused command prints no brief to stdout", cli.stdout);
 
 const text = brief(SHA, { run: 312, attempt: 2 });
-ok(/Release 12.*explicit final acceptance/.test(text), "the trial brief keeps the record on hold for the owner's decision");
 const mark = `git push origin ${SHA}:refs/heads/release-trial`;
 const record = `release.mjs --trial ${SHA} --adoption`;
+const beforeMark = text.slice(0, text.indexOf(mark));
+ok(/Release 12.*do not submit or merge the trial record or publish/.test(beforeMark)
+  && beforeMark.includes("Never mark a trial to test") && !text.includes("explicit final acceptance")
+  && /Only after activation.*submit reports\/release-trial\.json alone/.test(text),
+  "the builder learns both holds before the marker and cannot treat a trial as authority to submit", text);
 ok(text.includes("agents-stop") && text.includes(mark) && text.includes("Never force")
   && text.includes("run 312, attempt 2") && text.includes(`adoption.mjs --at ${SHA}`) && text.includes(record)
   && !/--draft|--sync|--repo|--other|--run|workflow run|trial-commit|core-trial|--force/u.test(text),
