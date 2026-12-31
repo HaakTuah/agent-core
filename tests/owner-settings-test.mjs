@@ -5,11 +5,14 @@
 // prints one line where no setting is new, and fails only a wrong call, saying its mend. Git and Node's own modules.
 //
 //   node tests/owner-settings-test.mjs
-import { execFileSync, spawnSync } from "node:child_process";
+import child, { execFileSync, spawnSync } from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+import { mock } from "node:test";
+import { processFailure } from "./scratch-core-test.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { SETTINGS, checklist, forReport, idsAt, readHost, statesOf } from "../scripts/owner-settings.mjs";
+import { SETTINGS, checklist, forReport, ghAsk, idsAt, readHost, statesOf } from "../scripts/owner-settings.mjs";
 import { CORE, CORE_ID } from "../scripts/core-address.mjs";
 import { settingsOf, settingsTask } from "../scripts/host.mjs";
 import { plan } from "../scripts/look-keep.mjs";
@@ -121,6 +124,32 @@ try {
   const optional = settingsOf({ ...all, rules: absent }, root)["security-review-required"];
   ok(optional.given === false && /optional/.test(optional.said) && !notice(all) && plan(notice(all, absent, open), open) === "close",
     "the public kit reports an absent optional requirement without opening or keeping a request");
+  // Even valid advisory text cannot retire an action if Git did not finish giving it.
+  const error = { code: "ENOBUFS" };
+  for (const [step, fault] of [
+    ["check-ref-format", { error }], ["show-ref", { status: 1 }], ["cat-file -e", { error }],
+    ["ls-tree", { error, stdout: "" }], ["ls-tree", { signal: "SIGTERM" }],
+    ["ls-tree", { stderr: "incomplete" }], ["ls-tree", { stdout: "120000 " }],
+    ["cat-file blob", { error }], ["cat-file blob", { stdout: null }], ["cat-file blob", { stdout: kit.trimEnd() }],
+  ]) {
+    let reached = false;
+    const run = child.spawnSync;
+    const stub = mock.method(child, "spawnSync", (cmd, args, opts) => {
+      const r = run(cmd, args, opts);
+      const command = args[1] === "cat-file" ? args.slice(1, 3).join(" ") : args[1];
+      if (cmd !== "git" || args[0] !== "--no-replace-objects" || command !== step || reached) return r;
+      reached = !processFailure(r, 0, () => "");
+      return { ...r, ...fault };
+    });
+    syncBuiltinESMExports();
+    let states;
+    try { states = settingsOf({ ...all, rules: absent }, root); }
+    finally { stub.mock.restore(); syncBuiltinESMExports(); }
+    const status = states["security-review-required"], body = settingsTask("o/r", states, [], open);
+    ok(reached && status.given === null && /^not read:/.test(status.said) && !settingsTask("o/r", states) &&
+      body?.includes("not read this time") && plan(body, open) === "update",
+      `an unreliable git ${step} (${Object.keys(fault)}) keeps only the prior request for verification`, status.said);
+  }
   ok(statesOf({ ...all, rules: denied }, root)["security-review-required"].given === null &&
     plan(notice(all, denied, open), open) === "close" && !notice(privately),
     "the advisory kit retires the request even with unread rules, and the private default asks nothing");
@@ -139,11 +168,13 @@ try {
   ok(notice(all, absent, open) === pending && !notice(all, all.rules, open),
     "an unknown caller keeps the request only until the host confirms the requirement");
   gone();
+  ok(plan(notice(all, absent, open), open) === "close", "a successful empty listing retires the same request");
   if (process.platform !== "win32") { // (a link needs a right of its own on Windows)
     fs.writeFileSync(path.join(at, "elsewhere.yml"), call(""));
     fs.symlinkSync(path.join(at, "elsewhere.yml"), path.join(root, ".github", "workflows", "security-review.yml"));
     land();
     ok(statesOf(all, root)["security-review-required"].given === null, "a workflow that is a link is not followed: read as not there");
+    ok(plan(notice(all, absent, open), open) === "close", "a verified link also retires the request");
     gone();
   }
   const refused = { why: "GitHub answered 403, which it gives an account that may not read it" };
@@ -153,6 +184,38 @@ try {
   ok(IDS.every(id => s[id].given === null), "no answer for the repository: nothing read as given or not");
 
   // the questions asked of GitHub, and the checklist
+  const answer = (route, result) => {
+    const stub = mock.method(child, "spawnSync", (cmd, args) => {
+      if (cmd !== "gh" || args[0] !== "api" || args.length !== 2) throw Error("unexpected command");
+      return result;
+    });
+    syncBuiltinESMExports();
+    try { return ghAsk(`repos/o/r/actions/${route}`); }
+    finally { stub.mock.restore(); syncBuiltinESMExports(); }
+  };
+  const pins = actions => settingsOf({ repo: {}, actions }, root);
+  const prior = { state: "open", body: settingsTask("o/r", pins(none.actions)) };
+  const success = { status: 0, signal: null, stdout: JSON.stringify(all.actions.body), stderr: "" };
+  const fixed = pins(answer("permissions", success));
+  ok(fixed["sha-pinning"].given === true && plan(settingsTask("o/r", fixed, [], prior), prior) === "close",
+    "a complete gh read confirms pinning and closes its request");
+  for (const fault of [{ error }, { signal: "SIGTERM" }, { stdout: null }]) {
+    const reply = answer("permissions", { ...success, ...fault }), states = pins(reply);
+    const body = settingsTask("o/r", states, [], prior);
+    ok(reply.why === "gh gave no answer here" && states["sha-pinning"].given === null && !settingsTask("o/r", states) &&
+      body?.includes("not read this time") && plan(body, prior) === "update",
+      `an incomplete gh read (${Object.keys(fault)}) keeps only the prior pinning request`);
+  }
+  const missingSecret = { status: 1, signal: null, stdout: "", stderr: "gh: not found (HTTP 404)" };
+  ok(answer("permissions", { ...missingSecret, stderr: "gh: denied (HTTP 403)" }).why === refused.why,
+    "a completed gh refusal reports the status without copying stderr");
+  const terms = result => statesOf({ repo: {}, secrets: many.secrets, terms: answer("secrets/PERSONAL_TERMS", result) }, root)["personal-terms"];
+  ok(terms(missingSecret).given === false, "a completed gh 404 after a readable page confirms absence");
+  for (const fault of [{ error }, { signal: "SIGTERM" }, { status: null }]) {
+    const state = terms({ ...missingSecret, ...fault });
+    ok(state.given === null && state.said === "not read: gh gave no answer here",
+      `an incomplete gh read (${Object.keys(fault)}) cannot confirm a 404 from stderr`);
+  }
   const asked = [];
   readHost("someone/a game", route => { asked.push(route); return route === "repos/someone/a game" ? all.repo : { body: [] }; });
   ok(asked.join(" | ") === "repos/someone/a game | repos/someone/a game/rules/branches/main | repos/someone/a game/actions/secrets?per_page=100 | repos/someone/a game/actions/permissions", "it asks GitHub four reads, the branch's rules by the default branch GitHub names", asked.join(" | "));

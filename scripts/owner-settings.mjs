@@ -26,7 +26,7 @@ import { CORE, CORE_ID } from "./core-address.mjs";
 import { CONTEXT } from "./review-status.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
-import { guardProcess } from "./revision.mjs";
+import { guardProcess, OID } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
@@ -44,9 +44,15 @@ export const shown = name => typeof name === "string" && name ? `\`${name.replac
 // signed in here may not read: each is no answer, said as such.)
 export function ghAsk(route) {
   const r = spawnSync("gh", ["api", route], { encoding: "utf8", maxBuffer: ANSWER_MOST, timeout: 30000, env: plainEnv() });
-  if (r.status === 0) { try { return { body: JSON.parse(r.stdout) }; } catch { return { why: "GitHub's answer was no JSON" }; } }
+  // Neither JSON nor an HTTP code on stderr is conclusive if collection failed.
+  const noAnswer = { why: "gh gave no answer here" };
+  if (r.error || r.signal || !Number.isInteger(r.status)) return noAnswer;
+  if (r.status === 0) {
+    if (typeof r.stdout !== "string") return noAnswer;
+    try { return { body: JSON.parse(r.stdout) }; } catch { return { why: "GitHub's answer was no JSON" }; }
+  }
   const code = /\bHTTP (\d{3})\b/.exec(`${r.stderr}`)?.[1];
-  return { why: code ? `GitHub answered ${code}${code === "403" || code === "404" ? ", which it gives an account that may not read it" : ""}` : "gh gave no answer here" };
+  return code ? { why: `GitHub answered ${code}${code === "403" || code === "404" ? ", which it gives an account that may not read it" : ""}` } : noAnswer;
 }
 
 // Each state: { given: true | false | null, said }; null where it could not be read or does not apply.
@@ -111,18 +117,29 @@ function rulesetOf(host, rules) {
 // at that path, undefined for a failed or over-limit read, otherwise the text.
 function onBranch(root, branch) {
   const ref = `refs/remotes/origin/${branch}`, env = { ...plainEnv(), GIT_LITERAL_PATHSPECS: "1" };
-  const git = (...a) => gitSync(["--no-replace-objects", ...a], { cwd: root, encoding: "utf8", maxBuffer: READ_MOST + 1024, env });
-  if (typeof branch !== "string" || /[\u0000-\u001f\u007f]/.test(branch) || !fs.existsSync(path.join(root, ".git")) || git("check-ref-format", ref).status !== 0) return null;
-  const sha = git("show-ref", "--verify", "-s", ref).stdout?.trim();
-  if (!/^[0-9a-f]{40,64}$/.test(sha ?? "") || git("cat-file", "-e", `${sha}^{commit}`).status !== 0) return null;
-  return f => {
-    const r = git("ls-tree", "-z", "-l", "--full-tree", sha, "--", f), m = /^(?:100644|100755) blob ([0-9a-f]+) +(\d+)\t([^\0]*)\0$/.exec(r.stdout ?? "");
-    if (r.status !== 0) return undefined;
-    if (r.stdout === "" || /^(?:120000|040000|160000) /.test(r.stdout)) return null;
-    if (!m || m[3] !== f || Number(m[2]) > READ_MOST) return undefined;
-    const b = git("cat-file", "blob", m[1]);
-    return b.status === 0 ? b.stdout : undefined;
+  // Collection can fail even when Git exits zero. Only a complete listing can establish absence.
+  const git = (...args) => {
+    const r = gitSync(["--no-replace-objects", ...args], { cwd: root, encoding: "utf8", maxBuffer: READ_MOST + 1024, env });
+    return r.status === 0 && !r.error && !r.signal && r.stderr === "" && typeof r.stdout === "string" ? r.stdout : undefined;
   };
+  if (typeof branch !== "string" || /[\u0000-\u001f\u007f]/.test(branch) || !fs.existsSync(path.join(root, ".git")) || git("check-ref-format", ref) !== "") return null;
+  const sha = /^([0-9a-f]+)\r?\n$/u.exec(git("show-ref", "--verify", "-s", ref) ?? "")?.[1];
+  if (!OID.test(sha ?? "") || git("cat-file", "-e", `${sha}^{commit}`) !== "") return null;
+  return file => fileAt(git, sha, file);
+}
+
+function fileAt(git, sha, file) {
+  const entry = git("ls-tree", "-z", "-l", "--full-tree", sha, "--", file);
+  if (entry === "") return null;
+  const match = /^((?:100644|100755|120000) blob|040000 tree|160000 commit) ([0-9a-f]+) +(\d+|-)\t([^\0]+)\0$/u.exec(entry ?? "");
+  if (!match || match[4] !== file || !OID.test(match[2])) return undefined;
+  const [, kind, id, size] = match;
+  if (!kind.endsWith(" blob")) return size === "-" ? null : undefined;
+  if (size === "-") return undefined;
+  if (kind === "120000 blob") return null;
+  if (Number(size) > READ_MOST) return undefined;
+  const text = git("cat-file", "blob", id);
+  return text !== undefined && Buffer.byteLength(text) === Number(size) ? text : undefined;
 }
 
 // For a verified posting caller, distinguish an unread host requirement from an absent one.
