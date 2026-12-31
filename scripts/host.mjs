@@ -96,7 +96,7 @@ const details = (repo, s) => `. Protects: ${s.protects}. Set at: https://github.
 const action = (repo, s, state) => `- ${s.setting}: ${state}${details(repo, s)}`;
 function unresolved(repo, unread, prior) {
   if (prior?.state !== "open" || typeof prior.body !== "string" || prior.body.length > 65536) return [];
-  const rows = prior.body.split(/\r?\n/u).filter(row => row.startsWith("- "));
+  const rows = prior.body.split(/\r?\n/u);
   return unread.filter(s => {
     const off = action(repo, s, "not given"), check = action(repo, s, pending);
     return rows.some(row => row === off || row === check ||
@@ -107,9 +107,10 @@ function unresolved(repo, unread, prior) {
 // Keep each outstanding action in the owner's single issue until read back or known
 // not to apply. Unread settings alone never open one. A refused write stands on its own.
 export function settingsTask(repo, states, refused = [], prior = null) {
-  const off = SETTINGS.filter(s => states[s.id]?.given === false && !states[s.id].optional);
+  const actionable = s => !states[s.id].noAction;
+  const off = SETTINGS.filter(s => states[s.id]?.given === false && actionable(s));
   const unread = SETTINGS.filter(s => states[s.id]?.given === null && !/^does not apply/.test(states[s.id].said));
-  const check = unresolved(repo, unread, prior);
+  const check = unresolved(repo, unread.filter(actionable), prior);
   if (!off.length && !check.length && !refused.length) return null;
   return [
     `What only the owner can give here, as the daily look read it with its job's token (\`core/scripts/host.mjs\`; the core's README, "Setting up (the owner's part)"). Each is the owner's, taken in one sitting: a session the owner starts in person runs \`node core/scripts/owner-settings.mjs\`, applies each setting the owner approves and reads it back. Nothing waits on them (the core's core-changes/projects.md, "Nothing locks a project"), and no agent is asked to give them.`,

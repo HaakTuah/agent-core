@@ -121,7 +121,9 @@ try {
   const optional = settingsOf({ ...all, rules: absent }, root)["security-review-required"];
   ok(optional.given === false && /optional/.test(optional.said) && !notice(all) && plan(notice(all, absent, open), open) === "close",
     "the public kit reports an absent optional requirement without opening or keeping a request");
-  ok(notice(all, denied, open) === pending && !notice(privately), "an unread ruleset preserves the earlier action and the private default asks nothing");
+  ok(statesOf({ ...all, rules: denied }, root)["security-review-required"].given === null &&
+    plan(notice(all, denied, open), open) === "close" && !notice(privately),
+    "the advisory kit retires the request even with unread rules, and the private default asks nothing");
   const missing = notice(all, { body: [] });
   ok(missing?.includes("A ruleset") && !missing.includes("`security-review`"), "no rules still calls for the ruleset alone");
   review(kit + "      private: true\n      advisory: true\n");
@@ -134,6 +136,8 @@ try {
   review(call("").replace("if: ${{ !cancelled() }}", "if: false"));
   s = statesOf(none, root)["security-review-required"];
   ok(s.given === null && /^not read: /.test(s.said), "a call not read as posting (review-caller-test.mjs tries each): said not read, never asked for", s.said);
+  ok(notice(all, absent, open) === pending && !notice(all, all.rules, open),
+    "an unknown caller keeps the request only until the host confirms the requirement");
   gone();
   if (process.platform !== "win32") { // (a link needs a right of its own on Windows)
     fs.writeFileSync(path.join(at, "elsewhere.yml"), call(""));
