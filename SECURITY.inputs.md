@@ -763,7 +763,13 @@
      single-file step, count a non-run only from a line opening `not run:` after the matching command header
      within that step's time, excluding ambiguous groups and unresolved boundaries. No log text is printed.
      Without a consistent log, omit that step and report the gap. Jobs with no step numbers retain
-     their step conclusions. Both readers share one download per job.
+     their step conclusions. One download per job. For literal Cargo test steps report only
+     fixed scope and conclusion labels and untrusted log hints, never credit to a case.
+     Hints use the same non-run marker and step boundaries as single-file logs and standard
+     libtest summaries up to 256 characters with 1–9 digits per number. A malformed step list
+     preserves known negative Cargo conclusions without reading the log. Reject malformed pages
+     separately. Only positive safe run and job IDs can select jobs or logs.
+     Hostile tests: `tests/cargo-tests-test.mjs`.
      limits: one page each of 100 runs and 100 jobs per run, 256 MiB per gh answer, 16 MiB per log parsed,
      4,096 characters per summary, 10,000 files per group and 99,999.9 seconds per file. The audit runs on
      demand with no deadline on the host. hostile tests:
