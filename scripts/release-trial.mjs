@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { aCommit, liesOutside, parseBounded } from "./guards.mjs";
-import { TRIAL } from "./trial-path.mjs";
+import { RECORD_HOLD, TRIAL } from "./trial-path.mjs";
 import { AGAIN, PARTS, fixtures } from "./trial-fixtures.mjs";
 import { LIMIT } from "./adoption.mjs";
 import { timeOf } from "./moment.mjs";
@@ -27,11 +27,10 @@ const CHECKS_MAX = 10000, LEGS_MAX = 256;
 const RUN_FROM = "(run from)";
 
 // The record of the trial: counts alone, never a project's name, its jobs or its code.
-export { TRIAL };
+export { RECORD_HOLD, TRIAL };
 // The branch of the core's repository a trial pushes at its start to the commit it tries, read by release-due.mjs's
 // trialRuns (#2445): moved only forward, by a later trial.
 export const TRIAL_BRANCH = "release-trial";
-export const RECORD_HOLD = "From Release 12, do not submit or merge the trial record or publish. The #3193 transition needs independent verification and activation. Require independent acceptance, separate concurrence and all ordinary gates.";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
