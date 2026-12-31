@@ -197,6 +197,46 @@ const changedOriginal = [page([original, parallel, copy, checked, retried]), pag
 assert.deepEqual(read(changedOriginal), read(changedOriginal.toReversed()));
 assert.equal(read(changedOriginal).observedJobSeconds, null);
 
+// A repeated ID can supply a missing job bound even when neither row has
+// enough status information to contribute measured time of its own.
+const boundedJob = { ...original, status: undefined, steps: [{ ...step, started_at: null, completed_at: null }] };
+const openJob = { ...boundedJob, completed_at: null };
+const laterJob = { ...retried, steps: outside };
+for (const extra of [[], [checked]]) {
+  const total = 2 + extra.length, raw = extra.length ? 10 : 6;
+  const expected = read(page([boundedJob, ...extra, laterJob]));
+  assert.deepEqual(uncertainTime(expected), [["partial", raw, raw, 0], ["partial", raw, raw, 0], ["complete", 6, 6, 0]]);
+  const endOnly = { ...boundedJob, started_at: undefined, steps: undefined };
+  for (const [first, second] of [[openJob, boundedJob], [boundedJob, boundedJob], [endOnly, openJob]]) {
+    const repeated = [page([first, ...extra, laterJob], total), page([second], total)];
+    assert.deepEqual(read(repeated), expected);
+    assert.deepEqual(read(repeated.toReversed()), expected);
+    assert.deepEqual(read(page([second, first, laterJob, ...extra, second], total)), expected);
+  }
+  for (const end of [26, 30]) {
+    const disputed = { ...boundedJob, completed_at: at(end) };
+    const deliveries = [page([boundedJob, laterJob, ...extra], total), page([disputed, openJob], total)];
+    const result = read(deliveries);
+    assert.deepEqual(result, read(deliveries.toReversed()));
+    assert.equal(result.observedRowSeconds, raw);
+    assert.equal(result.observedJobSeconds, null, "one delivery still admits the repeated sample");
+    assert.equal(result.runs[0].attempts[1].observedJobSeconds, null);
+  }
+}
+assert.equal(read(page([openJob, openJob, laterJob], 2)).observedJobSeconds, null, "repetition supplies no missing end");
+assert.equal(read(page([openJob, { ...openJob, id: 5, completed_at: at(10) }, laterJob])).observedJobSeconds,
+  null, "one parallel worker cannot supply another's end");
+
+const delayed = { ...openJob, started_at: at(21) };
+const noStart = { ...openJob, started_at: null };
+assert.equal(read(page([delayed, noStart, laterJob], 2)).observedJobSeconds, 6, "a supplied start also excludes a retry");
+for (const duplicate of [noStart, { ...noStart, completed_at: at(10) }, { ...noStart, started_at: "invalid" },
+  { ...noStart, conclusion: "failure" }, { ...noStart, steps: [null] }]) {
+  const rows = [delayed, duplicate, laterJob];
+  assert.deepEqual(read(page(rows, 2)), read(page(rows.toReversed(), 2)));
+  if (duplicate !== noStart) assert.equal(read(page(rows, 2)).observedJobSeconds, null, "contradictory deliveries");
+}
+
 const pending = job(14, 20, 25, { status: "in_progress", conclusion: null });
 const cancelled = job(15, 50, 50, { conclusion: "cancelled", started_at: null });
 const malformed = job(16, 40, 50, { started_at: "2026-02-30T00:00:00Z" });

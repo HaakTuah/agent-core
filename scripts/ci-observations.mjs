@@ -51,15 +51,27 @@ function jobBounds({ started_at, completed_at, conclusion }) {
   const start = started_at == null ? -Infinity : timeOf(started_at);
   const end = completed_at == null ? Infinity : timeOf(completed_at);
   if (conclusion === "skipped" || start === null || end === null || start > end) return null;
-  return { start, end };
+  return { start, end, success: conclusion === "success", unplaced: conclusion == null };
 }
 
-function stepTimes({ started_at, completed_at, conclusion }, bounds) {
+// Missing bounds add no evidence. Disagreeing bounds cannot prove distinct
+// work, so retain the outer limits for detecting a possible repeat.
+function combineBounds(a, b) {
+  if (a === undefined) return b;
+  if (!a || !b) return null;
+  const differs = (x, y) => x !== y && Number.isFinite(x) && Number.isFinite(y);
+  const disputed = a.disputed || differs(a.start, b.start) || differs(a.end, b.end)
+    || !a.unplaced && !b.unplaced && a.success !== b.success;
+  const start = differs(a.start, b.start) ? Math.min(a.start, b.start) : Math.max(a.start, b.start);
+  const end = differs(a.end, b.end) ? Math.max(a.end, b.end) : Math.min(a.end, b.end);
+  return { start, end, disputed, success: a.success || b.success, unplaced: a.unplaced && b.unplaced };
+}
+
+function stepTimes({ started_at, completed_at, conclusion }) {
   if (conclusion === "skipped") return [null, null];
-  if (!bounds) return null;
   const a = timeOf(started_at), b = timeOf(completed_at);
-  if (started_at != null && (a === null || a < bounds.start || a > bounds.end)
-    || completed_at != null && (b === null || b < (a ?? bounds.start) || b > bounds.end)) return null;
+  if (started_at != null && a === null || completed_at != null && b === null
+    || a !== null && b !== null && a > b) return null;
   return [a, b];
 }
 
@@ -67,28 +79,28 @@ function stepTimes({ started_at, completed_at, conclusion }, bounds) {
 // possible repeat. Parallel candidates never scan each other's text.
 function stepKey(job, samples) {
   if (!Array.isArray(job.steps)) return null;
-  const bounds = jobBounds(job);
   const key = createHash("sha256");
   for (const step of job.steps) {
     if (!completedStep(step)) return null;
-    const times = stepTimes(step, bounds);
+    const times = stepTimes(step);
     if (!times) return null;
     const [a, b] = times;
     key.update(JSON.stringify([step.name.length, step.number, step.conclusion, a, b])).update(step.name, "utf16le");
     if (step.conclusion !== "skipped") samples.push({
       key: createHash("sha256").update(step.conclusion + "/").update(step.name, "utf16le").digest("hex"),
-      a, b, ...bounds, success: job.conclusion === "success", unplaced: job.conclusion == null,
+      a, b,
     });
   }
   return key.digest("hex");
 }
 
 function observeSteps(record, job) {
+  record.bounds = combineBounds(record.bounds, jobBounds(job));
   if (job.steps === undefined) return;
   const samples = [], key = stepKey(job, samples);
   record.steps = record.steps === undefined || record.steps === key ? key : null;
   if (record.steps === null) record.ambiguous = true;
-  else record.samples = samples;
+  else record.samples ??= samples;
 }
 
 function readJobs(rows, id, run, jobs) {
@@ -269,20 +281,32 @@ function compareSamples(group, query) {
   }
 }
 
+// Validate once per ID after every delivery, including those omitting steps.
+function collectSamples(record, attempt, groups) {
+  const { samples, bounds } = record;
+  delete record.samples;
+  delete record.bounds;
+  if (record.conflicting || !record.steps || !samples.length) return;
+  const outside = t => t !== null && (t < bounds.start || t > bounds.end);
+  if (!bounds || bounds.start > bounds.end || samples.some(s => outside(s.a) || outside(s.b))) {
+    record.ambiguous = true;
+    record.steps = null;
+    return;
+  }
+  if (bounds.disputed) record.ambiguous = true;
+  if (!groups) return;
+  for (const sample of samples) {
+    if (!groups.has(sample.key)) groups.set(sample.key, []);
+    groups.get(sample.key).push({ ...sample, ...bounds, record, attempt });
+  }
+}
+
 // Copies may supply previously omitted steps. Only a successful job can be
 // carried. A step-only row has no such evidence, so compare it in both directions.
 function markSamples(attempts) {
   const groups = new Map();
-  for (const [attempt, records] of attempts) for (const record of records.values()) {
-    if (attempts.length > 1 && !record.conflicting && record.steps) {
-      for (const sample of record.samples) {
-        if (!groups.has(sample.key)) groups.set(sample.key, []);
-        sample.record = record;
-        sample.attempt = attempt;
-        groups.get(sample.key).push(sample);
-      }
-    }
-    delete record.samples;
+  for (const [attempt, records] of attempts) {
+    for (const record of records.values()) collectSamples(record, attempt, attempts.length > 1 ? groups : null);
   }
   const unplaced = s => s.unplaced;
   for (const group of groups.values()) {
