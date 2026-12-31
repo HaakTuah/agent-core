@@ -32,6 +32,7 @@ import { reviewCounts } from "./review-comments.mjs";
 import { commitOf, roundHeads } from "./review-rounds.mjs";
 import { correctionEvidence } from "./usage-attempts.mjs";
 import { aCommit } from "./guards.mjs";
+import { markdownSource } from "./markdown.mjs";
 import { linesOf } from "./pr-head.mjs";
 import { installed, loadSync } from "./packages.mjs";
 import { timeOf } from "./moment.mjs";
@@ -99,10 +100,12 @@ const partsOf = text => text.trim().replace(/[ \t]+/gu, " ").split(/\.(?: |$)|, 
 const unstyled = tokens => tokens.map(t => t.type === "strong" || t.type === "em" ? unstyled(t.tokens) : t.raw).join("");
 function claimsOf(visible) {
   const text = visible.map(line => line.text);
-  if (!visible.some(line => /[*_]/u.test(line.prose))) return text;
+  const heading = /^ {0,3}#{1,6}\s+/u;
+  const styled = line => /[*_]/u.test(line.prose) || heading.test(line.prose);
+  if (!visible.some(styled)) return text;
   if (!installed("marked", { install: false })) {
     // A possible claim can leave the result unknown, never assign a builder.
-    const possible = visible.filter(line => /[*_]/u.test(line.prose)).flatMap(line => partsOf(line.text.replace(/[*_]/gu, "")));
+    const possible = visible.filter(styled).flatMap(line => partsOf(line.text.replace(heading, "").replace(/[*_]/gu, "")));
     return possible.some(p => role.test(p) || declaration(p)) ? null : text;
   }
   // A single span can cover several statements. Preserve gaps for omitted
@@ -110,8 +113,8 @@ function claimsOf(visible) {
   const source = [];
   for (const line of visible) source[line.at - 1] = line.text;
   try {
-    const blocks = loadSync("marked").Lexer.lex(source.join("\n"));
-    return blocks.flatMap(block => lines(block.type === "paragraph" ? unstyled(block.tokens) : block.raw));
+    const blocks = loadSync("marked").Lexer.lex(markdownSource(source.join("\n")));
+    return blocks.flatMap(block => lines(block.type === "paragraph" || block.type === "heading" ? unstyled(block.tokens) : block.raw));
   } catch { return null; }
 }
 

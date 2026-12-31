@@ -239,13 +239,70 @@ for (const { flow, run } of cases) {
   const read = parseYaml(flow.read(".github/workflows/sample.yml")).jobs.a.steps[0].run;
   ok(read === run, "each spelling passes the same text to the interpreter: " + run);
 }
-const runCases = [...cases, ...uncertainRuns.map(flow => ({ flow, expected: null }))];
+// A relative path starts at the most specific directory, even for an aliased run.
+function inFolder(command, workflow, job, step) {
+  const defaults = dir => 'defaults: {run: {working-directory: ' + JSON.stringify(dir) + '}}';
+  return guideTree(JSON.stringify(command) + (step ? "\n        working-directory: " + JSON.stringify(step) : ""),
+    workflow ? "\n" + defaults(workflow) : "", "ubuntu-latest" + (job ? "\n    " + defaults(job) : ""));
+}
+const folderCases = [];
+for (const dirs of [["scripts"], [".", "scripts"], ["docs", ".", "scripts"]]) {
+  for (const [command, expected] of [["cat ../README.md", false], ["node gate.mjs README.md", true],
+    ['node gate.mjs "../REA"DME.md', false], ["cat ../docs/README.md # ../README.md", true]]) {
+    folderCases.push({ flow: inFolder(command, ...dirs), expected });
+  }
+}
+const variable = "${{ matrix.directory }}";
+for (const command of ["cat README.md", "cat ../README.md", 'cat "../REA"DME.md']) {
+  folderCases.push({ flow: inFolder(command, "docs", ".", variable), expected: null });
+}
+folderCases.push({ flow: inFolder("cat README.md", variable, "docs", "."), expected: false });
+const wrappedCases = [
+  { flow: block('env cat "$other" "README.md"'), expected: false },
+  { flow: inFolder("cat ../README.md", "C:/docs"), expected: null },
+  { flow: block('env -S \'bash -c "cat ./README.md"\''), expected: null },
+  { flow: block('env --split-string=\'bash -c "echo ok # ./README.md"\''), expected: null },
+  ...["env -C docs cat ../README.md", "env --chdir=docs cat README.md", "cd docs && cat ../README.md", "cd docs; cat README.md",
+    'env bash <args -c \'cat "./REA"DME.md\'', 'bash <args -c \'cat "./REA"DME.md\''].map(command => ({ flow: block(command), expected: null })),
+];
+for (const wrapper of ["env ", "/usr/bin/env -i X=y ", "command env ", "sudo -u runner "]) {
+  for (const [command, expected] of [['bash -c \'cat "./REA"DME.md\'', null], ["sh -c 'echo ok # ./README.md'", null],
+    ['cat "./REA"DME.md', false], ['cat "docs/"README.md', true]]) {
+    wrappedCases.push({ flow: block(wrapper + command), expected });
+  }
+}
+// GNU env can change directory with a joined value and clustered options.
+// A value belonging to another flag or command cannot move the guide.
+for (const flags of ["-Cdocs", "-iCdocs", "-i -Cdocs", "-ivC docs", "--chdir docs", "-u CACHE -Cdocs",
+  "--unset CACHE -iCdocs", "-a tool -Cdocs", "-iC'docs'", "-iS'-Cdocs'", "--chd=docs"]) {
+  for (const file of ["../README.md", "README.md"]) {
+    wrappedCases.push({ flow: block("env " + flags + " cat " + file), expected: null });
+  }
+}
+for (const command of ["grep -C2 pattern", "env -- grep -C2 pattern", "env -iuCACHE cat",
+  "env --unset=-Cdocs cat", "env -u -Cdocs cat", "env -a -Cdocs cat", "env --argv0 -Cdocs cat"]) {
+  wrappedCases.push({ flow: block(command + " README.md"), expected: false },
+    { flow: block(command + " docs/README.md"), expected: true });
+}
+const sibling = powerOf(guideTree("command /usr/bin/env -iCdocs cat ../README.md\n      - run: cat QUEUE.md"), true);
+ok(plain(["README.md"], [sibling], "tests") === null && plain(["QUEUE.md"], [sibling], "tests") === false,
+  "a directory option inside a wrapper leaves an independent step's guide certain");
+const neighbors = powerOf(block("env -Cdocs cat README.md\ncat QUEUE.md"), true);
+ok(plain(["README.md"], [neighbors], "tests") === null && plain(["QUEUE.md"], [neighbors], "tests") === false,
+  "env changes the directory of its command alone");
+const runCases = [...cases, ...uncertainRuns.map(flow => ({ flow, expected: null })), ...folderCases, ...wrappedCases];
 for (const { flow, expected } of runCases) {
   const power = powerOf(flow, true), other = powerOf(guideTree(nested), true);
   ok(["bug fix", "tests"].every(kind => [[power, other], [other, power]].every(pair =>
     plain(["README.md"], pair, kind) === expected && !plain(["README.md"], pair, "scripts"))),
   "the interpreter and argument determine both ordinary groups: " + flow.read(".github/workflows/sample.yml"));
 }
+const mixedDirs = guideTree('&cmd "cat ../README.md"\n        working-directory: docs/sub\n      - run: *cmd\n        working-directory: scripts');
+ok(plain(["README.md"], [powerOf(mixedDirs, true)], "tests") === false, "each use of an alias has its own working directory");
+const mixedGuide = powerOf(guideTree("cat ../README.md\n        working-directory: " + variable
+  + "\n      - run: cat ../QUEUE.md\n        working-directory: docs"), true);
+ok(plain(["README.md"], [mixedGuide], "tests") === null && plain(["QUEUE.md"], [mixedGuide], "tests") === false,
+  "an unresolved directory leaves separate guide evidence intact");
 const sharedComment = guideTree(sharedRun + "\n      - run: *command\n        shell: bash");
 ok(plain(["README.md"], [powerOf(sharedComment, true)], "tests") === true, "each use of a shared run value has its own interpreter");
 const sharedInput = guideTree(sharedRun + "\n        env: {INPUT: *command}");
@@ -482,6 +539,22 @@ for (const [kind, arm] of Object.entries({ ...ARMS, ...REVIEWER_ARM })) {
       ok(stops(flow) === (expected === true) && withWorkflow(flow).includes("moves to Haiku") === (expected === false),
         "equivalent arguments keep the tenth blocker and fifth escape together: " + flow.read(".github/workflows/sample.yml"));
     }
+    for (const heading of ["**Builder:** Sonnet at high.\n===", "__Builder:__ Sonnet at high.\n---",
+      "## **Builder:** Sonnet at high.", "### Builder: Sonnet at high. ###"]) {
+      for (const opening of [haiku + ".", outside + ".", "Built by Codex"]) {
+        const first = opening + "\n\n" + heading, disputed = bugRow(41, first, 1, 0);
+        ok(disputed.group === null && !disputed.excluded && !stopsWith(disputed) && held(plus(first)),
+          "a visible heading disputes the opening: " + first);
+      }
+    }
+    for (const heading of ["**Builder:** Haiku at high.\n===", "## **Reviewer:** Opus at high.",
+      "> **Builder:** Opus at high.\n> ---", "~~~\n**Builder:** Opus at high.\n===\n~~~",
+      "## `**Builder:** Opus at high.`", "> > ## **Builder:** Opus at high."]) {
+      const first = haiku + ".\n\n" + heading;
+      ok(stopsWith(bugRow(41, first, 1, 0)) && held(plus(first)), "a confirmation or example preserves the builder: " + heading);
+    }
+    ok(plus("Built by Codex\n\n**Builder:** Codex.\n===").includes("moves to Haiku"),
+      "a matching heading still confirms an outside builder");
     for (const mark of ["**", "__", "*", "_"]) {
       const claim = (model, gap = "\n") => mark + "Builder: " + model + " at high." + gap + "Reviewer: Opus at low." + mark;
       for (const first of [haiku + ".\n" + claim("Sonnet"), "Builder: Codex.\n" + claim("Haiku", "  \n")]) {

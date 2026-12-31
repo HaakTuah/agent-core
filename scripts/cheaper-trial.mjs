@@ -34,7 +34,8 @@ import { named as reviewHeads } from "./review-stands.mjs";
 import { WORKFLOW, gitTree, setOf } from "./power.mjs";
 import { installed, loadSync } from "./packages.mjs";
 import { parseYaml } from "./parse-yaml.mjs";
-import { shellOf, uncommentedRun } from "./step-commands.mjs";
+import { folder } from "./step-paths.mjs";
+import { shellOf, simpleRun, uncommentedRun } from "./step-commands.mjs";
 import { pricesFrom } from "./replay-results.mjs";
 import { started } from "./started.mjs";
 import { guardProcess } from "./revision.mjs";
@@ -108,13 +109,16 @@ function guideInputs(text) {
 }
 
 const GUIDES = ["README.md", "QUEUE.md"];
-function namedGuides(value) {
+// After normalization, a root guide from a subdirectory has exactly one
+// ".." per directory level. An unknown directory could have any depth.
+function namedGuides(value, root = "") {
   const names = new Set();
   for (const word of value.match(/[\w./$-]+/gu) ?? []) {
     const file = path.posix.normalize(word);
-    if (guide.test(file)) names.add(file);
+    const name = root === null ? file.replace(/^(?:\.\.\/)+/u, "") : file.startsWith(root) ? file.slice(root.length) : "";
+    if (guide.test(name)) names.add(name);
     else if (word.includes("$") || word.startsWith("/")) {
-      for (const name of GUIDES) if (word.endsWith("/" + name)) names.add(name);
+      for (const guideName of GUIDES) if (word.endsWith("/" + guideName)) names.add(guideName);
     }
   }
   return names;
@@ -124,30 +128,36 @@ function namedGuides(value) {
 // local to the guide and step, so another step can still prove an input.
 function possibleGuides(run) {
   const bare = run.replaceAll("\\\n", "").replace(/['"\\]/gu, "");
-  return new Set([...namedGuides(run), ...namedGuides(bare)]);
+  return new Set([...namedGuides(run, null), ...namedGuides(bare, null)]);
 }
 
-function runGuides(run, shell, { found, unread }) {
-  const possible = possibleGuides(run);
-  if (!possible.size) return;
-  // Simple unquoted paths don't depend on the shell grammar.
-  if (/^[\w ./-]+$/u.test(run)) {
-    for (const name of possible) found.add(name);
+function guideRoot(dir) {
+  if (dir.dynamic || /^[a-z]:/iu.test(dir.at)) return null;
+  return dir.at === "." ? "" : "../".repeat(dir.at.split("/").length);
+}
+function runGuides(run, shell, root, { found, unread }) {
+  const resolved = root === null ? unread : found;
+  // Simple paths don't depend on shell grammar. A wrapper option can
+  // change the starting directory, so leave those flags to the reader.
+  if (simpleRun(run)) {
+    for (const name of namedGuides(run, root)) resolved.add(name);
     return;
   }
+  const possible = possibleGuides(run);
+  if (!possible.size) return;
   const read = shell === "bash" ? uncommentedRun(run) : null;
   if (!read) {
     for (const name of possible) unread.add(name);
     return;
   }
   for (const word of read.uncertain) for (const name of possibleGuides(word)) unread.add(name);
-  const names = namedGuides(read.text);
+  const names = namedGuides(read.text, root);
   // A remaining backslash may be literal path data or an escape.
-  const escaped = namedGuides(read.text.replaceAll("\\", ""));
-  const joined = namedGuides(read.text.replaceAll("\\\n", ""));
+  const escaped = namedGuides(read.text.replaceAll("\\", ""), root);
+  const joined = namedGuides(read.text.replaceAll("\\\n", ""), root);
   for (const name of possible) {
     if (escaped.has(name) !== names.has(name) || names.has(name) && !joined.has(name)) unread.add(name);
-    else if (names.has(name)) found.add(name);
+    else if (names.has(name)) resolved.add(name);
   }
 }
 
@@ -158,11 +168,15 @@ function readGuides(text) {
     const { doc, value } = parseYaml(text, { strict: true, withSource: true });
     const inputs = { found: new Set(), unread: new Set() };
     // Read each use after alias resolution. Two steps can give the same
-    // command text to different shells.
+    // command text to different shells or run it in different directories.
     for (const job of Object.values(value.jobs ?? {})) {
-      const fallback = job?.defaults?.run?.shell ?? value.defaults?.run?.shell;
+      const defaults = job?.defaults?.run, all = value.defaults?.run;
+      const root = guideRoot(folder(defaults?.["working-directory"], all?.["working-directory"]));
       for (const step of job?.steps ?? []) {
-        if (typeof step?.run === "string") runGuides(step.run, shellOf(step.shell ?? fallback, job["runs-on"]), inputs);
+        if (typeof step?.run !== "string") continue;
+        const shell = shellOf(step.shell ?? defaults?.shell ?? all?.shell, job["runs-on"]);
+        const dir = step["working-directory"];
+        runGuides(step.run, shell, dir == null ? root : guideRoot(folder(dir)), inputs);
       }
     }
     const { visit, isAlias } = loadSync("yaml");

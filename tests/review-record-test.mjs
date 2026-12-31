@@ -433,6 +433,11 @@ ok(/second trial of #767, of effort alone/.test(second) && /Sonnet at medium and
 const effortRow = (number, body) => row(number, "bug fix", groupOf({ model: builderOf(body), effort: effortOf(body) }, "effort"), null);
 const medium = Array.from({ length: 19 }, (_, i) => effortRow(i + 1, "Sonnet at medium."));
 const effortReport = body => trialPrint("o/r", "2026-12-01", [...medium, effortRow(20, body)], "effort");
+for (const heading of ["**Builder:** Sonnet at high.\n---", "## __Built at high.__"]) {
+  ok(effortReport("Sonnet at medium.\n\n" + heading).includes("built 19 of the 20")
+    && effortReport("Sonnet.\n\n" + heading).includes("built 19 of the 20"),
+  "a heading can dispute an effort but cannot supply it: " + heading);
+}
 for (const first of ["**Builder: Sonnet at medium.\nReviewer: Opus at low.**", "_Builder: Sonnet at medium.  \nReviewer: Opus at low._",
   "**Builder:** Sonnet at medium.", "**Builder**: Sonnet at **medium**.", "__Builder: Sonnet at medium.__",
   "Built by **Sonnet at medium**.", "**Fixes #3 (a builder on Sonnet at medium).**"]) {

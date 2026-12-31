@@ -57,16 +57,65 @@ function printed(body) {
     && statement.childForFieldName("body")?.text === "cat";
 }
 
+// GNU env accepts -Cdir and clusters such as -ivCdir. In -uCACHE
+// the C belongs to the name. A split string can supply options too.
+function guideOptions(words, i, options) {
+  const env = path.posix.basename(words[i++].text) === "env";
+  while (words[i]?.text.startsWith("-")) {
+    const flag = words[i++].text;
+    if (flag === "--" || flag === "-") break;
+    options.seen = true;
+    if (env && /^(?:-[iv0]*[au]|--unset|--argv0)$/u.test(flag)) i++;
+    options.elsewhere ||= CHDIR_OPTION.test(flag) || env && /^(?:-[iv0]*[CS]|--(?:c|ch|chd|chdi|split-string)(?:=|$))/u.test(flag);
+  }
+  return i;
+}
+
+// Use the same wrapper boundaries for simple paths and parsed commands.
+function guideCommand(words) {
+  const options = { seen: false, elsewhere: false };
+  const program = words[pastWrappers(words, options)];
+  return { program, ...options };
+}
+export function simpleRun(run) {
+  if (!/^[\w ./-]+$/u.test(run)) return false;
+  const words = run.split(" ").filter(Boolean).map(text => ({ text }));
+  return !guideCommand(words).elsewhere;
+}
+
+// Follow the receiver through wrappers. Bash's grammar places arguments
+// after a redirection with its destination, as in bash-commands.mjs.
+function receiver(command, interpreted) {
+  const name = command.childForFieldName("name");
+  if (!name) return;
+  const args = command.childrenForFieldName("argument");
+  if (command.parent?.type === "redirected_statement") {
+    for (const r of command.parent.namedChildren) {
+      if (r.type === "file_redirect") args.push(...r.childrenForFieldName("destination").slice(1));
+    }
+  }
+  const words = [name, ...args].map(node => wordOf(node, s => s));
+  const { program, seen, elsewhere } = guideCommand(words);
+  if (CHDIR.test(program?.text)) return "moved";
+  // A wrapper changes only this command. If a redirection carries some
+  // of its arguments the command's own text alone is insufficient.
+  if (elsewhere) return command.parent?.type === "redirected_statement" ? "moved" : "wrapped";
+  // An option taking a value can leave the command further along.
+  if (program?.dynamic || SHELL.test(program?.text) || seen && words.some(w => SHELL.test(w.text))) {
+    for (const arg of args) interpreted.add(arg.id);
+  }
+}
+
 // Quoted arguments to a shell can be programs in their own right.
-function argument(node, uncertain) {
+function argument(node, uncertain, interpreted) {
   if (node.type === "comment") return " ";
+  if (node.type === "command") { uncertain.push(node.text); return " "; }
   if (node.type === "heredoc_body") {
     if (!printed(node)) uncertain.push(node.text);
     return " ";
   }
   const word = wordOf(node, s => s);
-  const receiver = node.parent.childForFieldName("name")?.text;
-  if (!word.dynamic && !SHELL.test(receiver)) return word.text;
+  if (!word.dynamic && !interpreted.has(node.id)) return word.text;
   uncertain.push(word.text);
   return " ";
 }
@@ -79,13 +128,19 @@ function shellText(parse, text, until, join, uncertain = []) {
   try {
     if (tree.rootNode.hasError) return null;
     const part = s => join ? s.replace(/\\[\\\n]/gu, m => m === "\\\n" ? "" : m) : s;
+    const interpreted = new Set();
     let out = "", at = 0;
     const types = ["comment", "heredoc_body", "raw_string"];
-    if (!join) types.push("concatenation", "string");
+    if (!join) types.push("command", "concatenation", "string");
     for (const node of tree.rootNode.descendantsOfType(types)) {
       if (node.startIndex < at) continue;
+      if (node.type === "command") {
+        const effect = receiver(node, interpreted);
+        if (effect === "moved") return null;
+        if (effect !== "wrapped") continue;
+      }
       out += part(text.slice(at, node.startIndex));
-      out += join ? node.text : argument(node, uncertain);
+      out += join ? node.text : argument(node, uncertain, interpreted);
       at = node.endIndex;
     }
     return out + part(text.slice(at));
@@ -185,10 +240,14 @@ function nodeRuns(words) {
 }
 // Where a command's own word starts: past the variables it sets and its wrappers, with their options (sudo -E -H, env
 // -i); an option's value (sudo -u bot) it cannot tell from the command, and runsIn says so.
-function pastWrappers(words) {
+// Only guide evidence asks for decoded wrapper options. Keep the runner's own option handling.
+function pastWrappers(words, options = null) {
   let i = 0;
-  while (i < words.length && (/^\w+=/u.test(words[i].text) || WRAPPERS.has(words[i].text) || KEYWORDS.has(words[i].text))) {
-    const wrapper = WRAPPERS.has(words[i].text);
+  while (i < words.length) {
+    const text = words[i].text;
+    const wrapper = WRAPPERS.has(options ? path.posix.basename(text) : text);
+    if (!wrapper && !/^\w+=/u.test(text) && !KEYWORDS.has(text)) break;
+    if (wrapper && options) { i = guideOptions(words, i, options); continue; }
     for (i++; wrapper && words[i]?.text.startsWith("-"); i++);
   }
   return i;
