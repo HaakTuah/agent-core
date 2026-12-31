@@ -54,6 +54,8 @@ guardProcess();
 
 const git = (args, cwd) => gitExec(args, { cwd, env: plainEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
+const localRetry = reason => own`${reason}. Mend: When the next trial is due and authorised, try the release on a newer commit of main using core fixtures and record that trial locally only. ${RECORD_HOLD}`;
+
 // The next release in a repository that holds the core's main and its tags: its name, the commit it would stand on,
 // the release before it (null: the first), and what a sync from that one to it asks of a project. It stands on the
 // commit `at` of main, the one the trial tried (#1413, point 3), or, where none is given, on the commit the trial's
@@ -69,7 +71,7 @@ export function next(dir, at = null) {
   const sha = standsOn(dir, at, tip, before);
   if (before?.sha === sha) return null;
   if (before && past(sha, before.sha, dir) && shipped(args => inBare(dir, args), sha, before.sha)?.length === 0) return null;
-  if (before && !past(before.sha, sha, dir)) throw new Error(`${sha.slice(0, 7)} does not follow ${before.name}, the newest release: try the release on a newer commit of main, and record that trial`);
+  if (before && !past(before.sha, sha, dir)) throw new Error(localRetry(`${sha.slice(0, 7)} does not follow ${before.name}, the newest release`));
   const name = `release-${(namedReleases(dir).at(-1)?.n ?? 0) + 1}`;
   if (!RELEASE.test(name)) throw new Error(`${name} is no release's name: a tag numbered too high stands in the way, and is the owner's to remove`);
   return { name, sha, tip, before: before ?? null, asks: before ? asksBetween(before.sha, sha, dir) : [] };
@@ -79,7 +81,7 @@ export function next(dir, at = null) {
 // one the trial's record on main names where that follows `before`, the newest release, else main's newest.
 function standsOn(dir, at, tip, before) {
   if (at !== null) {
-    if (!past(at, tip, dir)) throw new Error(`${String(at).slice(0, 7)} is no commit of main's: record a trial on a commit of main, whose record's merge starts the release again`);
+    if (!past(at, tip, dir)) throw new Error(localRetry(`${String(at).slice(0, 7)} is no commit of main's`));
     return at;
   }
   const named = tried(dir);
@@ -167,7 +169,7 @@ export function tagged({ name, sha, tip }, head, headRuns, dir) {
   if (way.way === "tried") return { sha };
   if (way.way === "unread") return { failed: own`${name} is not cut: whether the workflows of ${sha.slice(0, 7)}, the commit its trial tried, are main's, and what ships to a project changed since, could not be read. Mend: start the release workflow again on main (its page under Actions), or wait for its daily run` };
   const differ = `the workflows of ${sha.slice(0, 7)}, the commit its trial tried, differ from those of main's newest commit ${head.slice(0, 7)}, so GitHub lets the release workflow's token create no tag on it`;
-  if (way.way === "renew") return { failed: own`${name} is not cut: ${differ}, and what ships to a project changed since: ${way.files.join(", ")}. Mend: a renewed trial on main's newest commit, which the orchestrator gives a lane by itself as it gives any trial (node scripts/release-due.mjs counts it due); the merge of its record starts the cut again (core-changes/releases.md, "A release is cut from the commit its trial tried")` };
+  if (way.way === "renew") return { failed: own`${name} is not cut: ${differ}, and what ships to a project changed since: ${way.files.join(", ")}. Mend: a renewed trial on main's newest commit, which the orchestrator gives a lane by itself as it gives any trial (node scripts/release-due.mjs counts it due) (core-changes/releases.md, "A release is cut from the commit its trial tried"). If authorised, prepare the record locally on core fixtures only. ${RECORD_HOLD}` };
   const reasons = held(readList(headRuns));
   return reasons.length
     ? { failed: checksHold(`${name} is not cut: ${differ}, and the tag would stand on ${head.slice(0, 7)}, which ships the same, but the checks on it have not all passed.`, reasons) }
@@ -211,7 +213,7 @@ export function told({ name, sha, tip, before, asks }, dir) {
 function nothingToRelease(dir, at, cut) {
   const [latest] = releasesIn(dir);
   if (cut && at === latest.sha && tried(dir) === at)
-    return own`No new tag. ${latest.name} already tags ${at.slice(0, 7)}, the commit main's trial record still names. Mend: When the next trial is due, try the release on a newer commit of main and record that trial.`;
+    return localRetry(`No new tag. ${latest.name} already tags ${at.slice(0, 7)}, the commit main's trial record still names`);
   return `the newest release, ${latest.name}, already stands on the commit a release would stand on, or on a later one that ships the same: nothing to release`;
 }
 

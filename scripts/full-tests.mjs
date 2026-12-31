@@ -24,7 +24,7 @@ export const inFull = list => (Array.isArray(list?.workflow_runs) ? list.workflo
 export function fullRun(list, behind = false) {
   const runs = inFull(list);
   if (!runs.length) return behind
-    ? "the tests have not run in full on it, the Windows suites with them, and main has moved on from it, so no run can be started there any more: try the release on a newer commit of main whose tests in full have passed, record that trial, whose record's merge starts the release again"
+    ? "the tests have not run in full on it, the Windows suites with them, and main has moved on from it, so no run can be started there any more: try the release on a newer commit of main whose tests in full have passed. If authorised, prepare the record locally on core fixtures only. From Release 12, do not submit or merge the trial record or publish. The #3193 transition needs independent verification and activation. Require independent acceptance, separate concurrence and all ordinary gates."
     : "the tests have not run in full on it yet, the Windows suites with them: start the tests workflow on main by hand (its page under Actions), naming no part, or wait for its hourly run; once it has passed, the release workflow tries the cut again by itself in its daily run, or at once where the owner starts it (its page under Actions)";
   const going = runs.find(r => r?.status !== "completed");
   if (going) return `the tests in full (their ${going?.event === "schedule" ? "hourly" : "hand-started"} run): ${going?.status ?? "unreadable"}`;

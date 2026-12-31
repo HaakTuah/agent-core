@@ -116,7 +116,7 @@ jobs:
             fi
           else
             at="$named"
-            [[ "$at" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the trial's record on main's newest commit (reports/release-trial.json) names no commit that was tried, or could not be read. Mend: try the release on core fixtures and record it with node scripts/release.mjs --trial, in a pull request of its own, as core-changes/releases.md says (\"Each release is tried on core fixtures first\"); its merge starts the release workflow again"; exit 1; }
+            [[ "$at" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the trial's record on main's newest commit (reports/release-trial.json) names no commit that was tried, or could not be read. Mend: Recheck the file and its commit field. From Release 12, do not submit or merge the trial record or publish. The #3193 transition needs independent verification and activation. Require independent acceptance, separate concurrence and all ordinary gates. If a fresh record is needed and authorised, follow core-changes/releases.md to prepare it locally on core fixtures only."; exit 1; }
             tested+=("$at")
           fi
           commits=""
