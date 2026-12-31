@@ -294,6 +294,9 @@ function projectCase(draftMode, source) {
   // Same commit, but incomplete or conflicting proof on the first or second read.
   const older = { ...sample(1, false).run, path: run.path, repository: repo, head_repository: { ...repo },
     pull_requests: [{ ...run.pull_requests[0], number: 45, head: { sha: head, repo: { id: 22 } } }] };
+  const otherBase = "c".repeat(40);
+  const differentBranch = structuredClone(older);
+  differentBranch.pull_requests[0].base.sha = otherBase;
   function changedRun(change, when = 1, subject = run) {
     let seen = 0;
     return readyEvidence(project, path => {
@@ -320,11 +323,15 @@ function projectCase(draftMode, source) {
     r => { r.path += "x"; }, r => { r.run_number = 2; }, r => { r.run_number = 3; }, r => { r.run_number = 3; empty(r); },
   ];
   if (source.id !== repo.id) disputed.push(...conflicts,
+    (r, p) => { delete p.base.sha; }, (r, p) => { p.base.sha = "x".repeat(40); },
+    (r, p) => { p.base.sha = [otherBase]; }, (r, p) => { p.base.sha = otherBase + "c"; },
     (r, p) => { p.number = 44; }, (r, p) => { p.number = 0; }, (r, p) => { r.head_repository.id = p.head.repo.id = 0; },
     r => { r.run_attempt = 0; }, r => { r.check_suite_id = 0; });
   for (const when of [1, 2]) {
     for (const change of conflicts) assert.equal(changedRun(change, when).state, "unresolved", String(change));
     for (const change of disputed) assert.equal(changedRun(change, when, older).state, "unresolved", String(change));
+    assert.equal(changedRun((r, p) => { p.base.sha = otherBase; }, when).state, "unresolved", "the latest PR needs the requested base");
+    assert.equal(changedRun(r => { r.run_number = 3; }, when, differentBranch).state, "unresolved", "no fallback past a newer PR on another base");
   }
   const invalid = structuredClone(routes);
   const badRun = invalid[runPath].workflow_runs[0];
@@ -353,6 +360,7 @@ function projectCase(draftMode, source) {
   routes[checkPath] = page("check_runs", []);
   assert.equal(read().state, "unresolved", "awaiting approval");
   run.triggering_actor = { id: 72 };
+  const outcomes = [];
   for (const conclusion of ["failure", "success"]) {
     run.conclusion = conclusion;
     const run_attempt = ++run.run_attempt;
@@ -364,10 +372,13 @@ function projectCase(draftMode, source) {
     assert.equal(result.state, conclusion);
     routes[runPath] = page("workflow_runs", [older, run]);
     assert.equal(read().state, conclusion, `source ${source.id}, older PR 45 from 22`);
+    routes[runPath] = page("workflow_runs", [differentBranch, run]);
+    outcomes.push(read().state);
     routes[runPath] = page("workflow_runs", [run]);
     if (conclusion === "failure") assert.match(result.lines.join("\n"), /Failed jobs: 201/u);
     assert.equal(changedRun(empty).state, "unresolved", `${conclusion} without a PR link`);
   }
+  assert.deepEqual(outcomes, ["failure", "success"], `source ${source.id}, older PR 45 from 22 on a different base`);
 }
 for (const source of [repo, { full_name: "other/project", id: 33 }]) {
   projectCase(false, source);

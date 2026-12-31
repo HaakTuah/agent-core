@@ -62,11 +62,13 @@ function uniquelyAssociated(pulls, request, pull) {
 
 const identifiedAttempt = run => positive(run.run_attempt) && positive(run.check_suite_id);
 
-// A different source on the same commit needs its own unique link to a different PR.
+// The query filters by head. Another PR in this destination can target a different base revision.
 function anotherPR(run, request, pull) {
-  const number = run.pull_requests?.[0]?.number;
-  return positive(number) && number !== request.number && positive(run.head_repository?.id) && identifiedAttempt(run)
-    && uniquelyAssociated(run.pull_requests, { ...request, number }, { base: pull.base, head: { repo: run.head_repository } });
+  const other = run.pull_requests?.[0];
+  const number = other?.number, base = other?.base?.sha;
+  return positive(number) && number !== request.number && aCommit(base) && base !== request.head
+    && positive(run.head_repository?.id) && identifiedAttempt(run)
+    && uniquelyAssociated(run.pull_requests, { ...request, number, base }, { base: pull.base, head: { repo: run.head_repository } });
 }
 
 // A new ready_for_review run can coexist with a red draft check on the same head. Use workflow run numbers,
