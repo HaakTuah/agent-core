@@ -102,10 +102,21 @@ function guideOptions(words, i, options) {
   return i;
 }
 
-// Use the same wrapper boundaries for simple paths and parsed commands.
+// Both readers need the same evidence about who receives the arguments.
+// A known data command ends the search. Beyond an unfamiliar utility we
+// cannot tell where forwarding starts. Check each possible wrapper with
+// its own options, including any operands, before trusting relative paths.
 function guideCommand(words) {
-  const options = { elsewhere: false };
-  const at = pastWrappers(words, options);
+  const options = { elsewhere: false, shell: -1 };
+  const at = pastWrappers(words, options), program = words[at];
+  if (program?.dynamic) options.elsewhere = true;
+  if (program && !NO_RUNNER.has(path.posix.basename(program.text))) {
+    for (let i = at; i < words.length && !options.elsewhere;) {
+      const text = words[i].text;
+      if (options.shell < 0 && SHELL.test(text)) options.shell = i;
+      i = WRAPPERS.has(path.posix.basename(text)) ? guideOptions(words, i, options) : i + 1;
+    }
+  }
   return { at, ...options };
 }
 export function simpleRun(run) {
@@ -126,15 +137,11 @@ function receiver(command, interpreted) {
     }
   }
   const words = [name, ...args].map(node => wordOf(node, s => s));
-  const { at, elsewhere } = guideCommand(words), program = words[at];
+  const { at, elsewhere, shell } = guideCommand(words), program = words[at];
   if (CHDIR.test(program?.text)) return "moved";
   // A wrapper changes only this command. If a redirection carries some
   // of its arguments the command's own text alone is insufficient.
   if (elsewhere) return command.parent?.type === "redirected_statement" ? "moved" : "wrapped";
-  // A utility may forward arguments to a shell. Start after the known
-  // wrapper options and their values. A data-only receiver ends the search.
-  if (!program || !program.dynamic && NO_RUNNER.has(path.posix.basename(program.text))) return;
-  const shell = program.dynamic ? at : words.findIndex((word, i) => i >= at && SHELL.test(word.text));
   // args omits the command name, so args[shell] follows words[shell].
   if (shell >= 0) for (const arg of args.slice(shell)) interpreted.add(arg.id);
 }

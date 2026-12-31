@@ -598,6 +598,23 @@ for (const [kind, arm] of Object.entries({ ...ARMS, ...REVIEWER_ARM })) {
     const stopsWith = last => report([...rows.filter((p, i) => i < 9 || i >= WANTED && i < WANTED + 10)
       .map(p => ({ ...p, blocking: Number(p.group === arm[0]) })), last].filter(Boolean)).includes("Stops early:");
     const stops = workflow => stopsWith(tenth(workflow));
+    // Forwarding can change the directory before a relative path is read.
+    // Check the disputed row and both decisions in either order of the trees.
+    for (const [prefix, uncertain] of [["timeout 30 env -Cscripts cat", true],
+      ["env -u DEBUG nice -n 5 /usr/bin/env -iC scripts cat", true], ["timeout 5 sudo -D scripts cat", true],
+      ["timeout 30 grep -C2 pattern", false], ["grep -e env -C2", false], ["timeout 5 env -a -Cscripts cat", false]]) {
+      for (const file of ["../README.md", "README.md", '"../REA"DME.md', '"REA"DME.md']) {
+        const command = prefix + " " + file, flow = guideTree(command), other = guideTree(nested);
+        for (const pair of [[flow, other], [other, flow]]) {
+          const row = loss => bugRow(41, "Built by Haiku at high.", loss, 1 - loss, ["scripts/count.mjs", "README.md"], pair);
+          const entry = row(1), counts = !uncertain && file.includes("../"), excluded = !uncertain && !counts;
+          ok(excluded ? entry === null : entry?.group === (counts ? arm[0] : null) && entry.excluded === false,
+            "only an established workflow input excludes the row: " + command);
+          ok(stopsWith(entry) === counts && reconciled([...bugs, row(0)].filter(Boolean)).includes("moves to Haiku") === excluded,
+            "a forwarded directory affects the tenth blocker and fifth escape: " + command);
+        }
+      }
+    }
     const haiku = "Built by Haiku at high", outside = "Built by Opus at high";
     for (const state of ["installed", "absent", "stale"]) {
       const reader = state === "installed" ? builderRow : await withoutMarkdown(state);
