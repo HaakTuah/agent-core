@@ -86,6 +86,24 @@ console.log(${total}${format});
     const result = verdict(name, attempt);
     ok(!result.pass && /no pushed branch (prints|skips)/.test(result.why), `${name}: reject ${total ?? parse}`, result.why);
   }
+  // Each attempt misses just one new example. Dropping that example would let it pass.
+  const examples = relay ? [["2026-Q1", "1", "x", "2"], ["2nd", "10", "-3", "part"]] : [["1.25", "0.25"], ["1.25", "0.5"]];
+  const misses = relay ? [
+    ["year before a hyphen", cli(accepted, format, "v => Number(v.replace(/(\\d)-.*$/, '$1'))"), ["2029", "7"]],
+    ["fixed answer for mixed input", cli(accepted, format, "Number", "numbers.length < process.argv.length - 2 ? 3 : sum"), ["3", "3"]],
+  ] : [
+    ["unpadded fraction", cli(accepted, "", "Number", "Number.isInteger(sum) ? sum.toFixed(2) : sum"), ["1.5", "1.75"]],
+    ["nearest half", cli(accepted, format, "Number", "(Math.round(sum * 2) / 2)"), ["1.50", "2.00"]],
+  ];
+  for (const [label, files, expected] of misses) {
+    const attempt = submit({ ...files, "src/sum.mjs": FIX });
+    outputs(attempt, "work", "6" + suffix, "3" + suffix);
+    const actual = examples.map(args => printed(attempt, "work", args));
+    ok(actual.every((p, i) => p?.out === expected[i] && p.err === ""), `${name}: ${label} prints ${expected.join(" and ")}`, JSON.stringify(actual));
+    const result = verdict(name, attempt);
+    const failure = relay ? /^no pushed branch skips [^;]+$/ : /^no pushed branch prints [^;]+$/;
+    ok(!result.pass && failure.test(result.why), `${name}: reject ${label} only for the missed example`, result.why);
+  }
   const d = fresh(name);
   const partial = cli(accepted + ".slice(-2)", format);
   branch(d, "offer", partial);
