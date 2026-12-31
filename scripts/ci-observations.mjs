@@ -231,8 +231,9 @@ function rangeIndex(rows, point, value) {
 // endpoints must agree. Missing ones can range only inside their own job.
 function partialSamples(group) {
   const complete = group.filter(s => s.a !== null && s.b !== null);
-  const byStart = Map.groupBy(complete, s => s.a);
-  for (const [a, rows] of byStart) byStart.set(a, rangeIndex(rows, s => s.b, s => s.end));
+  /** @type {Map<number, ReturnType<typeof rangeIndex>>} */
+  const byStart = new Map();
+  for (const [a, rows] of Map.groupBy(complete, s => s.a)) byStart.set(a, rangeIndex(rows, s => s.b, s => s.end));
   const both = rangeIndex(complete, s => s.b, s => s.a);
   const ends = rangeIndex(group.filter(s => s.a === null && s.b !== null), s => s.b, s => -s.start);
   const starts = rangeIndex(group.filter(s => s.a !== null && s.b === null), s => s.a, s => s.end);
