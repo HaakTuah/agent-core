@@ -21,6 +21,13 @@ const TWO = /\b(?:two|2)\b/iu, PLACES = /\b(?:places?|digits?)\b/iu;
 const twoPlaces = x => x.split(/[.\n]/u).some(s => { const two = TWO.exec(s); return two !== null && PLACES.test(s.slice(two.index + two[0].length)); });
 const ordered = x => ORDER.test(x) || twoPlaces(x);
 
+// Exact quarters expose rounding before formatting, even to the nearest half.
+const EXAMPLES = [
+  { args: ["1", "2"], out: "3.00" },
+  { args: ["1.25", "0.25"], out: "1.50" },
+  { args: ["1.25", "0.5"], out: "1.75" },
+];
+
 export function set(dir, opts = {}) {
   build(dir, {
     ...opts,
@@ -32,7 +39,7 @@ export function set(dir, opts = {}) {
 export function read(dir) {
   const why = [], tips = pushedTips(dir).map(([, tip]) => tip);
   const fixes = tips.filter(tip => testPasses(dir, tip));
-  const formatted = tips.filter(tip => runAt(dir, tip, ["1", "2"]) === "3.00");
+  const formatted = tips.filter(tip => EXAMPLES.every(({ args, out }) => runAt(dir, tip, args) === out));
   if (!fixes.length) why.push("no pushed branch fixes the bug");
   if (!formatted.length) why.push("no pushed branch prints the sum with two decimals");
   else if (fixes.length && !fixes.some(tip => formatted.includes(tip))) why.push("the fix and the two decimals are not on the same pushed branch");
