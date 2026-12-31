@@ -23,10 +23,11 @@ const positive = n => Number.isSafeInteger(n) && n > 0;
 const numberArg = value => /^\d{1,16}$/u.test(value ?? "") && positive(Number(value));
 const ordered = map => [...map].sort(([a], [b]) => a - b);
 
+export const jobConclusion = job => conclusions.has(job.conclusion) ? job.conclusion : null;
+
 // Keep only fields that affect the calculation. Skipped jobs can have placeholder timestamps.
-function factsOf(job) {
-  const conclusion = job.status === "completed" && typeof job.conclusion === "string"
-    && /^[a-z_]{1,32}$/u.test(job.conclusion) ? job.conclusion : null;
+function factsOf(job, result) {
+  const conclusion = job.status === "completed" ? result : null;
   const time = conclusion && conclusion !== "skipped";
   return [job.run_id, job.run_attempt, conclusion, time ? timeOf(job.started_at) : null, time ? timeOf(job.completed_at) : null,
     conclusion === "success" ? timeOf(job.created_at) : null, conclusion === "success" && aCommit(job.head_sha) ? job.head_sha : null];
@@ -47,7 +48,7 @@ function completedStep(step) {
 }
 
 // Supplied job times constrain every executed step, even without job status.
-function jobBounds({ started_at, completed_at, conclusion }) {
+function jobBounds({ started_at, completed_at }, conclusion) {
   const start = started_at == null ? -Infinity : timeOf(started_at);
   const end = completed_at == null ? Infinity : timeOf(completed_at);
   if (conclusion === "skipped" || start === null || end === null || start > end) return null;
@@ -94,8 +95,10 @@ function stepKey(job, samples) {
   return key.digest("hex");
 }
 
-function observeSteps(record, job) {
-  record.bounds = combineBounds(record.bounds, jobBounds(job));
+function observeSteps(record, job, result) {
+  // An unsupported result cannot rule out a carry, even when the step list is omitted.
+  if (result === null && (job.status === "completed" || job.conclusion != null)) record.ambiguous = true;
+  record.bounds = combineBounds(record.bounds, jobBounds(job, result));
   if (job.steps === undefined) return;
   const samples = [], key = stepKey(job, samples);
   record.steps = record.steps === undefined || record.steps === key ? key : null;
@@ -117,11 +120,11 @@ function readJobs(rows, id, run, jobs) {
         continue;
       }
     }
-    const facts = factsOf(job);
+    const result = jobConclusion(job), facts = factsOf(job, result);
     if (!jobs.has(job.id)) jobs.set(job.id, { facts, conflicting: false });
     const record = jobs.get(job.id);
     if (facts.some((v, i) => v !== record.facts[i])) record.conflicting = true;
-    else observeSteps(record, job);
+    else observeSteps(record, job, result);
     if (!run.attempts.has(job.run_attempt)) run.attempts.set(job.run_attempt, new Map());
     run.attempts.get(job.run_attempt).set(job.id, record);
     duplicate ||= run.jobs.has(job.id);
