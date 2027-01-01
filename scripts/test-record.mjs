@@ -46,15 +46,22 @@ function remember(map, name, value) {
   map.set(name, map.has(name) && map.get(name) !== value ? null : value);
 }
 
-function atRoot(step, job, wf) {
+function rootTargets(step, job, wf, tests) {
   const dir = step["working-directory"] ?? job.defaults?.run?.["working-directory"] ?? wf.defaults?.run?.["working-directory"] ?? ".";
-  return typeof step.run === "string" && !step.uses && [".", "./"].includes(dir) ? step.run.trim() : "";
+  const run = typeof step.run === "string" && !step.uses ? step.run.trim() : "";
+  const targets = run === RUNNER ? { test: RUNNER } : stepTargets(run, tests);
+  // A comma in a feature list is outside the literal reader. Mask it only to warn, never to assign a step.
+  const unsupported = !targets.scope && run.includes(",") && stepTargets(run.replaceAll(",", "_"), tests).scope;
+  if (!unsupported && [".", "./"].includes(dir)) return { run, ...targets };
+  // A different working directory can change the workspace and configuration.
+  return { run: "", test: null, outsideCargo: Boolean(targets.scope || unsupported) };
 }
 
 // Only a step naming exactly one test gives that file its time. The core's runner has its own
 // results instead. GitHub gives a step's name, so leave out a name that could mean another step.
 export function stepsOf(workflowText, tests) {
   const named = new Map(), commands = new Map(), cargo = new Map();
+  let outsideCargo = false;
   const wf = parseYaml(workflowText);
   for (const job of Object.values(wf.jobs ?? {})) {
     if (!Array.isArray(job?.steps)) continue;
@@ -62,15 +69,30 @@ export function stepsOf(workflowText, tests) {
       if (!isObject(step)) continue;
       const name = step.name ?? (typeof step.run === "string" ? `Run ${step.run.split("\n", 1)[0].trim()}` : null);
       if (typeof name !== "string") continue;
-      const run = atRoot(step, job, wf);
-      const { test, scope } = run === RUNNER ? { test: RUNNER } : stepTargets(run, tests);
+      const { run, test, scope, outsideCargo: outside } = rootTargets(step, job, wf, tests);
+      if (outside) outsideCargo = true;
       if (scope) cargo.set(name, scope);
       remember(commands, name, run);
       remember(named, name, test);
     }
   }
-  for (const name of cargo.keys()) if (!commands.get(name)) cargo.delete(name);
-  return Object.assign(new Map([...named].filter(([, test]) => test)), { commands, cargo });
+  const ambiguousCargo = removeAmbiguousSteps(commands, named, cargo);
+  return Object.assign(new Map([...named].filter(([, test]) => test)), { commands, cargo, outsideCargo, ambiguousCargo });
+}
+
+function removeAmbiguousSteps(commands, named, cargo) {
+  // Only the literal ends of an expression label can rule out a collision.
+  const dynamic = [...commands.keys()].filter(label => label.includes("${{"))
+    .map(label => [label.slice(0, label.indexOf("${{")), label.slice(label.lastIndexOf("}}") + 2)]);
+  const requested = cargo.size;
+  for (const name of commands.keys()) {
+    if (dynamic.some(([start, end]) => name.startsWith(start) && name.endsWith(end))) {
+      named.delete(name);
+      commands.set(name, null);
+    }
+    if (!commands.get(name)) cargo.delete(name);
+  }
+  return requested !== cargo.size;
 }
 
 // A skipped step counts as one non-run, except after a failure stopped the job. A skipped
@@ -109,11 +131,22 @@ function ambiguous(rows) {
   return unclear;
 }
 
+// Older listings omit fields. Explicit contradictions leave the sample incomplete.
+const revision = head => typeof head === "string" && /^\S+$/u.test(head);
+const validRun = run => (run.run_attempt === undefined || positive(run.run_attempt))
+  && (run.head_sha === undefined || revision(run.head_sha));
+
+function agreesWithRun(job, run) {
+  if (!validRun(run)) return false;
+  if (job.run_id !== undefined && job.run_id !== run.id) return false;
+  if (job.head_sha !== undefined && (!revision(job.head_sha) || run.head_sha !== undefined && job.head_sha !== run.head_sha)) return false;
+  return job.run_attempt === undefined || positive(job.run_attempt) && (run.run_attempt === undefined || job.run_attempt <= run.run_attempt);
+}
+
 function validAttempt(job, run) {
   if (!positive(job.run_attempt)) return false;
   if (!run) return true;
-  return job.run_id === run.id && (run.head_sha === undefined || job.head_sha === run.head_sha)
-    && (run.run_attempt === undefined || positive(run.run_attempt) && job.run_attempt <= run.run_attempt);
+  return job.run_id !== undefined && (run.head_sha === undefined || job.head_sha !== undefined) && agreesWithRun(job, run);
 }
 
 // Include namesakes with no usable steps. The run list's attempt is the latest,
@@ -121,7 +154,7 @@ function validAttempt(job, run) {
 function jobsWithKeys(jobs, run) {
   const rows = jobs.map(job => {
     const named = typeof job?.name === "string" && job.name.trim();
-    const key = named && typeof job.head_sha === "string" && /^\S+$/u.test(job.head_sha) ? `${job.head_sha} ${job.name}` : null;
+    const key = named && revision(job.head_sha) ? `${job.head_sha} ${job.name}` : null;
     const runId = run?.id ?? job?.run_id;
     const jobKey = named && positive(runId) ? `${runId} ${job.name}` : null;
     const jobId = positive(job?.id) ? job.id : null;
@@ -369,10 +402,12 @@ function references(tests) {
 }
 
 function reportCargo(cargo, steps, tests, warn, incomplete) {
-  if (incomplete && !cargo.size) return; // An incomplete listing cannot show that Cargo steps are missing.
-  if (cargo.size || steps.cargo?.size || [...tests].some(rustPath)) {
+  const unobserved = steps.outsideCargo || steps.ambiguousCargo;
+  if (cargo.size || steps.cargo?.size || unobserved || [...tests].some(rustPath)) {
     warn("Incomplete test record: Cargo case execution unverified. Match step names to the current workflow and check unit, integration and documentation results separately.");
-    if (!cargo.size) warn("Missing Cargo test steps.");
+    if (steps.outsideCargo) warn("Cargo test scope unobserved. Check the command, working directory, target, revision and job attempt.");
+    if (steps.ambiguousCargo) warn("Ambiguous Cargo step name. Check which command each job requested.");
+    if (!unobserved && !incomplete && !cargo.size) warn("Missing Cargo test steps.");
     for (const [label, count] of cargo) warn(`${label}: ${count}`);
   }
 }
@@ -403,13 +438,21 @@ function records(gh, route, field, limit, warn) {
   return { rows: [], unreadable: true };
 }
 
-function workflowIds(base, wf, count, gh, warn) {
+function workflowPage(base, wf, count, gh, warn) {
   if (!Number.isSafeInteger(count) || count <= 0) {
     warn("Incomplete test record: use a positive integer for the workflow run count.");
-    return [];
+    return { rows: [], unreadable: true };
   }
   const limit = Math.min(100, count);
-  return records(gh, `${base}/workflows/${wf}/runs?status=completed&per_page=${limit}`, "workflow_runs", limit, warn)?.rows ?? null;
+  const page = records(gh, `${base}/workflows/${wf}/runs?status=completed&per_page=${limit}`, "workflow_runs", limit, warn);
+  if (!page || page.unreadable) return page;
+  // The host's total can exceed the requested sample.
+  const { rows, total, cropped } = page;
+  if (cropped || total !== undefined && (!Number.isSafeInteger(total) || rows.length !== Math.min(total, limit))) {
+    warn("Incomplete test record: partial Actions runs list. Check the workflow history.");
+    return { rows, unreadable: true };
+  }
+  return page;
 }
 
 // The audit reads each job once, including separate attempts of the same job on one commit.
@@ -433,7 +476,7 @@ function completeJobs({ rows, total, cropped }, ids) {
 function jobFacts(job) {
   const { id, name, run_id, run_attempt, head_sha, conclusion, started_at } = job ?? {};
   const steps = Array.isArray(job?.steps) ? job.steps.map(step => {
-    if (!isObject(step)) return null;
+    if (typeof step?.name !== "string" || !step.name.trim()) return null;
     const { name, conclusion, started_at, completed_at } = step;
     const facts = { name, conclusion, started_at, completed_at };
     if (Object.hasOwn(step, "number")) facts.number = step.number;
@@ -444,7 +487,7 @@ function jobFacts(job) {
 
 // Compare membership across replies, including jobs without file results.
 // A contradictory job alone cannot invalidate a retry under a different name.
-function collectJobs({ groups, disputed }, page, run) {
+function collectJobs({ groups, disputed, revisions }, page, run) {
   const ids = new Map();
   for (const { job, ...identity } of jobsWithKeys(page.rows, run)) {
     if (!ids.has(identity.jobId)) ids.set(identity.jobId, new Set());
@@ -453,8 +496,11 @@ function collectJobs({ groups, disputed }, page, run) {
     ids.get(identity.jobId).add(JSON.stringify([name, identity.key !== null, attempt, job?.run_id === run.id]));
     const id = identity.jobId ?? identity; // An invalid ID never merges unrelated observations.
     const facts = jobFacts(job), first = groups.get(id);
-    if (!first) groups.set(id, { run: run.id, job: facts, identity });
+    const consistent = agreesWithRun(facts, run);
+    if (consistent && run.head_sha === undefined && facts.head_sha !== undefined) remember(revisions, run.id, facts.head_sha);
+    if (!first) groups.set(id, { run: run.id, job: facts, identity, consistent });
     else if (first.run === run.id && isDeepStrictEqual(first.job, facts)) {
+      first.consistent ||= consistent;
       if (identity.attempt === null) first.identity.attempt = null;
     } else {
       if (first.run !== run.id) {
@@ -485,12 +531,14 @@ function conflictingRuns(jobs, steps, cargo) {
 
 function workflowJobs(repo, wf, count, gh, warn) {
   const base = `repos/${repo}/actions`, seen = new Map();
-  const listing = { groups: new Map(), disputed: new Set(), incomplete: new Set(), partial: false, failed: false };
-  const ids = workflowIds(base, wf, count, gh, warn);
-  if (ids === null) return null;
-  for (const run of ids) {
+  const history = workflowPage(base, wf, count, gh, warn);
+  if (!history) return null;
+  const listing = { groups: new Map(), revisions: new Map(), disputed: new Set(), incomplete: new Set(),
+    partial: false, failed: false, unobserved: history.unreadable };
+  for (const run of history.rows) {
     if (!positive(run?.id)) {
       warn("Incomplete test record: unreadable Actions run ID. Check the workflow history.");
+      listing.unobserved = true;
       continue;
     }
     const page = records(gh, `${base}/runs/${run.id}/jobs?filter=all&per_page=100`, "jobs", 100, warn);
@@ -500,6 +548,7 @@ function workflowJobs(repo, wf, count, gh, warn) {
       continue;
     }
     const observed = collectJobs(listing, page, run);
+    if (seen.has(run.id) || !validRun(run)) listing.unobserved = true;
     if (!completeJobs(page, observed.ids)) {
       listing.incomplete.add(run.id);
       listing.partial = true;
@@ -509,22 +558,32 @@ function workflowJobs(repo, wf, count, gh, warn) {
   return listing;
 }
 
+// Without a run head, conflicting job revisions leave no basis for choosing a success.
+function conflictingJobs(group, revisions) {
+  if (group.conflicts) return group.conflicts;
+  if (!group.consistent || revisions.get(group.run) === null) return [group.job];
+  return null;
+}
+
 function workflowEvidence(repo, wf, count, steps, tests, gh = ghApi, warn = console.error) {
   const listing = workflowJobs(repo, wf, count, gh, warn);
   if (!listing) return { runs: [], failed: true };
   const { groups, incomplete, disputed, failed } = listing;
   const runs = [], cargo = new Map();
-  let missing = 0, conflict = disputed.size > 0;
-  for (const { run, job, identity, conflicts } of groups.values()) {
+  let missing = 0, conflict = disputed.size > 0, unobserved = listing.unobserved;
+  for (const group of groups.values()) {
+    const { run, job, identity } = group;
+    const conflicts = conflictingJobs(group, listing.revisions);
     if (conflicts) {
       conflict = true;
       for (const result of conflictingRuns(conflicts, steps, cargo)) runs.push(result);
       continue;
     }
-    if (!job.steps) { missing++; continue; }
+    if (!job.steps) { missing++; unobserved = true; continue; }
     if (incomplete.has(run) || disputed.has(run)) identity.attempt = null;
     if (!job.steps.every(isObject)) {
       missing++;
+      unobserved = true;
       for (const result of partialRuns(job, identity, steps, cargo)) runs.push(result);
       continue;
     }
@@ -534,7 +593,7 @@ function workflowEvidence(repo, wf, count, steps, tests, gh = ghApi, warn = cons
   }
   if (listing.partial) warn("Incomplete test record: partial Actions jobs list. Check the full run before matching retries.");
   if (conflict) warn("Incomplete test record: conflicting Actions job records. Check the run and its jobs before matching retries.");
-  reportCargo(cargo, steps, tests, warn, incomplete.size > 0 || conflict);
+  reportCargo(cargo, steps, tests, warn, unobserved || incomplete.size > 0 || conflict);
   if (missing) warn(`Incomplete test record: ${missing} test step(s) had no readable, consistent job log. Check Actions log access and retention.`);
   return { runs, failed };
 }

@@ -14,15 +14,18 @@ const stamp = n => `2026-11-11T00:00:0${n}.000Z`;
 const group = (n, run, text) => [`##[group]Run ${run}`, "##[endgroup]", ...text].map(line => `${stamp(n)} ${line}`).join("\n");
 const summary = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s";
 const unit = "cargo test --workspace --frozen --no-fail-fast";
-function audit(run, { conclusion = "success", output = group(1, run, [summary]), mixed = false, known = tests } = {}) {
-  const spec = [{ name: "native", run }];
+function audit(run, { conclusion = "success", output = group(1, run, [summary]), mixed = false, known = tests, directory } = {}) {
+  const spec = [{ name: "native", run, "working-directory": directory }];
   const steps = [{ name: "native", number: 1, conclusion, started_at: stamp(1), completed_at: stamp(2) }];
   if (mixed) {
     spec.push({ name: "client", run: "node tests/client.mjs" });
     steps.push({ name: "client", number: 2, conclusion: "success", started_at: stamp(3), completed_at: stamp(4) });
     output += "\n" + group(3, spec[1].run, []);
   }
-  const workflow = JSON.stringify({ jobs: { check: { steps: spec } } });
+  return auditJobs({ check: { steps: spec } }, known, steps, output);
+}
+function auditJobs(jobs, known, steps, output) {
+  const workflow = JSON.stringify({ jobs });
   const named = stepsOf(workflow, known), warnings = [];
   let reads = 0;
   function gh(route) {
@@ -84,6 +87,25 @@ for (const run of ["node tests/client.mjs", "echo cargo test", "cargo test || tr
 
 const other = audit("echo hello", { known: new Set(["tests/a.js"]) });
 assert.deepEqual(other, { runs: [], reads: 0, report: "" });
+
+// The only Rust case is inline in native/src/lib.rs, outside the test globs.
+const known = new Set(["tests/client.mjs"]), directory = "native";
+const library = "cargo test --lib --frozen";
+const outside = audit(library, { known, directory });
+assert.match(outside.report, /Cargo case execution unverified/u);
+assert.match(outside.report, /working directory/u);
+assert.doesNotMatch(outside.report, /Missing Cargo|step success|summary seen|library unit/u);
+assert.deepEqual([outside.runs, outside.reads], [[], 0]);
+const features = "cargo test --lib --features a,b";
+assert.deepEqual(audit(features, { known, directory }), outside);
+assert.deepEqual(audit(features, { known }), outside);
+assert.match(audit(library + " # a,b", { known }).report, /library unit only.*step success/u);
+assert.deepEqual(audit("echo " + features, { known, directory }), other);
+assert.deepEqual(audit(features + " || true", { known, directory }), other);
+assert.deepEqual(audit("node tests/client.mjs", { known, directory }), other);
+assert.match(audit(library, { known }).report, /library unit only.*step success/u);
+assert.match(audit("cargo test --manifest-path native/Cargo.toml --lib --frozen", { known }).report, /unknown scope/u);
+
 const late = audit(unit, { output: group(1, unit, []) + "\n" + stamp(3) + " " + summary, mixed: true });
 assert.match(late.report, /missing/u);
 assert.equal(late.runs.length, 1);
@@ -175,6 +197,55 @@ function observations(steps, log) {
   return [...evidence];
 }
 const single = group(1, unit, [summary]);
+
+// The workflow still requests Cargo when the host's step name cannot identify its command.
+const rust = { steps: [{ name: "Test", run: unit }] };
+const web = { steps: [{ name: "Test", run: "node tests/client.mjs" }] };
+const sharedName = (jobs, files, name = "Test") => auditJobs(jobs, files, [{ ...native, name }], single);
+const dynamic = { steps: [{ ...web.steps[0], name: "${{ 'Test' }}" }] };
+for (const jobs of [{ rust, web }, { web, rust }, { rust, dynamic }, { dynamic, rust }]) {
+  for (const files of [known, tests]) {
+    const { report, reads, runs } = sharedName(jobs, files);
+    assert.match(report, /Cargo case execution unverified/u);
+    assert.match(report, /ambiguous.*step name/iu);
+    assert.doesNotMatch(report, /Missing Cargo|step success|summary seen|working directory/u);
+    assert.deepEqual([runs, reads], [[], 0]);
+  }
+}
+for (const jobs of [{ rust, other: rust }, { rust, web: { steps: [{ ...web.steps[0], name: "Client" }] } }]) {
+  const { report, runs } = sharedName(jobs, known);
+  assert.match(report, /step success.*summary seen/u);
+  assert.doesNotMatch(report, /ambiguous.*step name/iu);
+  assert.deepEqual(runs, []);
+}
+for (const step of [{ run: 1 }, { uses: "./action", run: unit }]) {
+  assert.deepEqual(sharedName({ check: { steps: [{ name: "Test", ...step }] } }, known), other);
+}
+const matrix = { steps: [{ ...web.steps[0], name: "Test ${{ matrix.os }}" }] };
+const linux = { steps: [{ name: "Test linux", run: unit }] };
+const collision = sharedName({ linux, matrix }, known, "Test linux");
+assert.match(collision.report, /ambiguous.*step name/iu);
+assert.doesNotMatch(collision.report, /step success|Missing Cargo/u);
+assert.deepEqual([collision.runs, collision.reads], [[], 0]);
+assert.match(sharedName({ rust, matrix }, known).report, /step success.*summary seen/u);
+const suffix = { steps: [{ ...web.steps[0], name: "${{ matrix.os }} tests" }] };
+assert.match(sharedName({ linux, suffix }, known, "Test linux").report, /step success.*summary seen/u);
+
+// An expanded Cargo label cannot supply even a failure or skip to a literal file step.
+for (const [label, name] of [[dynamic.steps[0].name, "Test"], [matrix.steps[0].name, "Test linux"]]) {
+  const cargo = { steps: [{ name: label, run: unit }] };
+  const node = { steps: [{ name, run: web.steps[0].run }] };
+  for (const change of [{ conclusion: "failure" }, { conclusion: "skipped" }, { number: undefined }, {}]) {
+    const { report, runs, reads } = auditJobs({ cargo, node }, known, [{ ...native, name, ...change }], single);
+    assert.match(report, /ambiguous.*step name/iu);
+    assert.doesNotMatch(report, /Missing Cargo|step success|step failure/u);
+    assert.deepEqual([runs, reads], [[], 0]);
+  }
+}
+const namedFile = auditJobs({ web, cargo: { steps: [{ name: matrix.steps[0].name, run: unit }] } },
+  known, [{ ...native, name: "Test", conclusion: "failure" }], single);
+assert.deepEqual(namedFile.runs.map(r => [r.test, r.passed]), [["tests/client.mjs", false]]);
+
 const seen = observations([native, next], single);
 assert.match(seen[0][0], /summary seen/u);
 assert.doesNotMatch(seen[0][0], /not run/u);
@@ -254,7 +325,8 @@ function partial(bad) {
   assert.match(report, /2 test step/u);
   assert.doesNotMatch(report, /private|passed/u);
 }
-for (const bad of [null, [], "<private>", 1]) partial(bad);
+const unnamed = [{}, { name: null }, { name: "  " }, { name: 7 }];
+for (const bad of [null, [], "<private>", 1, ...unnamed]) partial(bad);
 
 // Broken pages and identities must neither hide another result nor choose a log URL.
 const unreadable = { toString: "<private>" };
@@ -339,8 +411,17 @@ history([lost, won, { ...peer, run_attempt: 2 }], false);
 history([lost, { ...won, run_attempt: undefined }], false);
 history([won, { ...lost, run_attempt: undefined }], false);
 history([won, { ...lost, id: undefined }], false);
-history([lost, { ...won, run_attempt: 3 }], false);
-history([{ ...won, run_id: 9 }, { ...lost, run_id: 9 }], false);
+// Contradicted identities preserve failures without turning a foreign success into a retry.
+for (const [one, two] of [[lost, { ...won, run_attempt: 3 }], [{ ...won, run_id: 9 }, { ...lost, run_id: 9 }]]) {
+  for (const jobs of [[one, two], [two, one]]) {
+    const { row, warnings, logs } = listed([{ jobs }]);
+    assert.deepEqual([row.runs, row.real, row.flaky, row.last, row.cases.failed, row.cases.passed], [1, 1, 0, broken.started_at, 1, 0]);
+    assert.match(row.verdict, /check failure/u);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /conflicting Actions job records/u);
+    assert.deepEqual(logs, []);
+  }
+}
 
 // A missing job could share either attempt's name. Limit the uncertainty to its run.
 history([lost, won], true, 0, 2);
@@ -430,6 +511,59 @@ assert.match(diagnostics, /step failure.*: 1/u);
 assert.doesNotMatch(diagnostics, /private|step success/u);
 const partialList = listed([{ jobs: [lost, won], total_count: 3 }], mixedSteps);
 assert.doesNotMatch(partialList.warnings.join("\n"), /Missing Cargo/u);
+for (const job of [{}, { steps: [null] }]) {
+  assert.doesNotMatch(listed([{ jobs: [job] }], commands).warnings.join("\n"), /Missing Cargo/u);
+}
+const gaps = unnamed.map(step => ({ ...lost, steps: [step, broken] }));
+const sample = [{ ...current, head_sha: same.head_sha }];
+for (const job of [{ ...lost, run_id: 9 }, { ...lost, head_sha: "other" }, { ...lost, run_attempt: 3 }, ...gaps]) {
+  const { row, warnings } = listed([{ jobs: [job] }], mixedSteps, sample);
+  assert.equal(row.real, 1);
+  assert.match(warnings.join("\n"), /Cargo case execution unverified/u);
+  assert.doesNotMatch(warnings.join("\n"), /Missing Cargo/u);
+}
+assert.match(listed([{ jobs: [lost] }], mixedSteps, sample).warnings.join("\n"), /Missing Cargo/u);
+
+// One run cannot span two revisions, even if the run itself omitted its head.
+const different = { ...buildPeer, head_sha: "other" };
+for (const jobs of [[lost, different], [different, lost]]) {
+  const { row, warnings } = listed([{ jobs, total_count: 2 }], mixedSteps, [current]);
+  assert.equal(row.real, 1);
+  assert.match(warnings.join("\n"), /conflicting Actions job records/u);
+  assert.doesNotMatch(warnings.join("\n"), /Missing Cargo/u);
+}
+const verified = listed([{ jobs: [lost, won, different] }], mixedSteps, sample);
+assert.deepEqual([verified.row.cases.passed, verified.row.flaky], [1, 1]);
+for (const mismatch of [{ run_id: 9 }, { head_sha: "other" }, { run_attempt: 3 }]) {
+  const contrary = { ...won, ...mismatch };
+  for (const steps of [won.steps, [native], [{ ...client, number: undefined }]]) {
+    const { row, warnings, logs } = listed([{ jobs: [lost, { ...contrary, steps }] }], mixedSteps, sample);
+    assert.deepEqual([row.runs, row.real, row.cases.passed, logs], [1, 1, 0, []]);
+    assert.doesNotMatch(warnings.join("\n"), /Missing Cargo|step success/u);
+  }
+}
+
+// An empty listing can show an omission. A gap anywhere in the sample cannot.
+for (const [page, missing, count = 30] of [
+  [{ workflow_runs: [] }, true], [{ workflow_runs: [{ id: 1 }] }, true],
+  [{ workflow_runs: [{ id: 1, run_attempt: 0 }] }, false],
+  [{ workflow_runs: [], total_count: 1 }, false], [{ workflow_runs: [], total_count: "0" }, false],
+  [{ workflow_runs: [{ id: 1 }], total_count: 2 }, true, 1],
+  [{ workflow_runs: [{ id: 1 }, { id: 1 }], total_count: 2 }, false, 2],
+  [{ workflow_runs: [{ id: 1 }, { id: 2 }] }, false, 1],
+  [{}, false], [{ workflow_runs: [null, { id: "../private" }] }, false],
+  [{ workflow_runs: [{ id: 1 }, { id: 0 }] }, false],
+]) {
+  const warnings = [], gh = route => {
+    if (route.includes("/workflows/")) return JSON.stringify(page);
+    assert.match(route, /\/runs\/1\/jobs\?/u);
+    return '{"jobs":[]}';
+  };
+  assert.deepEqual(workflowRuns("org/sample", "checks.yml", count, commands, tests, gh, w => warnings.push(w)), []);
+  assert.match(warnings.join("\n"), /Cargo case execution unverified/u);
+  assert.equal(warnings.includes("Missing Cargo test steps."), missing);
+  assert.doesNotMatch(warnings.join("\n"), /private/u);
+}
 
 const notices = [];
 const failedList = () => { throw new SyntaxError("<private>"); };
@@ -449,6 +583,7 @@ for (const [count, expected] of [[-1, 0], [1, 1], [101, 100]]) {
   workflowRuns("org/sample", "checks.yml", count, commands, tests, gh, w => warnings.push(w));
   assert.equal(pages, expected);
   assert.doesNotMatch(warnings.join("\n"), /step failure/u);
+  assert.doesNotMatch(warnings.join("\n"), /Missing Cargo/u);
 }
 
 const { fresh, run, env, tmp } = scratchRepositories("cargo-suite-");
@@ -475,10 +610,24 @@ write(tmp, path.basename(stub.ghData), JSON.stringify({
 write(dir, ".github/workflows/checks.yml", mixedWorkflow);
 write(dir, "checks/record.json", JSON.stringify({ baseline: "baseline.json", code: ["tests"], tests: ["tests/"] }));
 write(dir, "tests/client.mjs", "// #3392\n");
-const result = run(dir, path.join(root, "scripts/test-record.mjs"), "checks/record.json", "--repo", "org/sample", "--workflow", "checks.yml");
+const recordRun = (...args) => run(dir, path.join(root, "scripts/test-record.mjs"),
+  "checks/record.json", "--repo", "org/sample", "--workflow", "checks.yml", ...args);
+const result = recordRun();
 assert.equal(result.status, 1);
 assert.equal(result.out.match(/step failure/gu)?.length, 1);
 assert.ok(result.out.includes("| `tests/client.mjs` | 1 | 0 | 1 |"));
 assert.match(result.out, /FAIL: Incomplete test record: .*Mend:/u);
 assert.ok(mended(result.out));
 assert.doesNotMatch(result.out, /HTTP 404|Not Found|unreadable Actions|Missing Cargo/u);
+
+// Two replies for one run cannot stand in for two different runs in the audit.
+for (const id of [1, 2]) {
+  write(tmp, path.basename(stub.ghData), JSON.stringify({
+    "/workflows/": { workflow_runs: [{ id: 1 }, { id }], total_count: 2 },
+    "/runs/[12]/jobs": { jobs: [] },
+  }));
+  const { status, out } = recordRun("--count", "2");
+  assert.equal(status, 0);
+  assert.match(out, /Cargo case execution unverified/u);
+  assert.equal(out.includes("Missing Cargo test steps."), id === 2);
+}
