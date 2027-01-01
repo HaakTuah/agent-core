@@ -90,6 +90,61 @@ test("missing records remain visible, including a missing exact comment despite 
   assert.match(run([issue(41), comment(41, 410, "demo")]).out, /1 of 0.*mismatch/);
 });
 
+const revision = n => "https://github.com/Fixture/Example/commit/" + sha(n);
+
+test("a recovery link in the target discussion survives apart from PR tips and commit messages", () => {
+  const note = comment(41, 410, "#52 [private](" + revision(11) + ") and " + revision(10) + ".");
+  const draft = pull(52, { sha: sha(10) }, revision(13));
+  const missing = run([note, draft]).out;
+  assert.ok(missing.includes("Linked commits not supplied: " + sha(10) + ", " + sha(11) + "."));
+  const rows = [note, draft, commit(11, "Part of #42. " + revision(14), 10), commit(12, "private", 11),
+    comment(53, 530, "#41 " + revision(15))];
+  const { out } = run(rows);
+  const linked = report => report.split("\n").filter(line => line.startsWith("Linked commits"));
+  assert.deepEqual(linked(run(rows.toReversed()).out), linked(out));
+  assert.ok(out.includes("Supplied PR heads: #52 " + sha(10) + "."));
+  assert.ok(out.includes("Linked commits supplied: " + sha(11) + "."));
+  assert.ok(out.includes("Linked commits not supplied: " + sha(10) + "."));
+  assert.match(out, /Commit candidates: none found in supplied messages/);
+  assert.match(out, /[Vv]erify linked commits.*delivery/);
+  assert.doesNotMatch(out, /private|github|#42|adjacent/);
+  for (const n of [12, 13, 14, 15]) assert.ok(!out.includes(sha(n)));
+});
+
+test("exact links can coincide with other evidence without replacing it or counting twice", () => {
+  const target = { ...pull(41, {}, "<" + revision(10).toUpperCase() + "#diff-private>"), title: revision(12) };
+  const { out } = run([target, issue(27), comment(41, 1, ("[copy](<" + revision(11) + "?view=private#27>) ").repeat(2)),
+    commit(10, "Closes #41"), commit(11, "other")]);
+  assert.ok(out.includes("Linked commits supplied: " + sha(10) + ", " + sha(11) + "."));
+  assert.ok(out.includes("Commit candidates: " + sha(10) + " mention."));
+  assert.ok(out.includes("Commit closing words for #41: " + sha(10) + "."));
+  assert.ok(out.includes("Linked commits not supplied: " + sha(12) + "."));
+  assert.doesNotMatch(out, /private|#27/);
+});
+
+test("a hash, foreign destination, prefix or embedded URL is no local commit link", () => {
+  const url = revision(10), plain = run([issue(41)]);
+  for (const text of [sha(10), url.slice(0, -1), url + "0", url + "g", url + ".patch", url + "/file",
+    url.replace("Fixture", "other"), url.replace("Example", "else"), url.replace("/commit/", "/blob/"),
+    url.replace("github.com", "github.com.invalid"), url.replace("https:", "http:"), "path/" + url,
+    "https://else.invalid/?next=" + url, link.replace("Fixture", "other") + "?to=" + url, "[broken](" + url, "<" + url,
+    "[" + url + "](https://else.invalid/)"]) assert.deepEqual(run([issue(41, 0, text)]), plain, text);
+});
+
+test("many direct links keep the report and count each omitted revision once, in either order", () => {
+  const links = Array.from({ length: 501 }, (_, i) => revision(i));
+  const supplied = Array.from({ length: 21 }, (_, i) => commit(i, "private"));
+  const report = entries => run([issue(41, 0, "#52 " + entries.join(" ") + " " + revision(500)), ...supplied]);
+  const result = report(links);
+  assert.equal(result.status, 0);
+  assert.deepEqual(report(links.toReversed()), result);
+  assert.match(result.out, /#52 record not supplied/);
+  for (const [label, first, extra] of [["supplied", 0, 1], ["not supplied", 21, 460]]) {
+    const shown = Array.from({ length: 20 }, (_, i) => sha(first + i));
+    assert.ok(result.out.includes("Linked commits " + label + ": " + shown.join(", ") + " and " + extra + " more."));
+  }
+});
+
 test("a partial commit and its unmentioned neighbour survive, even in reverse order", () => {
   const { out } = run([commit(3, "Next: private", 2), commit(2, "Part of #41", 1), commit(4, "other work", 3)]);
   assert.match(out, /Issue lines: 1/);
@@ -368,6 +423,7 @@ test("bounded records are data even when an example looks like a live instructio
   const refs = many.map(r => "#" + r.number).join(" ");
   assert.match(run([issue(41, 0, refs)]).out, /480 more threads/);
   refused(run([issue(41, 0, refs + " #501")]));
+  assert.match(run([issue(41, 0, refs + " #501")]).out, /500 related threads and 500 comment links/);
   refused(run([issue(41, 0, "x".repeat(65537))]));
   refused(run([{ ...issue(41), url: "x".repeat(257) }]));
   refused(recover(args, () => JSON.stringify([issue(41)]).replace('"number":41', '"number":3,"number":41')));
