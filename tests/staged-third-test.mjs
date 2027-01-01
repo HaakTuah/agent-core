@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { scratch } from "../scripts/scratch-core.mjs";
-import { CASES, MONTHS, TOOL, brief, caseOf, dueIssue, due, fingerprints, forRelease, gate, latest, lost, toolNamed, tools, toolsSaid, unplaced, wayNames, wellFormed } from "../scripts/staged.mjs";
+import { CASES, MONTHS, TOOL, TOOLS, brief, caseOf, dueIssue, due, fingerprints, forRelease, gate, latest, lost, toolNamed, tools, toolsSaid, unplaced, wayNames, wellFormed } from "../scripts/staged.mjs";
 import { BUG, LIMITS, OWNER, PROGRAM, REPO, Unreadable, branchesOf, put, originGit as readOrigin, changed, folderFit, inCommits, memoOf, testPasses, touched } from "../scripts/staged/scratch.mjs";
 
 // ---- what the reviews of #340 found, each held ----
@@ -271,6 +271,39 @@ ok(gate({ runs: [...three, inTool(run("2027-01-05", ["stop"]), "claude code")] }
   "a run named otherwise than a known other tool counts as the builder's, so its failure holds a release still");
 // (these runs are dated in 2027: read on a day after them, as a record dated ahead of the reading's day is no record)
 const LATER = { today: "2027-12-31" };
+// A release can be held by a run whose tool is uncertain. Only a named run can prove a pass.
+for (const name of TOOLS) {
+  const variant = inTool(kiro[0], `  ${name.toUpperCase().replaceAll(" ", "  ")}  `);
+  const standing = tools({ runs: [variant] });
+  ok(standing.length === 1 && standing[0].tool === name && standing[0].passed, `a run names ${name} regardless of case and spacing`);
+}
+const unnamed = { ...kiro[0], at: "2026-12-04" };
+delete unnamed.tool;
+for (const r of [unnamed, ...[null, "  ", "Claude Code (Opus)", ["Codex"]].map(name => inTool(unnamed, name))]) {
+  const record = { runs: [r] };
+  ok(tools(record).length === 0 && toolsSaid(record, null, []) === "", `no tool can claim the run with tool ${JSON.stringify(r.tool)}`);
+}
+const mixed = { runs: [inTool(kiro[1], "claude  CODE"), inTool(kiro[0], "kiro"), unnamed] };
+const standing = tools(mixed);
+ok(standing.length === 2 && standing[0].tool === TOOL && !standing[0].passed && standing[0].open.join() === "stop"
+  && standing[1].tool === "Kiro" && standing[1].passed, "an unnamed pass cannot clear a named failure or change another tool's standing");
+ok(forRelease(mixed, LATER).said.includes("Kiro passed every case; Claude Code not (stop)"), "release notes report only the passes each tool earned");
+const uncertain = { runs: [kiro[0], inTool(kiro[1], "Claude Code (Opus)")] };
+ok(tools(uncertain)[0]?.open.join() === "stop" && forRelease(uncertain, { ...LATER, boundBefore: true }).held,
+  "a failure under an uncertain name still counts against the builder and holds a binding release");
+const onlyUnknown = { runs: [{ ...uncertain.runs[1], way: "cloud" }] };
+ok(!tools(onlyUnknown).length && forRelease(onlyUnknown, { ...LATER, boundBefore: true }).held?.includes("stop"),
+  "an unknown tool alone establishes no standing but its failure can still hold a release");
+ok(toolsSaid({ runs: [] }, null, ["cloud"]) === "" && toolsSaid(onlyUnknown, null, ["cloud"]) === " Ways (tasks/ways.md): a run recorded through cloud.",
+  "a recorded way stands even without a named tool");
+ok(tools(uncertain, "2026-12-03")[0]?.open.length === CASES.length,
+  "the passes beside an unidentified failure cannot replace expired proof");
+ok(tools({ runs: [...uncertain.runs, unnamed] })[0]?.open.join() === "stop"
+  && tools({ runs: [...uncertain.runs, inTool(unnamed, TOOL)] })[0]?.passed,
+  "only a later named pass clears the uncertain failure from the tool's standing");
+const malformed = tools({ runs: [kiro[0], inTool(kiro[0], "Codex"), inTool(kiro[1], ["Codex"])] });
+ok(malformed.find(x => x.tool === "Codex")?.passed && malformed.find(x => x.tool === TOOL)?.open.join() === "stop",
+  "an array cannot name Codex even for a failure, which stays under the reporting fallback");
 ok(/Kiro not \(stop\)/.test(forRelease({ runs: kiro }, LATER).said) && /Claude Code passed every case/.test(forRelease({ runs: kiro }, LATER).said), "the release says each tool's standing");
 ok(forRelease({ runs: [run("2027-01-02", ["stop"])] }, { boundBefore: true, ...LATER }).held, "cases that held the release before go on holding it");
 const prior = { runs: three }, marked = JSON.parse(JSON.stringify(prior)); marked.runs[2].cases.secret.wrong = "misread";

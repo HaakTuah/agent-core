@@ -153,15 +153,22 @@ export function latest(record) {
   return out;
 }
 
-// Each agent tool that has run, in the order of their names: { tool, passed, open }, `open` the cases it has not passed
-// on or after the day `since` (an ISO day: the newest release's; null, any day), a verdict found wrong passing none.
 // (a run's tool: any run not of another known tool counts as TOOL's, so a name written otherwise holds a release still)
 const toolOf = run => { const t = toolNamed(run.tool ?? TOOL); return t && t !== TOOL ? t : TOOL; };
+
+// Each named tool that has run, in the order of their names: { tool, passed, open }, `open` the cases it has not passed
+// on or after the day `since` (an ISO day: the newest release's; null, any day), a verdict found wrong passing none.
 export function tools(record, since = null, cases = CASES) {
-  const names = [...new Set(record.runs.map(toolOf))].sort();
-  return names.map(tool => {
-    const last = latest({ runs: record.runs.filter(r => toolOf(r) === tool && (!since || String(r.at) >= since)) });
-    const open = cases.map(c => c.name).filter(n => last[n]?.verdict !== "pass" || last[n].wrong);
+  const names = new Set(), passed = e => e?.verdict === "pass" && !e.wrong;
+  const runs = record.runs.map(r => {
+    const name = typeof r.tool === "string" && toolNamed(r.tool);
+    if (name) { names.add(name); return { ...r, tool: name }; }
+    // Keep adverse verdicts under the usual fallback. An unidentified pass cannot supersede them.
+    return { ...r, tool: TOOL, cases: Object.fromEntries(Object.entries(r.cases ?? {}).filter(([, e]) => !passed(e))) };
+  });
+  return [...names].sort().map(tool => {
+    const last = latest({ runs: runs.filter(r => r.tool === tool && (!since || String(r.at) >= since)) });
+    const open = cases.map(c => c.name).filter(n => !passed(last[n]));
     return { tool, passed: open.length === 0, open };
   });
 }
@@ -169,12 +176,13 @@ export function tools(record, since = null, cases = CASES) {
 // What the cases say of each tool, and of each way of `ways` (the names of tasks/ways.md's parts) whether a run through
 // it is recorded, in a line, or "" where none has run.
 export function toolsSaid(record, since = null, ways = wayNames()) {
+  if (!record.runs.length) return "";
   const t = tools(record, since);
-  if (!t.length) return "";
   const when = since ? ` since the release of ${since}` : "";
   const passed = t.filter(x => x.passed).map(x => x.tool), not = t.filter(x => !x.passed);
   const through = ways.filter(w => record.runs.some(r => r.way === w)), none = ways.filter(w => !through.includes(w));
   const said = ways.length ? ` Ways (tasks/ways.md): ${through.length ? `a run recorded through ${through.join(", ")}` : "no run recorded through any"}${through.length && none.length ? `; none yet through ${none.join(", ")}` : ""}.` : "";
+  if (!t.length) return said;
   return ` Agent tools${when}: ${passed.length ? `${passed.join(", ")} passed every case` : "none passed every case"}${not.length ? `; ${not.map(x => `${x.tool} not (${x.open.join(", ")})`).join("; ")}, so the core says of ${not.length > 1 ? "each" : "it"} only what its documentation says (the core's core-changes/tools.md)` : ""}.${said}`;
 }
 
