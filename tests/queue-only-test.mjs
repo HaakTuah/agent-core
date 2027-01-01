@@ -60,6 +60,11 @@ ok([11, 12, 13].every((n) => of(`@@ -1 +1,2 @@\n ${row(5)}\n+${row(n)}`).head ==
 ok(of(`@@ -1 +1 @@\n-${row(10)}\n+${row(10, "builder", "#11, on hold")}`).head === HEAD && of(`@@ -1,2 +1,2 @@\n-${row(13)}\n ${row(5)}\n+${row(13)}`).head === HEAD,
   "  and a line edited or moved in place, its issue still as asked");
 const not = (verdict, why) => verdict.head === null && verdict.why.includes(why);
+for (const missing of [{ body: null }, { labelsIncomplete: true }]) {
+  const partial = patch => of(patch, undefined, pull, BASE, { read: item => ({ ...read(item), ...missing }) });
+  ok(not(partial(`@@ -1 +1,2 @@\n ${row(5)}\n+${row(11)}`), "could not be read"), "incomplete issue data cannot admit a bug without review");
+  ok(not(partial(`@@ -1 +1 @@\n-${row(20)}`), "is not a closed issue"), "incomplete issue data cannot prove a removal without review");
+}
 ok(not(of(`@@ -1 +1 @@\n-${row(10)}`), "is not a closed issue"), "a line removed whose issue is still open is not");
 // (the rest of a line is held to what the file's lines already say, cell by cell, since a script reads that exactly)
 ok(of(`@@ -1 +1,2 @@\n+${row(10, "rule builder; it changes \`tasks/reviews.md\`", "#5, on hold")}`).head === HEAD

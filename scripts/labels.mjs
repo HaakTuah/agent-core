@@ -53,13 +53,14 @@ import { parseYaml } from "./parse-yaml.mjs";
 import { ownerOf } from "./releases.mjs";
 import { VERDICT, byAgent, verdict } from "./stand-in-record.mjs";
 import { started } from "./started.mjs";
-import { coreText, ownText } from "./own-read.mjs";
+import { ownText } from "./own-read.mjs";
+import { LEASE_OPENER, LIST } from "./current-text.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { own } from "./own-mend.mjs";
 guardProcess();
 
-export const LIST = parseBounded(coreText("scripts/labels.json"));
+export { LEASE_OPENER, LIST };
 export const STATES = Object.keys(LIST.state), SENDERS = Object.keys(LIST.sender);
 const OWN_VOICE = ["by:owner", "by:chat", "by:design"];
 // Items and comments before the rule came stand as they were written: those before the day the project's copy gained
@@ -345,7 +346,6 @@ function foundLines({ issues, mine, fresh }) {
     items: issues.filter(i => mine(i.user) && byAgent(i.body) && fresh(i.created_at) && !found(i.body)).map(i => `#${i.number}`) };
 }
 
-export const LEASE_OPENER = "From the orchestrator, on its lease:";
 function commentOpeners({ comments, mine, fresh }) {
   return { what: `An opening line from the list on each agent's comment (${LIST.openers.map(o => `"${o}:"`).join(", ")}, with ", on #<n>" for the task where there is one; the stand-in's verdict line; or a call such as "@codex review"): edit the comment to open with the one that says who wrote it`,
     items: comments.filter(c => mine(c.user) && byAgent(c.body) && fresh(c.created_at)

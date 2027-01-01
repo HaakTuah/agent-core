@@ -14,9 +14,9 @@
 import { spawnSync } from "node:child_process";
 import { OWNER } from "./core-address.mjs";
 import { leftOut, asked as toRead, whole } from "./reading.mjs";
-import { ownerOf } from "./releases.mjs";
-import { parseBounded } from "./guards.mjs";
-import { coreText } from "./own-read.mjs";
+import { hostAccount, ownerOf } from "./releases.mjs";
+import { aLogin, aRepository, parseBounded } from "./guards.mjs";
+import { issueText, readGathered } from "./current-text.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -26,7 +26,7 @@ guardProcess();
 export const HEADING = "Done when", PROVED = "Proved by use", KIND = "feature";
 // The most items one pull request may queue or close, each read with a call or a few: a handful in practice.
 export const MOST = 12;
-export const CURRENT = parseBounded(coreText("scripts/labels.json")).headings.current;
+export { CURRENT, currentText, PAGES } from "./current-text.mjs";
 const SHAPE = /^(When|While|If)\b/u, PROOFS = /^(?:a test|a check|a picture|"?the owner tries this)/iu;
 const lines = text => String(text ?? "").split(/\r\n|\r|\n/u);
 // (each line read by steps of its own, with no pattern that backtracks: a description of any shape, which anyone who
@@ -128,14 +128,6 @@ export function provedFaults(body, e, at = "") {
 // Whether an issue ({ labels, body }) is a feature's: it names the kind by its label or under "What to read".
 export const isFeature = issue => (issue.labels ?? []).includes(KIND) || toRead(issue.body).some(w => w === KIND || /(?:^|\/)tasks\/done-when\.md$/u.test(w));
 
-// An issue's current text: its description, or the *owner's account*'s newest note that says it is ("One current
-// text"), the login compared as GitHub does, ignoring case.
-const same = (a, b) => String(a ?? "").toLowerCase() === String(b ?? "").toLowerCase();
-export function currentText(body, notes = [], owner = "") {
-  const mine = notes.filter(n => same(n.author, owner) && String(n.body ?? "").includes(CURRENT));
-  return mine.length ? String(mine.at(-1).body) : String(body ?? "");
-}
-
 // The items a pull request adds to the progress file: each line's first "#n" (or an inbox file, "inbox/<name>.md"),
 // where no line of the base's file was its own.
 // (an item as the progress file names it: an issue's number, or an inbox file)
@@ -150,8 +142,19 @@ export function joined(before, after) {
 // The issues a description closes ("Fixes #12", "Closes #12", "Resolves #12"), as GitHub reads them.
 export const closes = body => [...new Set([...String(body ?? "").matchAll(/\b(?:fix|fixe[sd]|close[sd]?|resolve[sd]?):?[ \t]*#(\d{1,9})(?!\d)/giu)].map(m => `#${m[1]}`))];
 
+// Without current wording we cannot conclude that a heading is missing or use the
+// description in its place. A known feature still counts if other labels are unread.
+function completionItem(item, got, notes, fail, at) {
+  if (got?.limited) fail(null, ownMend`${item} could not be read: GitHub's rate limit for this repository's token was reached. Mend: run the check again once the hour turns (re-run its job), or later (${at}tasks/done-when.md)`);
+  else if (!got) notes.push(`${item} could not be read, so nothing is asked of it`);
+  else if (got.body === null) notes.push(`${item}'s current text could not be read, so its entry was not checked`);
+  else if (got.labelsIncomplete && !isFeature(got)) notes.push(`${item}'s labels could not be read in full, so its feature status is unknown`);
+  else return got;
+  return null;
+}
+
 // Every failure for a pull request: `body` its description, `queue` { before, after } the progress file's text,
-// `read(item)` an item ("#12" or an inbox file) as { labels, body } with its current text, or null where it cannot be
+// `read(item)` an item ("#12" or an inbox file) as readItem gives it, or null where it cannot be
 // read. Only a feature's issue is asked, so that an idea's template, which holds the heading, asks nothing of another.
 // Returns { mends, keys, notes }: the failures, each with its mend, and what was not asked and why.
 export function doneMends({ body, queue, read, at = "" }) {
@@ -168,10 +171,7 @@ export function doneMends({ body, queue, read, at = "" }) {
   const seen = new Map();
   const get = item => {
     if (seen.has(item)) return seen.get(item);
-    const got = read(item);
-    if (got?.limited) fail(null, ownMend`${item} could not be read: GitHub's rate limit for this repository's token was reached. Mend: run the check again once the hour turns (re-run its job), or later (${at}tasks/done-when.md)`);
-    else if (!got) notes.push(`${item} could not be read, so nothing is asked of it`);
-    seen.set(item, got?.limited ? null : got);
+    seen.set(item, completionItem(item, read(item), notes, fail, at));
     return seen.get(item);
   };
   fail(ENTRY, ...joinedMends(joined(queue?.before, queue?.after), get, at));
@@ -209,62 +209,104 @@ export function queueAt(dir, prefix) {
   if (git("rev-parse", "--verify", "--quiet", "HEAD^1") === null) return null;
   // (the core's AGENTS.md with its part in the hidden place at the base, hidden.mjs)
   const own = git("show", `HEAD^1:${prefix ? "core-manifest.md" : "AGENTS.md"}`);
-  const manifest = (prefix ? own : andHidden(dir, "AGENTS.md", own, f => git("show", `HEAD^1:${f}`))) ?? "", file = progressOf(manifest);
+  const manifest = prefix ? own : andHidden(dir, "AGENTS.md", own, f => git("show", `HEAD^1:${f}`));
+  const file = progressOf(manifest);
   return { before: git("show", `HEAD^1:${file}`) ?? "", after: git("show", `HEAD:${file}`) ?? "", manifest, file };
 }
 
-// Who writes an issue's current text, as the base's manifest names the *owner's account* (the core's own, in the
-// core), else the repository's account; and whether the project takes this module, as its manifest's lines say.
-export const ownerAt = (manifest, prefix, repo) => (prefix ? ownerOf(String(manifest ?? "")) : OWNER) ?? String(repo).split("/")[0];
-export const takesIt = (manifest, prefix, name = "done-when.md") => !prefix || !leftOut(manifest).has(name);
-
-// The pages of an issue's notes read for its current text, newest first: an issue with more notes than these is read
-// from its newest PAGES hundred, so that its calls stay few however many notes anyone adds.
-export const PAGES = 3;
-const LIMITED = Symbol("rate limit");
-
-// the newest PAGES hundred of an issue's notes as { author, body }, oldest first, stopping at the owner's current text; null where one cannot be read
-function readNotes(gh, repo, n, got, owner) {
-  const last = Math.max(1, Math.ceil(Number(got.comments ?? 0) / 100)), notes = [];
-  for (let page = last; page >= 1 && page > last - PAGES; page--) {
-    const one = gh(`repos/${repo}/issues/${n}/comments?per_page=100&page=${page}`);
-    if (!Array.isArray(one)) return null;
-    notes.unshift(...one.map(c => ({ author: String(c.user?.login ?? ""), body: c.body })));
-    if (one.some(c => same(c.user?.login, owner) && String(c.body ?? "").includes(CURRENT))) break;
-  }
-  return notes;
+// Only a missing row permits a host read. Bind both the event and the fallback
+// request to the repository whose issue we read, even when it differs from the runner's.
+export function ownerAt(manifest, prefix, repo, dir = ".") {
+  if (!prefix) return OWNER;
+  if (typeof manifest !== "string") return null;
+  return ownerOf(manifest, () => {
+    if (!aRepository(repo)) return null;
+    let reply;
+    const account = hostAccount({ GITHUB_REPOSITORY: repo, GITHUB_EVENT_PATH: process.env.GITHUB_EVENT_PATH }, args => {
+      reply = spawnSync("gh", args, { cwd: dir, encoding: "utf8", timeout: 30000, maxBuffer: 1 << 20 });
+      return reply.status === 0 ? reply.stdout : "";
+    });
+    // hostAccount treats a failed lookup as unknown. Checks still distinguish limits and unfinished reads.
+    if (reply) answer(reply);
+    return aLogin(account?.login) && account.login.toLowerCase() === repo.split("/")[0].toLowerCase() ? account : null;
+  });
 }
 
-// An item as { labels, body, state, author, pull }, its body the current text, its state GitHub's ("open" or "closed"),
+// Resolve once per run, only for notes or an authorship check. Cache uncertainty too.
+export function itemOwner(manifest, prefix, repo, dir = ".") {
+  let owner, failure;
+  return () => {
+    if (failure) throw failure;
+    if (owner === undefined) {
+      try { owner = ownerAt(manifest, prefix, repo, dir); } catch (e) { failure = e; throw e; }
+    }
+    return owner;
+  };
+}
+export const takesIt = (manifest, prefix, name = "done-when.md") => !prefix || !leftOut(manifest).has(name);
+
+const LIMITED = Symbol("rate limit");
+function answer(r) {
+  if (r.error?.code === "ENOENT") return null;
+  if (r.status !== 0 && /rate limit/iu.test(String(r.stderr))) throw LIMITED;
+  return whole(r, "GitHub's answer");
+}
+
+// An item as { labels, body, state, author, pull }. A null body means the current text is unknown,
+// labelsIncomplete means only the verified names are available. Its state is GitHub's ("open" or "closed"),
 // and, of an issue, the login that opened it and whether it is a pull request: an issue
 // by gh from `repo`, an inbox file, "open" while it stands, as the head's commit holds it in the checkout at `dir` (from
 // git, so that a link is read as its own text and never followed out of the checkout); { limited: true } where
 // GitHub's rate limit refused it; null where it cannot be read; an answer that did not finish thrown, with its mend.
-export function readItem(repo, item, dir = ".", owner = String(repo).split("/")[0]) {
+export function readItem(repo, item, dir = ".", owner = null) {
   if (item.startsWith("inbox/")) {
     const body = whole(gitSync(["show", `HEAD:${item}`], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 }));
     return body === null ? null : { labels: [], body, state: "open" };
   }
+  return readIssue(repo, item.slice(1), dir, owner);
+}
+
+// Keep real names (as in labels.mjs), never coerce a malformed one into a kind.
+function issueLabels(list) {
+  if (!Array.isArray(list)) return { labels: [], labelsIncomplete: true };
+  const labels = list.map(l => typeof l === "string" ? l : l?.name).filter(n => typeof n === "string" && n.trim());
+  return labels.length === list.length ? { labels } : { labels, labelsIncomplete: true };
+}
+
+// Only an explicit REST null on a settled issue means an empty description for
+// completion. The selector still warns for it. No failed search erases metadata.
+function issueResult(got, latest, partial) {
+  const text = latest === undefined ? got.body : latest;
+  const empty = latest === undefined && got.body === null && !partial;
+  const body = issueText(text) ? text : empty ? "" : null;
+  return { ...issueLabels(got.labels), body, state: got.state,
+    author: typeof got.user?.login === "string" ? got.user.login : "", pull: got.pull_request !== undefined };
+}
+
+const matchesIssue = (got, n) => got && typeof got === "object" && !Array.isArray(got)
+  && (got.number === undefined || got.number === Number(n));
+
+// Fetch the issue and stop as soon as the newest declaration is known.
+export function readIssue(repo, n, dir, owner, { partial = false } = {}) {
+  if (!aRepository(repo) || !/^\d{1,9}$/u.test(n)) return null;
+  const route = `repos/${repo}/issues/${n}`;
   // (GitHub's answer, or null where gh is not there or ends saying it cannot give it; an answer that did not finish is
   // thrown past the catch below, with its mend: whole(), reading.mjs)
-  let unfinished = null;
+  let got;
   const gh = route => {
-    const r = spawnSync("gh", ["api", route], { encoding: "utf8", maxBuffer: 1 << 24 });
-    if (r.error?.code === "ENOENT") return null;
-    if (r.status !== 0 && /rate limit/iu.test(String(r.stderr))) throw LIMITED;
-    let out;
-    try { out = whole(r, "GitHub's answer"); } catch (e) { unfinished = e; throw e; }
-    return out === null ? null : parseBounded(out);
+    const out = answer(spawnSync("gh", ["api", route], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 }));
+    try { return out === null ? null : parseBounded(out); } catch { return null; }
   };
   try {
-    const n = item.slice(1), got = gh(`repos/${repo}/issues/${n}`);
-    if (!got) return null;
-    const notes = readNotes(gh, repo, n, got, owner);
-    if (notes === null) return null;
-    return { labels: (got.labels ?? []).map(l => String(l?.name ?? "")), body: currentText(got.body, notes, owner), state: got.state,
-      author: String(got.user?.login ?? ""), pull: got.pull_request !== undefined };
+    got = gh(route);
+    if (!matchesIssue(got, n)) return null;
+    const latest = readGathered(got.comments, owner, page => gh(`${route}/${page}`));
+    return issueResult(got, latest, partial);
   } catch (e) {
-    if (unfinished) throw unfinished;
-    return e === LIMITED ? { limited: true } : null;
+    if (!partial) {
+      if (e === LIMITED) return { limited: true };
+      throw e;
+    }
+    return got ? issueResult(got, null, partial) : null;
   }
 }

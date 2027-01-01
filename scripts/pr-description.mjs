@@ -79,7 +79,7 @@
 import { spawnSync } from "node:child_process";
 import { CORE } from "./core-address.mjs";
 import { corePath, readCore } from "./core-path.mjs";
-import { descriptionFailures, doneMends, ownerAt, queueAt, readItem, takesIt } from "./done-when.mjs";
+import { descriptionFailures, doneMends, itemOwner, queueAt, readItem, takesIt } from "./done-when.mjs";
 import { isPart, milestoneMends } from "./milestones.mjs";
 import { asking, coreAtBase, issuesOf, textsOf, yesOf } from "./owner-yes.mjs";
 import { numberOf, statedWhole } from "./meaning-kept.mjs";
@@ -248,11 +248,13 @@ export function missing(body, parts = PARTS) {
   return parts.filter(part => !headings.some(h => isPart(h, part)));
 }
 
-// The warning for the items, of those the run read, that none of its checks could read (as on a private repository every
+// The warning for items the run read only in part or could not read at all (as on a private repository every
 // issue, since the core's job asks `contents: read` alone, which an older caller grants: #2289), never passed in silence
 // (#2275); null where it read each one, or none. `seen` maps each item to what it read, null where it could not.
 export function unreadWarning(seen) {
   const unread = [...seen].filter(([, got]) => got === null).map(([item]) => item);
+  const partial = [...seen].filter(([, got]) => got?.body === null || got?.labelsIncomplete).map(([item]) => item);
+  if (partial.length) return `${opener("warning")}${logged(ownMend`The description check could not read these items in full: ${[...unread, ...partial].join(", ")}. Only verified fields were checked. Mend: the reviewer checks each item's labels and current text against the description`)}`;
   return unread.length ? `${opener("warning")}${logged(ownMend`The description check could not read these items the description names, so it asked nothing of them: ${unread.join(", ")}. On a private repository its token, which reads contents alone, is shown no issue, and an issue that is not there reads the same. Mend: none in a session; the pull request's reviewer reads each of them against the description`)}` : null;
 }
 
@@ -311,7 +313,7 @@ if (guard(import.meta.url)) {
     const bugs = bugsAsked(created, then), outlined = outlineAsked(created, then), lined = lineAsked(created, then), speed = speedAsked(created, then);
     const at = here.at ?? "", queue = doneAsked(created, then) || planAsked(created, then) || bugs || outlined || lined || speed ? queueAt(process.cwd(), at) : null;
     // (one read of each item for every check, so that none is read twice and a run reads a dozen at most between them)
-    const owner = queue ? ownerAt(queue.manifest, at, repo) : null, seen = new Map();
+    const owner = queue ? itemOwner(queue.manifest, at, repo) : null, seen = new Map();
     const read = item => { if (!seen.has(item)) seen.set(item, readItem(repo, item, ".", owner)); return seen.get(item); };
     if (!doneAsked(created, then)) skip(DONE_SINCE, "how done will be judged", "is not asked", "done-when.md");
     else if (queue ? !takesIt(queue.manifest, at) : omitted?.has("done-when.md")) console.log("ok   how done will be judged is not asked here: the manifest leaves done-when.md out");

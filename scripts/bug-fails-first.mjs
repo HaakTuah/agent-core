@@ -51,7 +51,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { closes, entryFaults, entryOf, isFeature, queueAt, readItem, shown, takesIt, ownerAt } from "./done-when.mjs";
+import { closes, entryFaults, entryOf, isFeature, itemOwner, queueAt, readItem, shown, takesIt } from "./done-when.mjs";
 import { KIND, MOST, NO_TEST, said } from "./pr-bugs.mjs";
 import { baseOf, configAt, gitIn, plain, testFiles } from "./weakened.mjs";
 import { testRunner } from "./mutation-tools.mjs";
@@ -80,6 +80,13 @@ const BUGS = /^#\d{1,9}(?: #\d{1,9})*$/u;
 // first and seen to fail, which a run on the base shows.
 export const testFirst = e => Boolean(e?.lines?.some(l => /^a test\b/iu.test(l.proof ?? "")));
 
+// An unread entry is not a missing entry. Only the latter permits a fallback.
+function featureTest(item, got, mine) {
+  if (got.body === null || !isFeature(got)) return false;
+  const e = entryOf(got.body);
+  return testFirst(e && !entryFaults(e, item).length ? e : mine);
+}
+
 // { bugs, features, notes, mends } of a description `body`, `read(item)` giving an issue as done-when.mjs's readItem
 // does ({ labels, body }, { limited }, or null): `bugs` the issues it closes labelled `bug` (where `asks.bugs`), and
 // `features` the feature's issues it closes whose "Done when" names a test as a proof (where `asks.features`), the
@@ -92,9 +99,9 @@ export function bugsOf({ body, read, asks = { bugs: true, features: true } }) {
     if (got?.limited) mends.push(own`${shown(item)} could not be read: GitHub's rate limit for this repository's token was reached. Mend: run the check again once the hour turns (re-run its job), or later (tasks/bugs.md)`);
     else if (!got) notes.push(`${shown(item)} could not be read, so whether it is a bug, or a feature whose proof is a test written first, is not asked`);
     else if ((got.labels ?? []).includes(KIND)) { if (asks.bugs) bugs.push(item); }
-    else if (asks.features && isFeature(got)) {
-      const e = entryOf(got.body);
-      if (testFirst(e && !entryFaults(e, item).length ? e : mine)) features.push(item);
+    else {
+      if (got.body === null || got.labelsIncomplete) notes.push(`${shown(item)} could not be read in full, so a bug label or a feature's test proof may be missing`);
+      if (asks.features && featureTest(item, got, mine)) features.push(item);
     }
   }
   return { bugs, features, notes, mends };
@@ -303,7 +310,7 @@ function readBugs(root, output) {
   const queue = queueAt(root, here.at ?? ""), asks = asksOf(queue, here.at ?? "");
   if (!asks.bugs && !asks.features) { write([]); return 0; }
   if (!/^[\w-]+\/[\w.-]+$/u.test(repo) || /\/\.+$/u.test(repo)) { write([]); return console.log("ok   the issues it closes are not read: GITHUB_REPOSITORY names no repository"); }
-  const owner = queue ? ownerAt(queue.manifest, here.at ?? "", repo) : undefined;
+  const owner = queue ? itemOwner(queue.manifest, here.at ?? "", repo, root) : null;
   const { bugs, features, notes, mends } = bugsOf({ body: process.env.PR_BODY, read: item => readItem(repo, item, root, owner), asks });
   for (const n of notes) console.log(`ok   ${n}`);
   for (const m of mends) console.log(`FAIL ${m}`);

@@ -264,7 +264,10 @@ fs.writeFileSync(path.join(project, "pipe.mjs"), `
   import { syncBuiltinESMExports } from "node:module";
   const run = child.spawnSync;
   const fault = JSON.parse(fs.readFileSync("fault.json", "utf8"));
-  if (fault?.issue) process.env.GITHUB_REPOSITORY = "sample/project";
+  if (fault?.issue) {
+    process.env.GITHUB_REPOSITORY = "sample/project";
+    process.env.GITHUB_EVENT_PATH = path.resolve("fault.json");
+  }
   if (fault?.file) {
     const read = fs[fault.method];
     let attempts = 0;
@@ -279,7 +282,15 @@ fs.writeFileSync(path.join(project, "pipe.mjs"), `
   if (fault?.elapsed !== undefined) Date.now = () => 0;
   let updates = 0;
   child.spawnSync = (cmd, args, opts) => {
-    if (cmd === "gh") return { status: 0, stdout: JSON.stringify(fault.issue) };
+    if (cmd === "gh") {
+      if (args[1] === "repos/sample/project") {
+        if (fault.account && path.resolve(opts.cwd) === process.cwd() && opts.timeout === 30000 && opts.maxBuffer === 1 << 20)
+          return { status: 0, stdout: JSON.stringify(fault.account) };
+        return { status: 1, stdout: "" };
+      }
+      const page = /comments[?]per_page=100&page=([0-9]+)$/.exec(args[1]);
+      return { status: 0, stdout: JSON.stringify(page ? fault.pages?.[page[1]] ?? [] : fault.issue) };
+    }
     if (cmd === "git" && (args.includes("--stdin") || args.includes("--index-info")) && (opts.stdio?.[0] ?? "pipe") === "pipe") {
       return { status: null, error: { code: "ETIMEDOUT" } };
     }
@@ -324,6 +335,50 @@ for (const body of [null, ""]) {
   const result = withFault({ issue }, "builder", "--line", "--issue", "7");
   ok(oneLine(result) && eq(listed(result.stdout), ["core/tasks/bugs.md"]) && (body === null ? warnedTask(result) : !result.stderr),
     `labels still select guides with an ${body === null ? "unavailable" : "empty"} issue body`, result.stdout + result.stderr);
+}
+for (const labels of [undefined, null, [], [{ name: ["bug"] }, "test"]]) {
+  const issue = { number: 7, labels, body: "## What to read\n`core/tasks/helpers.md`", comments: 0 };
+  const result = withFault({ issue }, "builder", "--line", "--issue", "7");
+  const want = ["core/tasks/helpers.md", ...(labels?.length ? guides : [])];
+  ok(eq(listed(result.stdout)?.sort(), want) && (labels?.length === 0 ? !result.stderr : warnedTask(result)),
+    `only complete labels settle a plan, verified text and names still select guides (${JSON.stringify(labels)})`, result.stdout + result.stderr);
+}
+// The installed selector uses the project's owner and the newest declaration, keeping the issue's labels.
+{
+  const file = path.join(project, "core-manifest.md"), original = fs.readFileSync(file, "utf8");
+  fs.appendFileSync(file, "| *owner's account* | `writer` |\n");
+  const issue = { number: 7, labels: [{ name: "bug" }], body: "## What to read\n`choice`", comments: 301 };
+  const note = (login, body) => ({ user: { login }, body });
+  const stale = "This is the issue's current text.\n" + issue.body;
+  const page = Array(100).fill(note("writer", "Update."));
+  const pages = { 2: page, 3: [...page], 4: [note("writer", `From the orchestrator, on #7:\nEarlier words.\n> ${stale}`)] };
+  pages[3][3] = note("sample", stale);
+  const run = (host = {}) => withFault({ issue, pages, ...host }, "builder", "--line", "--issue", "7");
+  const unknown = run();
+  ok(warnedTask(unknown) && eq(listed(unknown.stdout), ["core/tasks/bugs.md"]),
+    "a partial search warns and preserves labels without guessing the current wording");
+  pages[3][2] = note("WRITER", "From a builder session, on #7:\n\nThis is the issue's current text.\n## What to read\n`core/tasks/helpers.md`");
+  const live = run();
+  ok(oneLine(live) && !live.stderr && eq(listed(live.stdout)?.sort(), ["core/tasks/bugs.md", "core/tasks/helpers.md"]),
+    "a gathered note on the previous page supersedes the description even with a later quote and another author");
+  const account = { login: "Sample", type: "User" }, repository = { full_name: "SAMPLE/Project", owner: account };
+  pages[3][2] = note("writer", stale);
+  pages[4] = [note("sample", "This is the issue's current text.\n## What to read\n`core/tasks/helpers.md`")];
+  fs.writeFileSync(file, original);
+  const foreign = { ...repository, full_name: "sample/other" };
+  for (const host of [{ repository }, { repository: foreign, account }]) {
+    const held = run(host);
+    ok(oneLine(held) && !held.stderr && eq(listed(held.stdout)?.sort(), ["core/tasks/bugs.md", "core/tasks/helpers.md"]),
+      "without an owner row the matching event or a repository lookup identifies the personal holder", held.stdout + held.stderr);
+  }
+  for (const { owner = "", ...host } of [{ owner: "" }, { repository: foreign }, { account: { ...account, type: "Organization" } },
+    { owner: "| *owner's account* | sample |\n", repository }, { owner: "| *owner's account* | `writer` |\n| *owner's account* | `second` |\n", repository }]) {
+    fs.writeFileSync(file, original + owner);
+    const uncertain = run(host);
+    ok(warnedTask(uncertain) && eq(listed(uncertain.stdout), ["core/tasks/bugs.md"]),
+      "a repository name alone cannot settle whose note controls an installed plan", uncertain.stdout + uncertain.stderr);
+  }
+  fs.writeFileSync(file, original);
 }
 // A missing value can conceal setup work. Keep both tools' host guidance until the request is clear.
 {

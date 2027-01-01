@@ -42,7 +42,7 @@
 import path from "node:path";
 import { copyHeld } from "./core-path.mjs";
 import { asText } from "./guards.mjs";
-import { MOST, ownerAt, progressOf, readItem } from "./done-when.mjs";
+import { MOST, itemOwner, progressOf, readItem } from "./done-when.mjs";
 import { byAgent, LIST, opens } from "./labels.mjs";
 import { LARGEST, linesOf } from "./queue.mjs";
 import { folded, ruleByName, ruleFiles } from "./rule-files.mjs";
@@ -134,11 +134,17 @@ export function typed(body) {
   return !UNSURE.test(text) && !byAgent(lines.join("\n")) && !text.includes(LIST.headings.found) && !lines.some((l) => opens(l));
 }
 
+const unread = issue => !issue || issue.limited || issue.body === null || issue.labelsIncomplete;
+
 // why an issue a line adds cannot join without a review, or null where it can
 export function joinFault(issue, owner) {
-  if (issue === null || issue === undefined || issue.limited) return "could not be read";
+  if (unread(issue)) return "could not be read";
   if (issue.state !== "open" || issue.pull) return "is not an open issue";
-  if (!same(issue.author, owner)) return "was not opened by the owner's account";
+  // Even with no notes, a new line needs proof of who opened the issue.
+  if (typeof owner === "function") {
+    try { owner = owner(); } catch { return "could not be read"; }
+  }
+  if (!owner || !same(issue.author, owner)) return "was not opened by the owner's account";
   const labels = new Set(issue.labels);
   if (!labels.has("queued")) return "is not labelled queued";
   const barred = BARRED.find((label) => labels.has(label));
@@ -168,7 +174,7 @@ function itemFault(adds, removes, read, owner) {
   }
   for (const item of new Set(removes.filter((item) => !adds.includes(item)))) {
     const issue = read(item);
-    if (!issue || issue.limited || issue.state !== "closed" || issue.pull) return `${item}, whose line it removes, is not a closed issue`;
+    if (unread(issue) || issue.state !== "closed" || issue.pull) return `${item}, whose line it removes, is not a closed issue`;
   }
   return null;
 }
@@ -247,8 +253,8 @@ if (started(import.meta.url)) {
   const repo = String(process.env.REPO ?? process.env.GITHUB_REPOSITORY ?? "");
   // (the default branch's manifest, checked out here: AGENTS.md in the core, core-manifest.md in a project; core-path.mjs)
   const prefix = copyHeld(".") ?? "";
-  const manifest = (prefix ? ownText("core-manifest.md") : andHidden(".", "AGENTS.md", ownText("AGENTS.md"), ownText)) ?? "";
-  const owner = ownerAt(manifest, prefix, repo), progress = progressOf(manifest);
+  const manifest = prefix ? ownText("core-manifest.md") : andHidden(".", "AGENTS.md", ownText("AGENTS.md"), ownText);
+  const owner = itemOwner(manifest, prefix, repo), progress = progressOf(manifest);
   // (the progress file as the default branch's commit holds it, from git, so that a link is never followed)
   const shown = gitSync(["show", `HEAD:${progress}`], { encoding: "utf8", maxBuffer: LARGEST + 1 });
   const base = shown.status === 0 && shown.stdout.length <= LARGEST ? shown.stdout : null;

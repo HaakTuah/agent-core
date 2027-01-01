@@ -28,6 +28,13 @@ test("a speed label and an issue's speed kind apply on whole changes and earlier
   }
 });
 
+test("unavailable current text still leaves speed labels and pull status visible", async () => {
+  const issue = { labels: ["speed"], body: null, pull: false };
+  assert.deepEqual((await check("Fixes #1", { read: () => issue })).keys, [wanted]);
+  assert.deepEqual((await check("Fixes #1", { read: () => ({ ...issue, pull: true }) })).keys, []);
+  assert.match(unreadWarning(new Map([["#1", issue]])), /#1/u);
+});
+
 test("other work, a mention, a pull request, a quote or an example triggers no speed demand", async () => {
   for (const body of ["Fixes #3. Refs #1. Need speed", "Fixes #4", "Fixes other/repo#1", "> Closes #1", "Example: `Part of #2`", "<!-- Fixes #1 -->", "~~~\nFixes #1\n~~~"]) {
     assert.deepEqual((await check(body)).mends, []);

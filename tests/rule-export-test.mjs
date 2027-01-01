@@ -128,7 +128,7 @@ commit("base");
 commit("head");
 fs.writeFileSync(hostData.ghData, JSON.stringify({ "/commits": [{ sha: pin, commit: { committer: { date: "2026-11-01T00:00:00Z" } } }],
   "/contents/": { content: Buffer.from("export const DONE_SINCE; export const PLAN_SINCE; export const BUGS_SINCE").toString("base64") },
-  "/issues/1$": { labels: [{ name: "feature" }] }, "/issues/3$": { labels: [{ name: "bug" }] }, "/comments": [] }));
+  "/issues/1$": { labels: [{ name: "feature" }], body: "" }, "/issues/3$": { labels: [{ name: "bug" }] }, "/comments": [] }));
 const grouped = (body, cwd = project, prefix = "core/", ...args) => spawnSync(process.execPath,
   [`${prefix}scripts/printer.mjs`, process.execPath, `${prefix}scripts/pr-description.mjs`, ...args],
   { cwd, encoding: "utf8", env: { ...hostData.env, BASE_SHA: pin, GITHUB_REPOSITORY: "someone/project", GITHUB_REF: "refs/pull/99/merge", GITHUB_ACTIONS: "false",
