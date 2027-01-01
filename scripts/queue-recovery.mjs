@@ -152,17 +152,42 @@ function shorthand(content, at, emphasis) {
   return { end: at, valid: complete(content, at, emphasis) };
 }
 
+// Only a whole web destination, including its paired delimiters. A hash in a
+// path, label or redirect parameter is not a direct link to that revision.
+function commitDestination(content, at, gap) {
+  const angled = gap.endsWith("<");
+  const wrapped = gap.endsWith(angled ? "(<" : "(");
+  const before = gap.slice(0, gap.length - Number(angled) - Number(wrapped));
+  // A preceding citation, e.g. [#123](...), can leave just the closing bracket.
+  const boundary = !before || /\s$/u.test(before)
+    || (wrapped && (before === "]" || /(?:^|\s)\[[^\[\]\r\n]*\]$/u.test(before)));
+  if (content[at] === "/") at++;
+  if (/[?#]/u.test(content[at])) at = linkBoundary(content, at, angled ? "<" : "(", null);
+  const close = (angled ? ">" : "") + (wrapped ? ")" : "");
+  const valid = boundary && content.startsWith(close, at)
+    && /^[.,;:!]?(?:\s|$)/u.test(content.slice(at + close.length, at + close.length + 2));
+  return { valid, end: at };
+}
+
 // Walk disjoint gaps and queries. A numeric URL fragment cannot start a new
 // citation. Keep exact comment IDs as text, even beyond safe integer range.
-function* citations(content, repo) {
-  const start = /#\d+|https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/([1-9]\d{0,8})/giu;
+function* citations(content, repo, revisions) {
+  const start = /#\d+|https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:(?:issues|pull)\/([1-9]\d{0,8})|commit\/([a-f0-9]{40}))/giu;
   let end = 0, previous = null;
   for (let match; (match = start.exec(content));) {
     // Keep one character of context for the closing verb's word boundary.
     const from = Math.max(0, end - 1);
-    const prefix = qualifier(content.slice(end, match.index), previous, match[1]);
-    const n = match[2] ?? named(match[0])[0];
+    const gap = content.slice(end, match.index);
     const adjacent = end && end === match.index;
+    if (match[3]) {
+      const link = commitDestination(content, start.lastIndex, gap);
+      if (link.valid && !adjacent && match[1].toLowerCase() === repo) revisions?.add(match[3].toLowerCase());
+      end = start.lastIndex = link.end;
+      previous = null;
+      continue;
+    }
+    const prefix = qualifier(gap, previous, match[1]);
+    const n = match[2] ?? named(match[0])[0];
     const citation = match[1]
       ? destination(content, start.lastIndex, content[match.index - 1], prefix?.emphasis)
       : shorthand(content, start.lastIndex, prefix?.emphasis);
@@ -179,10 +204,10 @@ function* citations(content, repo) {
 
 const closingWords = (body, target) => closes(body).includes("#" + target);
 
-function collectCitations(row, repo, target, anchors, closing) {
+function collectCitations(row, repo, target, anchors, closing, revisions) {
   const content = row.title ? row.title + "\n" + row.body : row.body;
   const refs = new Set();
-  for (const [n, id, phrase] of citations(content, repo)) {
+  for (const [n, id, phrase] of citations(content, repo, row.n === target ? revisions : null)) {
     refs.add(n);
     if (row.sha && n === target && !closing.has(row) && closingWords(phrase, target)) closing.add(row);
     if (id && (row.n === target || n === target)) anchors.add("#" + n + ":" + id);
@@ -194,8 +219,9 @@ function collectCitations(row, repo, target, anchors, closing) {
 // No transitive expansion: e.g. one queue PR may mention dozens of independent issues.
 function leads(rows, repo, target) {
   const threads = new Set([target]), anchors = new Set(), mentions = new Set(), closing = new Set();
+  const revisions = new Set();
   for (const row of rows) {
-    const refs = collectCitations(row, repo, target, anchors, closing);
+    const refs = collectCitations(row, repo, target, anchors, closing, revisions);
     if (row.n === target) {
       for (const n of refs) if (n) threads.add(n);
     }
@@ -205,7 +231,7 @@ function leads(rows, repo, target) {
     }
     check(threads.size <= MOST && anchors.size <= MOST);
   }
-  return { threads, anchors, mentions, closing };
+  return { threads, anchors, mentions, closing, revisions };
 }
 
 // When a list would be cut, put exact links before mentions and neutral records.
@@ -287,7 +313,7 @@ function work(commits, mentions) {
 }
 
 function report(rows, repo, target) {
-  const { threads, anchors, mentions, closing } = leads(rows, repo, target);
+  const { threads, anchors, mentions, closing, revisions } = leads(rows, repo, target);
   const commits = rows.filter(r => r.sha), candidates = work(commits, mentions);
   const out = [`Input: ${rows.length} records (${commits.length} commits). Candidate links for #${target} only. Verify the checkout matches the supplied project.`];
   const linked = new Set(), priority = new Set();
@@ -311,6 +337,13 @@ function report(rows, repo, target) {
     if (markers.length) out.push("Current text markers in omitted threads: " + showReferences(markers));
   }
   if (anchors.size) out.push("Linked comments not supplied: " + showReferences([...anchors]));
+  if (revisions.size) {
+    const supplied = [];
+    for (const { sha } of commits) if (revisions.delete(sha)) supplied.push(sha);
+    if (supplied.length) out.push("Linked commits supplied: " + show(supplied.sort()) + ".");
+    if (revisions.size) out.push("Linked commits not supplied: " + show([...revisions].sort()) + ".");
+    out.push("Verify linked commits, relevance and delivery separately.");
+  }
   out.push("Commit candidates: " + (show(candidates) || "none found in supplied messages") + ".");
   // Ordinary mentions can fill the candidate list ahead of a closing reference.
   if (closing.size) {
@@ -336,7 +369,7 @@ export function recover(args, read, queue = localQueue) {
     const project = repo.toLowerCase();
     result = report(records(read(), project), project, Number(issue));
   } catch {
-    return { status: 1, out: own`FAIL: unreadable or conflicting records. Mend: give one JSON array on stdin with 1 to 500 distinct GitHub REST issues, pulls, issue comments or commits from this project (4 MiB, 500 links at most). Check missing evidence directly` };
+    return { status: 1, out: own`FAIL: unreadable or conflicting records. Mend: give one JSON array on stdin with 1 to 500 distinct GitHub REST issues, pulls, issue comments or commits from this project (4 MiB, 500 related threads and 500 comment links at most). Check missing evidence directly` };
   }
   let trace;
   try { trace = command("--trace", { read: queue }, [issue]); } catch { /* Unavailable progress file. */ }
