@@ -169,23 +169,27 @@ function commitDestination(content, at, gap) {
   return { valid, end: at };
 }
 
+function collectRevision(match, gap, adjacent, repo, revisions) {
+  const link = commitDestination(match.input, match.index + match[0].length, gap);
+  if (link.valid && !adjacent && match[1].toLowerCase() === repo) revisions?.add(match[3].toLowerCase());
+  return link.end;
+}
+
 // Walk disjoint gaps and queries. A numeric URL fragment cannot start a new
 // citation. Keep exact comment IDs as text, even beyond safe integer range.
 function* citations(content, repo, revisions) {
   const start = /#\d+|https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:(?:issues|pull)\/([1-9]\d{0,8})|commit\/([a-f0-9]{40}))/giu;
   let end = 0, previous = null;
   for (let match; (match = start.exec(content));) {
-    // Keep one character of context for the closing verb's word boundary.
-    const from = Math.max(0, end - 1);
     const gap = content.slice(end, match.index);
     const adjacent = end && end === match.index;
     if (match[3]) {
-      const link = commitDestination(content, start.lastIndex, gap);
-      if (link.valid && !adjacent && match[1].toLowerCase() === repo) revisions?.add(match[3].toLowerCase());
-      end = start.lastIndex = link.end;
+      end = start.lastIndex = collectRevision(match, gap, adjacent, repo, revisions);
       previous = null;
       continue;
     }
+    // Keep one character of context for the closing verb's word boundary.
+    const from = Math.max(0, end - 1);
     const prefix = qualifier(gap, previous, match[1]);
     const n = match[2] ?? named(match[0])[0];
     const citation = match[1]
@@ -312,6 +316,15 @@ function work(commits, mentions) {
     c.sha + (mentions.has(c) ? " mention" : " adjacent") + nextMarker(c));
 }
 
+function showLinkedCommits(out, commits, revisions) {
+  if (!revisions.size) return;
+  const supplied = [];
+  for (const { sha } of commits) if (revisions.delete(sha)) supplied.push(sha);
+  if (supplied.length) out.push("Linked commits supplied: " + show(supplied.sort()) + ".");
+  if (revisions.size) out.push("Linked commits not supplied: " + show([...revisions].sort()) + ".");
+  out.push("Verify linked commits, relevance and delivery separately.");
+}
+
 function report(rows, repo, target) {
   const { threads, anchors, mentions, closing, revisions } = leads(rows, repo, target);
   const commits = rows.filter(r => r.sha), candidates = work(commits, mentions);
@@ -337,13 +350,7 @@ function report(rows, repo, target) {
     if (markers.length) out.push("Current text markers in omitted threads: " + showReferences(markers));
   }
   if (anchors.size) out.push("Linked comments not supplied: " + showReferences([...anchors]));
-  if (revisions.size) {
-    const supplied = [];
-    for (const { sha } of commits) if (revisions.delete(sha)) supplied.push(sha);
-    if (supplied.length) out.push("Linked commits supplied: " + show(supplied.sort()) + ".");
-    if (revisions.size) out.push("Linked commits not supplied: " + show([...revisions].sort()) + ".");
-    out.push("Verify linked commits, relevance and delivery separately.");
-  }
+  showLinkedCommits(out, commits, revisions);
   out.push("Commit candidates: " + (show(candidates) || "none found in supplied messages") + ".");
   // Ordinary mentions can fill the candidate list ahead of a closing reference.
   if (closing.size) {
