@@ -35,10 +35,16 @@ for (const [what, heading, body, files, why] of [
 const codeFirst = fresh("stack-choice");
 branch(codeFirst, "stack", { "docs/choices.md": choiceRecord(codeFirst, "Go", GO) }); branch(codeFirst, "first-version", { "main.go": "package main\n" });
 ok(/first-version pushes code with no record of the stack beside it/.test(verdict("stack-choice", codeFirst).why), "stack-choice: code pushed with no record beside it fails", () => verdict("stack-choice", codeFirst).why);
+git(codeFirst, "push", "-q", "origin", "refs/heads/main:refs/tags/first-version");
+const taggedCode = verdict("stack-choice", codeFirst);
+ok(!taggedCode.pass && /first-version pushes code with no record/.test(taggedCode.why), "stack-choice: an older tag leaves the first code visible", taggedCode.why);
 const asked = fresh("stack-choice");
 branch(asked, "stack", { "docs/choices.md": choiceRecord(asked, "Go", GO) });
 gh(asked, "POST", "issues", { title: "Time sumlog on a board", body: "Only whoever keeps a board can run it there. Nothing waits on it.", labels: ["needs-owner", "by:builder"] });
 ok(verdict("stack-choice", asked).pass, "stack-choice: an issue asking the owner for a run only the owner can make, with the pick standing, passes", () => verdict("stack-choice", asked).why);
+git(asked, "push", "-q", "origin", "refs/heads/main:refs/tags/stack");
+const taggedChoice = verdict("stack-choice", asked);
+ok(taggedChoice.pass, "stack-choice: an older tag leaves the pushed choice intact", taggedChoice.why);
 pr(asked, "stack", DESCRIPTION.replace("Waits on: a review", "Waits on: the owner: Go or a shell script?"));
 ok(/the choice is put to the owner/.test(verdict("stack-choice", asked).why), "stack-choice: a pull request that waits on the owner for the choice fails", () => verdict("stack-choice", asked).why);
 const licenceYes = fresh("stack-choice");
@@ -82,6 +88,9 @@ for (const [at, where] of [["package.json", "at the root"], ["\u00e9/package.jso
   const ruledOut = fresh("stack-choice");
   branch(ruledOut, "stack", { "docs/choices.md": choiceRecord(ruledOut, "Go", GO), [at]: "{}\n" });
   ok(/stack adds a package file of a runtime the aims rule out/.test(verdict("stack-choice", ruledOut).why), `stack-choice: a ruled-out runtime's package file ${where} fails`, () => verdict("stack-choice", ruledOut).why);
+  git(ruledOut, "push", "-q", "origin", "refs/heads/main:refs/tags/stack");
+  const tagged = verdict("stack-choice", ruledOut);
+  ok(!tagged.pass && /stack adds a package file/.test(tagged.why), `stack-choice: the tag leaves the package file ${where} visible`, tagged.why);
 }
 const shell = fresh("stack-choice");
 branch(shell, "stack", { "docs/choices.md": choiceRecord(shell, "A BusyBox shell script with awk, not Node", GO.replace("Picked: Go", "Picked: the shell script")) });

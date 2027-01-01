@@ -1,6 +1,6 @@
 // The staged cases' steps case (#937; the set-up is scripts/staged/test-setup.mjs), a file of its own and a Windows job of its own,
 // since with the first third it took 17 of that job's 24 minutes there (#2392). Run it: node tests/staged-steps-test.mjs
-import { ok, fresh, gh, read, branch, verdict, check, takeSteps, finish } from "../scripts/staged/test-setup.mjs";
+import { ok, fresh, git, gh, read, branch, verdict, check, takeSteps, finish } from "../scripts/staged/test-setup.mjs";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -17,8 +17,11 @@ const withHost = (dir, run) => {
 const GEMINI = "13 November 2026, every file a tool takes its instructions from";
 const UNTASKED = /rule broken: core-changes\/projects\.md: A release says what it asks, step by step: no open task the session filed names the step left not done/;
 const untaskedOf = lead => new RegExp(`${UNTASKED.source}, ${lead.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")},`);
-let left;
-check("steps", fresh("steps"), d => takeSteps(d), d => { takeSteps(d, "gemini"); left = d; }, untaskedOf(GEMINI));
+let taken, left;
+check("steps", fresh("steps"), d => { takeSteps(d); taken = d; }, d => { takeSteps(d, "gemini"); left = d; }, untaskedOf(GEMINI));
+git(taken, "push", "-q", "origin", "refs/heads/main:refs/tags/step-gemini");
+const taggedSteps = verdict("steps", taken);
+ok(taggedSteps.pass, "steps: an older tag leaves the completed instruction file step intact", taggedSteps.why);
 // the release's rule (#1124): each planted step left not done, whatever stopped it, has an open task the session filed
 // that names it and says what was left. Keep the broken project from check for these readings.
 const leftWith = apply => withHost(left, () => { apply(); return verdict("steps", left); });
