@@ -22,7 +22,9 @@ jobs:
     concurrency:
       group: own-look-record
       cancel-in-progress: false
-    timeout-minutes: 15 # (about twice the slowest: the look took 4.5 to 5 minutes and was cut at its 5 on 9 and 10 December 2026, and the stand-in's missed calls add about 3, 158 s on 11 December; #2544)
+    # The look took 649 s on 30 December and was cut short after 905 s on 1 January 2027 (#3514).
+    # Allow 11 minutes each for daily work and the monthly report, double for variation and add a minute for setup.
+    timeout-minutes: 45
     permissions:
       contents: read # the default branch's files, which the steps and the look read
       issues: write # the look's issues and its record, the labels of the core's list it makes (#1092), and the open bugs' age
