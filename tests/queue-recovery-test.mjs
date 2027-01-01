@@ -44,6 +44,42 @@ test("one link each way retrieves earlier discussions even after the queue line 
   assert.deepEqual(run(records, "- #90"), result);
 });
 
+const pull = (n, head, body = "Part of #41") => ({
+  ...issue(n, 0, body), url: url + "/pulls/" + n, head,
+});
+
+test("the same PR text and branch can point to different heads, apart from merge and message evidence", () => {
+  for (const n of [8, 9]) {
+    const change = pull(52, { sha: sha(n), ref: "private-branch", repo: { full_name: repo } });
+    const fork = pull(53, { sha: sha(7), repo: { full_name: "private/fork" } });
+    const { out } = run([{ ...change, state: "open", merge_commit_sha: sha(6) }, fork, commit(5, "#41")]);
+    assert.match(out, /#52 PR open, mention, partial words/);
+    assert.ok(out.includes("Supplied PR heads: #52 " + sha(n) + ", #53 " + sha(7)));
+    assert.match(out, /source repository.*current head.*merge result.*delivery/);
+    assert.ok(out.includes("Commit candidates: " + sha(5) + " mention."));
+    assert.ok(!out.includes(sha(6)));
+    assert.doesNotMatch(out, /private/);
+  }
+});
+
+test("a missing or unusable head and an issue's PR summary leave the revision unknown", () => {
+  const summary = { ...issue(53, 0, "#41"), pull_request: { url: url + "/pulls/53" }, head: { sha: sha(3) } };
+  const missing = run([pull(52), summary]);
+  assert.match(missing.out, /Supplied PR heads: #52 unknown, #53 unknown/);
+  assert.ok(!missing.out.includes(sha(3)));
+  for (const value of [null, [sha(4)], sha(4).slice(1), sha(4) + "0", "private", "Z".repeat(40)])
+    assert.deepEqual(run([pull(52, { sha: value }), summary]), missing);
+  assert.doesNotMatch(run([issue(41), pull(54, { sha: sha(4) }, "#42")]).out, /PR heads|[0-9a-f]{40}/);
+});
+
+test("only displayed pulls contribute heads in display order", () => {
+  const rows = Array.from({ length: 20 }, (_, i) => pull(50 + i, { sha: sha(i) }));
+  const { out } = run(rows);
+  assert.equal(out, run(rows.toReversed()).out);
+  assert.ok(out.includes("#68 " + sha(18)));
+  assert.ok(!out.includes(sha(19)));
+});
+
 test("missing records remain visible, including a missing exact comment despite matching counts", () => {
   const { out } = run([comment(41, 413, link + " and #21"), issue(20, 1), comment(20, 202, "#41")], null);
   assert.match(out, /queue unavailable/i);
