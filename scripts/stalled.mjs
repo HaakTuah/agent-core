@@ -21,7 +21,7 @@ import path from "node:path";
 import { REPO } from "./core-cost.mjs";
 import { aCommit, aRepository, jsonWithin, parseBounded } from "./guards.mjs";
 import { readOwn } from "./own-read.mjs";
-import { read } from "./queue.mjs";
+import { labelName, read } from "./queue.mjs";
 import { reviewEvents } from "./review-comments.mjs";
 import { LOOP, afterCleared, loopLines, loopOf, roundHeads } from "./review-rounds.mjs";
 import { BODY_BYTES, HAND_OFF, branchOf, commentTime, waitFacts } from "./wait-facts.mjs";
@@ -113,12 +113,13 @@ export const goesOn = ({ pulls, latest = null, now, hours = 24 }) =>
 // as its readers read it (queue.mjs's `read`, given `closed`: a closed issue's line skipped, one held for the owner, or
 // waiting, outside its `after`, on anything open or on a hold, not taken), where no work went on (goesOn) and no notice is open (`notices`,
 // the titles of the open issues that the orchestrator's account opened; one that opens NOTICE is its word to the owner
-// that it holds builders back). The issue numbers that line names first, or null where the work goes on, a notice says
-// why it does not, or no line could be taken.
+// that it holds builders back). Only the candidate issues on that line, or null where the work goes on, a notice says
+// why it does not, or no line could be taken. Undefined means eligibility could not be determined.
 export const NOTICE = "Builders held back for usage";
 export function standingStill({ queue, closed, pulls, notices, now, latest = null, hours = 24 }) {
   if (notices.some(t => String(t).startsWith(NOTICE)) || goesOn({ pulls, latest, now, hours })) return null;
-  return read(String(queue ?? ""), closed).next?.issues ?? null;
+  const { next, unread } = read(String(queue ?? ""), closed);
+  return next?.issues ?? (unread ? undefined : null);
 }
 
 // How many merge commits at a branch's head openPulls steps back over to find a commit's message that is no merge's.
@@ -193,8 +194,6 @@ function inventoryPage(text, page) {
   if (page === OPEN_PAGES && rows.length === 100) throw new Error(`the open pull request list may continue past ${OPEN_PAGES} pages`);
   return rows;
 }
-
-const labelName = name => typeof name === "string" && /^[^\u0000-\u001f\u007f-\u009f]{1,50}$/u.test(name) && name === name.trim();
 
 function descriptionFacts(body, labels, { waitsOn, issuesOf, createHash }) {
   const description = body === null ? "" : typeof body === "string" && Buffer.byteLength(body) <= BODY_BYTES ? body : null;

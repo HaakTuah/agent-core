@@ -75,6 +75,79 @@ ok(!states(11) && !states(150) && states(10) && states(9999) && asked.length ===
 const throws = gh => { try { statesOf("o/r", gh); return false; } catch { return true; } };
 ok(throws(() => { throw new Error("no network"); }), "where GitHub cannot answer, the reading throws, never guessing");
 
+// #3393: the progress record is shared. Eligibility, including a conflicting state label, is per issue.
+{
+  const mixed = "|#21, #22, #23, #24, #25's four rows|rule builder||";
+  const plan = mixed + "\n|#26|builder|#23|\n- #27 waits on after #23\n";
+  const later = { ...open(23), labels: [{ name: "queued" }, { name: "later" }] };
+  let rows = [open(21), later, { ...open(24), labels: [] }, { ...open(25), labels: ["queued"] }, open(26), open(27)];
+  const calls = [], writes = [];
+  const source = {
+    read: () => plan, write: t => writes.push(t),
+    closed: () => statesOf("o/r", route => { calls.push(route); return page(rows); }),
+    confirm: n => { calls.push(n); return true; },
+  };
+  const first = command(undefined, source);
+  ok(first.status === 0 && first.out.startsWith(mixed + "\n") && first.out.includes("#23 (later)") &&
+    first.out.includes("listed parts only") && first.out.includes("Labels cannot grant or revoke approval") &&
+    first.out.endsWith("free to start, 2: #21 and #24 and #25; #27 (merges after #23)"),
+    "a missing and a waiting issue stay in the shared record alone, with the listed scope and separate merge order", first.out);
+  ok(command(undefined, source).out === first.out && calls.length === 2 && !writes.length,
+    "a repeat uses just the open list each time and changes nothing");
+  const view = read(plan, source.closed());
+  ok(view.open[0].issues.join() === "21,22,23,24,25" && view.open[0].kept && view.next.issues.join() === "21,24,25",
+    "the uncertain row stays whole for recovery, with only the eligible issues next");
+  rows = [later, open(26), open(27)];
+  ok(command(undefined, source).out.endsWith("free to start, 1: #27 (merges after #23)") &&
+    command("--check", source).status === 0 && command("--clear", source).status === 0 &&
+    writes.length === 1 && writes[0] === plan && !calls.includes(23),
+    "a wait is still open for dependencies and cleanup even when nothing else remains on its line");
+  rows = [open(23), open(26), open(27)];
+  ok(command(undefined, source).out.endsWith("free to start, 2: #23; #27 (merges after #23)"),
+    "a later reading without the label can suggest the listed issue again, still subject to source checks");
+  const hold = "|#23|builder|on hold|\n|#26|the owner||\n- #27";
+  ok(command(undefined, { ...source, read: () => hold }).out.endsWith("free to start, 1: #27"),
+    "being open without a label cannot lift a recorded hold or give a session the owner's work");
+  rows = [open(26), open(27)];
+  ok(command(undefined, source).out.endsWith("free to start, 2: #26; #27"), "a closed dependency releases the code wait and ends the merge order");
+  rows = [{ ...open(23), labels: ["orchestrator"] }, open(26), { ...open(27), labels: ["by:orchestrator"] }];
+  const lease = "|#23|builder||\n- #26 waits on #23\n- #27 waits on after #23\n";
+  const offered = command(undefined, { ...source, read: () => lease }).out;
+  ok(offered.includes("#23 (orchestrator)") && offered.endsWith("free to start, 1: #27 (merges after #23)") &&
+    cleared(lease, source.closed()) === lease,
+    "the lease stays open for waits and cleanup, and an issue filed by the orchestrator remains eligible", offered);
+}
+
+{
+  const plan = "- #1 and #2\n- #3\n";
+  const one = { ...open(1), labels: ["ON-HOLD"] }, two = { ...open(2), labels: [{ name: "needs-owner" }] };
+  const show = rows => command(undefined, { read: () => plan, closed: () => statesOf("o/r", () => page(rows)) }).out;
+  ok(show([one, two]).endsWith("free to start: none") && show([one, two, open(3)]).endsWith("free to start, 1: #3"),
+    "all waiting issues yield no suggestion and never mask a later free item");
+  for (const labels of [null, "later", [null], [{}], [{ name: 1 }], [""], ["x".repeat(51)], ["bad\nname"]]) {
+    const out = show([{ ...open(1), labels }, two, open(3)]);
+    ok(out.includes("#1 (labels unread)") && out.endsWith("free to start, 1: #3"),
+      "unreadable labels leave the issue for verification, with unrelated work still available", out);
+  }
+  const initial = page([one, ...Array.from({ length: 99 }, (_, i) => open(i + 10))]);
+  const moved = statesOf("o/r", route => route.endsWith("page=1") ? initial : page([open(1), { ...open(2), pull_request: {} }, open(3)]));
+  ok(read(plan, moved).next.issues.join() === "3" && !moved(1) && !moved(2),
+    "a repeated entry cannot clear a hold and a pull request stays open without becoming an issue to build");
+  const waits = "- #1\n- #2 waits on #1\n- #3 waits on after #1\n";
+  for (const marker of [false, null, 0, "", true, [], {}, { url: 1 }, { url: "https://api.github.com/repos/o/r/pulls/2" }]) {
+    const closed = statesOf("o/r", () => page([{ ...open(1), pull_request: marker }, open(2), open(3)]));
+    const result = command(undefined, { read: () => waits, closed: () => closed });
+    ok(result.status === 0 && result.out.includes("#1 (issue type unread)") &&
+      result.out.endsWith("free to start, 1: #3 (merges after #1)") && cleared(waits, closed) === waits,
+      "an unreadable pull request marker stays open for waits without being offered as an issue", result.out);
+  }
+  const paused = command(undefined, { read: () => plan, closed: () => statesOf("o/r", route => {
+    if (route.endsWith("page=1")) return initial;
+    throw new Error("interrupted");
+  }) });
+  ok(paused.status === 1 && mended(paused.out) && !paused.out.includes("free to start"), "an interrupted list gives no partial advice");
+}
+
 // hostile input (SECURITY.md, rule 5): GitHub's answers and the file's text, each refused or read as data
 for (const answer of ["not json", "{}", "null", page([null]), page([{ number: "11", state: "open" }]), page([{ number: 11, state: "closed" }]), page([{ number: -1, state: "open" }]), page([{ number: 1.5, state: "open" }]), page([{ number: 2 ** 60, state: "open" }]), page([{ state: "open" }])])
   ok(throws(() => answer), `an answer of ${answer.slice(0, 40)} is refused, never read as open or closed`);

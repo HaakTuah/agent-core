@@ -6,6 +6,7 @@
 import { changedSince, goesOn, handedOff, loops, MERGES_SKIPPED, namesNext, NOTICE, openInventory, openPulls, paged, print, readStates, reported, stalled, standingStill, statesIn } from "../scripts/stalled.mjs";
 import { fileURLToPath } from "node:url";
 import { mended } from "../scripts/mend.mjs";
+import { stillFinding } from "../scripts/look-pulls.mjs";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -65,6 +66,44 @@ ok(standingStill({ queue, closed, pulls: [old, fresh], notices: [], now }) === n
 ok(standingStill({ queue, closed, pulls: [], notices: [`${NOTICE} until the window opens on Friday`], now }) === null, "an open notice of the orchestrator's says why: nothing is reported");
 ok(standingStill({ queue: "| #13 | builder | #12 |\n| #14 | the owner | |\n| #11 | builder | |\n", closed, pulls: [], notices: [], now }) === null, "no line a session could take, a closed issue's among them: nothing is reported");
 ok(JSON.stringify(standingStill({ queue: "| #13 | builder | #11 |\n", closed, pulls: [], notices: [], now })) === "[13]", "a line whose wait has closed can be taken");
+
+// #3393: pass the scheduled look its ordinary issue page, including the holds.
+{
+  const mix = "|#11, #12, #13, #14, #15's four rows|builder||\n";
+  const waiting = { number: 13, state: "open", labels: [{ name: "later" }] };
+  const open = number => ({ number, state: "open", labels: [{ name: "queued" }] });
+  const find = (plan, rows) => {
+    const found = [], calls = [];
+    const gh = route => {
+      calls.push(route);
+      if (route.startsWith("search/")) return "[]";
+      if (route === "repos/o/r/commits?per_page=1") return old.at;
+      if (route === "repos/o/r/issues?state=open&per_page=100&page=1") return JSON.stringify(rows);
+      throw new Error("unexpected call");
+    };
+    stillFinding({ repo: "o/r", manifest: null, owner: "o", pulls: [old], now, gh, read: () => plan },
+      (_, body, unread) => found.push(unread ?? body));
+    return calls.length === 3 && found.length === 1 ? found[0] : "unexpected calls";
+  };
+  const report = find(mix, [open(11), waiting, open(14), open(15)]);
+  ok(report?.includes("(#11, #14, #15, the first") && !/#12|#13/u.test(report),
+    "the scheduled look recommends only eligible members of a shared line", report);
+  ok(find(mix, [waiting]) === null &&
+    find(mix + "- #16 waits on #13\n- #17 waits on after #13", [waiting, open(16), open(17)])?.includes("(#17, the first"),
+    "no idle recommendation for a hold alone, and a later line with only merge order can still start");
+  const lease = { ...open(13), labels: [{ name: "orchestrator" }] };
+  const task = { ...open(16), labels: [{ name: "by:orchestrator" }, { name: "queued" }] };
+  ok(find("- #13\n- #16", [lease, task])?.includes("(#16, the first"),
+    "the look skips the lease without hiding work filed by its holder");
+  for (const uncertain of [{ labels: [{}] }, { pull_request: false }, { pull_request: [] }]) {
+    const rows = [{ ...open(13), ...uncertain }, { number: 16, state: "open" }];
+    ok(find("- #13\n- #16", rows)?.includes("(#16, the first") &&
+      find("- #13 and #16", rows)?.includes("(#16, the first"),
+      "an unreadable issue cannot hide a later or shared candidate without labels");
+    ok(find("|#13|the owner||\n- #16 waits on #13", rows) === null,
+      "an unreadable issue reserved for the owner cannot release a code wait or obscure a known decision");
+  }
+}
 
 ok(standingStill({ queue, closed, pulls: [old], notices: [], now, latest: "2026-11-13T12:00:00Z" }) === null && goesOn({ pulls: [], latest: "2026-11-13T12:00:00Z", now }) && !goesOn({ pulls: [fork], latest: "2026-11-12T08:00:00Z", now }) && !goesOn({ pulls: [{ own: true, at: "not a time" }], now }), "a commit on the default branch in the last day is work going on; a fork's push, an older commit and a time that is no time are not");
 
