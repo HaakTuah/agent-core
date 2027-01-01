@@ -257,7 +257,7 @@ function queueWarning(text) {
   const m = /^- Read in part, .*the queue's times\b(?: of (\d{1,2}) of (\d{1,2}) issues(?:;|\.$))?/mu.exec(text);
   if (!m) return "";
   const read = Number(m[1]), of = Number(m[2]);
-  return read < of && of <= LEAST ? eventCoverage(read, of) : null;
+  return read < of && of <= LEAST ? { read, note: eventCoverage(read, of) } : null;
 }
 
 const uncertain = (key, text) => /listing incomplete|total unknown|disputed comments/u.test(text)
@@ -334,14 +334,23 @@ const WORDS = new Set(("of merged for every ten none h days answers output token
 const NAMES = new Set([...MEASURES.map(m => m.label), "the code's size", "functions over each mark", BLIND]);
 const VALUE = /^[\p{L}\d ±%().,;:'-]{1,300}$/u;
 
+// A read without a queued label adds no time. Disputed closures are counted separately.
+function supportedSample(text, read) {
+  const duration = text.replace(/, over the last \d+ months(?:, still under \d+)?$/u, "");
+  if (/^none(?: read, of \d+)?$/u.test(duration)) return true;
+  const sample = /^-?\d+(?:\.\d+)? (?:h|days) \(of ([1-9]\d?)\)(?: \(\d+ not read\))?$/u.exec(duration);
+  return sample && Number(sample[1]) <= read;
+}
+
 // Only the queue row may carry the exact coverage rebuilt from the budget line.
 function summaryValue(label, text, warning) {
   let value = text;
   if (label === QUEUE_TIME) {
     if (warning === null) return null;
     if (warning) {
-      if (!text.includes(warning)) text = text.replace(/(?=, over the last |$)/u, warning);
-      value = text.replace(warning, " ");
+      value = text.replace(warning.note, "");
+      if (!supportedSample(value, warning.read)) return null;
+      text = value.replace(/(?=, over the last |$)/u, warning.note);
     }
   } else if (label === REWORK) value = text.replace(TIMING, " ");
   if (!VALUE.test(text)) return null;
