@@ -497,6 +497,9 @@ export const aRepository = name => typeof name === "string" && /^[\w.-]+\/[\w.-]
  *  built from it reaches that account's routes and no other. */
 export const aLogin = login => typeof login === "string" && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/u.test(login);
 
+/** Logins in reports can also name managed accounts and bots. Use aLogin for personal account routes. */
+export const recordLogin = s => typeof s === "string" && /^[a-z0-9_-]{1,39}(?:\[bot\])?$/iu.test(s);
+
 /** Whether `sha` is a commit's whole name as GitHub gives it: forty hexadecimal digits, in lower case. */
 export const aCommit = sha => typeof sha === "string" && /^[0-9a-f]{40}$/u.test(sha);
 

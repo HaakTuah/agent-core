@@ -240,7 +240,7 @@ const WORDS = new Set(["word", "string", "raw_string", "ansi_c_string", "concate
   "process_substitution", "arithmetic_expansion", "number", "variable_assignment", "extglob_pattern", "brace_expression", "translated_string"]);
 
 // A word as { text, dynamic }: its quotes taken off, as the shell reads it, and whether it is filled when it runs.
-function wordOf(node, back) {
+export function wordOf(node, back) {
   const word = { text: "", dynamic: false };
   part(node, word);
   word.text = back(word.text);

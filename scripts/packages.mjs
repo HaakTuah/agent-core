@@ -85,8 +85,9 @@ export function loadSync(name) {
 
 // Whether the package is installed in the core's own install that names it, for what reads it and must not stop where it
 // is not (steps.mjs, which never fails over one step).
-export function installed(name) {
-  return entry(name) !== null;
+// A read-only report can require an existing installation even in a copy.
+export function installed(name, { install = true } = {}) {
+  return entry(name, install) !== null;
 }
 
 // An install's lock file and npm's record of what it installed: { wanted, had }, each its entries, or null.
@@ -116,9 +117,9 @@ function matches(install) {
 
 // The package's entry file, in the node_modules/ of the core's own install that names it alone, as its lock file names
 // it, or null.
-function entry(name) {
+function entry(name, allowInstall = true) {
   const install = installOf(name);
-  if (install && !matches(install)) selfInstall(install, () => matches(install));
+  if (allowInstall && install && !matches(install)) selfInstall(install, () => matches(install));
   // (the package's own entry too, so a folder an earlier install left is never taken for it; and never one the lock flags
   // dev, which only the core's own tests run, reading it themselves: no script loads one, nor what it brings; #719)
   const k = `node_modules/${name}`;

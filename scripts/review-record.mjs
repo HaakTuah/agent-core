@@ -38,8 +38,11 @@
 //
 //   node core/scripts/review-record.mjs [--since YYYY-MM-DD] [--owner login]
 import fs from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import path from "node:path";
+import { timeOf } from "./moment.mjs";
 import { DAY, grid, mergedPulls, repoOf, rulesFor } from "./core-cost.mjs";
+import { recordLogin } from "./guards.mjs";
 import { codexs } from "./review-codex.mjs";
 import { JOBS, broughtBy, codexFind, jobsNamed, perPull, reviewEvents, ruleOf, rulesNamed } from "./review-comments.mjs";
 import { checksLines, checksRead, runsReader } from "./review-checks.mjs";
@@ -122,26 +125,94 @@ export function tally(pulls) {
 // The pull requests whose second security review blocked where Codex's read no blocking point (it ran, and was read).
 export const secondFound = pulls => pulls.filter(p => p.reviews.codexSecurity.blocked === "no" && p.reviews.postedSecurity.blocked === "yes").map(p => p.number);
 
-// The bugs, given as { number, at, login, body } with the owner's comments on any issue as { issue, at, login, body }:
+// Repeated pages may echo a record, but two versions of the same ID cannot establish an observation.
+const identical = versions => versions.every(v => isDeepStrictEqual(versions[0], v));
+const validId = id => Number.isSafeInteger(id) && id > 0;
+const readable = body => typeof body === "string" && body.length <= 65_536;
+
+function trialBugs(list, comments, coverage) {
+  if (!coverage) {
+    const index = issueIndex(list, new Set());
+    for (const c of comments) index.visit(c, false);
+    coverage = index.complete;
+  }
+  const records = [];
+  const groups = Map.groupBy(list, b => b.number);
+  // A later listing can name a dual-labelled filing omitted by the first.
+  for (const [number, filing] of coverage.disputedBugs ?? []) if (!groups.has(number)) groups.set(number, [filing]);
+  for (const [number, listed] of groups) {
+    const first = listed[0], versions = coverage.conflicts?.get(number) ?? listed;
+    if (!coverage.disputedBugs?.has(number) && validId(number) && identical(listed) && coverage(first) && (first.body === null || readable(first.body))) {
+      records.push(first);
+      continue;
+    }
+    // Without a reliable identity or attribution, any of these filings may be an unlinked bug.
+    const sameFiler = versions.every(v => account(v.login) === account(first.login));
+    for (const { login, at } of versions) records.push({ login: sameFiler ? login : null, at, body: null, number: null });
+  }
+  return records;
+}
+
+// Bug links need dates. A correction inherits a target if every possible
+// newest link agrees, including undated replies. The record keeps its own date.
+export function latestLink(posts, { correction = false } = {}) {
+  let newest = -Infinity, pull = null, undated = null;
+  for (const post of posts) {
+    const n = broughtBy(post.body);
+    if (n === null) continue;
+    const at = timeOf(post.at);
+    if (at === null) {
+      if (!correction || undated !== null && n !== undated) return null;
+      undated = n;
+      continue;
+    }
+    if (at > newest) { newest = at; pull = n; }
+    else if (at === newest && n !== pull) pull = null;
+  }
+  if (newest === -Infinity) return undated;
+  return undated === null || undated === pull ? pull : null;
+}
+
+// The bugs, given as { number, at, login, body, comments } with the owner's comments on any issue as { issue, at, login, body }:
 // how many the owner's account filed, which of them are tied to a merged pull request (the newest "Brought in by" of the
 // bug's body and the owner's comments on it, naming a pull request that merged, `merged`: Map of number to
 // { when, kind }, before the bug was filed), by the kind of that pull request, how many of the rest have no such line
 // (`unlined`) and how many name no pull request read that merged before (`unmatched`), and how many other accounts filed;
-// `byPull`, the bugs tied to each pull request, by its number.
-export function bugs(list, comments, merged, owner) {
-  const same = login => String(login ?? "").toLowerCase() === owner.toLowerCase();
+// `byPull`, the bugs tied to each pull request, by its number. A trial needs coverage, including unknowns.
+export function bugs(list, comments, merged, owner, trial = false, coverage = undefined) {
+  const same = login => typeof login === "string" && login.toLowerCase() === owner.toLowerCase();
   const out = { filed: 0, tied: 0, byKind: Object.fromEntries(KINDS.map(k => [k, 0])), byPull: new Map(), unlined: 0, unmatched: 0, others: 0 };
-  for (const b of list) {
+  const records = [], notes = Map.groupBy(comments.filter(c => same(c.login)), c => String(c.issue));
+  for (const b of trial ? trialBugs(list, comments, coverage) : list) {
+    const replies = b.number === null ? [] : notes.get(String(b.number)) ?? [];
+    if (trial && !recordLogin(b.login)) { records.push({ at: b.at, pull: null }); continue; }
     if (!same(b.login)) { out.others++; continue; }
     out.filed++;
-    const named = [{ at: b.at, n: broughtBy(b.body) }, ...comments.filter(c => String(c.issue) === String(b.number) && same(c.login)).map(c => ({ at: c.at, n: broughtBy(c.body) }))]
-      .filter(x => x.n !== null).sort((a, c) => String(a.at).localeCompare(String(c.at))).at(-1);
-    if (!named) { out.unlined++; continue; }
-    const pull = merged.get(named.n);
+    const named = latestLink([b, ...replies]);
+    if (trial) records.push({ at: b.at, pull: named });
+    if (named === null) { out.unlined++; continue; }
+    const pull = merged.get(named);
     if (!pull || !(Date.parse(pull.when) < Date.parse(b.at))) { out.unmatched++; continue; }
-    out.tied++; out.byKind[pull.kind]++; out.byPull.set(named.n, (out.byPull.get(named.n) ?? 0) + 1);
+    out.tied++; out.byKind[pull.kind]++; out.byPull.set(named, (out.byPull.get(named) ?? 0) + 1);
   }
+  if (trial) out.byPull = followUp(merged, records);
   return out;
+}
+
+// A missing link can affect any earlier merge, but none on or after that filing.
+export function followUp(merged, records) {
+  const when = new Map([...merged].map(([n, m]) => [n, timeOf(m.when)]));
+  const counts = new Map([...when].map(([n, time]) => [n, time === null ? null : 0]));
+  let lastUnlinked = -Infinity;
+  for (const { pull, at } of records) {
+    const filed = timeOf(at);
+    if (pull === null) lastUnlinked = Math.max(lastUnlinked, filed ?? Infinity);
+    if (!when.has(pull) || counts.get(pull) === null) continue;
+    if (filed === null) counts.set(pull, null);
+    else if (filed > when.get(pull)) counts.set(pull, counts.get(pull) + 1);
+  }
+  for (const [number, time] of when) if (time < lastUnlinked) counts.set(number, null);
+  return counts;
 }
 
 // The part on what was found twice: each rule that stands which two pull requests' findings name, and apart those that
@@ -225,22 +296,123 @@ export function print(repo, since, pulls, t, bug, twice = [], known = null, show
   return out.join("\n");
 }
 
-// All merges matter even with --since (foundTwice). The only other threads we read are the bugs we count.
-export function commentsOf(repo, all, issues, owner, read = pages) {
+// All merges matter even with --since (foundTwice). Keep the owner notes on bugs and any requested corrections.
+export function commentsOf(repo, all, issues, owner, read = pages, observe, trial = false) {
   const pulls = new Set(all.map(m => m.number)), wanted = new Set([...pulls, ...issues.map(b => b.number)]);
+  const disputed = new Set();
+  const posts = trial ? issueIndex(issues, disputed) : null, finds = uniqueReviews("pull", disputed);
   const issueComments = read(`repos/${repo}/issues/comments?sort=created&direction=asc`,
-    ".[] | {issue: (.issue_url | split(\"/\") | last | tonumber), created_at, at: .created_at, updated_at, login: .user.login, user: {login: .user.login, type: .user.type}, body} | @json",
-    c => (pulls.has(c.issue) && codexs(c)) || (wanted.has(c.issue) && String(c.login ?? "").toLowerCase() === owner.toLowerCase()) ? c : null);
+    ".[] | {id, issue: (.issue_url | split(\"/\") | last | tonumber), created_at, at: .created_at, updated_at, login: .user.login, user: {login: .user.login, type: .user.type}, body} | @json",
+    c => {
+      observe?.(c);
+      const keep = (pulls.has(c.issue) && codexs(c)) || (wanted.has(c.issue) && String(c.login ?? "").toLowerCase() === owner.toLowerCase());
+      if (trial && !posts.visit(c, keep) && pulls.has(c.issue)) return null;
+      return keep ? c : null;
+    });
   const inline = read(`repos/${repo}/pulls/comments?sort=created&direction=asc`,
-    ".[] | {pull: (.pull_request_url | split(\"/\") | last | tonumber), in_reply_to_id, at: .created_at, commit_id, original_commit_id, user: {login: .user.login, type: .user.type}, body} | @json",
-    c => pulls.has(c.pull) && codexFind(c) ? c : null);
-  return { issueComments, inline };
+    ".[] | {id, pull: (.pull_request_url | split(\"/\") | last | tonumber), in_reply_to_id, at: .created_at, commit_id, original_commit_id, user: {login: .user.login, type: .user.type}, body} | @json",
+    c => {
+      const keep = pulls.has(c.pull) && Boolean(codexFind(c));
+      return trial ? finds(c, keep) : keep ? c : null;
+    });
+  if (!trial) return { issueComments, inline };
+  return { coverage: posts.complete, issueComments: issueComments.filter(c => !disputed.has(c.issue)), inline: inline.filter(c => !disputed.has(c.pull)) };
+}
+
+// IDs are unique within a channel. Remember a dropped version without retaining its text.
+function uniqueReviews(key, disputed) {
+  const seen = new Map();
+  return (c, keep) => {
+    const row = keep ? c : null;
+    if (keep && (!validId(c.id) || !readable(c.body))) disputed.add(c[key]);
+    if (!seen.has(c.id)) {
+      seen.set(c.id, row);
+      return row;
+    }
+    const previous = seen.get(c.id);
+    if (!isDeepStrictEqual(previous, row)) {
+      if (previous) disputed.add(previous[key]);
+      if (row) disputed.add(row[key]);
+    }
+    return null;
+  };
+}
+
+// A bug may also appear in the correction listing. Compare their shared fields
+// before any choice of filer, link or observation window.
+const account = login => recordLogin(login) ? login.toLowerCase() : null;
+function conflictingFilings(issues) {
+  const conflicts = new Map();
+  for (const [number, rows] of Map.groupBy(issues, i => i.number)) {
+    if (rows.length > 1 && !identical(rows.map(i => [account(i.login), timeOf(i.at), i.comments, i.body]))) {
+      conflicts.set(number, rows);
+    }
+  }
+  return conflicts;
+}
+
+// The host counts every author. Compare identities across the entire channel,
+// retaining only the ID of an ignored row and counting an exact echo once.
+function issueIndex(issues, disputed) {
+  const counts = new Map(issues.map(i => [i.number, 0])), unique = uniqueReviews("issue", disputed);
+  function visit(c, keep) {
+    const tracked = counts.has(c.issue);
+    if (!unique(c, tracked || keep)) return false;
+    if (tracked) {
+      if (!recordLogin(c.login)) disputed.add(c.issue);
+      counts.set(c.issue, counts.get(c.issue) + 1);
+    }
+    return true;
+  }
+  const conflicts = conflictingFilings(issues);
+  const complete = i => !conflicts.has(i.number) && !disputed.has(i.number) && counts.get(i.number) === i.comments;
+  complete.conflicts = conflicts;
+  return { visit, complete };
+}
+
+// Compare each listing with the other listing's labels only when available.
+// A disputed bug does not invalidate an independently confirmed correction.
+function membership(issues, filings, coverage) {
+  const bugs = new Set(issues.map(i => i.number)), fixed = new Set(filings.map(i => i.number));
+  const disputed = new Map();
+  let consistent = true;
+  for (const issue of issues) {
+    if (issue.labels === undefined) continue; // earlier callers supplied the bug listing alone
+    if (!Array.isArray(issue.labels) || !issue.labels.includes("bug")) disputed.set(issue.number, issue);
+    if (!Array.isArray(issue.labels) || issue.labels.includes("correction") !== fixed.has(issue.number)) consistent = false;
+  }
+  for (const issue of filings) {
+    if (Array.isArray(issue.labels) && issue.labels.includes("bug") !== bugs.has(issue.number)) {
+      disputed.set(issue.number, issue);
+    }
+  }
+  coverage.disputedBugs = disputed;
+  return consistent;
+}
+
+// Share the single comment scan. An unread correction listing must not become a clean history.
+export function reviewThreads(repo, all, issues, owner, withCorrections, read = pages) {
+  let correctionIssues = null;
+  if (withCorrections) {
+    try {
+      correctionIssues = read(`repos/${repo}/issues?state=all&labels=correction`,
+        ".[] | {number, comments, created_at, body, user: {login: .user.login}, labels: [.labels[].name], pull_request} | @json",
+        issue => issue.pull_request ? null : issue);
+    } catch { /* Keep the other measures and report correction coverage as unknown. */ }
+  }
+  const filings = (correctionIssues ?? []).map(i => ({ number: i.number, comments: i.comments, at: i.created_at,
+    login: i.user?.login, body: i.body, labels: i.labels }));
+  const threads = commentsOf(repo, all, [...issues, ...filings], owner, read, undefined, withCorrections);
+  if (withCorrections && !membership(issues, filings, threads.coverage)) correctionIssues = null;
+  if (correctionIssues?.some(i => !threads.coverage(i) || !recordLogin(i.user?.login)
+      || !Array.isArray(i.labels) || !i.labels.includes("correction") || i.body !== null && !readable(i.body))) correctionIssues = null;
+  return { ...threads, correctionIssues };
 }
 
 // What the record reads, from the clone it is run in and from GitHub (gh): `all` the merged pull requests, `merged`
 // those from `since` on, the comments, the bugs filed from `since` on, `shown` the moment the rule on a review's files
 // reached the clone (shownSince), `of` what givenOf gives of a pull request, and `commitsOf` its commits (null where they cannot be read). `fail` is called with what went wrong.
-export function gather(since, by, fail) {
+export function gather(since, by, fail, withCorrections = false) {
   let rules;
   try { process.chdir(gitExec(["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim()); rules = rulesFor(repoOf()); } catch (e) { fail(`run it in a project that takes the core: ${e.message.split("\n")[0]}`); }
   let repo, all;
@@ -251,15 +423,18 @@ export function gather(since, by, fail) {
   if (!merged.length) fail("no merged pull request found on the default branch's first-parent line");
   const owner = by ?? repo.split("/")[0];
   const labelled = pages(`repos/${repo}/issues?state=all&labels=bug`,
-    ".[] | {number, at: .created_at, login: .user.login, body, pull: (.pull_request != null)} | @json").filter(b => !b.pull); // (pull requests are taken out after paging, so that a page's length is still GitHub's own)
-  const issues = labelled.filter(b => !since || b.at >= `${since}T00:00:00Z`);
-  let issueComments, inline;
-  try { ({ issueComments, inline } = commentsOf(repo, all, issues, owner)); } catch (e) { return fail(e.message); }
+    ".[] | {number, comments, at: .created_at, login: .user.login, body, pull: (.pull_request != null)"
+    + (withCorrections ? ", labels: [.labels[].name]" : "") + "} | @json").filter(b => !b.pull); // (pull requests are taken out after paging, so that a page's length is still GitHub's own)
+  // For trials followUp checks each filing against the selected merges. Keeping
+  // both versions here prevents a disputed date from hiding an in-range filing.
+  const issues = withCorrections ? labelled : labelled.filter(b => !since || timeOf(b.at) === null || b.at >= `${since}T00:00:00Z`);
+  let issueComments, inline, coverage, correctionIssues;
+  try { ({ issueComments, inline, coverage, correctionIssues } = reviewThreads(repo, all, issues, owner, withCorrections)); } catch (e) { return fail(e.message); }
   const threads = Map.groupBy(issueComments, c => c.issue), finds = Map.groupBy(inline, c => c.pull);
   const shown = shownSince(all[0]?.sha), of = m => givenOf(m, threads.get(m.number) ?? [], finds.get(m.number) ?? [], owner, shown);
   const commitsOf = n => { try { return pages(`repos/${repo}/pulls/${n}/commits?`, ".[] | {sha, at: .commit.committer.date, parents: [.parents[] | {sha}]} | @json"); } catch { return null; } };
   const runsOf = runsReader(repo, pages);
-  return { repo, all, merged, owner, issueComments, inline, issues, labelled, shown, of, commitsOf, runsOf };
+  return { repo, all, merged, owner, issueComments, inline, issues, coverage, correctionIssues, labelled, shown, of, commitsOf, runsOf };
 }
 
 function main(args) {

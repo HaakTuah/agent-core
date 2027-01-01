@@ -2,7 +2,9 @@
 // `node` run of a script with the file it is given as config, and the names of the script no run accounts for, which leave
 // the step not read. Node's own modules, and the parser the core installs.
 import path from "node:path";
-import { bashCommands } from "./bash-commands.mjs";
+import { installed } from "./packages.mjs";
+import { inParser } from "./parser.mjs";
+import { bashCommands, wordOf } from "./bash-commands.mjs";
 import { evaluates } from "./check-runs-read.mjs";
 import { Unread } from "./workflow-calls.mjs";
 import { rootOf, plainPath, unplaced } from "./step-paths.mjs";
@@ -20,6 +22,171 @@ export function uncommented(line) {
   }
   return line;
 }
+
+// Read a whole block for workflow inputs. Keep redirections, which the
+// command reader omits. No copy's installer is run for this report.
+export function uncommentedRun(run) {
+  if (!installed("web-tree-sitter", { install: false })) return null;
+  try { return inParser(import.meta.url, "runText", run); } catch { return null; }
+}
+
+// Tree-sitter Bash 0.25.1 treats a backslash-newline between parts of a
+// word as a separator. Join these outside literal text and comments, then
+// let the grammar read the resulting words, quotes and comments together.
+export function runText(parse, run) {
+  const until = performance.now() + 500;
+  // Joining a word to a hash can expose another continuation inside what
+  // the grammar first read as a comment. Bound the work for the whole block.
+  for (let pass = 0; run.includes("\\\n"); pass++) {
+    if (pass === 3) return null;
+    const joined = shellText(parse, run, until, true);
+    if (joined === null) return null;
+    if (joined === run) break;
+    run = joined;
+  }
+  const uncertain = [];
+  const text = shellText(parse, run, until, false, uncertain);
+  return text === null ? null : { text, uncertain };
+}
+
+// A literal sent to cat alone is data. A shell, pipeline or unknown
+// receiver can interpret the same text. Never execute or expand it.
+function printed(body) {
+  const redirect = body.parent, statement = redirect.parent;
+  return !body.namedChildCount && redirect.namedChildCount === 3 && statement.parent?.type === "program"
+    && statement.childForFieldName("body")?.text === "cat";
+}
+
+// GNU env accepts unambiguous long prefixes. Only --argv0 and --unset
+// can take the next word without changing how the command is located.
+const ENV_VALUE = /^--(?:a(?:r|rg|rgv|rgv0)?|u(?:n|ns|nse|nset)?)$/u;
+const ENV_SWITCHES = ["--ignore-environment", "--debug", "--list-signal-handling",
+  "--block-signal", "--default-signal", "--ignore-signal"];
+
+// Follow only options known to preserve the command's directory. In a
+// short cluster the first value option consumes the rest or the next word.
+const GUIDE_OPTIONS = {
+  env: { switches: "iv0", values: "au" },
+  exec: { switches: "cl", values: "a" },
+  sudo: { switches: "EHknS", values: "ugp", long: ["--user", "--group", "--prompt"] },
+  time: { switches: "apqv", values: "fo", long: ["--format", "--output"] },
+  command: { switches: "p", values: "" },
+};
+function valueWords(wrapper, flag) {
+  const options = GUIDE_OPTIONS[wrapper];
+  if (!options) return undefined;
+  if (!flag.startsWith("--")) {
+    for (let i = 1; i < flag.length; i++) {
+      if (options.values.includes(flag[i])) return Number(i + 1 === flag.length);
+      if (!options.switches.includes(flag[i])) return undefined;
+    }
+    return 0;
+  }
+  const name = flag.split("=", 1)[0];
+  if (wrapper !== "env") return options.long?.includes(name) ? Number(name === flag) : undefined;
+  if (ENV_VALUE.test(name)) return name === flag ? 1 : 0;
+  const matches = ENV_SWITCHES.filter(option => option.startsWith(name));
+  if (matches.length === 1 && (name === flag || matches[0].endsWith("-signal"))) return 0;
+  return undefined;
+}
+
+function guideOptions(words, i, options) {
+  const wrapper = path.posix.basename(words[i++].text);
+  while (words[i]?.text.startsWith("-")) {
+    const flag = words[i++].text;
+    if (flag === "--" || flag === "-") break;
+    const extra = valueWords(wrapper, flag);
+    if (extra === undefined) { options.elsewhere = true; break; }
+    i += extra;
+  }
+  return i;
+}
+
+// Both readers need the same evidence about who receives the arguments.
+// A known data command ends the search. Beyond an unfamiliar utility we
+// cannot tell where forwarding starts. Check each possible wrapper with
+// its own options, including any operands, before trusting relative paths.
+function guideCommand(words) {
+  const options = { elsewhere: false, shell: -1 };
+  const at = pastWrappers(words, options), program = words[at];
+  if (program?.dynamic) options.elsewhere = true;
+  if (program && !NO_RUNNER.has(path.posix.basename(program.text))) {
+    for (let i = at; i < words.length && !options.elsewhere;) {
+      const text = words[i].text;
+      if (options.shell < 0 && SHELL.test(text)) options.shell = i;
+      i = WRAPPERS.has(path.posix.basename(text)) ? guideOptions(words, i, options) : i + 1;
+    }
+  }
+  return { at, ...options };
+}
+export function simpleRun(run) {
+  if (!/^[\w ./-]+$/u.test(run)) return false;
+  const words = run.split(" ").filter(Boolean).map(text => ({ text }));
+  return !guideCommand(words).elsewhere;
+}
+
+// Follow the receiver through wrappers. Bash's grammar places arguments
+// after a redirection with its destination, as in bash-commands.mjs.
+function receiver(command, interpreted) {
+  const name = command.childForFieldName("name");
+  if (!name) return;
+  const args = command.childrenForFieldName("argument");
+  if (command.parent?.type === "redirected_statement") {
+    for (const r of command.parent.namedChildren) {
+      if (r.type === "file_redirect") args.push(...r.childrenForFieldName("destination").slice(1));
+    }
+  }
+  const words = [name, ...args].map(node => wordOf(node, s => s));
+  const { at, elsewhere, shell } = guideCommand(words), program = words[at];
+  if (CHDIR.test(program?.text)) return "moved";
+  // A wrapper changes only this command. If a redirection carries some
+  // of its arguments the command's own text alone is insufficient.
+  if (elsewhere) return command.parent?.type === "redirected_statement" ? "moved" : "wrapped";
+  // args omits the command name, so args[shell] follows words[shell].
+  if (shell >= 0) for (const arg of args.slice(shell)) interpreted.add(arg.id);
+}
+
+// Quoted arguments to a shell can be programs in their own right.
+function argument(node, uncertain, interpreted) {
+  if (node.type === "comment") return " ";
+  if (node.type === "command") { uncertain.push(node.text); return " "; }
+  if (node.type === "heredoc_body") {
+    if (!printed(node)) uncertain.push(node.text);
+    return " ";
+  }
+  const word = wordOf(node, s => s);
+  if (!word.dynamic && !interpreted.has(node.id)) return word.text;
+  uncertain.push(word.text);
+  return " ";
+}
+
+function shellText(parse, text, until, join, uncertain = []) {
+  const remaining = until - performance.now();
+  if (remaining <= 0) return null;
+  const tree = parse("bash", text, remaining);
+  if (!tree) return null;
+  try {
+    if (tree.rootNode.hasError) return null;
+    const part = s => join ? s.replace(/\\[\\\n]/gu, m => m === "\\\n" ? "" : m) : s;
+    const interpreted = new Set();
+    let out = "", at = 0;
+    const types = ["comment", "heredoc_body", "raw_string"];
+    if (!join) types.push("command", "concatenation", "string");
+    for (const node of tree.rootNode.descendantsOfType(types)) {
+      if (node.startIndex < at) continue;
+      if (node.type === "command") {
+        const effect = receiver(node, interpreted);
+        if (effect === "moved") return null;
+        if (effect !== "wrapped") continue;
+      }
+      out += part(text.slice(at, node.startIndex));
+      out += join ? node.text : argument(node, uncertain, interpreted);
+      at = node.endIndex;
+    }
+    return out + part(text.slice(at));
+  } finally { tree.delete(); }
+}
+
 // The commands of a step's `run:`, each a list of its words as { text, dynamic }, as bash reads them, on the parser
 // the core installs (bash-commands.mjs, beside this file, says what a command and a word are). Where the parser cannot
 // be loaded, the step that asks is reported as not read, saying so with the install's mend.
@@ -113,10 +280,14 @@ function nodeRuns(words) {
 }
 // Where a command's own word starts: past the variables it sets and its wrappers, with their options (sudo -E -H, env
 // -i); an option's value (sudo -u bot) it cannot tell from the command, and runsIn says so.
-function pastWrappers(words) {
+// Only guide evidence asks for decoded wrapper options. Keep the runner's own option handling.
+function pastWrappers(words, options = null) {
   let i = 0;
-  while (i < words.length && (/^\w+=/u.test(words[i].text) || WRAPPERS.has(words[i].text) || KEYWORDS.has(words[i].text))) {
-    const wrapper = WRAPPERS.has(words[i].text);
+  while (i < words.length) {
+    const text = words[i].text;
+    const wrapper = WRAPPERS.has(options ? path.posix.basename(text) : text);
+    if (!wrapper && !/^\w+=/u.test(text) && !KEYWORDS.has(text)) break;
+    if (wrapper && options) { i = guideOptions(words, i, options); continue; }
     for (i++; wrapper && words[i]?.text.startsWith("-"); i++);
   }
   return i;

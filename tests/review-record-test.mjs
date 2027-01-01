@@ -2,14 +2,14 @@
 // which inline comments are finds of Codex's and of which review, what each review did on a pull request, the tally by
 // kind, the second security review's finds, which bugs are tied to a pull request, and which rules the findings of two
 // pull requests name (AGENTS.md, "A finding seen twice becomes a check"), and the trial of #767 read from them
-// (builder-trial.mjs: a pull request's kind, builder and effort, and whether one group's numbers come out worse). Node's own modules only; the
+// (builder-trial.mjs: a pull request's kind, builder and effort, and whether one group's numbers come out worse). Uses the installed Markdown reader. The
 // calls to git and gh are the program's own and are not made here.
 //
 //   node tests/review-record-test.mjs
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { blockingOf as trialBlocking, builderOf, changedOf, effortOf, groupOf, kindOf, print as trialPrint, verdict } from "../scripts/builder-trial.mjs";
-import { FIVE as trialFive, SHOWN_LEAD, blockingOf, broughtBy, bugs, codexFind, findingsOf, foundTwice, givenOf, jobsIn, jobsNamed, otherOf, perPull, postedKind, print, reviewEvents, ruleOf, rulesIn, rulesNamed, scoreOf, secondFound, shownSince, stanceOf, standing, tally } from "../scripts/review-record.mjs";
+import { interval, correctionCounts, measuresOf, blockingOf as trialBlocking, builderOf, changedOf, effortOf, groupOf, kindOf, print as trialPrint, verdict } from "../scripts/builder-trial.mjs";
+import { reviewThreads, FIVE as trialFive, SHOWN_LEAD, blockingOf, broughtBy, bugs, codexFind, findingsOf, foundTwice, givenOf, jobsIn, jobsNamed, otherOf, perPull, postedKind, print, reviewEvents, ruleOf, rulesIn, rulesNamed, scoreOf, secondFound, shownSince, stanceOf, standing, tally } from "../scripts/review-record.mjs";
 import { showsRead } from "../scripts/review-comments.mjs";
 
 let failed = 0, count = 0;
@@ -297,9 +297,109 @@ ok(kindOf("x\nTrial kind: tests", bugSet, few) === "tests" && kindOf("Fixes #5\n
   "a line \"Trial kind:\" overrides what was read");
 ok(same(changedOf("3\t2\ttests/a-test.mjs\n4\t1\tscripts/a.mjs\n-\t-\ttests/b.png\n1\t0\tdocs/tests/x.md\n"), { tests: 5, all: 11 }),
   "the lines changed count under tests/ alone, a binary file none");
-ok(verdict([1, 2, 3], [1, 2, 3]) === "no worse within noise" && verdict([9, 10, 11], [1, 2, 3]) === "worse, by 8.00 a pull request" && verdict([2, 3, 4], [1, 2, 3]) === "no worse within noise"
-  && verdict([1], [1, 2]) === "too few to tell" && verdict([2, 2], [1, 1]) === "worse, by 1.00 a pull request" && verdict([1, 1], [2, 2]) === "no worse within noise",
-  "Sonnet is worse only where its mean is above Opus's by more than twice the standard error of the difference");
+// Use the production page projections, joins and row reader on offline responses.
+const trialMerges = [...merged].map(([number, m]) => ({ number, ...m }));
+const correction = { number: 30, comments: 0, labels: ["correction"], created_at: "2026-11-12T10:00:00Z", user: { login: OWNER },
+  body: "Brought in by: #10\nCorrection: misread" };
+const note = { issue: 30, id: 31, login: OWNER, at: "2026-11-13T10:00:00Z", body: "Correction: rule missing" };
+const readTrial = (issues, comments, include = true) => {
+  const calls = [];
+  const pages = (route, jq, keep) => {
+    calls.push(route);
+    if (route.includes("labels=correction")) {
+      if (!issues) throw Error("listing unavailable");
+      if (!/\bcomments\b/u.test(jq)) return issues.map(i => keep({ ...i, comments: undefined })).filter(Boolean);
+      return issues.map(keep).filter(Boolean);
+    }
+    if (route.includes("issues/comments")) return comments.map(keep).filter(Boolean);
+    return [];
+  };
+  const threads = reviewThreads("o/r", trialMerges, [{ number: 40 }], OWNER, include, pages);
+  const counts = correctionCounts({ merged: trialMerges, owner: OWNER, ...threads });
+  const observed = trialMerges.map(m => measuresOf(m, { of: () => [[], [], OWNER], commitsOf: () => null,
+    took: new Map(), tied: new Map(), corrections: counts }).corrections);
+  return { ...threads, observed, calls };
+};
+const withNotes = { ...correction, comments: 2 };
+const sample = readTrial([withNotes, { ...withNotes }, { ...correction, number: 32, pull_request: {} },
+  { ...correction, number: 33, created_at: trialMerges[0].when }, { ...correction, number: 34, user: { login: "outside" } }],
+  [note, { ...note }, { ...note, id: 32, login: "outside" }, { ...note, issue: 38, id: 33 }, { ...note, issue: 40, id: 34 }]);
+ok(same(sample.observed, [2, 0]) && sample.issueComments.length === 3 && sample.calls.length === 3,
+  "one comment scan counts distinct post-merge owner corrections, ignoring PRs, other threads, other accounts and repeated pages");
+for (const issue of [38, 40]) for (const login of [OWNER, "outside"]) {
+  const other = { ...note, issue, login };
+  for (const rows of [[note, other], [other, note]]) {
+    const result = readTrial([{ ...correction, comments: 1 }], rows);
+    ok(same(result.observed, [null, null]) && result.calls.length === 3,
+      `a disputed correction stays unknown when a ${login === OWNER ? "matching" : "different"} author on ${issue === 38 ? "an ignored issue" : "a bug"} appears ${rows[0] === note ? "last" : "first"}`);
+  }
+}
+ok(same(readTrial([{ ...correction, comments: 1 }], [note, { ...note, id: 41, issue: 38 }, { ...note, id: 41, issue: 40 }]).observed, [2, 0]),
+  "an ID dispute outside correction threads leaves their counts intact");
+ok(same(readTrial([{ ...correction, comments: 1 }], [note, { ...note, body: "different" }]).observed, [null, null])
+  && same(readTrial(null, []).observed, [null, null]) && same(readTrial([], []).observed, [0, 0]),
+  "a failed correction listing or disputed note is unknown, a read empty listing is empty");
+ok(same(readTrial([{ ...correction, created_at: null }], []).observed, [null, 0]),
+  "a linked record with no usable time cannot prove a clean follow-up");
+const unlinked = { ...correction, body: "Correction: misread" };
+ok(same(readTrial([{ ...correction, body: "Brought in by: #10" }], []).observed, [1, 0]),
+  "an owner-filed correction counts even when its kind is unknown");
+ok(same(readTrial([unlinked], []).observed, [null, null])
+  && same(readTrial([{ ...unlinked, created_at: trialMerges[1].when }], []).observed, [null, 0])
+  && same(readTrial([{ ...unlinked, created_at: trialMerges[0].when }], []).observed, [0, 0]),
+  "unlinked corrections leave every earlier merge uncertain, without obscuring later ones");
+const link = { ...note, body: "Brought in by: #11" };
+ok(same(readTrial([{ ...unlinked, comments: 1 }], [link]).observed, [0, 1])
+  && same(readTrial([{ ...unlinked, comments: 1 }], [{ ...link, login: "outside" }]).observed, [null, null]),
+  "an owner note can provide the missing link without declaring another correction");
+ok(same(readTrial([{ ...correction, comments: 1 }], []).observed, [null, null])
+  && same(readTrial([withNotes], [note, { ...note }]).observed, [null, null])
+  && same(readTrial([withNotes], [note, { ...link, id: 32, body: link.body + "\n" + note.body }]).observed, [2, 1]),
+  "a missing note could link a different merge and repeated page entries cannot fill that gap");
+for (const comments of [undefined, null, "0", -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+  ok(same(readTrial([{ ...correction, comments }], []).observed, [null, null]),
+    "absent or malformed comment totals cannot establish full coverage");
+}
+ok(same(readTrial([{ ...correction, user: null }], []).observed, [null, null])
+  && same(readTrial([{ ...correction, labels: [] }], []).observed, [null, null])
+  && same(readTrial([{ ...correction, comments: 1 }], [{ ...note, login: null }]).observed, [null, null])
+  && same(readTrial([{ ...correction, comments: 1 }], [{ ...note, body: [] }]).observed, [null, null]),
+  "missing authors, labels or unreadable notes leave the correction history unknown");
+ok(same(readTrial([{ ...correction, comments: 1 }], [note, { ...note, login: "outside" }]).observed, [null, null])
+  && same(readTrial([{ ...correction, comments: 1 }], [{ ...note, id: null, login: "outside" }]).observed, [null, null]),
+  "an invalid or disputed note identity cannot establish a complete thread");
+const fromAccount = login => readTrial([{ ...correction, comments: 1 }], [{ ...note, login }]).observed;
+ok(["managed_user", "helper[bot]", "x".repeat(39)].every(login => same(fromAccount(login), [1, 0]))
+  && ["", "../owner", "x".repeat(40), "helper[bot]x", [OWNER]].every(login => same(fromAccount(login), [null, null])),
+  "valid managed and bot accounts contribute to coverage alone, malformed authors leave it unknown");
+ok(same(readTrial([{ ...correction, comments: 1 }], [{ ...note, created_at: note.at, updated_at: "2026-11-14T00:00:00Z" }]).observed, [2, 0])
+  && same(readTrial([{ ...unlinked, body: null, comments: 1 }], [link]).observed, [0, 1]),
+  "an owner's current correction note or attribution counts, including edits and issues without a body");
+ok(same(readTrial([{ ...unlinked, created_at: null }], []).observed, [null, null])
+  && same(readTrial([{ ...unlinked, body: "Brought in by: #999" }], []).observed, [0, 0]),
+  "an undated unlinked issue could affect any merge, a known link outside the trial affects none");
+const ordinary = readTrial([correction], [note, { ...note, issue: 40 }], false);
+ok(ordinary.calls.length === 2 && ordinary.issueComments.length === 1 && ordinary.issueComments[0].issue === 40
+  && same(ordinary.observed, [null, null]), "ordinary review reads still select the bug thread alone and do not fetch corrections");
+
+const zeros = Array(20).fill(0), oneLoss = [...zeros.slice(1), 8], spread = zeros.map((_, i) => Number(i < 8));
+ok(verdict([0, 8], [0, 0]) === "inconclusive" && verdict(oneLoss, zeros) === "inconclusive"
+  && verdict(spread, zeros) === "worse, by 0.40 a pull request",
+  "one large loss leaves quality inconclusive, the same loss spread across PRs shows harm (#2043)");
+ok(verdict([1, 2, 3], [1, 2, 3]) === "inconclusive" && verdict([9, 10, 11], [1, 2, 3]) === "worse, by 8.00 a pull request"
+  && verdict([2, 3, 4], [1, 2, 3]) === "inconclusive" && verdict([1], [1, 2]).startsWith("inconclusive")
+  && verdict([2, 2], [1, 1]) === "worse, by 1.00 a pull request" && verdict([1, 1], [2, 2]) === "inconclusive",
+  "small samples can warn of harm but cannot establish quality");
+ok(verdict(zeros, zeros) === "inconclusive" && verdict(zeros, oneLoss) === "inconclusive"
+  && verdict(zeros, spread) === "no worse" && verdict(zeros.slice(1), spread) === "inconclusive",
+  "twenty measured on each side and an upper bound below zero are needed, even with no observed losses");
+const limit = [...Array(19).fill(1), 21];
+ok(same(interval([0, 8], [0, 0]), { diff: 4, low: -4, high: 12 })
+  && verdict(zeros, limit) === "inconclusive" && verdict(limit, zeros) === "inconclusive"
+  && verdict(zeros, limit.map(n => n + 1)) === "no worse",
+  "an interval ending at zero is on the boundary, and never clears it");
+ok([null, undefined, -1, Infinity, "1"].every(v => verdict([...zeros.slice(1), v], spread).startsWith("inconclusive")),
+  "missing or malformed observations cannot establish quality");
 const ran = (blocked, points, other = 0, otherUnread = false) => ({ got: true, blocked, points, other, otherUnread }), idle = { got: false, blocked: null, points: 0, other: 0, otherUnread: false };
 const five = (code, security) => ({ codexCode: code, postedCode: idle, codexSecurity: security, postedSecurity: idle, postedDesign: idle });
 ok(trialBlocking(five(ran("yes", 2, 3), ran("no", 0, 1))) === 2 && findingsOf(five(ran("yes", 2, 3), ran("no", 0, 1))) === 6
@@ -320,9 +420,10 @@ const trial = trialPrint("o/r", "2026-11-18", [
   row(1, "bug fix", "Sonnet", 1, { rounds: 2 }), row(2, "bug fix", "Opus", 3, { rounds: null, answers: null, out: null, into: null }),
   row(3, "tests", null, 0), row(4, "tests", "Sonnet", 9), row(5, "tests", "Sonnet", 10), row(6, "tests", "Opus", 1), row(7, "tests", "Opus", 2),
 ]);
-ok(/Sonnet built 3 of the 20[^\n]*, 1 of them bug fixes/.test(trial) && /bug fix, Sonnet\s+1\s+1 \(1\)\s+0 \(1\)\s+2 \(1\)/.test(trial) && /bug fix, Opus\s+1\s+3 \(1\)\s+0 \(1\)\s+-/.test(trial)
+ok(trial.includes("Historical criterion") && trial.includes("inconclusive") && /Sonnet built 3 of the 20[^\n]*, 1 of them bug fixes/.test(trial) && /bug fix, Sonnet\s+1\s+1 \(1\)\s+0 \(1\)\s+2 \(1\)/.test(trial) && /bug fix, Opus\s+1\s+3 \(1\)\s+0 \(1\)\s+-/.test(trial)
   && /- bug fix: findings too few to tell; rounds too few to tell; bugs that reached main too few to tell/.test(trial)
   && /- tests: findings worse, by 8\.00 a pull request; rounds no worse within noise; bugs that reached main no worse within noise/.test(trial)
+  && /Current test, tests: findings worse, by 8.00 a pull request; rounds inconclusive; bugs inconclusive; corrections inconclusive/.test(trial)
   && !/answers (too|no|worse)/.test(trial) && /In neither group [^\n]*: #3/.test(trial),
   "the trial's printout gives each kind and group, what was read of each, a verdict kind by kind on what decides, and the pull requests in neither group", trial);
 const second = trialPrint("o/r", "2026-12-01", [row(1, "bug fix", "Sonnet at medium", 1), row(2, "bug fix", "Sonnet at high", 1)], "effort");
@@ -331,6 +432,67 @@ ok(/second trial of #767, of effort alone/.test(second) && /Sonnet at medium and
 
 const effortRow = (number, body) => row(number, "bug fix", groupOf({ model: builderOf(body), effort: effortOf(body) }, "effort"), null);
 const medium = Array.from({ length: 19 }, (_, i) => effortRow(i + 1, "Sonnet at medium."));
+const effortReport = body => trialPrint("o/r", "2026-12-01", [...medium, effortRow(20, body)], "effort");
+for (const heading of ["**Builder:** Sonnet at high.\n---", "## __Built at high.__"]) {
+  ok(effortReport("Sonnet at medium.\n\n" + heading).includes("built 19 of the 20")
+    && effortReport("Sonnet.\n\n" + heading).includes("built 19 of the 20"),
+  "a heading can dispute an effort but cannot supply it: " + heading);
+}
+for (const first of ["**Builder: Sonnet at medium.\nReviewer: Opus at low.**", "_Builder: Sonnet at medium.  \nReviewer: Opus at low._",
+  "**Builder:** Sonnet at medium.", "**Builder**: Sonnet at **medium**.", "__Builder: Sonnet at medium.__",
+  "Built by **Sonnet at medium**.", "**Fixes #3 (a builder on Sonnet at medium).**"]) {
+  ok(effortReport(first + "\nBuilt by **Sonnet**.").includes("built 20 of the 20"), "visible emphasis preserves an assignment: " + first);
+  ok(effortReport("Sonnet at high.\n" + first).includes("built 19 of the 20")
+    && effortReport(first + "\n**Built at high.**").includes("built 19 of the 20"),
+    "a disputed formatted assignment cannot complete the effort comparison: " + first);
+}
+for (const first of ["**Reviewer:** Sonnet at medium.", "Example: **Builder:** Sonnet at medium.", "`**Builder:** Sonnet at medium.`",
+  "> **Builder:** Sonnet at medium.", "**Builder:** Sonnet.\n**Built at medium.**", "Built at medium.\n**Builder:** Sonnet."]) {
+  ok(effortReport(first).includes("built 19 of the 20"), "formatting cannot supply missing opening evidence: " + first);
+}
+for (const [first, model, effort] of [["Built on Sonnet at medium.", "Sonnet", "medium"], ["Built on Sonnet at high.", "Sonnet", "high"],
+  ["Built by a builder session on Opus at high, started by the orchestrator, for #2545.", "Opus", "high"],
+  ["Sonnet built it, at high.", "Sonnet", "high"]]) {
+  ok(builderOf(first) === model && effortOf(first) === effort && effortReport(first).includes(model === "Sonnet" ? "built 20 of the 20" : "built 19 of the 20"),
+    "the historical opening identifies its builder and effort: " + first);
+  ok(builderOf("Builder: Sonnet at low. " + first) === null && effortOf("Builder: Sonnet at low. " + first) === null,
+    "the same historical declaration can contradict an opening: " + first);
+}
+for (const first of ["Reviewed on Sonnet at medium.", "Requested a builder session on Opus at high, started by the orchestrator, for #2545.",
+  "Sonnet reviewed it, at high.", "Sonnet built it, at high or low.", "Built on Sonnet at high?", "Built on Sonnet at medium would save time.",
+  'Example: "Built on Sonnet at medium."', "> Sonnet built it, at high."]) {
+  ok(builderOf(first) === null && effortOf(first) === null && effortReport(first).includes("built 19 of the 20"),
+    "similar wording supplies no historical declaration: " + first);
+}
+for (const other of ["Sonnet at high", "Built at high", "Part of #4 (a builder on Opus)", "From a builder session, on #3 (Sonnet at high)"]) {
+  for (const first of ["Sonnet at medium.  " + other, other + ".\n  Sonnet at medium"]) {
+    ok(builderOf(first) === null && effortOf(first) === null && effortReport(first).includes("built 19 of the 20"),
+      "disputed declarations leave the effort trial short in either order: " + first);
+  }
+}
+for (const extra of ["Builder: Sonnet.", "Built at medium.", "Fixes #4, on Sonnet at medium.", "> Sonnet at high."]) {
+  ok(effortReport("Sonnet at medium.\n" + extra).includes("built 20 of the 20"),
+    "compatible evidence keeps the twentieth effort observation: " + extra);
+}
+ok(effortOf("Sonnet. Built at high.") === null && builderOf("Built at high. Builder: Sonnet.") === null,
+  "a later statement cannot fill in a missing opening field");
+for (const mention of ["Reviewed by Sonnet at medium.", "Helper: Sonnet at high.", "Requested Opus at high.",
+  "> Built by Sonnet at medium.", "Example: `Sonnet at medium`.", "Compare Opus at high.", "Sonnet at high would be cheaper."]) {
+  const report = trialPrint("o/r", "2026-12-01", [...medium, effortRow(20, mention)], "effort");
+  ok(builderOf(mention) === null && effortOf(mention) === null && report.includes("built 19 of the 20"),
+    "mentioning a model supplies neither a builder nor the twentieth effort observation: " + mention);
+}
+const ownShare = cost("Opus, Sonnet") + " This pull request: 4 answers (Sonnet); tokens in 1, cache written 2, cache read 3, out 4.";
+ok(effortReport("Built at medium. Builder: Sonnet.\n" + ownShare).includes("built 20 of the 20")
+  && effortReport("Built at medium. Builder: Opus.\n" + ownShare).includes("built 19 of the 20"),
+  "a compatible confirmation preserves a validated family but a conflict prevents attribution");
+const byOther = "Reviewed by Opus at high.\n" + ownShare;
+ok(builderOf(byOther) === "Sonnet" && effortOf(byOther) === null && effortRow(20, byOther).group === null,
+  "the PR share can still identify the family, never the reviewer's effort");
+for (const opening of ["Fixes #3 (a builder on Sonnet at medium).", "Sonnet builder at medium.", "Built by Sonnet at medium. Reviewed by Opus at high.",
+  "Builder: Sonnet at medium.", "Built at medium.\n" + ownShare]) {
+  ok(effortRow(20, opening).group === "Sonnet at medium", "a builder declaration keeps its own effort: " + opening);
+}
 const low = trialPrint("o/r", "2026-12-01", [...medium, effortRow(20, "Sonnet at low.")], "effort");
 ok(/built 19 of the 20[^\n]*, 19 of them bug fixes/.test(low) && /bug fix, Sonnet at medium\s+19\s+-/.test(low)
   && /bug fix, Sonnet at high\s+0\s+-/.test(low) && /In neither group [^\n]*: #20$/.test(low),

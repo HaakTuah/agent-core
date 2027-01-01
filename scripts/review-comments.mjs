@@ -61,8 +61,12 @@ export function codexFind(comment) {
 // whatever its lines declare (tasks/reviews.md, "A review that read nothing is not one that found nothing"; #2386). One
 // with no day is not asked, nor is any where a caller gives neither (replay-read.mjs). Only these counts read the rule:
 // reviewEvents, rulesNamed and jobsNamed, below, read such a review as it was posted.
-export function perPull(issueComments, inline, owner, files = null, since = null) {
+export const perPull = (...given) => reviewCounts(...given).reviews;
+
+// One known blocker answers whether a review blocked, even when its total is unknown.
+export function reviewCounts(issueComments, inline, owner, files = null, since = null) {
   const state = codexState(issueComments);
+  let incomplete = state.unread === true;
   const finds = [...inline, ...issueComments].map(codexFind).filter(Boolean); // (a find can be an issue comment too, as security-review.mjs reads them)
   const codex = review => {
     const mine = finds.filter(f => f.review === review);
@@ -73,14 +77,22 @@ export function perPull(issueComments, inline, owner, files = null, since = null
     const unread = state.unread === true || said?.has_any_findings === true && mine.length === 0;
     return { got, blocked: !got ? null : points ? "yes" : unread ? "unread" : "no", points, other: mine.length - points, otherUnread: false };
   };
+  const shown = c => files === null || since === null || !(Date.parse(c.at ?? "") >= Date.parse(since)) || showsRead(c.body, files);
   const posted = (kind, stance) => {
     const mine = issueComments.filter(c => String(c.user?.login ?? "").toLowerCase() === owner.toLowerCase() && postedKind(c.body) === kind && (!stance || stanceOf(c.body) === stance));
-    const shown = c => files === null || since === null || !(Date.parse(c.at ?? "") >= Date.parse(since)) || showsRead(c.body, files);
-    const reads = mine.map(c => shown(c) ? blockingOf(c.body) : null), others = mine.map(c => shown(c) ? otherOf(c.body) : null);
-    return { got: mine.length > 0, blocked: !mine.length ? null : reads.some(n => n > 0) ? "yes" : reads.every(n => n === 0) ? "no" : "unread",
-      points: reads.reduce((s, n) => s + (n ?? 0), 0), other: others.reduce((s, n) => s + (n ?? 0), 0), otherUnread: others.some(n => n === null) };
+    const visible = mine.filter(shown);
+    const known = measure => visible.map(c => measure(c.body)).filter(n => n !== null);
+    const blockers = known(blockingOf), others = known(otherOf);
+    const points = blockers.reduce((sum, n) => sum + n, 0), unread = blockers.length < mine.length;
+    if (unread) incomplete = true;
+    return { got: mine.length > 0, blocked: !mine.length ? null : points ? "yes" : unread ? "unread" : "no",
+      points, other: others.reduce((sum, n) => sum + n, 0), otherUnread: others.length < mine.length };
   };
-  return { codexCode: codex("code"), postedCode: posted("code"), postedAdversarial: posted("code", "adversarial"), postedRegular: posted("code", "regular"), codexSecurity: codex("security"), postedSecurity: posted("security"), postedDesign: posted("design") };
+  const reviews = { codexCode: codex("code"), postedCode: posted("code"), postedAdversarial: posted("code", "adversarial"), postedRegular: posted("code", "regular"), codexSecurity: codex("security"), postedSecurity: posted("security"), postedDesign: posted("design") };
+  // Ordinary round listings omit summaries without a head. Trials need to know about that gap.
+  const unplaced = state.unread === true || [state.state?.code_review, state.state?.security_review]
+    .some(review => review?.status === "completed" && !review.commit_sha);
+  return { reviews, incomplete, unplaced };
 }
 
 // The paths a posted review names, each in a code span of its own outside a quote or a fence, a line or a range after

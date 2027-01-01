@@ -3,8 +3,9 @@
 // The lock file is in npm's own form, each package at one exact version from npm's registry with a sha512, and each it
 // brings or updates a week old by the registry's date (floor rule 7), which npm ci never asks, held by
 // scripts/week-wait.mjs, whose reading and failure this test holds on answers made here; nothing of
-// another publisher's is tracked in the core, or so in any copy, which core.yml holds to the core; and each script that
-// loads a package, with none installed, in a copy first runs the copy's installer, once, and where that installs
+// another publisher's is tracked in the core, or so in any copy, which core.yml holds to the core. The comparison
+// report only uses an existing installation. A script requiring a package, with none installed,
+// in a copy first runs the copy's installer, once, and where that installs
 // nothing says it did not run and why, failing nothing (#1093, point 1); in the core it fails, never passing; and it
 // never reads a project's own install of the same name.
 //
@@ -236,7 +237,9 @@ try {
   const project = path.join(tmp, "project"), copy = path.join(project, "core"), pk = path.join(copy, ".packages");
   fs.mkdirSync(path.join(project, "node_modules/yaml"), { recursive: true });
   fs.writeFileSync(path.join(project, "node_modules/yaml/package.json"), JSON.stringify({ name: "yaml", version: "0.0.1", main: "index.js" }));
-  fs.writeFileSync(path.join(project, "node_modules/yaml/index.js"), "module.exports = { Lexer: class {}, project: true };\n");
+  const usedYaml = path.join(tmp, "project-yaml-used");
+  fs.writeFileSync(path.join(project, "node_modules/yaml/index.js"), `require("node:fs").writeFileSync(${JSON.stringify(usedYaml)}, "loaded");
+module.exports = { Lexer: class {}, project: true };\n`);
   const marked = path.join(project, "node_modules/marked"), used = path.join(tmp, "project-marked-used");
   fs.mkdirSync(marked, { recursive: true });
   fs.writeFileSync(path.join(marked, "package.json"), JSON.stringify({ name: "marked", version: "0.0.1", main: "index.js" }));
@@ -266,6 +269,9 @@ try {
   fs.writeFileSync(fails, "");
   // (each script that loads a package, by the call that loads it; a script that loads one and has no case here fails)
   const CALLS = {
+    "builder-trial.mjs": 'builderEvidence("**Builder:** Sonnet at high.")',
+    "cheaper-trial.mjs": `powerOf({ paths: [".github/workflows/check.yml", "README.md", "QUEUE.md"],
+      read: () => "jobs: {check: {steps: [{run: 'cat ./README.md'}]}} # QUEUE.md" }, true)`,
     "pr-speed.mjs": `speedCheck({ asked: true, queue: { manifest: "Floor: whole. Modules: all." }, at: "core/", body: "Fixes #1", read: () => ({ labels: ["speed"] }) })`,
     "workflow-pins.mjs": `workflowPins("jobs: {}")`,
     "yaml-keys.mjs": `twice("a: 1\\n")`, "comment-only-yaml.mjs": `readYaml("a: 1\\n")`, "parse-yaml.mjs": `parseYaml("a: 1\\n")`, "markdown.mjs": "markdownReader()", "runners.mjs": `workflowsIn(".github/workflows")`, "toml.mjs": `parseToml("a = 1\\n")`, "schemas.mjs": `shapeFaults("copies", {})`, "workflows.mjs": `draftHoles("on: pull_request\\njobs: {}\\n")` };
@@ -281,12 +287,36 @@ try {
   const loads = fs.readdirSync(path.join(root, "scripts")).filter(f => f.endsWith(".mjs") && f !== "packages.mjs" && /\bload(?:Sync)?\("/u.test(fs.readFileSync(path.join(root, "scripts", f), "utf8")));
   ok(loads.length > 0 && loads.every(f => CALLS[f]), "each script that loads a package has its call here", loads.filter(f => !CALLS[f]).join(", "));
   const call = (f, expr) => spawnSync(process.execPath, ["--input-type=module", "-e", `const m = await import(${JSON.stringify(pathToFileURL(path.join(copy, "scripts", f)).href)}); console.log(JSON.stringify(${expr}));`], { cwd: project, encoding: "utf8", timeout: 60000, env });
+  function checkGuides(state, expected) {
+    fs.rmSync(asked, { force: true });
+    const f = "cheaper-trial.mjs";
+    const result = call(f, `["README.md", "QUEUE.md"].map(file => m.plain([file], [${callOf(f)}], "bug fix"))`);
+    ok(result.status === 0 && result.stdout.trim() === JSON.stringify(expected) && !result.stderr && !askedOf() && !fs.existsSync(usedYaml),
+      `${f} with ${state} YAML reads guide eligibility without running the installer or loading the project's YAML`,
+      `${result.status} ${result.stdout}${result.stderr}${askedOf()} project YAML loaded: ${fs.existsSync(usedYaml)}`);
+    const builder = "builder-trial.mjs";
+    const claims = call(builder, `[m.builderEvidence("Built by Sonnet at high.").model, ${callOf(builder)}.model,
+      m.builderEvidence("Built by Opus at high.\\n**Builder:** Sonnet at high.").model]`);
+    ok(claims.status === 0 && claims.stdout.trim() === JSON.stringify(["Sonnet", state === "installed" ? "Sonnet" : null, null])
+      && !claims.stderr && !askedOf() && !fs.existsSync(used),
+      `with ${state} Markdown, plain claims survive and unresolved emphasis never decides, without install or project packages`,
+      `${claims.status} ${claims.stdout}${claims.stderr}${askedOf()}`);
+    const block = call("step-commands.mjs", 'm.uncommentedRun("node gate ./README.md # ignored")');
+    ok(block.status === 0 && block.stdout.trim() === "null" && !block.stderr && !askedOf(),
+      `the absent Bash parser leaves the block unread without installing, with ${state} main packages`,
+      `${block.status} ${block.stdout}${block.stderr}${askedOf()}`);
+  }
   for (const f of loads.filter(x => ANSWERS_NULL.has(x))) {
     fs.rmSync(asked, { force: true });
     const r = call(f, callOf(f));
     ok(r.status === 0 && r.stdout.trim() === "null" && askedOf() === "all\n", `${f}, with nothing installed beside the copy, runs the copy's installer once, and where it installs nothing answers null for its caller to say, and does not take the project's own package of the name`, `${r.stdout}${r.stderr}${askedOf()}`);
   }
   for (const f of loads.filter(x => !ANSWERS_NULL.has(x))) {
+    if (f === "builder-trial.mjs") continue; // exercised with the other read-only consumers in checkGuides
+    if (f === "cheaper-trial.mjs") {
+      checkGuides("absent", [null, null]);
+      continue;
+    }
     fs.rmSync(asked, { force: true });
     // The speed check returns its warning to the description check so other failures still reach the caller.
     if (f === "pr-speed.mjs") {
@@ -486,6 +516,7 @@ try {
   ok(/^note npm \S+ ignores --allow-.*\.node-version/mu.test(r.stdout) === (npmIgnores(npmVersion(project)).length > 0), `and it says in a note whether the package manager here (version ${npmVersion(project)}) ignores a setting that keeps the install to the registry or a week's wait`, r.stdout);
   const loaded = spawnSync(process.execPath, ["--input-type=module", "-e", `const { load } = await import(${JSON.stringify(pathToFileURL(path.join(copy, "scripts/packages.mjs")).href)}); const m = await load("yaml"); console.log(m.project ? "project" : typeof m.Lexer);`], { cwd: project, encoding: "utf8", env });
   ok(loaded.status === 0 && loaded.stdout.trim() === "function", "and load() takes the copy's own, never the project's", `${loaded.stdout}${loaded.stderr}`);
+  checkGuides("installed", [false, true]);
   // (an install left from before is never loaded for a package its lock does not name as installed: where the package
   // list and lock name nothing, and where the package's own entry is flagged dev at another version; #719)
   const keptMainList = fs.readFileSync(path.join(pk, "package.json"), "utf8"), keptMainLock = fs.readFileSync(path.join(pk, "package-lock.json"), "utf8");
@@ -520,6 +551,12 @@ try {
   // that loads one runs the copy's installer for it alone, saying it did not run where that installs nothing;
   // `install.mjs parser` installs it, and `all` every one)
   const loadParser = () => spawnSync(process.execPath, ["--input-type=module", "-e", `const { loadSync } = await import(${JSON.stringify(pathToFileURL(path.join(copy, "scripts/packages.mjs")).href)}); console.log(typeof loadSync("node-addon-api").include === "string");`], { cwd: project, encoding: "utf8", env });
+  fs.rmSync(asked, { force: true });
+  // The comparison report only reads an existing installation, even in a consumer copy.
+  const inspect = spawnSync(process.execPath, ["--input-type=module", "-e", `const { installed } = await import(${JSON.stringify(pathToFileURL(path.join(copy, "scripts/packages.mjs")).href)});
+    console.log(installed("yaml", { install: false }), installed("node-addon-api", { install: false }));`], { cwd: project, encoding: "utf8", env });
+  ok(inspect.status === 0 && inspect.stdout.trim() === "true false" && askedOf() === "",
+    "a read-only package check distinguishes an installed reader from a missing one without calling the installer", inspect.stderr + askedOf());
   fs.rmSync(asked, { force: true });
   const notNamed = loadParser();
   ok(!fs.existsSync(path.join(pp, "node_modules")) && notNamed.status === 0 && askedOf() === "parser\n" && /^::warning::the check did not run: the package node-addon-api could not be installed in \S*parser\S*node_modules: npm could not be started\. "Mend": /mu.test(notNamed.stderr) && !notNamed.stdout.trim() && told(notNamed.stderr),
@@ -618,6 +655,7 @@ try {
   const other = JSON.parse(kept);
   other.packages["node_modules/yaml"].resolved = "https://example.invalid/yaml.tgz";
   fs.writeFileSync(record, JSON.stringify(other));
+  checkGuides("stale", [null, null]);
   const stale = call("yaml-keys.mjs", callOf("yaml-keys.mjs"));
   ok(stale.status === 0 && /^::warning::the check did not run: the package yaml could not be installed in \S+: npm could not be started/mu.test(stale.stderr) && !stale.stdout.trim() && told(stale.stderr), "a package installed from another lock file than the copy's is never loaded: the copy's installer is run, and where it installs nothing the check did not run, saying why", `${stale.stdout}${stale.stderr}`);
   // (where the job's install could not reach the registry, a script is told so and runs no installer, which would only

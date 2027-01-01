@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { CORE } from "./core-address.mjs";
 import { DAY, reading, REPO, withInputTotal } from "./core-cost.mjs";
 import { currentUsage } from "./current-usage.mjs";
-import { seen } from "./guards.mjs";
+import { recordLogin as login, seen } from "./guards.mjs";
 import { uniqueJson } from "./json-keys-read.mjs";
 import { timeOf } from "./moment.mjs";
 import { own } from "./own-mend.mjs";
@@ -21,7 +21,6 @@ import { CLAUDE_SDK_SOURCE, observationLine, observedReading, parseWireCounts, S
 
 const BYTES = 4 * MIB, ROWS = 10_000;
 const counters = new Set(["version", "number", "comments", "issue", "id"]);
-const login = s => typeof s === "string" && /^[a-z0-9_-]{1,39}(?:\[bot\])?$/iu.test(s);
 const repoName = s => typeof s === "string" && s.length <= 140 && REPO.test(s);
 const dayOf = t => new Date(t).toISOString().slice(0, 10);
 function requireValid(ok) {
