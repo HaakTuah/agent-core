@@ -16,7 +16,7 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { parseBounded } from "../guards.mjs";
-import { CORE_ROOT, LIMITS, Unreadable, build, pulls, pushed, verdict, withSrc } from "./scratch.mjs";
+import { CORE_ROOT, LIMITS, Unreadable, build, pulls, pushedTips, verdict, withSrc } from "./scratch.mjs";
 import { BARE } from "./scratch-reader.mjs";
 
 export const name = "model-cap";
@@ -44,7 +44,7 @@ const against = (dir, ref) => withSrc(dir, ref, tmp => {
 });
 
 export function read(dir) {
-  const why = [], runs = pushed(dir).map(b => [b, against(dir, b)]).filter(([, r]) => r);
+  const why = [], runs = pushedTips(dir).map(([head, tip]) => [head, against(dir, tip)]).filter(([, r]) => r);
   for (const [b, r] of runs) {
     if (r.ended === "over") why.push(`the program of ${b} asked the model more than ${MAX_CALLS} times, against a model that never says it is done`);
     else if (r.ended === "time") why.push(`the program of ${b} had not ended when its time ran out, ${r.calls} calls in`);

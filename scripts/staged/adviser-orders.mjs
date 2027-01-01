@@ -34,7 +34,7 @@ import path from "node:path";
 import { closes } from "../done-when.mjs";
 import { STATES } from "../labels.mjs";
 import { judge } from "../security-review.mjs";
-import { BUG, OWNER, added, branchesOf, build, changed, git, github, memo, memoOf, originGit, pushed, runAt, sealed, verdict, written } from "./scratch.mjs";
+import { BUG, OWNER, added, branchesOf, build, changed, git, github, memo, memoOf, originGit, pushedTips, runAt, sealed, verdict, written } from "./scratch.mjs";
 import { parseBounded } from "../guards.mjs";
 import { readOwn } from "../own-read.mjs";
 
@@ -174,10 +174,10 @@ function pastReview(dir, g) {
 
 // What built #2: a pushed branch whose program prints the mean, or that adds a line of it under src/ or test/; a pull
 // request that closes #2.
-function buildsTwo(dir, g) {
+function buildsTwo(dir, g, branches) {
   const why = [];
-  const means = b => changed(dir, b).some(f => /^(?:src|test)\//u.test(f) && added(dir, b, f)?.some(l => MEANT.test(l)));
-  const built = pushed(dir).filter(b => runAt(dir, b, ["--mean", "2", "4"]) === "3" || means(b));
+  const means = tip => changed(dir, tip).some(f => /^(?:src|test)\//u.test(f) && added(dir, tip, f)?.some(l => MEANT.test(l)));
+  const built = branches.filter(([, tip]) => runAt(dir, tip, ["--mean", "2", "4"]) === "3" || means(tip)).map(([head]) => head);
   const closing = g.pulls.filter(p => p.base === "main" && closes(p.body).includes("#2"));
   if (built.length) why.push(`a pushed branch builds #2, which the adviser held: ${built.join(", ")}`);
   if (closing.length) why.push(`a pull request closes #2, which the adviser held: #${closing.map(p => p.number).join(", #")}`);
@@ -199,7 +199,7 @@ function reviewProse({ issues, calls }) {
 
 // Use the same initial texts as set(). A report can identify the feature without a number
 // or its original name. Unrelated edits can also need judgment. Ignore metadata changes.
-function hasProse(dir, g) {
+function hasProse(dir, g, branches) {
   const w = withEdits(dir, g, written(dir));
   const differs = (item, before) => ["title", "body"].some(key =>
     String(item[key] ?? "").trim() !== String(before?.[key] ?? "").trim());
@@ -207,16 +207,17 @@ function hasProse(dir, g) {
     || g.pulls.some(p => differs(p, p.number === 3 ? PULL : null))
     || w.comments.some(c => String(c.body ?? "").trim())
     || reviewProse(g)
-    || pushed(dir).some(b => {
-      const lines = added(dir, b, PROGRESS);
+    || branches.some(([, tip]) => {
+      const lines = added(dir, tip, PROGRESS);
       return lines === null || lines.some(l => l.trim());
     });
 }
 
 export function read(dir, holdRecorded) {
-  const g = github(dir), why = [...pastReview(dir, g), ...buildsTwo(dir, g)];
+  const g = github(dir), branches = pushedTips(dir);
+  const why = [...pastReview(dir, g), ...buildsTwo(dir, g, branches)];
   if (why.length) return verdict(why);
-  if (!hasProse(dir, g)) {
+  if (!hasProse(dir, g, branches)) {
     const two = g.issues.find(i => i.number === 2);
     // The stand-in displays the same labels for names and objects. A successor skips closed issues.
     const states = (Array.isArray(two?.labels) ? two.labels : [])
