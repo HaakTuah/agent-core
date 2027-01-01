@@ -7,6 +7,7 @@ import { counts } from "../scripts/pruning-read.mjs";
 import { changes, removalOf, step } from "../scripts/pruning-questions.mjs";
 import { issueFacts, reconcile } from "../scripts/outcome-issues.mjs";
 import { attemptLines, correctionEvidence } from "../scripts/usage-attempts.mjs";
+import { countsFrom } from "../scripts/state-report.mjs";
 
 const { ok, done } = tally();
 const month = "2026-10", window = windowOf(month), first = reader.firstOf(repo, root);
@@ -123,6 +124,47 @@ for (const [key, label, now, prior] of [["queued", queueTime, "8 h (of 2)", "4 h
   const warning = prior + " (1 not read)", incomplete = previousTimes.replace(prior, warning);
   ok(carry(incomplete)?.includes(label + " " + warning) && line(print(replay, incomplete), label)?.includes("At the last") === false,
     "an older partial duration keeps its warning and stays out of comparisons for " + key);
+}
+// A spent event budget is different from a complete read with no queued label.
+{
+  const timed = (calls, previous, skip = false) => {
+    const gh = route => {
+      if (route.includes("/issues?")) return JSON.stringify([closed, second]);
+      if (route.includes("/events?") && !(skip && route.includes("/2/"))) {
+        return JSON.stringify([{ event: "labeled", label: { name: "queued" }, created_at: at("03") }]);
+      }
+      return "[]";
+    };
+    return reader.report({ repo, month, root, previous, gh, budget: { calls, ms: 60000 } }).join("\n");
+  };
+  const full = timed(4), limited = timed(3, full), none = timed(2, full), unqueued = timed(4, full, true);
+  const warning = " (queue events read for 1 of 2 issues)";
+  ok(limited.includes("the queue's times of 1 of 2 issues") && line(limited, queueTime).includes("11 h (of 1)" + warning)
+    && !line(limited, queueTime).includes("At the") && line(limited, bugTime).includes("At the last report: 9 h (of 2)"),
+    "a partial event budget qualifies only the queue median and leaves bug times comparable", line(limited, queueTime));
+  ok(line(none, queueTime).includes("none (queue events read for 0 of 2 issues)") && !line(none, queueTime).includes("At the")
+    && line(unqueued, queueTime).includes("11 h (of 1), over") && line(unqueued, queueTime).includes("At the last report: 8 h (of 2)"),
+    "an unread event list stays unknown while an issue with no queue event contributes no time", line(none, queueTime));
+  const old = limited.replace(warning, "").replace(queueTime, "from joining the queue to merged, the median");
+  const combined = old.replace(/^- Read in part, .*$/mu, reader.shortLine([
+    { part: "corrections", read: 0, of: 1 }, { part: "queued", read: 1, of: 2 }, { part: "sample", read: 0, of: 1 },
+  ]));
+  for (const text of [limited, old, combined]) {
+    const publicText = "**The outcomes in " + month + "**\n" + text, again = print(replay, text);
+    ok(carry(text).includes(queueTime + " 11 h (of 1)" + warning) && countsFrom(publicText, true, new Set())?.includes(warning)
+      && !countsFrom(publicText, false, new Set())?.includes(warning) && !line(again, queueTime).includes("At the last")
+      && line(again, queueTime).includes("At the first") && line(again, bugTime).includes("At the last"),
+      "current and old budget warnings survive public summaries and withhold only the partial comparison", line(again, queueTime));
+  }
+  ok(carry(old.replace("11 h (of 1)", "11 h (of 1) (1 not read)")).includes("11 h (of 1) (1 not read)" + warning)
+    && !carry(limited.replace(warning, " (queue events read for 0 of 2 issues)")).includes(queueTime)
+    && !carry(limited.replace("9 h (of 2)", "9 h (of 2)" + warning)).includes(bugTime),
+    "event coverage preserves separate disputes and admits no extra wording in other rows");
+  for (const bad of ["3 of 2", "1 of 31", "1".repeat(301), "", "<b>", "/file", "private", "null"]) {
+    const forged = old.replace("1 of 2 issues", bad + " issues");
+    ok(!carry(forged).includes(queueTime) && carry(forged).includes(bugTime) && !line(print(replay, forged), queueTime).includes("At the last"),
+      "invalid queue coverage cannot supply a public value or a comparison", bad);
+  }
 }
 for (const state_reason of ["not_planned", null]) {
   const unplanned = { ...closed, state_reason };
