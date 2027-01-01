@@ -77,6 +77,12 @@ export function laneAges(pulls, now, hours, states = null) {
   return ages(pulls, now, hours, states, p => p.headMatched ? p.at : null);
 }
 
+// A commit dated after the observation cannot establish activity or elapsed time.
+function observedTime(date, now) {
+  const at = timeOf(date);
+  return at > now ? null : at;
+}
+
 function ages(pulls, now, hours, states, dateOf) {
   const lanes = [], skipped = { fork: 0, Dependabot: 0, "unknown source": 0, "unread time": 0 };
   let measured = 0;
@@ -84,7 +90,7 @@ function ages(pulls, now, hours, states, dateOf) {
     if (!p.own) { skipped[p.own === false ? "fork" : "unknown source"]++; continue; }
     if (stateOf(p, states)) continue;
     if (String(p.ref).startsWith("dependabot/")) { skipped.Dependabot++; continue; }
-    const at = timeOf(dateOf(p));
+    const at = observedTime(dateOf(p), now);
     if (at === null) { skipped["unread time"]++; continue; }
     measured++;
     const waited = (now - at) / 3600000;
@@ -122,14 +128,14 @@ export function print(result, open, hours, given = []) {
 // leaves activity unknown. Callers supplying dates directly omit both head identity fields.
 export function goesOn({ pulls, latest = null, now, hours = 24 }) {
   const since = now - hours * 3600000;
-  const merged = timeOf(latest);
+  const merged = observedTime(latest, now);
   if (merged !== null && merged > since) return true;
   let unread = latest !== null && merged === null;
   for (const p of pulls) {
     if (p.own === false) continue;
     const direct = !("sha" in p) && !("headMatched" in p);
     const matched = p.headMatched === true && aCommit(p.sha);
-    const at = direct || matched ? timeOf(p.at) : null;
+    const at = direct || matched ? observedTime(p.at, now) : null;
     if (p.own !== true || at === null) unread = true;
     else if (at > since) return true;
   }

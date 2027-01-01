@@ -25,7 +25,8 @@ fs.writeFileSync(path.join(tmp, "host.mjs"), `
     const sha = route.split("/").at(-1);
     const id = Number(sha);
     if ([1, 2, 17, 18].includes(id)) throw new Error("read an outside or unknown source");
-    const date = [6, 9, 11, 53].includes(id) ? "2026-06-03T12:00:00Z" : id === 4 ? "invalid" : "2026-06-01T00:00:00Z";
+    const times = { 4: "invalid", 19: "2026-06-03T13:00:00Z", 20: "2026-06-03T13:00:00.001Z", 21: "2026-06-24T13:00:00Z" };
+    const date = times[id] ?? ([6, 9, 11, 53].includes(id) ? "2026-06-03T12:00:00Z" : "2026-06-01T00:00:00Z");
     if ([8, 9, 53].includes(id)) return date + "\\t0\\t\\t" + "f".repeat(40) + "\\nNext: wrong head";
     if ([10, 11].includes(id)) return date;
     if ([12, 13].includes(id)) return [date, 2, String(id + 41).padStart(40, "0"), sha].join("\\t") + "\\nMerge";
@@ -79,4 +80,7 @@ const partial = report(12, 13, 14, 15);
 ok(heading(partial) === "Head commit age measured for 3 of 4 open PR rows read, 3 over 3 h. Skipped 1 unread time."
   && [12, 13, 14].every(n => partial.split("\n").some(line => line.includes("#" + n + " lane/" + n + ": 61.0 h") && line.includes("could not read the next step")))
   && !partial.includes("#15 lane/"), "a failed or mismatched parent or absent message leaves a verified head time intact", partial);
+const clock = report(19, 20, 21);
+ok(heading(clock) === "Head commit age measured for 1 of 3 open PR rows read, 0 over 3 h. Skipped 2 unread times."
+  && clock.includes("#21: the named item closed"), "zero age counts, future heads leave age unknown and changed waits visible", clock);
 done("the installed stalled-work report");

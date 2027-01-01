@@ -241,7 +241,7 @@ ok(stale(0, "Packages the project holds that have gone stale\n\n- a\n").what ===
 
 // ---- the work standing still (#471): read cheapest first, the notice only the owner's, the progress file placed ----
 {
-  const now = Date.parse("2026-11-19T12:00:00Z"), day = "2026-11-17T12:00:00Z", fresh = "2026-11-19T09:00:00Z";
+  const observed = "2026-11-19T12:00:00Z", now = Date.parse(observed), day = "2026-11-17T12:00:00Z", fresh = "2026-11-19T09:00:00Z";
   const queue = "| Issue | Who | Waits on |\n| --- | --- | --- |\n| #5 | builder | |\n";
   const still = (o = {}) => {
     const calls = [], found = [];
@@ -290,21 +290,32 @@ ok(stale(0, "Packages the project holds that have gone stale\n\n- a\n").what ===
     throw new Error(`unexpected ${route}`);
   });
   const quiet = f => f.title === TITLES.still && f.what === null && !f.unread;
-  for (const at of [recent, "2026-11-18T12:00:01Z"]) {
+  for (const at of [recent, "2026-11-18T12:00:01Z", observed]) {
     const f = still({ pulls: fromHead(commit(at)) });
     ok(quiet(f) && !f.calls.length && !f.readQueue, `a matching head within the day settles activity on its own (${at})`, JSON.stringify(f));
   }
-  for (const pulls of [fromHead(commit("2026-11-18T12:00:00Z")), fromHead(commit(recent), "fork/r")]) {
+  const cutoff = "2026-11-18T12:00:00Z", oldHead = fromHead(commit(cutoff));
+  for (const pulls of [oldHead, fromHead(commit(recent), "fork/r")]) {
     const f = still({ pulls });
     ok(f.what === w.what && !f.unread, "a matching head exactly a day old or a fork leaves the free line visible", JSON.stringify(f));
   }
-  const mismatch = fromHead(commit(recent, other));
-  for (const [why, pulls] of [["different head", mismatch], ["date alone", fromHead(recent)],
-    ["old date for another head", fromHead(commit(day, other))], ["unread date", fromHead(commit("invalid"))]]) {
-    const f = still({ pulls });
+  const boundary = still({ pulls: oldHead, latest: cutoff });
+  ok(boundary.what === w.what && !boundary.unread, "the default branch exactly a day old leaves the free line visible");
+  const mismatch = fromHead(commit(recent, other)), future = "2026-12-10T12:00:00Z", after = "2026-11-19T12:00:00.001Z";
+  const futureHead = fromHead(commit(future));
+  for (const [why, pulls, latest] of [["different head", mismatch], ["date alone", fromHead(recent)],
+    ["old date for another head", fromHead(commit(day, other))], ["unread date", fromHead(commit("invalid"))],
+    ["head a millisecond ahead", fromHead(commit(after))], ["head three weeks ahead", futureHead],
+    ["default branch a millisecond ahead", oldHead, after], ["default branch three weeks ahead", oldHead, future]]) {
+    const f = still({ pulls, latest });
     ok(f.calls[0] === "repos/o/r/commits?per_page=1" && f.readQueue && f.title === TITLES.still &&
       f.what === null && f.unread && !changes(f).length, `${why} leaves activity unknown and the open notice untouched`, JSON.stringify(f));
   }
+  const current = still({ pulls: futureHead, latest: observed });
+  ok(quiet(current) && current.calls.length === 1 && !current.readQueue,
+    "a default branch commit at the observation time settles activity despite a future head");
+  const notice = still({ pulls: futureHead, notices: [{ title: "Builders held back for usage", login: "Owner" }] });
+  ok(quiet(notice) && notice.calls.length === 2, "an owner's notice still settles the decision after a future head");
   const mergedDespiteGap = still({ pulls: mismatch, latest: fresh });
   ok(quiet(mergedDespiteGap) && mergedDespiteGap.calls.length === 1 && !mergedDespiteGap.readQueue,
     "a recent default branch settles activity even when the head is unverified");
