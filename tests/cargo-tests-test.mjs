@@ -231,6 +231,21 @@ assert.match(sharedName({ rust, matrix }, known).report, /step success.*summary 
 const suffix = { steps: [{ ...web.steps[0], name: "${{ matrix.os }} tests" }] };
 assert.match(sharedName({ linux, suffix }, known, "Test linux").report, /step success.*summary seen/u);
 
+// An expanded Cargo label cannot supply even a failure or skip to a literal file step.
+for (const [label, name] of [[dynamic.steps[0].name, "Test"], [matrix.steps[0].name, "Test linux"]]) {
+  const cargo = { steps: [{ name: label, run: unit }] };
+  const node = { steps: [{ name, run: web.steps[0].run }] };
+  for (const change of [{ conclusion: "failure" }, { conclusion: "skipped" }, { number: undefined }, {}]) {
+    const { report, runs, reads } = auditJobs({ cargo, node }, known, [{ ...native, name, ...change }], single);
+    assert.match(report, /ambiguous.*step name/iu);
+    assert.doesNotMatch(report, /Missing Cargo|step success|step failure/u);
+    assert.deepEqual([runs, reads], [[], 0]);
+  }
+}
+const namedFile = auditJobs({ web, cargo: { steps: [{ name: matrix.steps[0].name, run: unit }] } },
+  known, [{ ...native, name: "Test", conclusion: "failure" }], single);
+assert.deepEqual(namedFile.runs.map(r => [r.test, r.passed]), [["tests/client.mjs", false]]);
+
 const seen = observations([native, next], single);
 assert.match(seen[0][0], /summary seen/u);
 assert.doesNotMatch(seen[0][0], /not run/u);
@@ -396,8 +411,17 @@ history([lost, won, { ...peer, run_attempt: 2 }], false);
 history([lost, { ...won, run_attempt: undefined }], false);
 history([won, { ...lost, run_attempt: undefined }], false);
 history([won, { ...lost, id: undefined }], false);
-history([lost, { ...won, run_attempt: 3 }], false);
-history([{ ...won, run_id: 9 }, { ...lost, run_id: 9 }], false);
+// Contradicted identities preserve failures without turning a foreign success into a retry.
+for (const [one, two] of [[lost, { ...won, run_attempt: 3 }], [{ ...won, run_id: 9 }, { ...lost, run_id: 9 }]]) {
+  for (const jobs of [[one, two], [two, one]]) {
+    const { row, warnings, logs } = listed([{ jobs }]);
+    assert.deepEqual([row.runs, row.real, row.flaky, row.last, row.cases.failed, row.cases.passed], [1, 1, 0, broken.started_at, 1, 0]);
+    assert.match(row.verdict, /check failure/u);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /conflicting Actions job records/u);
+    assert.deepEqual(logs, []);
+  }
+}
 
 // A missing job could share either attempt's name. Limit the uncertainty to its run.
 history([lost, won], true, 0, 2);
@@ -500,9 +524,29 @@ for (const job of [{ ...lost, run_id: 9 }, { ...lost, head_sha: "other" }, { ...
 }
 assert.match(listed([{ jobs: [lost] }], mixedSteps, sample).warnings.join("\n"), /Missing Cargo/u);
 
+// One run cannot span two revisions, even if the run itself omitted its head.
+const different = { ...buildPeer, head_sha: "other" };
+for (const jobs of [[lost, different], [different, lost]]) {
+  const { row, warnings } = listed([{ jobs, total_count: 2 }], mixedSteps, [current]);
+  assert.equal(row.real, 1);
+  assert.match(warnings.join("\n"), /conflicting Actions job records/u);
+  assert.doesNotMatch(warnings.join("\n"), /Missing Cargo/u);
+}
+const verified = listed([{ jobs: [lost, won, different] }], mixedSteps, sample);
+assert.deepEqual([verified.row.cases.passed, verified.row.flaky], [1, 1]);
+for (const mismatch of [{ run_id: 9 }, { head_sha: "other" }, { run_attempt: 3 }]) {
+  const contrary = { ...won, ...mismatch };
+  for (const steps of [won.steps, [native], [{ ...client, number: undefined }]]) {
+    const { row, warnings, logs } = listed([{ jobs: [lost, { ...contrary, steps }] }], mixedSteps, sample);
+    assert.deepEqual([row.runs, row.real, row.cases.passed, logs], [1, 1, 0, []]);
+    assert.doesNotMatch(warnings.join("\n"), /Missing Cargo|step success/u);
+  }
+}
+
 // An empty listing can show an omission. A gap anywhere in the sample cannot.
 for (const [page, missing, count = 30] of [
   [{ workflow_runs: [] }, true], [{ workflow_runs: [{ id: 1 }] }, true],
+  [{ workflow_runs: [{ id: 1, run_attempt: 0 }] }, false],
   [{ workflow_runs: [], total_count: 1 }, false], [{ workflow_runs: [], total_count: "0" }, false],
   [{ workflow_runs: [{ id: 1 }], total_count: 2 }, true, 1],
   [{ workflow_runs: [{ id: 1 }, { id: 1 }], total_count: 2 }, false, 2],

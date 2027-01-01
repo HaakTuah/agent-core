@@ -76,16 +76,23 @@ export function stepsOf(workflowText, tests) {
       remember(named, name, test);
     }
   }
-  let ambiguousCargo = false;
+  const ambiguousCargo = removeAmbiguousSteps(commands, named, cargo);
+  return Object.assign(new Map([...named].filter(([, test]) => test)), { commands, cargo, outsideCargo, ambiguousCargo });
+}
+
+function removeAmbiguousSteps(commands, named, cargo) {
   // Only the literal ends of an expression label can rule out a collision.
   const dynamic = [...commands.keys()].filter(label => label.includes("${{"))
     .map(label => [label.slice(0, label.indexOf("${{")), label.slice(label.lastIndexOf("}}") + 2)]);
-  for (const name of cargo.keys()) {
-    if (commands.get(name) && !dynamic.some(([start, end]) => name.startsWith(start) && name.endsWith(end))) continue;
-    ambiguousCargo = true;
-    cargo.delete(name);
+  const requested = cargo.size;
+  for (const name of commands.keys()) {
+    if (dynamic.some(([start, end]) => name.startsWith(start) && name.endsWith(end))) {
+      named.delete(name);
+      commands.set(name, null);
+    }
+    if (!commands.get(name)) cargo.delete(name);
   }
-  return Object.assign(new Map([...named].filter(([, test]) => test)), { commands, cargo, outsideCargo, ambiguousCargo });
+  return requested !== cargo.size;
 }
 
 // A skipped step counts as one non-run, except after a failure stopped the job. A skipped
@@ -125,10 +132,14 @@ function ambiguous(rows) {
 }
 
 // Older listings omit fields. Explicit contradictions leave the sample incomplete.
+const revision = head => typeof head === "string" && /^\S+$/u.test(head);
+const validRun = run => (run.run_attempt === undefined || positive(run.run_attempt))
+  && (run.head_sha === undefined || revision(run.head_sha));
+
 function agreesWithRun(job, run) {
+  if (!validRun(run)) return false;
   if (job.run_id !== undefined && job.run_id !== run.id) return false;
-  if (run.head_sha !== undefined && job.head_sha !== undefined && job.head_sha !== run.head_sha) return false;
-  if (run.run_attempt !== undefined && !positive(run.run_attempt)) return false;
+  if (job.head_sha !== undefined && (!revision(job.head_sha) || run.head_sha !== undefined && job.head_sha !== run.head_sha)) return false;
   return job.run_attempt === undefined || positive(job.run_attempt) && (run.run_attempt === undefined || job.run_attempt <= run.run_attempt);
 }
 
@@ -143,7 +154,7 @@ function validAttempt(job, run) {
 function jobsWithKeys(jobs, run) {
   const rows = jobs.map(job => {
     const named = typeof job?.name === "string" && job.name.trim();
-    const key = named && typeof job.head_sha === "string" && /^\S+$/u.test(job.head_sha) ? `${job.head_sha} ${job.name}` : null;
+    const key = named && revision(job.head_sha) ? `${job.head_sha} ${job.name}` : null;
     const runId = run?.id ?? job?.run_id;
     const jobKey = named && positive(runId) ? `${runId} ${job.name}` : null;
     const jobId = positive(job?.id) ? job.id : null;
@@ -476,7 +487,7 @@ function jobFacts(job) {
 
 // Compare membership across replies, including jobs without file results.
 // A contradictory job alone cannot invalidate a retry under a different name.
-function collectJobs({ groups, disputed }, page, run) {
+function collectJobs({ groups, disputed, revisions }, page, run) {
   const ids = new Map();
   for (const { job, ...identity } of jobsWithKeys(page.rows, run)) {
     if (!ids.has(identity.jobId)) ids.set(identity.jobId, new Set());
@@ -485,8 +496,11 @@ function collectJobs({ groups, disputed }, page, run) {
     ids.get(identity.jobId).add(JSON.stringify([name, identity.key !== null, attempt, job?.run_id === run.id]));
     const id = identity.jobId ?? identity; // An invalid ID never merges unrelated observations.
     const facts = jobFacts(job), first = groups.get(id);
-    if (!first) groups.set(id, { run: run.id, job: facts, identity });
+    const consistent = agreesWithRun(facts, run);
+    if (consistent && run.head_sha === undefined && facts.head_sha !== undefined) remember(revisions, run.id, facts.head_sha);
+    if (!first) groups.set(id, { run: run.id, job: facts, identity, consistent });
     else if (first.run === run.id && isDeepStrictEqual(first.job, facts)) {
+      first.consistent ||= consistent;
       if (identity.attempt === null) first.identity.attempt = null;
     } else {
       if (first.run !== run.id) {
@@ -519,7 +533,8 @@ function workflowJobs(repo, wf, count, gh, warn) {
   const base = `repos/${repo}/actions`, seen = new Map();
   const history = workflowPage(base, wf, count, gh, warn);
   if (!history) return null;
-  const listing = { groups: new Map(), disputed: new Set(), incomplete: new Set(), partial: false, failed: false, unobserved: history.unreadable };
+  const listing = { groups: new Map(), revisions: new Map(), disputed: new Set(), incomplete: new Set(),
+    partial: false, failed: false, unobserved: history.unreadable };
   for (const run of history.rows) {
     if (!positive(run?.id)) {
       warn("Incomplete test record: unreadable Actions run ID. Check the workflow history.");
@@ -533,7 +548,7 @@ function workflowJobs(repo, wf, count, gh, warn) {
       continue;
     }
     const observed = collectJobs(listing, page, run);
-    if (seen.has(run.id) || page.rows.some(job => !agreesWithRun(job ?? {}, run))) listing.unobserved = true;
+    if (seen.has(run.id) || !validRun(run)) listing.unobserved = true;
     if (!completeJobs(page, observed.ids)) {
       listing.incomplete.add(run.id);
       listing.partial = true;
@@ -543,13 +558,22 @@ function workflowJobs(repo, wf, count, gh, warn) {
   return listing;
 }
 
+// Without a run head, conflicting job revisions leave no basis for choosing a success.
+function conflictingJobs(group, revisions) {
+  if (group.conflicts) return group.conflicts;
+  if (!group.consistent || revisions.get(group.run) === null) return [group.job];
+  return null;
+}
+
 function workflowEvidence(repo, wf, count, steps, tests, gh = ghApi, warn = console.error) {
   const listing = workflowJobs(repo, wf, count, gh, warn);
   if (!listing) return { runs: [], failed: true };
   const { groups, incomplete, disputed, failed } = listing;
   const runs = [], cargo = new Map();
   let missing = 0, conflict = disputed.size > 0, unobserved = listing.unobserved;
-  for (const { run, job, identity, conflicts } of groups.values()) {
+  for (const group of groups.values()) {
+    const { run, job, identity } = group;
+    const conflicts = conflictingJobs(group, listing.revisions);
     if (conflicts) {
       conflict = true;
       for (const result of conflictingRuns(conflicts, steps, cargo)) runs.push(result);

@@ -217,11 +217,16 @@ without `noise`, `target`, `mode` or `grown`.
   host step outcomes for identifiable direct Cargo test commands at the project root.
   The audit warns of unobserved scope for a direct request outside the recognised root
   or with a comma-separated feature list, even when inline tests fall outside the test globs.
-  It leaves outcomes unattributed when different commands share a step name
-  or an expression could produce the same name. Use distinct literal names.
+  When different commands share a step name or an expression could produce the
+  same name, the audit leaves both the file and Cargo outcomes unattributed.
+  It compares only the literal ends of expression labels and can omit valid results.
+  Use distinct literal names.
   Shell scripts and other unsupported syntax can escape detection.
   Repeated run IDs, conflicting job details or unreadable step names can leave the
   sample incomplete. An incomplete listing cannot establish that steps are missing.
+  A job that contradicts its run cannot supply a success or resolve a failure on retry.
+  If the run omits its revision and the jobs disagree, the audit keeps failures
+  and withholds successes for that run.
   Check the current workflow, expected targets and named cases against each revision
   and job attempt. Review log hints for empty,
   ignored, filtered and failed cases and explicit `not run:` lines. Any test can print
