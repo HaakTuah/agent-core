@@ -10,4 +10,4 @@ The index, and how an item is written: `archive/instructions.md`.
      isolate every run and prove the exact work through delivery. No protected change,
      permission grant or publication authority follows. Behind rules 4, 5, 8 and 18 and
      the procedure in `floor/topics/contributions.md`.
-     Changed by: #2697.33.
+     Changed by: #2697.33, #2697.34.
