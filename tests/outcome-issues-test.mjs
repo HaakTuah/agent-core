@@ -162,6 +162,21 @@ for (const [key, label, now, prior] of [["queued", queueTime, "8 h (of 2)", "4 h
     && !carry(limited.replace(warning, " (queue events read for 0 of 2 issues)")).includes(queueTime)
     && !carry(limited.replace("9 h (of 2)", "9 h (of 2)" + warning)).includes(bugTime),
     "event coverage preserves separate disputes and admits no extra wording in other rows");
+  // Each observed queue start needs a read. A read need not supply a start.
+  for (const text of [old, limited]) {
+    const sample = (events, value) => text.replaceAll("1 of 2 issues", events + " issues").replace("11 h (of 1)", value);
+    for (const inconsistent of [sample("0 of 2", "11 h (of 1)"), sample("1 of 2", "11 h (of 2)"), sample("1 of 2", "11 h")]) {
+      const summary = countsFrom("**The outcomes in " + month + "**\n" + inconsistent, true, new Set());
+      ok(!summary.includes(queueTime) && summary.includes(bugTime + " 9 h (of 2)")
+        && !line(print(replay, inconsistent), queueTime).includes("At the last"),
+        "an unsupported queue sample leaves the independent bug time intact", line(inconsistent, "11 h"));
+    }
+    const smaller = "2.5 days (of 2) (1 not read)";
+    ok(carry(sample("3 of 5", smaller)).includes(smaller + " (queue events read for 3 of 5 issues)")
+      && carry(sample("0 of 2", "none read, of 3")).includes("none read, of 3 (queue events read for 0 of 2 issues)")
+      && carry(sample("0 of 2", "none")).includes("none (queue events read for 0 of 2 issues)"),
+      "unqueued issues and disputed closures need no observed start");
+  }
   for (const bad of ["3 of 2", "1 of 31", "1".repeat(301), "", "<b>", "/file", "private", "null"]) {
     const forged = old.replace("1 of 2 issues", bad + " issues");
     ok(!carry(forged).includes(queueTime) && carry(forged).includes(bugTime) && !line(print(replay, forged), queueTime).includes("At the last"),
