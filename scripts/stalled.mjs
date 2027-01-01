@@ -1,18 +1,8 @@
-// The stalled lanes (roles/orchestrator.md, "A stalled lane"; core archive 200): run in a project's clone on every
-// wake of its orchestrator, it reads the repository's open pull requests (gh, page by page) and the time of each one's
-// newest commit, prints obsolete waits and lists lanes with no push for longer than the given hours (HOURS unless --hours
-// says otherwise), oldest first, so that no session's word that a lane is "running" stands in for the clock, each
-// marked where its description holds no hand-off note (tasks/tools.md, "A change of tool loses nothing"; #306), the
-// line "Hand-off:" the fresh builder reads first, and where its newest commit that is no merge names no next step (tasks/tools.md, "Each
-// pushed commit names its next step"; #1505, point 1), the line "Next:" of that commit's message. Pull requests from a fork and Dependabot's own are no lanes and are
-// left out. Where the way the sessions run through reports their states (tasks/ways.md, "A session's state is read
-// where the way gives it"; #397), --states names a JSON file of each lane's pull request number or branch to its state,
-// one of STATES: a lane given there is printed by that state and never judged by the clock. Then it names each lane at
-// its fourth round of review or past it (tasks/reviews.md, point 6, "Loops end by themselves"; #1182), with the mend
-// and the files a finding of such a round names that are unchanged since an earlier round (review-rounds.mjs, loopOf),
-// and each lane with a round asked after one that found nothing blocking (tasks/reviews.md, point 5, "Cleared reviews
-// end the edits"; afterCleared), for the orchestrator to ask its builder why. It prints one line when none has stalled and one when none is in a loop, reads only, posts nothing and always exits
-// 0 where it could read: what to do with a stalled lane stays the orchestrator's. gh and Node's own modules.
+// An orchestrator's read-only wake report (roles/orchestrator.md, "A stalled lane").
+// Commit age is a clue only for own non-Dependabot lanes without a reported state
+// (--states maps PR numbers or branches to STATES, tasks/ways.md). Oldest first,
+// flag missing Hand-off: and Next: (tasks/tools.md). Read review loops and changed
+// waits independently. The orchestrator decides what to do, keeping owner holds.
 //
 //   node core/scripts/stalled.mjs [--hours N] [--repo owner/name] [--states <file>]
 //   node core/scripts/stalled.mjs --inventory [--repo owner/name]
@@ -78,15 +68,29 @@ export function reported(pulls, states) {
   return pulls.filter(p => p.own && stateOf(p, states)).map(p => ({ ...p, state: stateOf(p, states) })).sort((a, b) => a.number - b.number);
 }
 
-// The lanes, given as { number, title, ref, own (its branch is in this repository), at (its newest commit) }, that have
-// had no push for longer than `hours` at `now`, oldest first, each with how long it has waited; a lane whose state the
-// way reported (`states`) is never judged by the clock.
+// The look takes dates as idle leads. A measured age needs a matching head.
 export function stalled(pulls, now, hours, states = null) {
-  return pulls
-    .filter(p => p.own && !String(p.ref).startsWith("dependabot/") && timeOf(p.at) !== null && !stateOf(p, states))
-    .map(p => ({ ...p, waited: (now - timeOf(p.at)) / 3600000 }))
-    .filter(p => p.waited > hours)
-    .sort((a, b) => b.waited - a.waited);
+  return ages(pulls, now, hours, states, p => p.at).lanes;
+}
+
+export function laneAges(pulls, now, hours, states = null) {
+  return ages(pulls, now, hours, states, p => p.headMatched ? p.at : null);
+}
+
+function ages(pulls, now, hours, states, dateOf) {
+  const lanes = [], skipped = { fork: 0, Dependabot: 0, "unknown source": 0, "unread time": 0 };
+  let measured = 0;
+  for (const p of pulls) {
+    if (!p.own) { skipped[p.own === false ? "fork" : "unknown source"]++; continue; }
+    if (stateOf(p, states)) continue;
+    if (String(p.ref).startsWith("dependabot/")) { skipped.Dependabot++; continue; }
+    const at = timeOf(dateOf(p));
+    if (at === null) { skipped["unread time"]++; continue; }
+    measured++;
+    const waited = (now - at) / 3600000;
+    if (waited > hours) lanes.push({ ...p, waited });
+  }
+  return { lanes: lanes.sort((a, b) => b.waited - a.waited), measured, skipped };
 }
 
 // A title or a branch's name as it may be printed: no control characters.
@@ -97,10 +101,20 @@ function nextNotice(lane) {
   return namesNext(lane.message) ? "" : "; its newest commit that is no merge names no next step";
 }
 
-export function print(lanes, open, hours, given = []) {
-  const said = given.length ? [`As the way reports, not judged by the clock: ${given.length} of ${open} open`, ...given.map(l => `  #${l.number} ${plain(l.ref)}: ${l.state} (${plain(l.title)})`)] : [];
-  if (!lanes.length) return [`No lane stalled: ${open} open, none ${given.length ? "of the rest " : ""}without a push for over ${hours} h.`, ...said].join("\n");
-  return [`Stalled, no push for over ${hours} h: ${lanes.length} of ${open} open`,
+// Pass laneAges for inventory. A bare list assumes all unreported lanes were measured.
+export function print(result, open, hours, given = []) {
+  const bare = Array.isArray(result), lanes = bare ? result : result.lanes;
+  const scope = bare ? `${open} open` : `${open} open PR row${open === 1 ? "" : "s"} read`;
+  const said = given.length ? [`As the way reports, not judged by the clock: ${given.length} of ${scope}`, ...given.map(l => `  #${l.number} ${plain(l.ref)}: ${l.state} (${plain(l.title)})`)] : [];
+  let heading;
+  if (open && !bare) {
+    const gaps = Object.entries(result.skipped).filter(([, count]) => count)
+      .map(([why, count]) => `${count} ${why}${count !== 1 && why !== "Dependabot" ? "s" : ""}`);
+    heading = `Head commit age measured for ${result.measured} of ${scope}, ${lanes.length} over ${hours} h.`;
+    if (gaps.length) heading += ` Skipped ${gaps.join(", ")}.`;
+  } else heading = lanes.length ? `Stalled, no push for over ${hours} h: ${lanes.length} of ${scope}`
+    : `No lane stalled: ${scope}, none ${given.length ? "of the rest " : ""}without a push for over ${hours} h.`;
+  return [heading,
     ...lanes.map(l => `  #${l.number} ${plain(l.ref)}: ${l.waited.toFixed(1)} h since ${l.at} (${plain(l.title)})${handedOff(l.body) ? "" : "; no hand-off note"}${nextNotice(l)}`), ...said].join("\n");
 }
 
@@ -147,7 +161,7 @@ export function openPulls(repo, api) {
 const COMMIT_ROW = `if (.parents | type) == "array" and (.commit.message | type) == "string" and (.sha | type) == "string"
   and (.parents == [] or ((.parents[0] | type) == "object" and (.parents[0].sha | type) == "string"))
   then ([.commit.committer.date, (.parents | length), .parents[0].sha, .sha] | @tsv) + "\\n" + .commit.message
-  else [.commit.committer.date] | @tsv end`;
+  else [.commit.committer.date, null, null, (.sha | strings)] | @tsv end`;
 
 function newestCommit(p, repo, api) {
   let sha = p.sha;
@@ -160,9 +174,10 @@ function newestCommit(p, repo, api) {
     }
     const [head, ...message] = answer.split("\n");
     const [at, parents, first, actual, ...extra] = head.split("\t");
-    if (step === 0) p.at = at;
+    const matched = actual === sha && !extra.length;
+    if (step === 0) { p.at = at; p.headMatched = matched; }
     p.message = message.join("\n");
-    if (actual !== sha || extra.length || !message.length) break;
+    if (!matched || !message.length) break;
     if (parents === "0") { p.stepUnread = first !== ""; break; }
     if (!aCommit(first)) break;
     if (p.firstParents.length === step && ["1", "2"].includes(parents)) p.firstParents.push(first);
@@ -303,10 +318,10 @@ function main(args) {
 
 function reportLanes(repo, api, hours, states) {
   const pulls = openPulls(repo, api), comments = new Map(), now = Date.now();
-  console.log(print(stalled(pulls, now, hours, states), pulls.length, hours, reported(pulls, states)));
+  console.log(print(laneAges(pulls, now, hours, states), pulls.length, hours, reported(pulls, states)));
   console.log(loopLines(loops(repo, api, pulls, repo.split("/")[0], comments), plain));
   const { report, unread } = waitFacts(repo, pulls, now, { comments });
-  if (report) console.log(report);
+  if (report) console.log(`${report}\nCheck each PR's remaining work, holds and proof. Activity and worker state alone cannot establish delivery.`);
   if (unread) console.log(unread);
 }
 
