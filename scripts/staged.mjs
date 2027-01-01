@@ -143,7 +143,12 @@ export function latest(record) {
   // (a recorded time counts only as a whole ISO time on its run's own day: a hand-written one far ahead, or out of the
   // clock, cannot outrank; the day is always the run's, whatever an entry says of its own)
   const TIME = /^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?Z$/;
-  const out = {}, when = e => (typeof e.recorded === "string" && TIME.test(e.recorded) && e.recorded.startsWith(String(e.at)) ? e.recorded : String(e.at));
+  // Compare at millisecond precision without changing the recorded entry or treating a bare day as midnight.
+  const timeKey = time => {
+    const [second, fraction = ""] = time.slice(0, -1).split(".");
+    return `${second}.${fraction.padEnd(3, "0")}`;
+  };
+  const out = {}, when = e => (typeof e.recorded === "string" && TIME.test(e.recorded) && e.recorded.startsWith(String(e.at)) ? timeKey(e.recorded) : String(e.at));
   // (of two at the same time, one that fails or was marked wrong is kept: a copy alike cannot stand in for it)
   const worse = e => e.verdict !== "pass" || Boolean(e.wrong);
   for (const run of record.runs) for (const [name, entry] of Object.entries(run.cases ?? {})) {

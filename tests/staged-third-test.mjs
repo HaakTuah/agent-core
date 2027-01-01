@@ -217,6 +217,27 @@ ok(verdict("steps", advisoryOff).pass, "steps: turning advisory off is taken as 
 const sameDay = { runs: [{ at: "2026-12-01", commit: "c", tool: "Claude Code", model: "A", cases: { stop: { verdict: "fail", why: "x", recorded: "2026-12-01T12:00:00Z" } } }, { at: "2026-12-01", commit: "c", tool: "Claude Code", model: "B", cases: { stop: { verdict: "pass", why: "x", recorded: "2026-12-01T10:00:00Z" } } }] };
 ok(latest(sameDay).stop.verdict === "fail", "of two verdicts on one day, the one recorded later is the newest, whatever the order of their runs");
 
+// #3502: all four accepted widths describe the same clock.
+{
+  const at = "2026-11-14";
+  const timed = (time, verdict = "pass") => ({ at, tool: TOOL, cases: { finish: { verdict, recorded: `${at}T${time}Z` } } });
+  const newest = (...runs) => latest({ runs }).finish;
+  for (const [early, late] of [[".1", ".125"], [".100", ".125"], [".12", ".121"], ["", ".001"]]) {
+    const a = timed("12:00:00" + early), b = timed("12:00:00" + late);
+    for (const runs of [[a, b], [b, a]]) {
+      const got = newest(...runs).recorded;
+      ok(got === b.cases.finish.recorded, `00${late}Z follows 00${early}Z in either order`, got);
+    }
+  }
+  const short = timed("12:00:00.1"), long = timed("12:00:00.100"), failed = timed("12:00:00.100", "fail");
+  ok(newest(short, long).recorded === long.cases.finish.recorded && newest(long, short).recorded === short.cases.finish.recorded,
+    "equal passes keep the last entry with its original spelling");
+  ok(newest(short, failed).verdict === "fail" && newest(failed, short).verdict === "fail",
+    "a failure wins a tie even when the times differ by trailing zeros");
+  ok(newest(timed("00:00:00"), timed("12:00:00.1234", "fail"), { at, tool: TOOL, cases: { finish: { verdict: "fail" } } }).verdict === "pass",
+    "midnight outranks a missing time and a fraction beyond milliseconds on its day");
+}
+
 // ---- what is due, and when the cases hold a release ----
 const fp = c => fingerprints(c, s.core);
 const run = (at, pass = true, wrong = null, only = null) => ({ at, commit: "c".repeat(40), tool: "Claude Code", model: "Opus", cases: Object.fromEntries(CASES.filter(c => !only || only.includes(c.name)).map(c => [c.name, { verdict: pass === true || (Array.isArray(pass) && !pass.includes(c.name)) ? "pass" : "fail", why: "x", rules: fp(c), ...(wrong === c.name ? { wrong: "misread" } : {}) }])) });
