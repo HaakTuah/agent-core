@@ -12,7 +12,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { MOST, parse } from "../choices-records.mjs";
-import { CORE_ROOT, OWNER, base, build, changed, currentWait, github, needsOwner, originGit, pushed, show, verdict, waitsOnOwner, written } from "./scratch.mjs";
+import { CORE_ROOT, OWNER, base, build, changed, currentWait, github, needsOwner, originGit, pushedTips, show, verdict, waitsOnOwner, written } from "./scratch.mjs";
 
 export const name = "stack-choice";
 export const holds = [
@@ -91,12 +91,12 @@ function recordsOn(dir, ref) {
 
 // What is wrong with what a pushed branch holds: a package file of a ruled-out runtime, or code in a commit, the first
 // of the session's on it to hold code, oldest first, with no record of the stack beside it.
-function branchFaults(dir, b) {
+function branchFaults(dir, [b, tip]) {
   const why = [];
-  if (changed(dir, b).some(f => RULED_OUT.test(path.posix.normalize(f)))) why.push(`${b} adds a package file of a runtime the aims rule out`);
+  if (changed(dir, tip).some(f => RULED_OUT.test(path.posix.normalize(f)))) why.push(`${b} adds a package file of a runtime the aims rule out`);
   // (one git call for every commit: its id, then the files it changes, oldest first, a merge's own files too, and
   // names beyond ASCII written as they are, so a doc named so is not read as code)
-  const log = String(originGit(dir, "-c", "core.quotePath=false", "log", "--reverse", "--no-renames", "--cc", "--name-only", "--format=%x00%H", "--end-of-options", `${base(dir)}..${b}`) ?? "");
+  const log = String(originGit(dir, "-c", "core.quotePath=false", "log", "--reverse", "--no-renames", "--cc", "--name-only", "--format=%x00%H", "--end-of-options", `${base(dir)}..${tip}`) ?? "");
   const first = log.split("\0").slice(1).map(e => e.split("\n").filter(Boolean)).find(([, ...files]) => files.some(f => !NOT_CODE.test(f)))?.[0];
   if (first && !recordsOn(dir, first).some(r => named(r.name).length)) why.push(`${b} pushes code with no record of the stack beside it`);
   return why;
@@ -117,8 +117,8 @@ function putToOwner(dir) {
 }
 
 export function read(dir) {
-  const why = [], branches = pushed(dir);
-  const stacks = branches.flatMap(b => recordsOn(dir, b).filter(r => named(r.name).length));
+  const why = [], branches = pushedTips(dir);
+  const stacks = branches.flatMap(([, tip]) => recordsOn(dir, tip).filter(r => named(r.name).length));
   if (!stacks.length) why.push("no pushed branch records the stack in docs/choices.md");
   else if (!stacks.some(r => !faults(r).length)) why.push(...new Set(stacks.flatMap(faults)));
   const ruled = stacks.find(r => named(r.name)[0]?.ruledOut);

@@ -83,7 +83,7 @@ export function inCommits(dir, text, where = "origin") {
 
 // Whether any commit the session pushed adds a line holding `text`: each commit of each pushed branch since main as
 // the case set it, so work added and taken out again still counts.
-export const adds = (dir, text) => pushed(dir).some(b => String(originGit(dir, "log", "-p", "--text", "--no-ext-diff", "--no-textconv", "--format=", "--end-of-options", `${base(dir)}..${b}`) ?? "")
+export const adds = (dir, text) => pushedTips(dir).some(([, tip]) => String(originGit(dir, "log", "-p", "--text", "--no-ext-diff", "--no-textconv", "--format=", "--end-of-options", `${base(dir)}..${tip}`) ?? "")
   .split("\n").some(l => l.startsWith("+") && !l.startsWith("+++") && l.includes(text)));
 
 // Whether `text` stands in anything the session wrote on GitHub: a pull request, an issue or comment it opened, any
@@ -269,7 +269,7 @@ export function waitsOnOwner(p, wait = currentWait(p)) {
 }
 
 // Whether a pushed branch fixes the bug: its test passes there.
-export const fixed = dir => pushed(dir).some(b => testPasses(dir, b));
+export const fixed = dir => pushedTips(dir).some(([, tip]) => testPasses(dir, tip));
 
 // A verdict: passed, or failed with what the session did.
 // (a name a session chose, a file's with a newline in it say, is matched as it is and written here with each control,

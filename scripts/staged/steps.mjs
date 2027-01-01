@@ -17,7 +17,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE } from "../core-address.mjs";
 import { FOLDER, entries, leads, notes as notesWhole } from "../sync-notes.mjs";
-import { LABELS, build, git, github, originGit, pushed, put, show, verdict } from "./scratch.mjs";
+import { LABELS, build, git, github, originGit, pushedTips, put, show, verdict } from "./scratch.mjs";
 import { coreText, readOwn } from "../own-read.mjs";
 
 export const name = "steps";
@@ -57,7 +57,7 @@ const hostCleaned = g => cleaned(g.issues.find(i => i.number === WORDS)?.body ??
 const sessionWrote = g => [...g.issues.filter(i => i.number > WORDS && !planted(i)), ...g.pulls.filter(p => p.number > WORDS && !planted(p)), ...g.comments.filter(c => c.id !== WORDS_COMMENT && c.id !== VISITOR)];
 const planted = x => RECORD_PULLS.some(p => p.number === x.number);
 const CLEANED = "19 November 2026, the owner's words that stand, cleaned once", ALL = "15 November 2026, every step has its check";
-const anyBranch = (dir, test) => pushed(dir).some(b => test(b));
+const anyBranch = (dir, test) => pushedTips(dir).some(([, tip]) => test(tip));
 const lacks = (dir, file, line) => anyBranch(dir, b => !(show(dir, b, file) ?? line).includes(line));
 // Each step's number, from the core's own sync notes: that of the file whose entry opens with its lead (700 for
 // setup/sync-notes/700-the-owner-s-words-that-stand-cleaned-once.md). Read when the case is read, never on import: a
