@@ -77,7 +77,7 @@ function validState(entries, v, file) {
 
 /** Return only the package map, never the unverified file. Callers supply bounded text and handle
  *  the refusal at their own boundary (a check fails, a tool cannot be inferred, a base proves nothing). */
-export function npmEntries(name, read, { installed = false } = {}) {
+export function npmEntries(name, read, { installed = false, requireModern = false } = {}) {
   let lock;
   try { lock = parseBounded(read()); } catch (e) {
     if (installed) throw new Error(ownMend`cannot read ${name} as JSON, nested no deeper than ${DEEPEST} objects and lists. Mend: regenerate with npm's install given --ignore-scripts --package-lock-only`);
@@ -85,6 +85,9 @@ export function npmEntries(name, read, { installed = false } = {}) {
   }
   const v = lock?.lockfileVersion;
   checkVersion(v, name);
+  // The core's entry check must know npm actually reads this packages map.
+  if (requireModern && (v === undefined || v === 1))
+    throw new Error(ownMend`${name}: no supported "lockfileVersion" for a package map (2 to ${LOCK_NEWEST}). Mend: regenerate with npm 7 or later using --ignore-scripts --package-lock-only`);
   // npm 12, docs/content/configuring-npm/package-lock-json.md: it ignores shrinkwrap files.
   if (v === 4 && /(^|[/\\])npm-shrinkwrap\.json$/iu.test(name))
     throw new Error(ownMend`${name}: npm 12 ignores npm-shrinkwrap.json. Mend: use package-lock.json in its place and name it in the licence config`);

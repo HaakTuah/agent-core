@@ -1,0 +1,7 @@
+{
+  "rule": "core-changes/parts.md: Audit new npm versions in the core",
+  "holder": ["check: scripts/week-wait.mjs", "check: tests/npm-advisories-test.mjs"],
+  "behind": ["#650.1"],
+  "moment": "task",
+  "number": "check fires; outcome: robust; rare harm"
+}

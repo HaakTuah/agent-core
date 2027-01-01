@@ -713,11 +713,12 @@
      time of the same file with no break, and each file that holds one named at a sync; where a base's breaks, read so, leave
      it no YAML to the package for their sake alone (such as a break inside a single-quoted string whose next line is under-indented), what it held behind them cannot be told, and
      what the changed file then shows is noted, not failed (a base no YAML for another reason is read as it stands); in the core's own run each fails), and NuGet's lock file version 2 and npm's
-     lock file version 4 (`scripts/npm-lock.mjs` reads the effective graph for all project checks, refusing a newer version
+     lock file version 4 (`scripts/npm-lock.mjs` reads the effective graph for all project checks and
+     the core's entry check, which requires format 2 to 4 before lookup. The reader refuses a newer version
      or a patch, since the registry digest covers only the original package. npm 12 ignores shrinkwrap files, so version 4
      is refused there. The reader treats manifest extensions as data. The exact-versions
      check holds their new requests to one version. npm 12 checks their hashes during `npm ci`),
-     hostile tests: `tests/hostile-build-files-test.mjs`, `tests/npm-lock-test.mjs`,
+     hostile tests: `tests/hostile-build-files-test.mjs`, `tests/npm-lock-test.mjs`, `tests/npm-advisories-test.mjs`,
      `tests/agent-tools-copilot-antigravity-test.mjs` and `tests/agent-tools-source-test.mjs` for native
      Antigravity hooks, `tests/steps-write-tools-test.mjs` for the resulting licence config,
      `tests/licence-weight-digests-test.mjs` for tracked model blobs and the base licence config and audit, for the
@@ -725,6 +726,12 @@
      (the file missing, a link, on no fetched default branch or in the working tree alone, the core too) and `tests/review-caller-test.mjs` (no YAML, a call of another repository's or in another case, a root that does not hold the core or is not plain, jobs as a list, no call of the core's, an input read only at its run, a
      condition on the call, a job needed with none, no pull request among its triggers or only some, GitHub's own types, no comment trigger, no right to write statuses, a call granted less than it asks, a job needed that is not there, a call of another's, a concurrency, an input not defined or not of its type, a secret passed, a runner on a call, jobs needing each other or themselves, a job not a call, a key not the kit's, a job named as GitHub refuses, a comment on the line, each in a public repository and a private one; its
      size, by `own-files.mjs`'s and `parse-yaml.mjs`'s own readers' tests).
+   - npm's bulk advisory reply to the core's entry check (`scripts/npm-advisories.mjs`).
+     Only verified public package releases go to npm. No redirect, credentials or tree.
+     A missing key in a valid reply means no match. Reject duplicate or unexpected keys and
+     malformed lists. Show only advisory numbers, never the registry's text.
+     limits: 100 names per request, 1 MiB and 8 nested containers per reply, 4.5 s per request.
+     hostile tests: `tests/npm-advisories-test.mjs`.
    - what a package brings, from a registry or installed (its manifest, licence files and content hash), and what its
      registry and GitHub answer of it: read by the licence scan and the installed licences
      (`scripts/licence-scan.mjs`, `scripts/licence-installed.mjs`), the NuGet fetch (`scripts/nuget-fetch.mjs`), the
