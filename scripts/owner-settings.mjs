@@ -20,13 +20,13 @@ import { fileURLToPath } from "node:url";
 import { repoOf } from "./inbox.mjs";
 import { READ_MOST } from "./own-files.mjs";
 import { coreText } from "./own-read.mjs";
-import { callsPosting } from "./review-caller.mjs";
+import { reviewCalls } from "./review-caller.mjs";
 import { inBare, plainEnv } from "./releases.mjs";
 import { CORE, CORE_ID } from "./core-address.mjs";
 import { CONTEXT } from "./review-status.mjs";
 import { started } from "./started.mjs";
 import { parseBounded } from "./guards.mjs";
-import { guardProcess } from "./revision.mjs";
+import { guardProcess, OID } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
@@ -44,9 +44,15 @@ export const shown = name => typeof name === "string" && name ? `\`${name.replac
 // signed in here may not read: each is no answer, said as such.)
 export function ghAsk(route) {
   const r = spawnSync("gh", ["api", route], { encoding: "utf8", maxBuffer: ANSWER_MOST, timeout: 30000, env: plainEnv() });
-  if (r.status === 0) { try { return { body: JSON.parse(r.stdout) }; } catch { return { why: "GitHub's answer was no JSON" }; } }
+  // Neither JSON nor an HTTP code on stderr is conclusive if collection failed.
+  const noAnswer = { why: "gh gave no answer here" };
+  if (r.error || r.signal || !Number.isInteger(r.status)) return noAnswer;
+  if (r.status === 0) {
+    if (typeof r.stdout !== "string") return noAnswer;
+    try { return { body: JSON.parse(r.stdout) }; } catch { return { why: "GitHub's answer was no JSON" }; }
+  }
   const code = /\bHTTP (\d{3})\b/.exec(`${r.stderr}`)?.[1];
-  return { why: code ? `GitHub answered ${code}${code === "403" || code === "404" ? ", which it gives an account that may not read it" : ""}` : "gh gave no answer here" };
+  return code ? { why: `GitHub answered ${code}${code === "403" || code === "404" ? ", which it gives an account that may not read it" : ""}` } : noAnswer;
 }
 
 // Each state: { given: true | false | null, said }; null where it could not be read or does not apply.
@@ -54,6 +60,9 @@ const given = said => ({ given: true, said: said ?? "given" });
 const notGiven = said => ({ given: false, said: `not given${said ? `: ${said}` : ""}` });
 const unread = why => ({ given: null, said: `not read: ${why ?? "GitHub gave no answer"}` });
 const apart = why => ({ given: null, said: `does not apply here: ${why}` });
+
+// A checklist can still have an open question after the specific gap is ruled out.
+const noAction = state => ({ ...state, noAction: true });
 
 // What the rules of the default branch hold (GitHub's rules for a branch, every ruleset's that applies to it).
 function rulesOf(rules) {
@@ -97,33 +106,55 @@ function rulesetOf(host, rules) {
     // (whether the checks required hold all of the project's own CI cannot be read exactly, so it is never ticked on a
     // guess: the core's part is said given, and the checks required beside it named for the owner to compare)
     const own = [...rules.checks].filter(c => c && c !== "core / core" && c !== CONTEXT).map(shown).filter(Boolean);
-    return unread(`the core's part is given, and whether the project's own CI is required is not read: ${own.length ? `the checks required beside the core's are ${own.slice(0, 20).join(", ")}${own.length > 20 ? ` and ${own.length - 20} more` : ""}; compare them with the project's own jobs` : "no check is required beside the core's; where the project has CI of its own, require its checks"}`);
+    return noAction(unread(`the core's part is given, and whether the project's own CI is required is not read: ${own.length ? `the checks required beside the core's are ${own.slice(0, 20).join(", ")}${own.length > 20 ? ` and ${own.length - 20} more` : ""}; compare them with the project's own jobs` : "no check is required beside the core's; where the project has CI of its own, require its checks"}`));
   }
   const none = rules.types.size ? "" : `no ruleset applies to ${shown(host.repo.body?.default_branch) ?? "the default branch"} (a branch protection of the older kind is not read here); `;
   return notGiven(`${none}it lacks ${lacks.join(", ")}`);
 }
 
-// The project's files on its default branch (`branch`) as this clone last fetched it, since the core's security review
-// runs that branch's copy of the core, whatever a pull request holds (its workflow checks the default branch out): a
-// regular file's text by its path from the project's root, null where the branch holds none there (a link, a folder, a
-// submodule's commit or a file past READ_MOST among them); and null in place of the reader where that branch was never
-// fetched here (that ref exactly, never a name git would guess at), its name holds a control sign, or `root` holds no
-// repository of its own.
+// Read the default branch's fetched commit, never a guessed ref or the working tree.
+// No reader for an unavailable branch. A reader returns null for no regular file
+// at that path, undefined for a failed or over-limit read, otherwise the text.
 function onBranch(root, branch) {
   const ref = `refs/remotes/origin/${branch}`, env = { ...plainEnv(), GIT_LITERAL_PATHSPECS: "1" };
-  const git = (...a) => gitSync(["--no-replace-objects", ...a], { cwd: root, encoding: "utf8", maxBuffer: READ_MOST + 1024, env });
-  if (typeof branch !== "string" || /[\u0000-\u001f\u007f]/.test(branch) || !fs.existsSync(path.join(root, ".git")) || git("check-ref-format", ref).status !== 0) return null;
-  const sha = git("show-ref", "--verify", "-s", ref).stdout?.trim();
-  if (!/^[0-9a-f]{40,64}$/.test(sha ?? "") || git("cat-file", "-e", `${sha}^{commit}`).status !== 0) return null;
-  return f => {
-    const r = git("ls-tree", "-z", "-l", "--full-tree", sha, "--", f), m = /^(?:100644|100755) blob ([0-9a-f]+) +(\d+)\t([^\0]*)\0$/.exec(r.stdout ?? "");
-    if (r.status !== 0 || !m || m[3] !== f || Number(m[2]) > READ_MOST) return null;
-    const b = git("cat-file", "blob", m[1]);
-    return b.status === 0 ? b.stdout : null;
+  // Collection can fail even when Git exits zero. Only a complete listing can establish absence.
+  const git = (...args) => {
+    const r = gitSync(["--no-replace-objects", ...args], { cwd: root, encoding: "utf8", maxBuffer: READ_MOST + 1024, env });
+    return r.status === 0 && !r.error && !r.signal && r.stderr === "" && typeof r.stdout === "string" ? r.stdout : undefined;
   };
+  if (typeof branch !== "string" || /[\u0000-\u001f\u007f]/.test(branch) || !fs.existsSync(path.join(root, ".git")) || git("check-ref-format", ref) !== "") return null;
+  const sha = /^([0-9a-f]+)\r?\n$/u.exec(git("show-ref", "--verify", "-s", ref) ?? "")?.[1];
+  if (!OID.test(sha ?? "") || git("cat-file", "-e", `${sha}^{commit}`) !== "") return null;
+  return file => fileAt(git, sha, file);
 }
 
-// The status `security-review` required, where the project's own workflow at `root` posts it on every pull request.
+function fileAt(git, sha, file) {
+  const entry = git("ls-tree", "-z", "-l", "--full-tree", sha, "--", file);
+  if (entry === "") return null;
+  const match = /^((?:100644|100755|120000) blob|040000 tree|160000 commit) ([0-9a-f]+) +(\d+|-)\t([^\0]+)\0$/u.exec(entry ?? "");
+  if (!match || match[4] !== file || !OID.test(match[2])) return undefined;
+  const [, kind, id, size] = match;
+  if (!kind.endsWith(" blob")) return size === "-" ? null : undefined;
+  if (size === "-") return undefined;
+  if (kind === "120000 blob") return null;
+  if (Number(size) > READ_MOST) return undefined;
+  const text = git("cat-file", "blob", id);
+  return text !== undefined && Buffer.byteLength(text) === Number(size) ? text : undefined;
+}
+
+// For a verified posting caller, distinguish an unread host requirement from an absent one.
+function postingStatus(host, required, pending) {
+  if (required) return given();
+  if (required === undefined) {
+    const state = unread(host.rules?.why ?? host.repo.why);
+    return pending === false ? noAction(state) : state;
+  }
+  if (pending === null) return unread("an advisory call can post, but another review call could not be verified");
+  if (pending) return notGiven("advisory is off. Check whether the project wants GitHub to enforce this status");
+  return noAction(notGiven("optional for advisory reporting. Keep the project's independent reviews"));
+}
+
+// Keep the host's answer separate from the project's choice to turn advisory off.
 function reviewOf(host, rules, root) {
   const repo = host.repo.body;
   if (!repo) return unread(host.repo.why);
@@ -132,15 +163,17 @@ function reviewOf(host, rules, root) {
     return rules.checks.has(CONTEXT) ? given("required by the host")
       : apart("the host does not require the status here. Verify direct reviews and both statuses before merging");
   }
+  const required = rules?.checks.has(CONTEXT);
+  const unknown = why => required ? noAction(unread(why)) : unread(why);
   const read = onBranch(root, repo.default_branch), branch = shown(repo.default_branch) ?? "the default branch";
-  if (!read) return unread(`${branch} is not fetched here, and the check runs that branch's copy of the core: fetch it (git fetch origin) and run this again`);
+  if (!read) return unknown(`${branch} is not fetched here, and the check runs that branch's copy of the core: fetch it (git fetch origin) and run this again`);
   const text = read(".github/workflows/security-review.yml");
+  if (text === undefined) return unknown(`could not read \`.github/workflows/security-review.yml\` on ${branch} as last fetched`);
   if (text === null) return apart(`the project has no \`.github/workflows/security-review.yml\` on ${branch} as last fetched, so nothing posts the status, and a status required that never comes would hold every pull request`);
-  const posts = callsPosting(text, repo.private === false, f => read(f) !== null);
-  if (posts === null) return unread(`the project's \`.github/workflows/security-review.yml\` on ${branch} could not be read as YAML, calls no security review of the core's repository, gives it a \`root\` that does not hold the core there, starts on some pull requests alone, runs its call on a condition other than the kit's, is not in the kit's form (each job a call of the core's two workflows granted what it asks and given only the inputs it defines, needing only those jobs and none itself, no other key, \`concurrency\` among them), or gives \`private\` or \`advisory\` a value read only at its run, so whether its call posts the status on every pull request is not known`);
+  const { posts, pending } = reviewCalls(text, repo.private === false, f => typeof read(f) === "string");
+  if (posts === null) return unknown(`the project's \`.github/workflows/security-review.yml\` on ${branch} could not be read as YAML, calls no security review of the core's repository, gives it a \`root\` that does not hold the core there, starts on some pull requests alone, runs its call on a condition other than the kit's, is not in the kit's form (each job a call of the core's two workflows granted what it asks and given only the inputs it defines, needing only those jobs and none itself, no other key, \`concurrency\` among them), or gives \`private\` or \`advisory\` a value read only at its run, so whether its call posts the status on every pull request is not known`);
   if (!posts) return apart("in a private repository the check posts its status only where its call is given `with: private: true` or `advisory: false`, and a status required that never comes would hold every pull request");
-  if (!rules) return unread(host.rules?.why ?? host.repo.why);
-  return rules.checks.has(CONTEXT) ? given() : notGiven();
+  return postingStatus(host, required, pending);
 }
 
 // The secret PERSONAL_TERMS, by its name alone: from the list of the repository's secrets, and where the list runs past

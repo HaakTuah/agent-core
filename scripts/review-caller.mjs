@@ -1,6 +1,6 @@
 // Whether a project's `.github/workflows/security-review.yml` calls the core's security review so that it posts its
-// status on every pull request (#1085): read for owner-settings.mjs, which asks the owner to require that status only
-// where it does, since a status required that never comes holds every pull request. Read in the kit's form alone
+// status on every pull request (#1085), and whether such a call turns advisory off. An advisory report alone
+// gives no reason to ask the owner to require the status. Read in the kit's form alone
 // (setup/template/workflows/security-review.yml.tmpl), and whatever else said not known. Node's own modules.
 
 import path from "node:path";
@@ -88,19 +88,27 @@ function holdsCore(root, has) {
   return [".node-version", "scripts/security-review.mjs"].every(f => has(path.posix.join(at, f)));
 }
 
-export function callsPosting(text, open, has) {
+// Step 220 needs only posting. The checklist also needs a call that can leave the status pending.
+export const callsPosting = (text, open, has) => reviewCalls(text, open, has).posts;
+
+export function reviewCalls(text, open, has) {
+  const unknown = { posts: null, pending: null };
   let doc;
-  try { doc = parseYaml(text); } catch { return null; }
+  try { doc = parseYaml(text); } catch { return unknown; }
   const jobs = doc?.jobs && typeof doc.jobs === "object" && !Array.isArray(doc.jobs) ? doc.jobs : {};
   const calls = Object.values(jobs).filter(j => typeof j?.uses === "string" && callOf(j.uses) === "security-review");
-  if (!calls.length) return null;
+  if (!calls.length) return unknown;
   const everyPull = onEveryPull(doc.on) && startsWhole(doc, jobs);
   // (its job runs whatever a job it needs did: the kit's condition, or none and no job needed)
   const always = j => j.if === "${{ !cancelled() }}" || (j.if === undefined && j.needs === undefined);
   const said = calls.map(j => {
     const given = j.with && typeof j.with === "object" ? j.with : {};
-    if (open || given.private === true || given.advisory === false) return everyPull && always(j) && holdsCore(given.root ?? "core", has) ? true : null;
+    if (open || given.private === true || given.advisory === false) {
+      if (!everyPull || !always(j) || !holdsCore(given.root ?? "core", has)) return null;
+      return given.advisory === false ? "pending" : "advisory";
+    }
     return [given.private, given.advisory].every(v => v === undefined || typeof v === "boolean") ? false : null;
   });
-  return said.includes(true) ? true : said.includes(null) ? null : false;
+  const pending = said.includes("pending") || (said.includes(null) ? null : false);
+  return { posts: said.includes("advisory") || pending, pending };
 }

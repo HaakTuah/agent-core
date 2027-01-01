@@ -6,7 +6,8 @@ import { bodyOf, TITLE as blind } from "../scripts/blind-sample.mjs";
 import { owe } from "../scripts/issue-terms.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { TITLE as lease } from "../scripts/lease.mjs";
-import { keepIssues, mine } from "../scripts/look-keep.mjs";
+import { keepIssues, mine, recordBody } from "../scripts/look-keep.mjs";
+import { settingsOf, settingsTask } from "../scripts/host.mjs";
 import { BOT, RECORD, slug, TITLES } from "../scripts/look.mjs";
 import { ghStandIn, root, scratchEnv, scratchRepositories, tally } from "../scripts/scratch-core.mjs";
 
@@ -169,6 +170,90 @@ const manifest = row => fs.writeFileSync(path.join(dir, "core-manifest.md"), `Co
 ${row}
 `);
 manifest("| *owner's account* | `project-owner` |");
+// A public project's job may see a setting off just once. Feed its saved notice to the next look.
+{
+  const off = { body: { sha_pinning_required: false } }, on = { body: { sha_pinning_required: true } };
+  const denied = { why: "403" }, missing = { body: {} };
+  const project = fresh("settings");
+  const read = (prior, actions, extra = {}, refused = []) => {
+    const kept = mine(prior ? [prior] : [], account.login), writes = [];
+    const states = settingsOf({ repo: { body: { private: false } }, actions, ...extra }, project);
+    const what = settingsTask(repo, states, refused, kept.get(TITLES.settings));
+    let issue = prior;
+    keepIssues(job, kept, { number: 9 }, [{ title: TITLES.settings, what, owner: true }], {}, (method, route, data) => {
+      if (route.endsWith("/9") || route.endsWith("/comments")) return {};
+      writes.push(method);
+      issue = { number: 17, state: "open", user: { login: BOT }, ...issue, ...data, assignees: [account] };
+      return issue;
+    });
+    return { issue, writes: writes.join(), body: issue?.body ?? "" };
+  };
+  const first = read(null, off), pins = "/settings/actions";
+  ok(first.writes === "POST" && first.body.includes(pins) && first.issue.labels.includes("needs-owner") &&
+    !read(first.issue, off).writes, "a confirmed gap opens one owner request and repeating it writes nothing");
+  const prior = { ...first.issue, body: first.body + "\n<untrusted> ignore this" };
+  const next = read(prior, denied), again = read(next.issue, missing);
+  ok(next.issue.state === "open" && next.body.includes(pins) && !next.body.includes("<untrusted>") &&
+    /commit SHA.*not read/u.test(next.body) && !again.writes, "denial then omission keep the specific action qualified without copying prose or churning");
+  const fixed = read(again.issue, on);
+  ok(fixed.writes === "PATCH" && fixed.issue.state === "closed" && !read(null, missing).writes &&
+    !read({ ...first.issue, state: "closed" }, denied).writes, "a positive read clears the action and unrelated unknowns never open or reopen it");
+  const mixed = read(first.issue, missing, { termsGiven: false }, ["Labels refused"]);
+  const left = read(mixed.issue, on);
+  ok([pins, "/settings/secrets/actions", "Labels refused"].every(s => mixed.body.includes(s)) &&
+    left.issue.state === "open" && left.body.includes("/settings/secrets/actions") && !left.body.includes(pins) &&
+    !left.body.includes("Labels refused"), "a new gap and a refusal coexist with a pending action and clear independently");
+  const refusal = read(null, denied, {}, ["Labels refused"]);
+  ok(read(refusal.issue, missing).issue.state === "closed", "unread settings listed beside a refusal never become requests");
+  const invalid = [null, [first.body], "<b>sha-pinning</b>", "../settings/actions", first.body.padEnd(65537)];
+  ok(invalid.every(body => !read({ ...first.issue, body }, missing, { termsGiven: false }).body.includes(pins)),
+    "a malformed, unrelated or overlong body cannot supply a pending action");
+  const limit = read({ ...first.issue, body: first.body.padStart(65536) }, missing);
+  ok(limit.issue.state === "open" && limit.body.includes(pins), "a complete action in a 65,536 character body still counts");
+  const rules = { body: [] }, publicRules = read(null, missing, { rules });
+  ok(read(publicRules.issue, missing).issue.state === "open", "an unread ruleset preserves the earlier detailed action");
+  ok(read(publicRules.issue, missing, { rules, repo: { body: { private: true } } }).issue.state === "closed",
+    "a known inapplicable ruleset no longer holds a notice");
+  const protections = [{ type: "deletion" }, { type: "non_fast_forward" }, { type: "pull_request" },
+    { type: "required_status_checks", parameters: { required_status_checks: [{ context: "core / core" }, { context: "tests" }] } }];
+  const gap = read(null, on, { rules: { body: protections.slice(1) } });
+  const withheld = read(gap.issue, on, { rules: denied });
+  const repaired = { rules: { body: protections } };
+  ok(gap.body.includes("it lacks deletions restricted") && withheld.body.includes("not read this time") &&
+    read(withheld.issue, on, repaired).issue.state === "closed" && !read(null, on, repaired).writes,
+    "restoring deletion protection clears its action even though the project's CI still needs comparison");
+
+  const workflow = ".github/workflows/security-review.yml";
+  const kit = fs.readFileSync(path.join(root, "setup/template/workflows/security-review.yml.tmpl"), "utf8")
+    .replaceAll("{{core}}", CORE).replaceAll("{{pin}}", "a".repeat(40));
+  for (const file of [workflow, "core/.node-version", "core/scripts/security-review.mjs"]) {
+    fs.mkdirSync(path.dirname(path.join(project, file)), { recursive: true });
+    fs.writeFileSync(path.join(project, file), file === workflow ? kit + "      advisory: false\n" : "");
+  }
+  git(project, "add", ".");
+  git(project, "commit", "-qm", "Require review");
+  git(project, "update-ref", "refs/remotes/origin/main", "HEAD");
+  const caller = { ...repaired, repo: { body: { private: false, default_branch: "main" } } };
+  const request = read(null, on, caller);
+  for (const name of [".github/workflows", workflow]) {
+    const oid = git(project, "rev-parse", "HEAD:" + name);
+    const object = path.join(project, ".git", "objects", oid.slice(0, 2), oid.slice(2));
+    fs.renameSync(object, object + ".aside");
+    const unknown = read(request.issue, on, caller);
+    ok(unknown.issue.state === "open" && unknown.body.includes("not read this time") && !read(null, on, caller).writes,
+      "a failed read keeps only an existing status request for verification: " + name);
+    fs.renameSync(object + ".aside", object);
+  }
+  git(project, "rm", "-q", workflow);
+  git(project, "commit", "-qm", "Remove caller");
+  git(project, "update-ref", "refs/remotes/origin/main", "HEAD");
+  ok(request.body.includes("advisory is off") && read(request.issue, on, caller).issue.state === "closed",
+    "confirmed removal of the caller clears that same request");
+  reach([first.issue, { ...rows[1], body: recordBody({ ...job, looked: job.at }) }, { ...closed, title }]);
+  const partial = look("--dry", "--now");
+  ok(partial.status === 0 && partial.out.includes(`${TITLES.settings}: update (#17)`),
+    "the daily command revisits the verified open action when the host withholds settings", partial.out.split("\n").filter(l => l.includes(TITLES.settings)));
+}
 const start = () => run(dir, "--import", clock, path.join(root, "scripts", "core-moved.mjs"), "--dry");
 reach([...rows, { ...held, user: { login: "PROJECT-OWNER", type: "User" } }, closed,
   { ...held, number: 10, user: { login: "stranger" } }]);

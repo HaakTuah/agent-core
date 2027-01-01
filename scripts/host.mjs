@@ -89,15 +89,33 @@ export function settingsOf(h, root) {
   return states;
 }
 
-// The body of the look's issue "Settings only the owner gives" (look-kinds.mjs), for `repo`: each setting not given,
-// with its link, the settings not read with the token named, and each write GitHub refused the look (`refused`: lines);
-// null, which closes it, where no setting is read as not given and no write was refused.
-export function settingsTask(repo, states, refused = []) {
-  const off = SETTINGS.filter(s => states[s.id]?.given === false), unread = SETTINGS.filter(s => states[s.id]?.given === null && !/^does not apply/.test(states[s.id].said));
-  if (!off.length && !refused.length) return null;
+// Recognise the look's action rows alone, never its list of unread settings. The issue
+// can be edited, so use it only to request verification and rebuild every line locally.
+const pending = "not read this time. Check whether the earlier gap has been fixed";
+const details = (repo, s) => `. Protects: ${s.protects}. Set at: https://github.com/${repo}/${s.page}`;
+const action = (repo, s, state) => `- ${s.setting}: ${state}${details(repo, s)}`;
+function unresolved(repo, unread, prior) {
+  if (prior?.state !== "open" || typeof prior.body !== "string" || prior.body.length > 65536) return [];
+  const rows = prior.body.split(/\r?\n/u);
+  return unread.filter(s => {
+    const off = action(repo, s, "not given"), check = action(repo, s, pending);
+    return rows.some(row => row === off || row === check ||
+      (row.startsWith(`- ${s.setting}: not given: `) && row.endsWith(details(repo, s))));
+  });
+}
+
+// Keep each outstanding action in the owner's single issue until read back or known
+// not to apply. Unread settings alone never open one. A refused write stands on its own.
+export function settingsTask(repo, states, refused = [], prior = null) {
+  const actionable = s => !states[s.id].noAction;
+  const off = SETTINGS.filter(s => states[s.id]?.given === false && actionable(s));
+  const unread = SETTINGS.filter(s => states[s.id]?.given === null && !/^does not apply/.test(states[s.id].said));
+  const check = unresolved(repo, unread.filter(actionable), prior);
+  if (!off.length && !check.length && !refused.length) return null;
   return [
     `What only the owner can give here, as the daily look read it with its job's token (\`core/scripts/host.mjs\`; the core's README, "Setting up (the owner's part)"). Each is the owner's, taken in one sitting: a session the owner starts in person runs \`node core/scripts/owner-settings.mjs\`, applies each setting the owner approves and reads it back. Nothing waits on them (the core's core-changes/projects.md, "Nothing locks a project"), and no agent is asked to give them.`,
-    ...off.map(s => `- ${s.setting}: ${states[s.id].said}. Protects: ${s.protects}. Set at: https://github.com/${repo}/${s.page}`),
+    ...off.map(s => action(repo, s, states[s.id].said)),
+    ...check.map(s => action(repo, s, pending)),
     ...refused.map(r => `- ${r}`),
     ...(unread.length ? ["", `Not read with the job's token, which GitHub shows these to its admins alone: ${unread.map(s => shown(s.id)).join(", ")}; the sitting reads them.`] : []),
   ].join("\n");
