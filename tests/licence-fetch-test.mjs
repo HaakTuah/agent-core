@@ -4,7 +4,94 @@
 // the cases of the files tests/licence-fetch-*-test.mjs. Run by the core's tests workflow (.github/workflows/tests.yml).
 //   node tests/licence-fetch-test.mjs
 import { fetched } from "../scripts/licence-npm.mjs";
-import { append, done, handAudited, ok, run, write } from "../scripts/licence-scan-stage.mjs";
+import { commands } from "../scripts/licence-commands.mjs";
+import { append, asOutput, done, handAudited, ok, run, write } from "../scripts/licence-scan-stage.mjs";
+import { mended } from "../scripts/mend.mjs";
+import { LARGEST } from "../scripts/tree-walk.mjs";
+
+const script = "scripts/run.mjs", missing = /mossgrip-widgets .* is not in/;
+const folder = /npm folder: no npm command/, args = /npm args: no npm command/;
+
+const inScript = (text, source = text) => commands(text, true, false, { source });
+
+// The two orders in #1612. The declaration runs nothing. The scan of the
+// call remains separate, including the difference between folder and root.
+for (const names of ["npm, folder, root, own, env", "npm, root, folder, own, env", "npm, root, folder", "folder, npm, install, root", "npx , folder", "folder, npx"]) {
+  const definition = `function check(${names}) {}`, call = `check(${names});`;
+  ok(!inScript(definition).length, `no command in ${definition}`);
+  const lines = inScript(definition + "\n" + call);
+  ok(lines.length === 1 && String(lines[0]) === String(inScript(call)[0]), `still reads ${call}`);
+}
+
+const declaration = run(write(script, "function spawn(npm, folder, root) {}"));
+ok(!declaration.length, "a runner's definition runs no program", declaration.join("\n"));
+ok(!inScript("function check(npm /* package */, folder) {}").length, "a comment between parameters");
+ok(commands("function check(npm, folder) {}").length === 1, "only code has parameters");
+ok(commands("function check(npm, folder) {}", true).length === 1, "code of unknown origin keeps the full scan");
+
+function refused(code, why, path = script) {
+  const failures = run(write(path, code));
+  ok(failures.length === 1 && why.test(failures[0]) && mended(asOutput(failures)), `still audits ${code.slice(0, 120)}`, failures.join("\n"));
+}
+
+const definition = "function check(npm, folder) {}", header = "// setup\r\n";
+ok(inScript(definition, "check(npm, folder);").length === 1, "a declaration needs matching source");
+ok(inScript(definition, definition.replace("check", "other")).length === 1, "a matching position alone is insufficient");
+refused(header + definition + "\r\n" + header + "check(npm, folder);", folder);
+refused(header + definition + ' execSync("npm install mossgrip-widgets@1.2.3");', missing);
+refused("//".padEnd(LARGEST.javascript - definition.length) + "\n" + definition, folder);
+for (const marker of ["<!--", "-->", "--!>"]) refused("// " + marker + "\n" + definition, folder);
+ok(!inScript("// --x>\n" + definition).length, "an unrelated header still allows a plain declaration");
+
+const call = "check(npm, root);";
+const long = "check(npm, root, [\n" + Array.from({ length: 70 }, (_, i) => `  metadata.field${i},\n`).join("") + "]);";
+for (const code of [call, long, "function check(dir, npm, root, data) { return data; } check(dir, npm, root, data);"]) {
+  for (const more of ["", "\nconst other = 1;", "\n" + code]) {
+    const result = run(write(script, code + more), more ? write(script, code) : null);
+    ok(!result.length && !result.reports.length, `still accepted: ${code.slice(0, 20)}`, result.join("\n"));
+  }
+}
+for (const size of [LARGEST.javascript, LARGEST.javascript + 1]) {
+  const result = run(write(script, (call + " //").padEnd(size, "z")));
+  ok(!result.length && !result.reports.length, `call unchanged at ${size}`, result.join("\n"));
+}
+
+for (const code of [
+  "function check(npm, folder", "function check(npm, folder) {", "function check(npm, folder = other()) {}",
+  "function check(npm, { folder }) {}", "function check(npm, [folder]) {}", "const check = (npm, folder) => folder;",
+  'const example = "function check(npm, folder) {}";', "const sample = `function check(npm, folder) {}`;",
+  " ".repeat(LARGEST.javascript) + "function check(npm, folder) {}",
+]) ok(inScript(code).length === 1, `outside plain declarations: ${code.trim().slice(0, 80)}`);
+
+for (const code of [
+  "child.spawn(npm, args);", "(child.spawn)(npm, args);", "child.spawn((npm), args);", "child['spawn'](npm, args);",
+  "obj.function(npm, args)\n{}", "obj.function\ncheck(npm, args)\n{}", "const execute = child . spawn; execute(npm, args);",
+  'import { execFile as execute } from "node:child_process"; execute(npm, args);', 'const { ["run"]: check } = tools; check(npm, args);',
+  "function check(program, words) { return run(program, words); } check(npm, args);",
+  "const check = (program, words) => run(program, words); check(npm, args);",
+  "function check(a, b) {} check = run; check(npm, args);", "const check = (a, b) => b; function use(check) { check(npm, args); }",
+  "const check = (a, b) => b; runner.check(npm, args);", 'import check from "./tools.mjs"; check(npm, args);',
+]) refused(code, args);
+refused("const check: typeof run = run; check(npm, args);", args, "scripts/run.ts");
+refused("check(npm, folder);", folder);
+refused("function check(npm, folder) {} check(npm, folder);", folder);
+refused("check(npx, folder);", /folder cannot be audited/);
+refused("function check(dir, npm, install, data) { return data; } check(dir, npm, install, data);", /data cannot be audited/);
+
+refused('function check(npm, folder) { execSync("npm install mossgrip-widgets@1.2.3"); }', missing);
+refused('execFileSync(npm, ["install", "mossgrip-widgets@1.2.3"]);', missing);
+refused('run(npx, ["mossgrip-widgets@1.2.3"]);', missing);
+// A page gives the reader fragments, even when one looks like a declaration.
+for (const ext of ["htm", "html", "vue", "svelte", "astro"]) {
+  refused("<script>function check(npm, args) {}</script>", args, `site/index.${ext}`);
+}
+const helper = "<script type=module>const run = (a,b) => b;</script>";
+const page = '<script>run(npm, ["install", "mossgrip-widgets@1.2.3"]);</script>';
+for (const html of [helper + page, page + helper]) refused(html, missing, "site/index.html");
+
+const adjacent = run(write(script, 'function check(npm, folder) {} check(npm, folder); execSync("npm install mossgrip-widgets@1.2.3");'));
+ok(adjacent.length === 2 && adjacent.some(m => folder.test(m)) && adjacent.some(m => missing.test(m))
+  && mended(asOutput(adjacent)), "the call and neighbouring install stay visible", adjacent.join("\n"));
 
 for (const [what, change, why] of [
   ["npm install of a package not in the audit", append("scripts/setup.sh", "npm install -g mossgrip-widgets@1.2.3\n"), /mossgrip-widgets .* is not in/],

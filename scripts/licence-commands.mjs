@@ -1,3 +1,5 @@
+// Last line: yes
+// Done: Identify the npm and npx command forms below for the licence scan to audit.
 // Where the commands in a project's files stand, for the licence scan (licence-scan.mjs, beside this file, which says
 // what it needs of each): each npx, npm exec (Windows' npx.cmd and npm.cmd too), npm install (and its other spellings),
 // npm link, npm pack, npm diff, npm cache add and npm publish, past any redirection, in a file's text (commands: a line
@@ -6,8 +8,10 @@
 // "command", a task's program with its arguments). What each line fetches is read apart, in licence-npm.mjs
 // (fetched), and the fetchers of other kinds in licence-fetchers.mjs. What cannot be read here: a command running on
 // past 16 KB.
-// Node's own modules only, and licence-npm.mjs, beside this file.
+// Node's own modules and the core's lexer, syntax limits and npm reader.
+import { isId, isP, tokens } from "./code-shape-lexer.mjs";
 import { CONFIG, NO_FETCH, RUN, whole } from "./licence-npm.mjs";
+import { LARGEST } from "./tree-walk.mjs";
 
 // The words that run another program, given among their arguments (sudo -Hu root npm, timeout --signal KILL 60 npm,
 // flock /tmp/lock npm, npx cross-env A=1 npm); those that run a string as a command line (eval "npm ...", sh -c,
@@ -227,16 +231,82 @@ function arrayCommand(program, args) {
   return unreadable(program, "its-arguments-not-written-out");
 }
 
+// Only named function declarations with plain parameters. Nothing about
+// the name of a function tells us whether a call to it runs a program.
+function plainParameters(list, start, found) {
+  if (!isId(list[start + 1]) || !isP(list[start + 2], "(")) return;
+  let end = start + 3;
+  while (isId(list[end])) {
+    end++;
+    if (!isP(list[end], ",")) break;
+    end++;
+  }
+  if (!isP(list[end], ")") || !isP(list[end + 1], "{")) return;
+  for (let i = start + 3; i < end; i += 2) if (isId(list[i], "npm") || isId(list[i], "npx")) found.add(list[i].at);
+}
+
+const matching = new Map([[")", "("], ["]", "["], ["}", "{"]]);
+const startsDeclaration = (list, i) => isId(list[i], "function")
+  && (!i || isP(list[i - 1], ";") || isP(list[i - 1], "}"));
+
+// Only at statement boundaries at file scope. Incomplete input keeps the text scan.
+function declarations(list) {
+  const stack = [], found = new Set();
+  if (list.lost) return found;
+  for (const [i, t] of list.entries()) {
+    if (t.t === "jsx" || isP(t, "/")) return new Set();
+    if (isP(t, "(") || isP(t, "[") || isP(t, "{")) stack.push(t.v);
+    else if (t.t === "punct" && matching.has(t.v)) {
+      if (stack.pop() !== matching.get(t.v)) return new Set();
+    } else if (!stack.length && startsDeclaration(list, i)) {
+      plainParameters(list, i, found);
+    }
+  }
+  return stack.length ? new Set() : found;
+}
+
+// Require both readings of a slash to agree. Keep the full scan for JSX,
+// division, HTML comment markers or line comments ending before the next LF.
+function parameters(text) {
+  if (text.length > LARGEST.javascript || !text.includes("function") || /\r(?!\n)|[\u2028\u2029]|<!--|--!?>/u.test(text)) return new Set();
+  const found = declarations(tokens(text, true));
+  if (!found.size) return found;
+  const other = declarations(tokens(text, true, { division: true }));
+  for (const at of found) if (!other.has(at)) found.delete(at);
+  return found;
+}
+
+// In a standalone script codeOf drops whole comment lines and normalises
+// CRLF. A retained character keeps its line and column.
+function parameterOffsets(source, text) {
+  const names = parameters(source);
+  if (!names.size || source === text) return names;
+  const kept = text.split("\n"), raw = source.split("\n"), found = new Set();
+  if (raw.length !== kept.length) return found;
+  let from = 0, to = 0;
+  for (const [i, line] of kept.entries()) {
+    if (line && raw[i] !== line && raw[i] !== line + "\r") return new Set();
+    for (const { index } of line.matchAll(/np[mx]/gu)) if (names.has(from + index)) found.add(to + index);
+    from += raw[i].length + 1;
+    to += line.length + 1;
+  }
+  return found;
+}
+
 /**
  * The command lines in a text: each npx or npm and what follows it on its line, and each written as an array. A line
  * continued on the next (a shell's "\\" at its end, or a YAML folded block, "key: >") is read as one.
  */
-export function commands(text, code = false, literal = false) {
+export function commands(text, code = false, literal = false, { source = null } = {}) {
   const out = [];
   const joined = folded(text.replace(/\\\r?\n/gu, " "));
+  // A page joins separate fragments. Only a standalone script can establish a declaration.
+  const original = typeof source === "string" && code && !literal && joined === text;
+  let names;
   // Each npx or npm, nested ones too, as in npx -c 'npm install ...', starts a line of its own.
   for (const m of joined.matchAll(/\b(?=(npx|npm)(\.cmd)?\b(?!['"`]\s*,))/giu)) {
     if (!code && presenceCheck(joined, m.index)) continue;
+    if (original && (names ??= parameterOffsets(source, text)).has(m.index)) continue;
     out.push(commandAt(joined, m, literal));
   }
   // In code, a string naming the program alone may store it for later use. In a workflow or config,
