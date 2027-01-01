@@ -248,11 +248,13 @@ export function missing(body, parts = PARTS) {
   return parts.filter(part => !headings.some(h => isPart(h, part)));
 }
 
-// The warning for the items, of those the run read, that none of its checks could read (as on a private repository every
+// The warning for items the run read only in part or could not read at all (as on a private repository every
 // issue, since the core's job asks `contents: read` alone, which an older caller grants: #2289), never passed in silence
 // (#2275); null where it read each one, or none. `seen` maps each item to what it read, null where it could not.
 export function unreadWarning(seen) {
   const unread = [...seen].filter(([, got]) => got === null).map(([item]) => item);
+  const partial = [...seen].filter(([, got]) => got?.body === null || got?.labelsIncomplete).map(([item]) => item);
+  if (partial.length) return `${opener("warning")}${logged(ownMend`The description check could not read these items in full: ${[...unread, ...partial].join(", ")}. Only verified fields were checked. Mend: the reviewer checks each item's labels and current text against the description`)}`;
   return unread.length ? `${opener("warning")}${logged(ownMend`The description check could not read these items the description names, so it asked nothing of them: ${unread.join(", ")}. On a private repository its token, which reads contents alone, is shown no issue, and an issue that is not there reads the same. Mend: none in a session; the pull request's reviewer reads each of them against the description`)}` : null;
 }
 

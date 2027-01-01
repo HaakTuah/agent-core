@@ -8,6 +8,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { closes, currentText, CURRENT, doneMends, entryFaults, entryOf, isFeature, joined, MOST, ownerAt, PAGES, progressOf, provedFaults, queueAt, readItem, section, takesIt } from "../scripts/done-when.mjs";
 import { OWNER } from "../scripts/core-address.mjs";
+import { gathered, readGathered } from "../scripts/current-text.mjs";
+import { bugsOf } from "../scripts/bug-fails-first.mjs";
+import { bugMends } from "../scripts/pr-bugs.mjs";
+import { milestoneMends } from "../scripts/milestones.mjs";
+import { outlineMends, PARTS } from "../scripts/outline.mjs";
+import { joinFault } from "../scripts/queue-only.mjs";
 import { mended } from "../scripts/mend.mjs";
 import { removeScratch, scratchDir } from "../scripts/scratch-core.mjs";
 
@@ -52,6 +58,19 @@ ok(currentText("old", [{ author: "O", body: `${CURRENT}\nnew` }, { author: "x", 
   "the current text is the owner's account's newest note that says so, its login in any case, else the description");
 ok(ownerAt("| *owner's account* | `Ann-1` |\n", "core/", "x/r") === "Ann-1" && ownerAt("", "core/", "x/r") === "x" && ownerAt("anything", "", "x/r") === OWNER,
   "the owner's account is the manifest's row, else the repository's account; in the core, the core's own");
+const row = "| *owner's account* | `Ann-1` |\n";
+ok(ownerAt(row + row, "core/", "x/r") === null && ownerAt("| *owner's account* | Ann |", "core/", "x/r") === null,
+  "the repository account cannot replace an ambiguous or malformed owner row");
+{
+  const note = (login, body) => ({ user: { login }, body }), live = `${CURRENT}\nNow.`;
+  const rows = [note("O", live), note("o", `An update.\n${CURRENT}`), note("x", CURRENT)];
+  ok(gathered(rows, "o") === live && gathered([...rows, note("o", null)], "o") === null,
+    "the newest declaration survives follow-ups but an unread newer owner note leaves it unknown");
+  const calls = [], page = Array(100).fill(note("o", "Later."));
+  const result = readGathered(400, "o", path => { calls.push(path); return page; });
+  ok(result === null && calls.join() === [4, 3, 2].map(n => `comments?per_page=100&page=${n}`).join()
+    && readGathered(300, "o", () => page) === undefined, "only a complete search can establish the absence of a declaration");
+}
 ok(takesIt("Floor: whole. Modules: all.\n", "core/") && takesIt("Floor: whole. Modules: `a.md`.\nNot taken: `done-when.md` (x).\n", "") && !takesIt("Floor: whole. Modules: `a.md`.\nNot taken: `done-when.md` (no feature).\n", "core/"),
   "a project whose manifest leaves the module out is asked nothing; the core always takes it");
 ok(joined("| #1 | a | |\n| #2 | b | #1 |\n", "| #1 | a | |\n| #3 | b | #2 |\n| #2 | b | #1 |\n1. `inbox/x.md`, builder\n").join() === "#3,inbox/x.md", "the items that join: each line's first, named nowhere in the base's file");
@@ -155,7 +174,7 @@ try {
   const stale = `${CURRENT}\n## Done when\n- None: old wording.`;
   pages[5] = [note("O", `From a builder session, on #7:\nOld wording:\n> ${stale}`)];
   pages[4][0] = note("x", stale);
-  const routes = (comments, body = "the description", number = 7) => fs.writeFileSync(path.join(dir, "routes.json"), JSON.stringify({ "repos/o/r/issues/7": { number, user: { login: "o" }, labels: [{ name: "feature" }], body, comments },
+  const routes = (comments, body = "the description", number = 7, extra = {}) => fs.writeFileSync(path.join(dir, "routes.json"), JSON.stringify({ "repos/o/r/issues/7": { number, user: { login: "o" }, labels: [{ name: "feature" }], body, comments, ...extra },
     ...Object.fromEntries(Object.entries(pages).map(([p, v]) => [`repos/o/r/issues/7/comments?per_page=100&page=${p}`, v])) }));
   routes(401);
   fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\necho "$2" >> "${log}"\nexec node -e 'const r=require(process.argv[1])[process.argv[2]]; if (r === undefined) process.exit(1); console.log(JSON.stringify(r))' "${path.join(dir, "routes.json")}" "$2"\n`, { mode: 0o755 });
@@ -174,16 +193,48 @@ try {
       pages[4][1] = pages[3][0] = note("o", "Follow-up.");
       routes(401, stale);
       const unknown = prove();
-      ok(unknown.notes.length === 1 && /could not be read/u.test(unknown.notes[0]),
+      ok(unknown.notes.length === 1 && /could not be read/u.test(unknown.notes[0]) && !unknown.mends.length,
         "a bounded search without a declaration cannot prove the description is current", unknown);
+      routes(401, stale, 7, { state: "open", labels: [{ name: "bug" }, { name: "queued" }, "speed"] });
+      const item = readItem("o/r", "#7"), args = { body: "Fixes #7", read: () => item };
+      ok(item?.body === null && item.labels.join() === "bug,queued,speed" && item.author === "o" && item.pull === false
+        && item.state === "open" && joinFault(item, "o") === "could not be read", "metadata survives but cannot prove queue-only eligibility", item);
+      const bug = bugMends({ ...args, tested: [] });
+      ok(bugsOf(args).bugs.join() === "#7" && bug.bugs.join() === "#7" && bug.mends.some(m => m.includes("changes no test")),
+        "the first-failure and bug description checks still ask about the labelled bug", bug);
+      const feature = bugsOf({ body: "Fixes #7\n" + good, read: () => ({ labels: ["feature"], body: null }) });
+      ok(!feature.features.length && feature.notes.length === 1, "a feature's unread text cannot justify using the description's proof", feature);
+      const labelled = { labels: ["feature"], labelsIncomplete: true, body: good };
+      ok(bugsOf({ body: "Fixes #7", read: () => labelled }).features.join() === "#7",
+        "verified feature and proof still count when another label could not be read");
+      const milestone = milestoneMends({ ...args, body: "", queue: { before: "### Milestone #7: first pass\n1. #8\n", after: "" } });
+      ok(milestone.mends.some(m => m.includes("stays open")), "a removed milestone still needs its open issue closed", milestone);
+      const page = PARTS.map(h => `## ${h}\n${h === "Milestones" ? "1. #10: first pass." : "Fixture."}`).join("\n");
+      const outline = outlineMends({ page, queue: "### Milestone #10: first pass\n1. #7\n", read: args.read });
+      ok(!outline.mends.length && outline.notes.some(n => n.includes("could not be read")), "a missing task text is not evidence of a missing heading", outline);
+      routes(0, null);
+      ok(readItem("o/r", "#7")?.body === "", "an explicit null description means an issue with no description");
+      routes(0, good, 7, { body: undefined });
+      const absent = readItem("o/r", "#7");
+      ok(absent?.body === null && absent.labels.join() === "feature" && !prove().mends.length, "an absent body leaves proof unknown without losing the label");
+      for (const labels of [undefined, null, [], [{ name: ["bug"] }, { name: "queued" }]]) {
+        routes(0, good, 7, { labels });
+        const got = readItem("o/r", "#7");
+        ok(got?.body === good && Boolean(got.labelsIncomplete) === (labels?.length !== 0) && got.labels.join() === (labels?.length ? "queued" : ""),
+          `preserve verified labels and distinguish an empty list from an incomplete one (${JSON.stringify(labels)})`, got);
+      }
       routes(0, good);
       ok(/for 1 of the 2 lines/u.test(prove().mends[0]), "an issue with no comments keeps its description despite any stale page");
       routes(0, good, 8);
       ok(readItem("o/r", "#7") === null, "another issue's answer cannot settle this issue");
       routes(402);
-      ok(readItem("o/r", "#7") === null, "a short last page leaves current text unknown");
+      const unsettled = () => {
+        const got = readItem("o/r", "#7");
+        return got?.body === null && got.labels.join() === "feature" && joinFault(got, "o") === "could not be read";
+      };
+      ok(unsettled(), "a short last page leaves current text unknown");
       routes(undefined);
-      ok(readItem("o/r", "#7") === null, "a full first page alone cannot settle a missing count");
+      ok(unsettled(), "a full first page alone cannot settle a missing count");
       fs.writeFileSync(path.join(bin, "gh"), "#!/bin/sh\necho 'gh: API rate limit exceeded for installation.' >&2\nexit 1\n", { mode: 0o755 });
       ok(readItem("o/r", "#7")?.limited === true, "a read GitHub's rate limit refused is told from one that cannot be read");
     } finally { process.env.PATH = path0; }

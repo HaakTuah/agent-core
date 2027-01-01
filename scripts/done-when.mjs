@@ -142,8 +142,19 @@ export function joined(before, after) {
 // The issues a description closes ("Fixes #12", "Closes #12", "Resolves #12"), as GitHub reads them.
 export const closes = body => [...new Set([...String(body ?? "").matchAll(/\b(?:fix|fixe[sd]|close[sd]?|resolve[sd]?):?[ \t]*#(\d{1,9})(?!\d)/giu)].map(m => `#${m[1]}`))];
 
+// Without current wording we cannot conclude that a heading is missing or use the
+// description in its place. A known feature still counts if other labels are unread.
+function completionItem(item, got, notes, fail, at) {
+  if (got?.limited) fail(null, ownMend`${item} could not be read: GitHub's rate limit for this repository's token was reached. Mend: run the check again once the hour turns (re-run its job), or later (${at}tasks/done-when.md)`);
+  else if (!got) notes.push(`${item} could not be read, so nothing is asked of it`);
+  else if (got.body === null) notes.push(`${item}'s current text could not be read, so its entry was not checked`);
+  else if (got.labelsIncomplete && !isFeature(got)) notes.push(`${item}'s labels could not be read in full, so its feature status is unknown`);
+  else return got;
+  return null;
+}
+
 // Every failure for a pull request: `body` its description, `queue` { before, after } the progress file's text,
-// `read(item)` an item ("#12" or an inbox file) as { labels, body } with its current text, or null where it cannot be
+// `read(item)` an item ("#12" or an inbox file) as readItem gives it, or null where it cannot be
 // read. Only a feature's issue is asked, so that an idea's template, which holds the heading, asks nothing of another.
 // Returns { mends, keys, notes }: the failures, each with its mend, and what was not asked and why.
 export function doneMends({ body, queue, read, at = "" }) {
@@ -160,10 +171,7 @@ export function doneMends({ body, queue, read, at = "" }) {
   const seen = new Map();
   const get = item => {
     if (seen.has(item)) return seen.get(item);
-    const got = read(item);
-    if (got?.limited) fail(null, ownMend`${item} could not be read: GitHub's rate limit for this repository's token was reached. Mend: run the check again once the hour turns (re-run its job), or later (${at}tasks/done-when.md)`);
-    else if (!got) notes.push(`${item} could not be read, so nothing is asked of it`);
-    seen.set(item, got?.limited ? null : got);
+    seen.set(item, completionItem(item, read(item), notes, fail, at));
     return seen.get(item);
   };
   fail(ENTRY, ...joinedMends(joined(queue?.before, queue?.after), get, at));
@@ -205,14 +213,20 @@ export function queueAt(dir, prefix) {
   return { before: git("show", `HEAD^1:${file}`) ?? "", after: git("show", `HEAD:${file}`) ?? "", manifest, file };
 }
 
-// Who writes an issue's current text, as the base's manifest names the *owner's account* (the core's own, in the
-// core), else the repository's account; and whether the project takes this module, as its manifest's lines say.
-export const ownerAt = (manifest, prefix, repo) => (prefix ? ownerOf(String(manifest ?? "")) : OWNER) ?? String(repo).split("/")[0];
+// Only the existing checks supply a repository fallback. ownerOf calls its host
+// argument only for an absent slot. The selector has no host proof of a personal account.
+export function ownerAt(manifest, prefix, repo) {
+  if (!prefix) return OWNER;
+  let absent = false;
+  const owner = ownerOf(manifest, () => { absent = true; return null; });
+  return absent && repo ? repo.split("/")[0] : owner;
+}
 export const takesIt = (manifest, prefix, name = "done-when.md") => !prefix || !leftOut(manifest).has(name);
 
 const LIMITED = Symbol("rate limit");
 
-// An item as { labels, body, state, author, pull }, its body the current text, its state GitHub's ("open" or "closed"),
+// An item as { labels, body, state, author, pull }. A null body means the current text is unknown,
+// labelsIncomplete means only the verified names are available. Its state is GitHub's ("open" or "closed"),
 // and, of an issue, the login that opened it and whether it is a pull request: an issue
 // by gh from `repo`, an inbox file, "open" while it stands, as the head's commit holds it in the checkout at `dir` (from
 // git, so that a link is read as its own text and never followed out of the checkout); { limited: true } where
@@ -225,20 +239,25 @@ export function readItem(repo, item, dir = ".", owner = String(repo).split("/")[
   return readIssue(repo, item.slice(1), dir, owner);
 }
 
-// Only a reply for this issue can supply labels or a comment count.
-function issueLabels(got, n) {
-  if (!got || typeof got !== "object" || Array.isArray(got) || (got.number !== undefined && got.number !== Number(n))) return null;
-  return (got.labels ?? []).map(l => String(l?.name ?? ""));
+// Keep real names (as in labels.mjs), never coerce a malformed one into a kind.
+function issueLabels(list) {
+  if (!Array.isArray(list)) return { labels: [], labelsIncomplete: true };
+  const labels = list.map(l => typeof l === "string" ? l : l?.name).filter(n => typeof n === "string" && n.trim());
+  return labels.length === list.length ? { labels } : { labels, labelsIncomplete: true };
 }
 
-// The selector keeps labels even when it cannot plan from the text. For completion,
-// distinguish a known empty description from an incomplete search.
-function issueResult(got, labels, latest, partial) {
-  const body = latest === undefined ? got.body ?? null : latest;
-  if (latest === null || (body !== null && !issueText(body))) return null;
-  return { labels, body: partial ? body : body ?? "", state: got.state,
-    author: String(got.user?.login ?? ""), pull: got.pull_request !== undefined };
+// Only an explicit REST null on a settled issue means an empty description for
+// completion. The selector still warns for it. No failed search erases metadata.
+function issueResult(got, latest, partial) {
+  const text = latest === undefined ? got.body : latest;
+  const empty = latest === undefined && got.body === null && !partial;
+  const body = issueText(text) ? text : empty ? "" : null;
+  return { ...issueLabels(got.labels), body, state: got.state,
+    author: typeof got.user?.login === "string" ? got.user.login : "", pull: got.pull_request !== undefined };
 }
+
+const matchesIssue = (got, n) => got && typeof got === "object" && !Array.isArray(got)
+  && (got.number === undefined || got.number === Number(n));
 
 // Fetch the issue and stop as soon as the newest declaration is known.
 export function readIssue(repo, n, dir, owner, { partial = false } = {}) {
@@ -246,8 +265,7 @@ export function readIssue(repo, n, dir, owner, { partial = false } = {}) {
   const route = `repos/${repo}/issues/${n}`;
   // (GitHub's answer, or null where gh is not there or ends saying it cannot give it; an answer that did not finish is
   // thrown past the catch below, with its mend: whole(), reading.mjs)
-  let unfinished = null, labels;
-  const unread = () => partial && labels ? { labels, body: null } : null;
+  let unfinished = null, got;
   const gh = route => {
     const r = spawnSync("gh", ["api", route], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 });
     if (r.error?.code === "ENOENT") return null;
@@ -257,14 +275,13 @@ export function readIssue(repo, n, dir, owner, { partial = false } = {}) {
     return out === null ? null : parseBounded(out);
   };
   try {
-    const got = gh(route);
-    labels = issueLabels(got, n);
-    if (!labels) return null;
+    got = gh(route);
+    if (!matchesIssue(got, n)) return null;
     const latest = readGathered(got.comments, owner, page => gh(`${route}/${page}`));
-    return issueResult(got, labels, latest, partial) ?? unread();
+    return issueResult(got, latest, partial);
   } catch (e) {
-    if (partial) return unread();
-    if (unfinished) throw unfinished;
-    return e === LIMITED ? { limited: true } : null;
+    if (!partial && unfinished) throw unfinished;
+    if (!partial && e === LIMITED) return { limited: true };
+    return got ? issueResult(got, null, partial) : null;
   }
 }

@@ -134,11 +134,13 @@ export function typed(body) {
   return !UNSURE.test(text) && !byAgent(lines.join("\n")) && !text.includes(LIST.headings.found) && !lines.some((l) => opens(l));
 }
 
+const unread = issue => !issue || issue.limited || issue.body === null || issue.labelsIncomplete;
+
 // why an issue a line adds cannot join without a review, or null where it can
 export function joinFault(issue, owner) {
-  if (issue === null || issue === undefined || issue.limited) return "could not be read";
+  if (unread(issue)) return "could not be read";
   if (issue.state !== "open" || issue.pull) return "is not an open issue";
-  if (!same(issue.author, owner)) return "was not opened by the owner's account";
+  if (!owner || !same(issue.author, owner)) return "was not opened by the owner's account";
   const labels = new Set(issue.labels);
   if (!labels.has("queued")) return "is not labelled queued";
   const barred = BARRED.find((label) => labels.has(label));
@@ -168,7 +170,7 @@ function itemFault(adds, removes, read, owner) {
   }
   for (const item of new Set(removes.filter((item) => !adds.includes(item)))) {
     const issue = read(item);
-    if (!issue || issue.limited || issue.state !== "closed" || issue.pull) return `${item}, whose line it removes, is not a closed issue`;
+    if (unread(issue) || issue.state !== "closed" || issue.pull) return `${item}, whose line it removes, is not a closed issue`;
   }
   return null;
 }

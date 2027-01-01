@@ -129,7 +129,7 @@ export function outlineMends({ page, file = PAGE, queue, read, at = "", most = R
   for (const item of reads) {
     const got = read(item);
     if (got?.limited) { fail(null, own`${item} could not be read: GitHub's rate limit was reached. Mend: run this again once the hour turns ${where}`); continue; }
-    if (!got) { notes.push(`${item} could not be read, so nothing is asked of it`); continue; }
+    if (!got || got.body === null) { notes.push(`${item} could not be read, so nothing is asked of it`); continue; }
     const e = entryOf(got.body);
     if (!e) fail(OUTLINE_RULE, own`${item}, a task of the first milestone, has no "Done when" in its current text. Mend: add the heading "Done when" with its lines, as ${at}tasks/done-when.md asks ${where}`);
     else fail(OUTLINE_RULE, ...entryFaults(e, item, at));

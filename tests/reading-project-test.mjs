@@ -328,6 +328,13 @@ for (const body of [null, ""]) {
   ok(oneLine(result) && eq(listed(result.stdout), ["core/tasks/bugs.md"]) && (body === null ? warnedTask(result) : !result.stderr),
     `labels still select guides with an ${body === null ? "unavailable" : "empty"} issue body`, result.stdout + result.stderr);
 }
+for (const labels of [undefined, null, [], [{ name: ["bug"] }, "test"]]) {
+  const issue = { number: 7, labels, body: "## What to read\n`core/tasks/helpers.md`", comments: 0 };
+  const result = withFault({ issue }, "builder", "--line", "--issue", "7");
+  const want = ["core/tasks/helpers.md", ...(labels?.length ? ["core/tasks/tests.md"] : [])];
+  ok(eq(listed(result.stdout)?.sort(), want) && (labels?.length === 0 ? !result.stderr : warnedTask(result)),
+    `only complete labels settle a plan, verified text and names still select guides (${JSON.stringify(labels)})`, result);
+}
 // The installed selector uses the project's owner and the newest declaration, keeping the issue's labels.
 {
   const file = path.join(project, "core-manifest.md"), original = fs.readFileSync(file, "utf8");
@@ -346,6 +353,13 @@ for (const body of [null, ""]) {
   const live = run();
   ok(oneLine(live) && !live.stderr && eq(listed(live.stdout)?.sort(), ["core/tasks/bugs.md", "core/tasks/helpers.md"]),
     "a gathered note on the previous page supersedes the description even with a later quote and another author");
+  pages[4] = [note("sample", stale)];
+  for (const owner of ["", "| *owner's account* | sample |\n", "| *owner's account* | `writer` |\n| *owner's account* | `second` |\n"]) {
+    fs.writeFileSync(file, original + owner);
+    const uncertain = run();
+    ok(warnedTask(uncertain) && eq(listed(uncertain.stdout), ["core/tasks/bugs.md"]),
+      "a repository name alone cannot settle whose note controls an installed plan", uncertain);
+  }
   fs.writeFileSync(file, original);
 }
 // A missing value can conceal setup work. Keep both tools' host guidance until the request is clear.

@@ -35,6 +35,7 @@ export function bugMends({ body, read, tested, at = "", reportTests = false }) {
     if (got?.limited) fail(null, own`${shown(item)} could not be read: GitHub's rate limit for this repository's token was reached. Mend: run the check again once the hour turns (re-run its job), or later (${at}tasks/bugs.md)`);
     else if (!got) notes.push(`${shown(item)} could not be read, so whether it is a bug is not asked`);
     else if ((got.labels ?? []).includes(KIND)) bugs.push(item);
+    else if (got.labelsIncomplete) notes.push(`${shown(item)}'s labels could not be read in full, so whether it is a bug is unknown`);
   }
   if (!bugs.length) return { mends, keys, notes, bugs };
   const of = `it closes ${bugs.join(", ")}, labelled \`${KIND}\` (${at}tasks/bugs.md)`;

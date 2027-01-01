@@ -80,6 +80,13 @@ const BUGS = /^#\d{1,9}(?: #\d{1,9})*$/u;
 // first and seen to fail, which a run on the base shows.
 export const testFirst = e => Boolean(e?.lines?.some(l => /^a test\b/iu.test(l.proof ?? "")));
 
+// An unread entry is not a missing entry. Only the latter permits a fallback.
+function featureTest(item, got, mine) {
+  if (got.body === null || !isFeature(got)) return false;
+  const e = entryOf(got.body);
+  return testFirst(e && !entryFaults(e, item).length ? e : mine);
+}
+
 // { bugs, features, notes, mends } of a description `body`, `read(item)` giving an issue as done-when.mjs's readItem
 // does ({ labels, body }, { limited }, or null): `bugs` the issues it closes labelled `bug` (where `asks.bugs`), and
 // `features` the feature's issues it closes whose "Done when" names a test as a proof (where `asks.features`), the
@@ -92,9 +99,9 @@ export function bugsOf({ body, read, asks = { bugs: true, features: true } }) {
     if (got?.limited) mends.push(own`${shown(item)} could not be read: GitHub's rate limit for this repository's token was reached. Mend: run the check again once the hour turns (re-run its job), or later (tasks/bugs.md)`);
     else if (!got) notes.push(`${shown(item)} could not be read, so whether it is a bug, or a feature whose proof is a test written first, is not asked`);
     else if ((got.labels ?? []).includes(KIND)) { if (asks.bugs) bugs.push(item); }
-    else if (asks.features && isFeature(got)) {
-      const e = entryOf(got.body);
-      if (testFirst(e && !entryFaults(e, item).length ? e : mine)) features.push(item);
+    else {
+      if (got.body === null || got.labelsIncomplete) notes.push(`${shown(item)} could not be read in full, so a bug label or a feature's test proof may be missing`);
+      if (asks.features && featureTest(item, got, mine)) features.push(item);
     }
   }
   return { bugs, features, notes, mends };
