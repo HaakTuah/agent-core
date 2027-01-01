@@ -22,22 +22,23 @@ Read before starting helpers, writing a brief or repeating mechanical work: the 
   execute checks. Held by nothing yet.
 - **Fresh eyes:** a review or an escalation step.
 
-**A brief is written as a rule is**. Tailor every assignment to stand alone, kit templates too:
+**A brief is written as a rule is**. Make every assignment stand alone, kit templates too:
 - Role by action ("review this independently").
 - Objective, inputs, known findings and irregularities, limits and editable files.
 - Observable completion criteria, checks, output, format and stopping point.
 - Reason. No title ("an expert"), invented stakes or state report targets (`tasks/cleaning.md`).
-- For builders include "One plain command per Git or host change".
+- Builders get "One plain command per Git or host change".
 
-Where startup omits them, give usable paths or text for "The work never waits",
+If absent at start, give usable paths or text for "The work never waits",
 "Run independent work concurrently", "Read little, print little" and "Principles over rules"
 in `roles/shared/how-to-work.md` and this rule in `tasks/helpers.md` for onward assignments.
-Give changes and precise references. Supply safe context if lookup fails or costs more.
-Keep the owner's requirements, authority and open questions. Quote exactly as wording or proof
-requires. Relay any adviser's host-stamped session id from your brief, never a title (`roles/adviser.md`).
+Give changes and exact sources. Add safe context if reads fail or cost more.
+Have recipients check needed expiring inputs now and flag gaps to you safely.
+Keep owner requirements, authority and open questions. Quote exactly for wording or proof.
+Relay your brief's host-stamped adviser session id, never a title (`roles/adviser.md`).
 
-Verify results before use. Before attributing gaps check evidence on the brief, context, tools, interruptions
-and reasoning. Correct the brief and continue where economical. Escalate when justified.
+Verify results before use. Before attributing gaps check evidence on the brief,
+context, tools, interruptions and reasoning. Fix briefs and resume if economical. Escalate if justified.
 Follow "Don't loop". Never demote or exclude a model on one uncontrolled comparison.
-Nothing changes it. Reason: omissions cost retries and priming failed.
-Held in part by template and reading checks and written brief reviews. Live briefs rely on writers.
+Nothing changes it. Reason: omissions cost retries. Priming failed.
+Held in part by template/reading checks and written brief reviews. Live briefs rely on you.
