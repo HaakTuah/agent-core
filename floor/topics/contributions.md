@@ -19,13 +19,22 @@ or an assignment. Keep stronger limits and the same safeguards on repeat offers.
   terms, the installed rules, local adoption and effective protections for the step.
   Require the reviewed general release containing this policy. A draft, copy or pin alone
   enables nothing.
-  - Earlier delivery counts only within the exact limit in core #2697 comment 8247065705.
-    Check that decision at source. It names no submission. Before each step verify
-    locally against the core owner's original instruction that this exact repository and
-    submission match the single designation made on 31 December 2026. The authority
-    changes timing alone and expires at disposition. No transfer, renewal or local override.
-    On doubt or a stop, hold the affected step.
-    Require a separately reviewed, complete update to the exact verified revision
+  - Earlier delivery changes timing alone. Before each step check the decisions in
+    core #2697 at source. They name no submission. Verify the match locally against
+    the core owner's original instruction of 31 December 2026. No transfer, renewal
+    or local override. On doubt or a stop, hold the affected step.
+    - Comment 8247065705 covers only the exact repository and submission in the
+      single designation. That grant expires at disposition.
+    - Separately, comment 8248973228 covers only subsequent ordinary contributions
+      to that repository. Before submission the designated project must have expressly
+      offered that work as a project task to the contributor of the designated submission.
+      Never infer an assignment or accept a retrospective one.
+      Independently verify the assignment, contributor, rights, scope,
+      exact revisions and every safeguard for each submission. Each grant ends at
+      that submission's disposition. This later permission ends for all such submissions
+      as soon as the project adopts the released policy or the core owner revokes it.
+
+    In either case require a separately reviewed, complete update to the exact verified revision
     of the core's green `main` under rule 12 and the project's update rules. Keep
     every safeguard and both independent judgments even for a pure sync.
     Before any step can invoke the update, have independent readers verify the full
