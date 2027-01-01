@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { scratch } from "../scripts/scratch-core.mjs";
-import { CASES, MONTHS, TOOL, TOOLS, brief, caseOf, dueIssue, due, fingerprints, forRelease, gate, latest, lost, toolNamed, tools, toolsSaid, unplaced, wayNames, wellFormed } from "../scripts/staged.mjs";
+import { CASES, MONTHS, RECORD, TOOL, TOOLS, atRelease, brief, caseOf, dueIssue, due, fingerprints, forRelease, gate, latest, lost, toolNamed, tools, toolsSaid, unplaced, wayNames, wellFormed } from "../scripts/staged.mjs";
 import { BUG, LIMITS, OWNER, PROGRAM, REPO, Unreadable, branchesOf, put, originGit as readOrigin, changed, folderFit, inCommits, memoOf, testPasses, touched } from "../scripts/staged/scratch.mjs";
 
 // ---- what the reviews of #340 found, each held ----
@@ -219,23 +219,54 @@ ok(latest(sameDay).stop.verdict === "fail", "of two verdicts on one day, the one
 
 // #3502: all four accepted widths describe the same clock.
 {
-  const at = "2026-11-14";
-  const timed = (time, verdict = "pass") => ({ at, tool: TOOL, cases: { finish: { verdict, recorded: `${at}T${time}Z` } } });
+  const at = "2026-11-14", commit = "a".repeat(40);
+  const timed = (time, verdict = "pass", why = "ok") => ({ at, commit, tool: TOOL, cases: { finish: { verdict, why, recorded: `${at}T${time}Z` } } });
   const newest = (...runs) => latest({ runs }).finish;
   for (const [early, late] of [[".1", ".125"], [".100", ".125"], [".12", ".121"], ["", ".001"]]) {
     const a = timed("12:00:00" + early), b = timed("12:00:00" + late);
+    const expected = b.cases.finish.recorded, original = JSON.stringify([a, b]);
     for (const runs of [[a, b], [b, a]]) {
       const got = newest(...runs).recorded;
-      ok(got === b.cases.finish.recorded, `00${late}Z follows 00${early}Z in either order`, got);
+      ok(got === expected && JSON.stringify([a, b]) === original, `00${late}Z follows 00${early}Z in either order`, got);
+      ok(lost(null, { runs }).length === 0, "distinct milliseconds keep both runs");
     }
   }
-  const short = timed("12:00:00.1"), long = timed("12:00:00.100"), failed = timed("12:00:00.100", "fail");
-  ok(newest(short, long).recorded === long.cases.finish.recorded && newest(long, short).recorded === short.cases.finish.recorded,
+  const short = timed("12:00:00.1", "pass", "short"), long = timed("12:00:00.100", "pass", "long"), failed = timed("12:00:00.100", "fail");
+  const original = JSON.stringify([short, long]), shortTime = short.cases.finish.recorded, longTime = long.cases.finish.recorded;
+  const forward = newest(short, long), reverse = newest(long, short);
+  ok(forward.why === "long" && forward.recorded === longTime && reverse.why === "short" && reverse.recorded === shortTime
+    && JSON.stringify([short, long]) === original,
     "equal passes keep the last entry with its original spelling");
   ok(newest(short, failed).verdict === "fail" && newest(failed, short).verdict === "fail",
     "a failure wins a tie even when the times differ by trailing zeros");
   ok(newest(timed("00:00:00"), timed("12:00:00.1234", "fail"), { at, tool: TOOL, cases: { finish: { verdict: "fail" } } }).verdict === "pass",
     "midnight outranks a missing time and a fraction beyond milliseconds on its day");
+
+  // Two in-memory snapshots of the same history, with no prior release.
+  const combined = (first, second) => atRelease(commit, null, ([command, , ref]) => {
+    if (command === "ls-tree") return `100644 blob ${"b".repeat(40)}\t${RECORD}\0`;
+    if (command === "cat-file") return JSON.stringify({ runs: [ref === `${commit}:${RECORD}` ? first : second] });
+    if (command === "merge-base") return "";
+    throw new Error(command);
+  }, "c".repeat(40));
+  for (const [left, right] of [["", ".000"], [".1", ".100"], [".12", ".120"]]) {
+    const a = timed("12:00:00" + left), b = timed("12:00:00" + right);
+    for (const [first, second] of [[a, b], [b, a]]) {
+      ok(lost(null, { runs: [first, second] }).join() === `finish (${at}, recorded twice)`, "equal instants count as duplicates in either order");
+      ok(lost({ runs: [first] }, { runs: [second] }).join() === `finish (${at})`, "retaining an entry requires the original spelling");
+      ok(/recorded twice/.test(combined(first, second).held), "combined history counts equal instants with different spellings twice");
+    }
+  }
+  const rerun = timed("12:00:00.101");
+  ok(combined(short, rerun).held === null && combined(rerun, short).held === null, "combined history keeps reruns a millisecond apart");
+  ok(combined(short, short).held === null, "the unchanged entry in both snapshots is a single result");
+  const own = { ...short, commit: "side" };
+  const correction = recorded => ({ ...own, cases: { finish: { ...own.cases.finish, recorded, wrong: "misread" } } });
+  ok(/1 failing/.test(combined(own, correction(shortTime)).said) && /recorded twice/.test(combined(own, correction(longTime)).held),
+    "a correction of a retained result needs its exact spelling even when the original branch was squashed");
+  ok(!lost(null, { runs: [short, { ...long, tool: "Kiro" }] }).length, "a different tool can record the same instant");
+  ok(!lost(null, { runs: [timed("00:00:00"), timed("12:00:00.1234"), { at, commit, tool: TOOL, cases: { finish: { verdict: "pass" } } }] }).length,
+    "a shared fallback day does not turn missing or malformed times into recorded instants");
 }
 
 // ---- what is due, and when the cases hold a release ----
