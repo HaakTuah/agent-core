@@ -135,11 +135,13 @@ for (const [key, label, now, prior] of [["queued", queueTime, "8 h (of 2)", "4 h
       }
       return "[]";
     };
-    return reader.report({ repo, month, root, previous, gh, budget: { calls, ms: 60000 } }).join("\n");
+    // Keep the historical first reading without scanning the checkout for code growth.
+    return reader.report({ repo, month, manifest: "", root, previous, gh, budget: { calls, ms: 60000 } }).join("\n");
   };
   const full = timed(4), limited = timed(3, full), none = timed(2, full), unqueued = timed(4, full, true);
   const warning = " (queue events read for 1 of 2 issues)";
-  ok(limited.includes("the queue's times of 1 of 2 issues") && line(limited, queueTime).includes("11 h (of 1)" + warning)
+  ok(line(full, queueTime).includes("At the first reading: " + first.queued)
+    && limited.includes("the queue's times of 1 of 2 issues") && line(limited, queueTime).includes("11 h (of 1)" + warning)
     && !line(limited, queueTime).includes("At the") && line(limited, bugTime).includes("At the last report: 9 h (of 2)"),
     "a partial event budget qualifies only the queue median and leaves bug times comparable", line(limited, queueTime));
   ok(line(none, queueTime).includes("none (queue events read for 0 of 2 issues)") && !line(none, queueTime).includes("At the")
