@@ -42,6 +42,13 @@ for (const extra of [{ windowsStarter: starter }, { windowsStarter: [writer] }, 
   const { refused } = readMap(JSON.stringify({ ...sample, ...extra }));
   ok(refused && mended(`FAIL: ${refused}`), "the Windows split refuses a non-list, another part or a Linux-only file", key(extra));
 }
+// #3522: sync-own-files took 1,069 seconds before Windows converge timed out.
+const syncOwn = "tests/sync-own-files-test.mjs";
+const converge = [syncOwn, "tests/replay-setups-test.mjs", "tests/converge-test.mjs", "tests/copies-rust-test.mjs"];
+for (const extra of [{ windowsFaults: syncOwn }, { windowsFaults: [starter] }, { windowsFaults: [syncOwn], linux: [syncOwn] }]) {
+  const { refused } = readMap(JSON.stringify({ ...sample, parts: { ...sample.parts, [syncOwn]: "converge" }, ...extra }));
+  ok(refused && mended(`FAIL: ${refused}`), "the faults split refuses a non-list, a writes file or a Linux-only file", key(extra));
+}
 for (const node of [".node-version", ".node-least"]) {
   for (const platform of ["win32", "linux"]) {
     const windows = platform === "win32", system = windows ? "windows-latest" : "ubuntu-latest";
@@ -56,6 +63,25 @@ for (const node of [".node-version", ".node-least"]) {
     ok(same(planned(selected, ` ${starter} `), expected.filter(([f]) => f === starter))
       && same(planned(selected, ` ${writer} `), [[writer, "writes", "writes"]]) && !planned(selected, "none").length,
       `${platform} ${node} respects the selection of either slow fixture or neither`);
+
+    const routes = (rows, run = "all") => planned(rows, run, converge);
+    const moved = [syncOwn, "core faults", "faults"];
+    const want = converge.map(f => windows && f === syncOwn ? moved : [f, windows ? "converge" : "sync terms converge", "converge"]);
+    const narrow = pick(lists, windows ? "windows converge" : "linux converge").suites;
+    ok(!converge.some(f => own.has(f)) && same(routes(lists.suites), want)
+      && same(routes(hourly), windows ? want : []) && same(routes(push), windows ? [] : want)
+      && same(routes(pull), !windows && node === ".node-version" ? want : []),
+      `${platform} ${node} runs all four converge files once, moving only sync-own-files to faults on Windows`, key(routes(lists.suites)));
+    ok(same(routes(pick(lists, "converge").suites), want) && same(routes(narrow), want)
+      && narrow.every(x => x.os === system) && jobs(narrow).length === (windows ? 2 : 1)
+      && !routes(narrow, "none").length && want.every(row => same(routes(narrow, ` ${row[0]} `), [row])),
+      `${platform} ${node} keeps the full converge selection by hand and honours individual files and none`, key(routes(narrow)));
+    if (windows) {
+      const byName = part => pick(lists, `windows ${part}`).suites;
+      ok(same(byName("converge faults"), narrow) && same(routes(byName("faults")), [moved])
+        && same(routes(byName("core")), [moved]) && !routes(byName("places")).length,
+        `${node} runs sync-own-files in the faults half of core alone, once even for overlapping names`, key(byName("converge faults")));
+    }
 
     // #3428: third timed out at test-first after both Rust fixtures.
     const rust = new Map([

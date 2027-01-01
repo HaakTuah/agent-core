@@ -1,6 +1,7 @@
 {
   "default": "third",
   "windowsStarter": ["tests/kit-types-test.mjs"],
+  "windowsFaults": ["tests/sync-own-files-test.mjs"],
   "linux": [
     "tests/readers-test.mjs",
     "tests/checks-test.mjs",

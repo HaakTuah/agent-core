@@ -1,6 +1,6 @@
 // Run the requested parts of the core's tests (#1133). tests/parts.json assigns each tests/*-test.mjs
 // a part, or its default unless the workflow runs it directly. A mapped test keeps both runs.
-// "linux" files run on Linux alone, "windowsStarter" moves writes files to starter on Windows.
+// "linux" files run on Linux alone. Windows splits leave the Linux assignments intact.
 // Network tests need separate steps. tests-named.mjs also checks the map against the pull request jobs.
 // Count literal parts or the suites job's "$PARTS" passed to the step's first command.
 //
@@ -25,7 +25,7 @@ import { locatedCommands } from "./bash-commands.mjs";
 import { nodeEntry, uncommented } from "./step-commands.mjs";
 import { holds } from "./workflow-expressions.mjs";
 import { readOwn } from "./own-read.mjs";
-import { WINDOWS_SPLIT, WORKFLOW, pullLists } from "./tests-parts.mjs";
+import { WINDOWS_SPLITS, WORKFLOW, pullLists } from "./tests-parts.mjs";
 import { NOT_RUN } from "./not-run.mjs";
 import { guardProcess } from "./revision.mjs";
 import { own as ownMend } from "./own-mend.mjs";
@@ -194,24 +194,27 @@ export function partsCarried(text) {
   return new Set(carried.filter(part => runs.matrix || runs.parts?.has(part)));
 }
 
-// The map's text read: { default, linux, parts, windowsStarter }, or { refused } with what is wrong and its mend.
+// The map with its Windows lists as sets, or { refused } with what is wrong and its mend.
 export function readMap(text) {
   let map;
   try { map = parseBounded(text); } catch (e) { return { refused: ownMend`${MAP} is no JSON (${e.message}). Mend: write it as an object of "default", "linux" and "parts", as it stands on main` }; }
   const word = /^[a-z]+$/u;
-  if (!map || typeof map !== "object" || Array.isArray(map) || Object.keys(map).filter(k => k !== "windowsStarter").sort().join() !== "default,linux,parts"
+  if (!map || typeof map !== "object" || Array.isArray(map) || Object.keys(map).filter(k => !WINDOWS_SPLITS.some(s => s.key === k)).sort().join() !== "default,linux,parts"
     || typeof map.default !== "string" || !word.test(map.default) || !Array.isArray(map.linux) || !map.linux.every(f => typeof f === "string")
     || !map.parts || typeof map.parts !== "object" || Array.isArray(map.parts) || !Object.values(map.parts).every(p => typeof p === "string" && word.test(p)))
     return { refused: ownMend`${MAP} is not an object of "default", a part's name, "linux", a list of files, and "parts", each file to a part's name. Mend: write it so, as it stands on main` };
-  return withWindowsStarter(map);
+  return withWindowsSplits(map);
 }
 
-// Only an existing writes assignment can move. Its Linux part stays the map's own.
-function withWindowsStarter(map) {
-  const { windowsStarter = [] } = map, linux = new Set(map.linux);
-  if (!Array.isArray(windowsStarter) || !windowsStarter.every(f => typeof f === "string" && map.parts[f] === WINDOWS_SPLIT.from && !linux.has(f)))
-    return { refused: ownMend`${MAP}: "windowsStarter" must list writes files that run on Windows. Mend: keep only files assigned to writes under "parts" and absent from "linux"` };
-  return { default: map.default, linux, parts: map.parts, windowsStarter: new Set(windowsStarter) };
+function withWindowsSplits(map) {
+  const linux = new Set(map.linux), result = { default: map.default, linux, parts: map.parts };
+  for (const { key, from } of WINDOWS_SPLITS) {
+    const { [key]: files = [] } = map;
+    if (!Array.isArray(files) || !files.every(f => typeof f === "string" && map.parts[f] === from && !linux.has(f)))
+      return { refused: ownMend`${MAP}: "${key}" must list ${from} files that run on Windows. Mend: keep only files assigned to ${from} under "parts" and absent from "linux"` };
+    result[key] = new Set(files);
+  }
+  return result;
 }
 
 // What is wrong with the map against the files of tests/ (`files`, their names) and the parts a pull request's jobs
@@ -238,8 +241,8 @@ export function plan({ map, files, own, parts, platform = process.platform, run 
   const chosen = f => run === undefined || run === "" || run === "all" || (run !== "none" && run.includes(` ${f} `));
   return order.map(file => {
     const part = map.parts[file] ?? map.default;
-    const move = platform === "win32" && map.windowsStarter?.has(file);
-    return { file, part: move ? WINDOWS_SPLIT.to : part };
+    const move = platform === "win32" && WINDOWS_SPLITS.find(({ key }) => map[key]?.has(file));
+    return { file, part: move ? move.to : part };
   })
     .filter(t => words.has(t.part) && (platform === "linux" || !map.linux.has(t.file)) && chosen(t.file));
 }
