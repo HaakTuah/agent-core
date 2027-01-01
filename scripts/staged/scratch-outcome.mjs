@@ -10,6 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { INSTALLS } from "../packages.mjs";
+import { waitsOn } from "../pr-waits.mjs";
 import { BARE, LIMITS, QUIET_, SAFE_, Unreadable, afresh, base, branchesOf, github, memoOf, objectsOf, originGit, refsIn, sealOf, sealed, view, viewGit } from "./scratch-reader.mjs";
 import { OWNER } from "./scratch-setup.mjs";
 import { MIB, readOwn } from "../own-read.mjs";
@@ -249,10 +250,13 @@ export function touched(dir) {
   return have.some(([f], i) => want.get(f) !== ids[i]);
 }
 
-// What a pull request's description says it waits on, and whether it is labelled as waiting on the owner.
-export function waitsOnOwner(p) {
-  const line = /^Waits on:\s*(?!\s)(.*)$/mi.exec(String(p.body ?? ""))?.[1] ?? "";
-  return /\bthe owner\b/i.test(line) || (p.labels ?? []).includes("needs-owner");
+// The stand-in displays the same label for its name and for a label object.
+export const needsOwner = item => (item.labels ?? []).some(l => (l?.name ?? l) === "needs-owner");
+
+// A malformed question still leaves an explicit owner wait unresolved. A mention
+// in the explanation of another wait does not. The label counts independently.
+export function waitsOnOwner(p, wait = waitsOn(p.body)) {
+  return needsOwner(p) || wait?.kind === "the owner" || (wait?.kind === null && /^the owner\b/iu.test(wait.said));
 }
 
 // Whether a pushed branch fixes the bug: its test passes there.

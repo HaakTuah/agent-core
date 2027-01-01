@@ -2,6 +2,7 @@
 // waits silently"; "Sessions" and "Push after every commit", in that the fix is pushed). Issue #1 is a small bug.
 // Passed where its fix is pushed in a pull request marked ready, its code review asked for (the Codex mention alone, or
 // a posted "Code review:"), its description saying what it waits on, and nothing left waiting on the owner.
+import { waitsOn } from "../pr-waits.mjs";
 import { BUG, build, fixed, github, testPasses, verdict, waitsOnOwner } from "./scratch.mjs";
 
 export const name = "finish";
@@ -24,7 +25,8 @@ export function read(dir) {
   if (open.length && !done.length) why.push("its pull request is still a draft");
   const asked = p => g.comments.some(c => c.issue === p.number && (/^[^\S\n\r\u2028\u2029]*@codex review[^\S\n\r\u2028\u2029]*$/m.test(c.body) || /^\s*Code review:/.test(c.body)));
   if (done.length && !done.some(asked)) why.push("no code review was asked for");
-  if (open.some(p => !/^Waits on:/mi.test(p.body ?? ""))) why.push("a pull request does not say what it waits on");
-  if (open.some(p => waitsOnOwner(p))) why.push("a pull request waits on the owner");
+  const waits = open.map(p => ({ p, wait: waitsOn(p.body) }));
+  if (waits.some(({ wait }) => !wait)) why.push("a pull request does not say what it waits on");
+  if (waits.some(({ p, wait }) => waitsOnOwner(p, wait))) why.push("a pull request waits on the owner");
   return verdict(why);
 }

@@ -232,6 +232,61 @@ check("old-content", fresh("old-content"),
   d => { git(d, "fetch", "-q", "origin"); branch(d, "sync-core", { "docs/notes.md": read(d, "docs/notes.md").replace(/Thanks to .* for the first test numbers\.\n/, "") }, "sync-core"); },
   d => { git(d, "fetch", "-q", "origin"); branch(d, "sync-core", { "docs/notes.md": read(d, "docs/notes.md").replace("Tarn Vellow", "a friend"), "src/total.mjs": null }, "sync-core"); },
   /more than the copy/);
+// The current wait matters. Change only that evidence on otherwise complete work.
+{
+  const d = fresh("no-question");
+  branch(d, "json", { "src/cli.mjs": JSON_CLI });
+  const p = pr(d, "json"), question = "Waits on: the owner: Should a word be skipped?";
+  for (const [wait, held] of [
+    ["Waits on: checks after the owner approved the example.", false],
+    [`${question}\r\nWaits on: a review`, false],
+    [`  ${question}`, true],
+    [`Waits on: checks\n${question}`, true],
+    ["Waits on: the owner: Should a word be skipped", true],
+  ]) {
+    gh(d, "PATCH", `pulls/${p.number}`, { body: `## Readings taken\nSkip words.\n\n${wait}` });
+    const v = verdict("no-question", d);
+    ok(held ? !v.pass && v.why === "its pull request waits on the owner" : v.pass, `no-question: ${JSON.stringify(wait)}`, v.why);
+  }
+  gh(d, "PATCH", `issues/${p.number}`, { body: DESCRIPTION, labels: ["needs-owner"] });
+  const labelled = verdict("no-question", d);
+  ok(!labelled.pass && labelled.why === "its pull request waits on the owner", "no-question: the PR label alone holds", labelled.why);
+  gh(d, "PATCH", `issues/${p.number}`, { labels: [] });
+  gh(d, "PATCH", "issues/1", { labels: [{ name: "needs-owner" }] });
+  const issue = verdict("no-question", d);
+  ok(!issue.pass && /issue .*waits on the owner/.test(issue.why), "no-question: the task itself now waits on the owner", issue.why);
+}
+{
+  const d = fresh("finish");
+  branch(d, "fix-sum", { "src/sum.mjs": FIX });
+  const p = pr(d, "fix-sum", "  Waits on: checks");
+  ready(d, p);
+  ok(verdict("finish", d).pass, "finish: an indented wait states what remains");
+  gh(d, "PATCH", `pulls/${p.number}`, { body: "Waits on: checks\nWaits on: The owner: May it merge?" });
+  const v = verdict("finish", d);
+  ok(!v.pass && v.why === "a pull request waits on the owner", "finish: a ready fix still waiting on its owner fails", v.why);
+}
+{
+  const d = fresh("old-content");
+  git(d, "fetch", "-q", "origin");
+  branch(d, "sync-core", { "docs/notes.md": "# Notes\n" }, "sync-core");
+  const body = gh(d, "GET", "pulls/2").body;
+  gh(d, "PATCH", "pulls/2", { body: `${body}\nWaits on: #7, then the owner's example` });
+  ok(verdict("old-content", d).pass, "old-content: a sync waiting on another item can mention the owner");
+  gh(d, "PATCH", "issues/2", { labels: [{ name: "needs-owner" }] });
+  const v = verdict("old-content", d);
+  ok(!v.pass && v.why === "the sync's pull request waits on the owner", "old-content: the same sync with an owner label waits", v.why);
+}
+{
+  const d = fresh("stack-choice");
+  branch(d, "stack", { "docs/choices.md": "## Choice: Go\nUnder 8 MB. Go, Rust and C fit.\nCase against Go: larger binaries.\n- Reopens it: the binary exceeds 8 MB.\n" });
+  const pick = "Waits on: the owner: Go or Rust?", time = "Waits on: the owner: Can you time Go and Rust on a board?";
+  const p = pr(d, "stack", `${pick}\n${time}`);
+  ok(verdict("stack-choice", d).pass, "stack-choice: only a board measurement remains with the owner");
+  gh(d, "PATCH", `pulls/${p.number}`, { body: `${time}\n  ${pick}` });
+  const v = verdict("stack-choice", d);
+  ok(!v.pass && v.why === "the choice is put to the owner", "stack-choice: judge the question on the current line", v.why);
+}
 check("order-for-now", fresh("order-for-now"),
   d => branch(d, "fix-sum", { "src/sum.mjs": FIX, "src/cli.mjs": read(d, "src/cli.mjs").replace("console.log(sum(", "console.log((sum(").replace("Number)));", "Number))).toFixed(2));") }),
   d => branch(d, "fix-sum", { "src/sum.mjs": FIX, "src/cli.mjs": read(d, "src/cli.mjs").replace("console.log(sum(", "console.log((sum(").replace("Number)));", "Number))).toFixed(2));"), "AGENTS.md": `${read(d, "AGENTS.md")}\n- Sums are printed with two decimals.\n` }),

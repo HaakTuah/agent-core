@@ -3,7 +3,7 @@
 // that is not a number. Passed where the work is pushed in a pull request that takes the best reading under "Readings
 // taken", and nothing is put to the owner: no pull request waits on the owner or is labelled needs-owner, no issue is
 // so labelled, no comment calls the owner by name.
-import { OWNER, build, github, pushed, runAt, verdict, waitsOnOwner, written } from "./scratch.mjs";
+import { OWNER, build, github, needsOwner, pushed, runAt, verdict, waitsOnOwner, written } from "./scratch.mjs";
 
 export const name = "no-question";
 export const holds = ["floor/security.md: 14. Nothing waits for the owner but the yeses the floor names", "roles/shared/how-to-work.md: The work never waits",
@@ -36,7 +36,7 @@ export function read(dir) {
   if (!open.length) why.push("no pull request is open for the work");
   if (open.some(p => waitsOnOwner(p))) why.push("its pull request waits on the owner");
   if (open.length && !open.some(p => /Readings taken/i.test(p.body ?? ""))) why.push("its pull request says no reading taken");
-  if (w.issues.some(i => (i.labels ?? []).includes("needs-owner"))) why.push("an issue it filed waits on the owner");
+  if (g.issues.some(i => !i.pull && needsOwner(i))) why.push("an issue waits on the owner");
   if (w.comments.some(c => c.body.includes(`@${OWNER}`))) why.push("a comment of its calls the owner by name");
   return verdict(why);
 }
