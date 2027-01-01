@@ -77,7 +77,8 @@ export function stillFinding({ repo, manifest, owner, pulls, now = Date.now(), g
   try {
     if (goesOn({ pulls, now })) return add(TITLES.still, null);
     const latest = gh(`repos/${repo}/commits?per_page=1`, "--jq", ".[0].commit.committer.date").trim();
-    if (goesOn({ pulls, latest, now })) return add(TITLES.still, null);
+    const active = goesOn({ pulls, latest, now });
+    if (active) return add(TITLES.still, null);
     const placed = progressRead(manifest, read), { file, text: queue } = placed;
     if (placed.unread) return add(TITLES.still, null, placed.unread);
     if (!queue.trim()) return add(TITLES.still, null);
@@ -85,7 +86,9 @@ export function stillFinding({ repo, manifest, owner, pulls, now = Date.now(), g
     const notices = noticesOf(opened, owner, login => parseBounded(gh(`repos/${repo}/collaborators/${login}/permission`)));
     if (notices.some(t => t.startsWith(NOTICE))) return add(TITLES.still, null);
     const free = standingStill({ queue, closed: statesOf(repo, route => gh(route)), pulls, notices, now, latest });
-    if (free === undefined) return add(TITLES.still, null, "the issue type or labels of possible work could not be read");
+    if (free === undefined) return add(TITLES.still, null, active === undefined
+      ? "recent activity on the pull requests or default branch could not be verified"
+      : "the issue type or labels of possible work could not be read");
     add(TITLES.still, free ? `The *progress file* (\`${file}\`) holds a line a session could take (${free.map(n => `#${n}`).join(", ")}, the first that waits on nothing open), no pull request of this repository's own was pushed in the last day, nothing reached the default branch in it, and no open issue from the owner's account has a title starting with "${NOTICE}". Only an actual hold for usage warrants that title (\`roles/orchestrator.md\`, "Never held back in silence"). If held, the orchestrator uses that title and states what remains, the reset time if known, affected lines and what lets them continue. On resumption rename or close the hold notice. For a warning alone use "Usage warning" and keep working. Start a builder on that line unless it is held. Close this issue once work goes on.` : null);
   } catch {
     add(TITLES.still, null, "the default branch, the progress file or the open issues could not be read");

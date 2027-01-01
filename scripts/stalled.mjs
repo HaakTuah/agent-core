@@ -118,22 +118,38 @@ export function print(result, open, hours, given = []) {
     ...lanes.map(l => `  #${l.number} ${plain(l.ref)}: ${l.waited.toFixed(1)} h since ${l.at} (${plain(l.title)})${handedOff(l.body) ? "" : "; no hand-off note"}${nextNotice(l)}`), ...said].join("\n");
 }
 
-// Whether work went on in the last `hours` (a day by default) at `now`: a push to a pull request of the repository's
-// own (a fork's counts for nothing), or `latest`, the default branch's newest commit, a merge among them.
-export const goesOn = ({ pulls, latest = null, now, hours = 24 }) =>
-  [...pulls.filter(p => p.own).map(p => p.at), latest].some(at => timeOf(at) !== null && now - timeOf(at) < hours * 3600 * 1000);
+// A recent default branch commit or one confirmed push suffices. Otherwise an unread head
+// leaves activity unknown. Callers supplying dates directly omit both head identity fields.
+export function goesOn({ pulls, latest = null, now, hours = 24 }) {
+  const since = now - hours * 3600000;
+  const merged = timeOf(latest);
+  if (merged !== null && merged > since) return true;
+  let unread = latest !== null && merged === null;
+  for (const p of pulls) {
+    if (p.own === false) continue;
+    const direct = !("sha" in p) && !("headMatched" in p);
+    const matched = p.headMatched === true && aCommit(p.sha);
+    const at = direct || matched ? timeOf(p.at) : null;
+    if (p.own !== true || at === null) unread = true;
+    else if (at > since) return true;
+  }
+  return unread ? undefined : false;
+}
 
 // The work standing still (roles/orchestrator.md, "Never held back in silence"; #471): the *progress file*'s next line,
 // as its readers read it (queue.mjs's `read`, given `closed`: a closed issue's line skipped, one held for the owner, or
 // waiting, outside its `after`, on anything open or on a hold, not taken), where no work went on (goesOn) and no notice is open (`notices`,
 // the titles of the open issues that the orchestrator's account opened; one that opens NOTICE is its word to the owner
 // that it holds builders back). Only the candidate issues on that line, or null where the work goes on, a notice says
-// why it does not, or no line could be taken. Undefined means eligibility could not be determined.
+// why it does not, or no line could be taken. Undefined means eligibility or activity was uncertain.
 export const NOTICE = "Builders held back for usage";
 export function standingStill({ queue, closed, pulls, notices, now, latest = null, hours = 24 }) {
-  if (notices.some(t => String(t).startsWith(NOTICE)) || goesOn({ pulls, latest, now, hours })) return null;
+  if (notices.some(t => String(t).startsWith(NOTICE))) return null;
+  const active = goesOn({ pulls, latest, now, hours });
+  if (active) return null;
   const { next, unread } = read(String(queue ?? ""), closed);
-  return next?.issues ?? (unread ? undefined : null);
+  if (!next) return unread ? undefined : null;
+  return active === undefined ? undefined : next.issues;
 }
 
 // How many merge commits at a branch's head openPulls steps back over to find a commit's message that is no merge's.
