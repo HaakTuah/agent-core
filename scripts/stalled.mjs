@@ -68,13 +68,27 @@ export function reported(pulls, states) {
   return pulls.filter(p => p.own && stateOf(p, states)).map(p => ({ ...p, state: stateOf(p, states) })).sort((a, b) => a.number - b.number);
 }
 
-// The look takes dates as idle leads. A measured age needs a matching head.
+// Bare callers supply their own dates. The two reports verify the host's head first.
 export function stalled(pulls, now, hours, states = null) {
   return ages(pulls, now, hours, states, p => p.at).lanes;
 }
 
+const headDate = p => p.headMatched === true && aCommit(p.sha) ? p.at : null;
+
 export function laneAges(pulls, now, hours, states = null) {
-  return ages(pulls, now, hours, states, p => p.headMatched ? p.at : null);
+  return ages(pulls, now, hours, states, headDate);
+}
+
+// Direct callers of the daily advisory can supply a date and a SHA for checks.
+// Every host row carries a match result, even if the lookup could not be made.
+export function idleAges(pulls, now, hours) {
+  return ages(pulls, now, hours, null, p => "headMatched" in p ? headDate(p) : p.at);
+}
+
+// A commit dated after the observation cannot establish activity or elapsed time.
+function observedTime(date, now) {
+  const at = timeOf(date);
+  return at > now ? null : at;
 }
 
 function ages(pulls, now, hours, states, dateOf) {
@@ -84,7 +98,7 @@ function ages(pulls, now, hours, states, dateOf) {
     if (!p.own) { skipped[p.own === false ? "fork" : "unknown source"]++; continue; }
     if (stateOf(p, states)) continue;
     if (String(p.ref).startsWith("dependabot/")) { skipped.Dependabot++; continue; }
-    const at = timeOf(dateOf(p));
+    const at = observedTime(dateOf(p), now);
     if (at === null) { skipped["unread time"]++; continue; }
     measured++;
     const waited = (now - at) / 3600000;
@@ -118,22 +132,37 @@ export function print(result, open, hours, given = []) {
     ...lanes.map(l => `  #${l.number} ${plain(l.ref)}: ${l.waited.toFixed(1)} h since ${l.at} (${plain(l.title)})${handedOff(l.body) ? "" : "; no hand-off note"}${nextNotice(l)}`), ...said].join("\n");
 }
 
-// Whether work went on in the last `hours` (a day by default) at `now`: a push to a pull request of the repository's
-// own (a fork's counts for nothing), or `latest`, the default branch's newest commit, a merge among them.
-export const goesOn = ({ pulls, latest = null, now, hours = 24 }) =>
-  [...pulls.filter(p => p.own).map(p => p.at), latest].some(at => timeOf(at) !== null && now - timeOf(at) < hours * 3600 * 1000);
+// A recent default branch commit or matching recent head commit suffices. Otherwise an unread head
+// leaves activity unknown. Callers supplying dates directly omit both head identity fields.
+export function goesOn({ pulls, latest = null, now, hours = 24 }) {
+  const since = now - hours * 3600000;
+  const merged = observedTime(latest, now);
+  if (merged !== null && merged > since) return true;
+  let unread = latest !== null && merged === null;
+  for (const p of pulls) {
+    if (p.own === false) continue;
+    const direct = !("sha" in p) && !("headMatched" in p);
+    const at = observedTime(direct ? p.at : headDate(p), now);
+    if (p.own !== true || at === null) unread = true;
+    else if (at > since) return true;
+  }
+  return unread ? undefined : false;
+}
 
 // The work standing still (roles/orchestrator.md, "Never held back in silence"; #471): the *progress file*'s next line,
 // as its readers read it (queue.mjs's `read`, given `closed`: a closed issue's line skipped, one held for the owner, or
 // waiting, outside its `after`, on anything open or on a hold, not taken), where no work went on (goesOn) and no notice is open (`notices`,
 // the titles of the open issues that the orchestrator's account opened; one that opens NOTICE is its word to the owner
 // that it holds builders back). Only the candidate issues on that line, or null where the work goes on, a notice says
-// why it does not, or no line could be taken. Undefined means eligibility could not be determined.
+// why it does not, or no line could be taken. Undefined means eligibility or activity was uncertain.
 export const NOTICE = "Builders held back for usage";
 export function standingStill({ queue, closed, pulls, notices, now, latest = null, hours = 24 }) {
-  if (notices.some(t => String(t).startsWith(NOTICE)) || goesOn({ pulls, latest, now, hours })) return null;
+  if (notices.some(t => String(t).startsWith(NOTICE))) return null;
+  const active = goesOn({ pulls, latest, now, hours });
+  if (active) return null;
   const { next, unread } = read(String(queue ?? ""), closed);
-  return next?.issues ?? (unread ? undefined : null);
+  if (!next) return unread ? undefined : null;
+  return active === undefined ? undefined : next.issues;
 }
 
 // How many merge commits at a branch's head openPulls steps back over to find a commit's message that is no merge's.
@@ -148,12 +177,12 @@ const PULL_ROW = '[.number, .title, .head.ref, .head.sha, .head.repo.full_name, 
 
 // Keep the head's time and the last message read. Only a known non-merge can settle Next:.
 // Only the unbroken first-parent links witnessed on those same reads can prove an older hand-off.
-export function openPulls(repo, api) {
+export function openPulls(repo, api, { allowUnreadHead = false } = {}) {
   const pulls = paged(api, openRoute(repo), `.[] | ${PULL_ROW} + [.base.sha] | @json`, OPEN_PAGES)
     .map(([number, title, ref, sha, from, draft, body, labels, base, trunk, baseSha]) => ({
-      number, title, ref, sha, baseSha, firstParents: [], own: aRepository(from) ? from.toLowerCase() === repo.toLowerCase() : null, draft, body: body === null ? "" : body, labels, base: base ?? "", trunk: trunk ?? "",
+      number, title, ref, sha, headMatched: false, baseSha, firstParents: [], own: aRepository(from) ? from.toLowerCase() === repo.toLowerCase() : null, draft, body: body === null ? "" : body, labels, base: base ?? "", trunk: trunk ?? "",
     }));
-  for (const p of pulls) if (p.own && aCommit(p.sha)) newestCommit(p, repo, api);
+  for (const p of pulls) if (p.own && aCommit(p.sha)) newestCommit(p, repo, api, allowUnreadHead);
   return pulls;
 }
 
@@ -163,14 +192,14 @@ const COMMIT_ROW = `if (.parents | type) == "array" and (.commit.message | type)
   then ([.commit.committer.date, (.parents | length), .parents[0].sha, .sha] | @tsv) + "\\n" + .commit.message
   else [.commit.committer.date, null, null, (.sha | strings)] | @tsv end`;
 
-function newestCommit(p, repo, api) {
+function newestCommit(p, repo, api, allowUnreadHead) {
   let sha = p.sha;
   p.stepUnread = true;
   for (let step = 0; step < MERGES_SKIPPED + 1; step++) {
     let answer;
     try { answer = api(`repos/${repo}/commits/${sha}`, COMMIT_ROW); } catch (e) {
-      if (step === 0) throw e;
-      break; // (a parent that cannot be read: the message read so far stands)
+      if (step === 0 && !allowUnreadHead) throw e;
+      break; // Reports keep an unread head. A failed parent leaves the verified head intact.
     }
     const [head, ...message] = answer.split("\n");
     const [at, parents, first, actual, ...extra] = head.split("\t");
@@ -317,7 +346,7 @@ function main(args) {
 }
 
 function reportLanes(repo, api, hours, states) {
-  const pulls = openPulls(repo, api), comments = new Map(), now = Date.now();
+  const pulls = openPulls(repo, api, { allowUnreadHead: true }), comments = new Map(), now = Date.now();
   console.log(print(laneAges(pulls, now, hours, states), pulls.length, hours, reported(pulls, states)));
   console.log(loopLines(loops(repo, api, pulls, repo.split("/")[0], comments), plain));
   const { report, unread } = waitFacts(repo, pulls, now, { comments });

@@ -5,6 +5,8 @@
 //   node tests/look-test.mjs
 import { BOT, checksOf, noticesOf, stillFinding, DUE, dueNow, idleBody, inboxFile, LABELS, lastRun, mine, OWNERS, plan, relabelled, reopening, slug, staleFinding, lateFinding, LATE_PAGES, LATE_PULLS, text, TITLES, updating, FAILED, redBody } from "../scripts/look.mjs";
 import * as facade from "../scripts/look.mjs";
+import { openPulls } from "../scripts/stalled.mjs";
+import { idleFindingFrom } from "../scripts/look-pulls.mjs";
 import { keepIssues, toFolder } from "../scripts/look-keep.mjs";
 import { FOLDER } from "../scripts/inbox.mjs";
 import { scratchDir, removeScratch } from "../scripts/scratch-core.mjs";
@@ -240,10 +242,11 @@ ok(stale(0, "Packages the project holds that have gone stale\n\n- a\n").what ===
 
 // ---- the work standing still (#471): read cheapest first, the notice only the owner's, the progress file placed ----
 {
-  const now = Date.parse("2026-11-19T12:00:00Z"), day = "2026-11-17T12:00:00Z", fresh = "2026-11-19T09:00:00Z";
+  const observed = "2026-11-19T12:00:00Z", now = Date.parse(observed), day = "2026-11-17T12:00:00Z", fresh = "2026-11-19T09:00:00Z";
   const queue = "| Issue | Who | Waits on |\n| --- | --- | --- |\n| #5 | builder | |\n";
   const still = (o = {}) => {
     const calls = [], found = [];
+    let readQueue = false;
     const gh = (route, ...rest) => {
       calls.push(route);
       if (route.startsWith("repos/o/r/commits")) return `${o.latest ?? day}\n`;
@@ -251,8 +254,9 @@ ok(stale(0, "Packages the project holds that have gone stale\n\n- a\n").what ===
       if (route.startsWith("repos/o/r/issues?state=open")) return JSON.stringify(/page=1&|page=1$/.test(route) ? o.rows ?? [{ number: 5, state: "open" }] : []);
       throw new Error(`unexpected ${route}`);
     };
-    stillFinding({ repo: "o/r", manifest: o.manifest ?? null, owner: "Owner", pulls: o.pulls ?? [{ own: true, at: day }], now, gh: o.gh ?? gh, read: () => o.queue ?? queue }, (title, what, unread = null) => found.push({ title, what, unread }));
-    return { calls, ...found[0] };
+    const read = () => { readQueue = true; return o.queue ?? queue; };
+    stillFinding({ repo: "o/r", manifest: o.manifest ?? null, owner: "Owner", pulls: o.pulls ?? [{ own: true, at: day }], now, gh: o.gh ?? gh, read }, (title, what, unread = null) => found.push({ title, what, unread }));
+    return { calls, readQueue, ...found[0] };
   };
   const w = still();
   ok(w.title === TITLES.still && /#5, the first that waits on nothing open/.test(w.what) && w.unread === null, "work that stands still with a line free opens the issue", JSON.stringify(w));
@@ -277,6 +281,49 @@ ok(stale(0, "Packages the project holds that have gone stale\n\n- a\n").what ===
   const paused = still({ rows: [unread], notices: [{ title: "Builders held back for usage", login: "Owner" }] });
   ok(active.calls.length === 1 && paused.calls.length === 2 && [active, paused].every(f => f.what === null && !f.unread),
     "recent activity and a usage notice settle the question without reading issue types or labels");
+
+  // #3517: take the head date through the same reader as the daily look.
+  const head = "a".repeat(40), other = "a".repeat(39) + "b", recent = "2026-11-19T11:58:00Z";
+  const commit = (at, id = head) => `${at}\t0\t\t${id}\nStart`;
+  const fromHead = (reply, from = "o/r") => openPulls("o/r", route => {
+    if (route.startsWith("repos/o/r/pulls?")) return JSON.stringify([7, "topic", "lane/x", head, from, false, "", []]);
+    if (route === `repos/o/r/commits/${head}`) return reply;
+    throw new Error(`unexpected ${route}`);
+  });
+  const quiet = f => f.title === TITLES.still && f.what === null && !f.unread;
+  for (const at of [recent, "2026-11-18T12:00:01Z", observed]) {
+    const f = still({ pulls: fromHead(commit(at)) });
+    ok(quiet(f) && !f.calls.length && !f.readQueue, `a matching head within the day settles activity on its own (${at})`, JSON.stringify(f));
+  }
+  const cutoff = "2026-11-18T12:00:00Z", oldHead = fromHead(commit(cutoff));
+  for (const pulls of [oldHead, fromHead(commit(recent), "fork/r")]) {
+    const f = still({ pulls });
+    ok(f.what === w.what && !f.unread, "a matching head exactly a day old or a fork leaves the free line visible", JSON.stringify(f));
+  }
+  const boundary = still({ pulls: oldHead, latest: cutoff });
+  ok(boundary.what === w.what && !boundary.unread, "the default branch exactly a day old leaves the free line visible");
+  const mismatch = fromHead(commit(recent, other)), future = "2026-12-10T12:00:00Z", after = "2026-11-19T12:00:00.001Z";
+  const futureHead = fromHead(commit(future));
+  for (const [why, pulls, latest] of [["different head", mismatch], ["date alone", fromHead(recent)],
+    ["old date for another head", fromHead(commit(day, other))], ["unread date", fromHead(commit("invalid"))],
+    ["head a millisecond ahead", fromHead(commit(after))], ["head three weeks ahead", futureHead],
+    ["default branch a millisecond ahead", oldHead, after], ["default branch three weeks ahead", oldHead, future]]) {
+    const f = still({ pulls, latest });
+    ok(f.calls[0] === "repos/o/r/commits?per_page=1" && f.readQueue && f.title === TITLES.still &&
+      f.what === null && f.unread && !changes(f).length, `${why} leaves activity unknown and the open notice untouched`, JSON.stringify(f));
+  }
+  const current = still({ pulls: futureHead, latest: observed });
+  ok(quiet(current) && current.calls.length === 1 && !current.readQueue,
+    "a default branch commit at the observation time settles activity despite a future head");
+  const notice = still({ pulls: futureHead, notices: [{ title: "Builders held back for usage", login: "Owner" }] });
+  ok(quiet(notice) && notice.calls.length === 2, "an owner's notice still settles the decision after a future head");
+  const mergedDespiteGap = still({ pulls: mismatch, latest: fresh });
+  ok(quiet(mergedDespiteGap) && mergedDespiteGap.calls.length === 1 && !mergedDespiteGap.readQueue,
+    "a recent default branch settles activity even when the head is unverified");
+  ok(quiet(still({ pulls: mismatch, notices: [{ title: "Builders held back for usage", login: "Owner" }] })) &&
+    quiet(still({ pulls: mismatch, rows: [{ ...issue, labels: ["later"] }] })),
+    "an owner's notice or no available work settles the decision even when the head is unverified");
+
   const original = process.cwd(), dir = scratchDir("still-");
   try {
     process.chdir(dir);
@@ -287,6 +334,56 @@ ok(stale(0, "Packages the project holds that have gone stale\n\n- a\n").what ===
     ok(fs.existsSync(file) && fs.readFileSync(file, "utf8") === "prior notice", "unread eligibility preserves the inbox notice");
     toFolder(ctx, { why: "offline" }, [held], {});
     ok(!fs.existsSync(file), "a known hold alone retires the inbox notice");
+
+    // #3517: exercise both decisions together, including the host failure before either runs.
+    fs.writeFileSync("QUEUE.md", queue);
+    const list = "repos/o/r/pulls?state=open&per_page=100&page=1", latest = "repos/o/r/commits?per_page=1";
+    const lost = { n: 7, sha: head }, live = { n: 8, sha: other, reply: commit(recent, other) };
+    function daily(rows, date = day) {
+      const calls = [], found = new Map();
+      const answers = new Map([[latest, date], ["repos/o/r/issues?state=open&per_page=100&page=1", JSON.stringify([issue])],
+        ["repos/o/r/issues/6", JSON.stringify({ number: 6, state: "closed", repository_url: "https://api.github.com/repos/o/r" })]]);
+      if (rows) answers.set(list, rows.map(({ n, sha, reply, body = "" }) => {
+        answers.set("repos/o/r/commits/" + sha, reply);
+        return JSON.stringify([n, "topic", "lane/" + n, sha, "o/r", false, body, []]);
+      }).join("\n"));
+      const gh = route => {
+        calls.push(route);
+        const stdout = route.startsWith("search/issues") ? "[]" : answers.get(route);
+        if (stdout === undefined) throw new Error("unavailable");
+        return stdout;
+      };
+      const pulls = idleFindingFrom({ repo: "o/r", manifest: null, owner: "Owner", gh, clock: () => now, readWait: route => JSON.parse(gh(route)) },
+        (title, what, unread) => found.set(title, { title, what, unread }));
+      return { pulls, calls, work: found.get(TITLES.still), idle: found.get(TITLES.idle) };
+    }
+    for (const rows of [[lost, live], [live, lost]]) {
+      const { pulls, work, calls } = daily(rows);
+      ok(pulls?.length === 2 && work && quiet(work) && calls.length === 3 && !calls.includes(latest),
+        "a matching recent head settles activity despite a failed lookup, first row #" + rows[0].n, calls.join());
+    }
+    const merged = daily([lost], fresh);
+    ok(merged.work && quiet(merged.work) && merged.calls.length === 3 && merged.calls.at(-1) === latest,
+      "a failed head leaves the recent default commit to settle activity before the queue");
+    const gap = daily([lost]);
+    ok(gap.work?.what === null && /activity/iu.test(gap.work.unread) && !changes(gap.work).length &&
+      gap.calls.some(route => route.includes("/issues?state=open")), "an old default and available work leave a failed head unresolved and the notice open");
+    for (const reply of [undefined, commit(day, other), commit(recent, other), commit(future), commit("invalid"), day]) {
+      const { idle } = daily([{ ...lost, reply }], fresh);
+      ok(idle?.what === null && idle.unread && plan(idle.what, open, Boolean(idle.unread)) === "nothing",
+        "unknown age alone neither flags a lane nor retires the idle issue: " + reply);
+    }
+    const clear = daily([live]).idle;
+    ok(clear?.what === null && !clear.unread, "a matching recent head alone clears the idle issue");
+    const mixed = daily([{ ...lost, body: "Waits on: #6" }, { ...live, reply: commit(day, other) }]);
+    ok(mixed.idle?.what?.includes("#7: the named item closed") && mixed.idle.what.includes("- #8 (") &&
+      !mixed.idle.what.includes("- #7 (") && !mixed.idle.unread, "an unread head hides neither a changed wait nor another lane's old head");
+    const old = daily([{ ...lost, reply: commit(day) }]);
+    ok([old.work, old.idle].every(f => /head commit/iu.test(f?.what) && !/push/iu.test(f.what)),
+      "the daily findings describe head commit age without claiming a push history");
+    const missing = daily(null);
+    ok(missing.pulls === null && !missing.work && missing.idle?.unread && missing.calls.join() === list,
+      "a failed pull list stays distinct from an unread head");
   } finally { process.chdir(original); removeScratch(dir); }
   const pushed = still({ pulls: [{ own: true, at: fresh }] });
   ok(pushed.what === null && pushed.calls.length === 0, "a push of the repository's own in the last day: nothing reported, nothing more read", JSON.stringify(pushed));
