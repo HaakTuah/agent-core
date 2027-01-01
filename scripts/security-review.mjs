@@ -19,6 +19,8 @@
 // both statuses by procedure. Advisory reports the same wait with a green state.
 // Done: the applicable reviews stand, with no blocking security finding left
 // open, and code-review agrees on the revision and evidence (withCode, #1339).
+// Core record hold (#3193, core-changes/hosts.md): --trial-path main head
+// before submission, --trial-merge main head result before merge (full IDs).
 // Usage:  node scripts/security-review.mjs <the pull request, as GitHub's API gives it> <its comments, the same>
 //           [<its review comments, the same> [<its commits, the same> [<its files, the same> [<the merges proved>]]]]
 //         ADVISORY=false for a status that waits; BOUND=false for a pull request from before the check, with SINCE
@@ -46,6 +48,7 @@ import { postedKind } from "./review-comments.mjs";
 import { PASSED } from "./pure-revert.mjs";
 import { reportRules } from "./guards.mjs";
 import { own } from "./own-mend.mjs";
+import { trialPath, trialStatus } from "./review-trial.mjs";
 
 export const DEPENDABOT = "dependabot[bot]";
 
@@ -295,6 +298,14 @@ export const dependabots = (pull, all, sha, merges) => {
 
 if (guard(import.meta.url)) {
   const [pullFile, commentsFile, reviewCommentsFile, commitsFile, filesFile, mergesFile] = process.argv.slice(2);
+  const merge = pullFile === "--trial-merge";
+  if (merge || pullFile === "--trial-path") {
+    const stop = trialPath(process.argv.slice(3), merge);
+    if (stop) console.error("FAIL " + stop);
+    else console.log(merge ? "Proposal and result show no record change. No release authority granted."
+      : "Proposal shows no record change. Check the result with --trial-merge before merging. No release authority granted.");
+    process.exit(stop ? 1 : 0);
+  }
   if (!pullFile || !commentsFile) {
     reportRules([]);
     console.error("usage: node scripts/security-review.mjs <the pull request, as JSON> <its comments, as JSON> [<its review comments, as JSON> [<its commits, as JSON> [<its files, as JSON> [<the merges clean-merges.mjs proved, as JSON>]]]]");
@@ -326,7 +337,8 @@ if (guard(import.meta.url)) {
   const pull = read(pullFile);
   const policy = { mode: policyOf(), checkout: process.env.REVIEW_BASE };
   const pure = typeof pull?.head?.sha === "string" && SHA.test(pull.head.sha) && process.env.PURE === pull.head.sha;
-  const verdict = judge(pull, read(commentsFile), reviewCommentsFile ? read(reviewCommentsFile) : [], commitsFile ? read(commitsFile) : undefined, filesFile ? read(filesFile) : undefined, boundOf(process.env.BOUND, pull, process.env.SINCE),
+  const files = filesFile ? read(filesFile) : undefined;
+  const verdict = judge(pull, read(commentsFile), reviewCommentsFile ? read(reviewCommentsFile) : [], commitsFile ? read(commitsFile) : undefined, files, boundOf(process.env.BOUND, pull, process.env.SINCE),
     { ...policy, reviewers: reviewersOf(process.env.REVIEWERS), rights: process.env.RIGHTS ? read(process.env.RIGHTS, "rights") : undefined, pure,
       queue: typeof pull?.head?.sha === "string" && SHA.test(pull.head.sha) && process.env.QUEUE === pull.head.sha, reverted: SHA.test(process.env.REVERTED ?? "") ? process.env.REVERTED : false,
       merges: mergesFile ? read(mergesFile, "merges") : undefined,
@@ -342,5 +354,7 @@ if (guard(import.meta.url)) {
   // Under combined review both statuses receive the proof, so a code hold
   // still needs attention. Preserve older callers' pure-sync exception.
   const folded = withCode(verdict, code, pure && !direct(pull, policy));
+  const stop = folded && trialStatus(pull, files, process.env);
+  if (stop) Object.assign(folded, { done: false, why: stop });
   console.log(JSON.stringify(folded === undefined ? {} : { sha: folded.sha, status: status(folded, process.env.ADVISORY !== "false", process.env.RUN_URL), ...(folded.warning ? { warning: folded.warning } : {}) }));
 }
