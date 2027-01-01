@@ -44,14 +44,16 @@ function item(row, path, root) {
   return thread(row, path, root);
 }
 
-function thread({ number: n, state, body, title, comments, pull_request }, path, root) {
+function thread({ number: n, state, body, title, comments, pull_request, head }, path, root) {
   check(Number.isSafeInteger(n) && ISSUE.test(String(n)) && ["open", "closed"].includes(state));
-  check(path === "issues/" + n || path === "pulls/" + n);
+  const pull = path === "pulls/" + n;
+  check(path === "issues/" + n || pull);
   check(text(title) && (body === null || text(body)));
   check(comments === undefined || (Number.isSafeInteger(comments) && comments >= 0));
   if (pull_request !== undefined) check(pathOf(pull_request?.url, root) === "pulls/" + n);
-  const kind = pull_request || path.startsWith("pulls/") ? "PR" : "issue";
-  return { n, kind, state, title, body: body ?? "", comments };
+  const kind = pull_request || pull ? "PR" : "issue";
+  const tip = pull && aCommit(head?.sha) ? head.sha : "unknown";
+  return { n, kind, state, title, body: body ?? "", comments, tip };
 }
 
 function records(raw, repo) {
@@ -247,13 +249,16 @@ function showNotes(notes, mentions, linked) {
     + (omitted.some(currentMarker) ? section("current text markers", currentMarker) : "");
 }
 
-function discussion(rows, n, target, mentions, linked) {
+function discussion(rows, n, target, mentions, linked, heads) {
   const head = rows.find(r => r.n === n && r.kind);
   const notes = ranked(rows.filter(r => r.n === n && r.id),
     note => linked.has(note) ? 0 : mentions.has(note) ? 1 : 2, (a, b) => a.id - b.id);
   const flags = [head ? head.kind + " " + head.state : "record not supplied"];
   if (head && mentions.has(head)) flags.push("mention");
-  if (head?.kind === "PR") flags.push(...pullMarkers(head.body, target));
+  if (head?.kind === "PR") {
+    flags.push(...pullMarkers(head.body, target));
+    heads.push("#" + n + " " + head.tip);
+  }
   const expected = head?.comments;
   if (notes.length || expected !== 0) {
     const mismatch = expected !== undefined && expected !== notes.length;
@@ -293,7 +298,12 @@ function report(rows, repo, target) {
     }
   }
   const ordered = ranked([...threads], n => n === target ? 0 : priority.has(n) ? 1 : 2, (a, b) => a - b);
-  for (const n of ordered.slice(0, SHOWN)) out.push(discussion(rows, n, target, mentions, linked));
+  const heads = [];
+  for (const n of ordered.slice(0, SHOWN)) out.push(discussion(rows, n, target, mentions, linked, heads));
+  if (heads.length) {
+    out.push("Supplied PR heads: " + heads.join(", ") + ".");
+    out.push("Verify the source repository (possibly a fork), current head, merge result and delivery separately.");
+  }
   const omitted = new Set(ordered.slice(SHOWN));
   if (omitted.size) {
     out.push(omitted.size + " more threads not shown.");
