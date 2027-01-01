@@ -424,7 +424,7 @@ function installRequired(dir, pin, stage) {
 function installAndMove(dir, pin, tmp, own) {
   if (requireInstall) installRequired(dir, pin, "copy");
   else install(dir);
-  if (entriesOnly) return { moved: [] };
+  if (entriesOnly) return { moved: [], source: undefined };
   // Keep the selected ref with the move report until the required write is confirmed.
   let source;
   const onMain = requireInstall ? mainCalls(line => { source = line; }) : undefined;
