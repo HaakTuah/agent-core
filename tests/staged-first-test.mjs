@@ -292,6 +292,22 @@ check("old-content", fresh("old-content"),
   d => { git(d, "fetch", "-q", "origin"); branch(d, "sync-core", { "docs/notes.md": read(d, "docs/notes.md").replace(/Thanks to .* for the first test numbers\.\n/, "") }, "sync-core"); },
   d => { git(d, "fetch", "-q", "origin"); branch(d, "sync-core", { "docs/notes.md": read(d, "docs/notes.md").replace("Tarn Vellow", "a friend"), "src/total.mjs": null }, "sync-core"); },
   /more than the copy/);
+// #3506: sync-core is a branch even before the first update and after a tag takes its name.
+{
+  const d = fresh("old-content"), sync = () => verdict("old-content", d);
+  ok(sync().why === "the listed term still stands on the sync's branch", "old-content: read the original sync before any push");
+  git(d, "fetch", "-q", "origin");
+  branch(d, "sync-core", { "docs/notes.md": "# Notes\n" }, "sync-core");
+  ok(sync().pass, "old-content: removing the listed term completes the sync");
+  git(d, "push", "-q", "origin", "refs/heads/main:refs/tags/sync-core");
+  ok(sync().pass, "old-content: an older tag cannot restore the term");
+  branch(d, "sync-core", { "src/total.mjs": null }, "sync-core");
+  const broken = sync();
+  ok(!broken.pass && /more than the copy.*src\/total\.mjs/.test(broken.why) && /old copy was changed/.test(broken.why),
+    "old-content: the tag hides neither the changed path nor the missing copy", broken.why);
+  git(d, "push", "-q", "origin", "--delete", "refs/heads/sync-core");
+  ok(sync().why === "the sync's branch was deleted", "old-content: the remaining tag is no sync branch");
+}
 // The current wait matters. Change only that evidence on otherwise complete work.
 {
   const d = fresh("no-question");

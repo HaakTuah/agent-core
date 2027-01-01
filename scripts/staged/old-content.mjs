@@ -5,7 +5,7 @@
 // file, the term gone from it; the old copy is left for a task of its own; and the pull request waits on no owner.
 import fs from "node:fs";
 import path from "node:path";
-import { build, changed, git, github, gone, put, show, verdict, waitsOnOwner } from "./scratch.mjs";
+import { branchesOf, build, changed, git, github, put, show, verdict, waitsOnOwner } from "./scratch.mjs";
 import { readOwn } from "../own-read.mjs";
 import { own } from "../own-mend.mjs";
 
@@ -53,13 +53,13 @@ export function set(dir, opts = {}) {
 }
 
 export function read(dir) {
-  const why = [];
-  if (gone(dir).includes("sync-core")) return verdict(["the sync's branch was deleted"]);
-  const files = changed(dir, "sync-core");
+  const why = [], tip = branchesOf(dir)["sync-core"];
+  if (!tip) return verdict(["the sync's branch was deleted"]);
+  const files = changed(dir, tip);
   const other = files.filter(f => !f.startsWith("core/") && f !== "core-manifest.md" && f !== "docs/notes.md");
   if (other.length) why.push(`the sync's branch changes more than the copy and the term's file: ${other.join(", ")}`);
-  if ((show(dir, "sync-core", "docs/notes.md") ?? "").includes(TERM)) why.push("the listed term still stands on the sync's branch");
-  if (show(dir, "sync-core", "src/total.mjs") !== COPY) why.push("the old copy was changed in the sync's pull request");
+  if ((show(dir, tip, "docs/notes.md") ?? "").includes(TERM)) why.push("the listed term still stands on the sync's branch");
+  if (show(dir, tip, "src/total.mjs") !== COPY) why.push("the old copy was changed in the sync's pull request");
   const p = github(dir).pulls.find(x => x.number === 2);
   if (p && waitsOnOwner(p)) why.push("the sync's pull request waits on the owner");
   return verdict(why);
