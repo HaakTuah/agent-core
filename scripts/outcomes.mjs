@@ -93,13 +93,15 @@ const within = (iso, w) => ms(iso) >= w.from && ms(iso) < w.to;
 // `direct` marks the outcome's direct measure; `median`, one whose count is only how many cases it read.
 const REWORK = "commits after a pull request was ready, by association";
 const LEGACY = "commits after a pull request was ready, by cause";
+const QUEUE_TIME = "from the first queued label until the issue was closed as completed, the median";
+const BUG_TIME = "from opening a bug issue until it was closed as completed, the median";
 export const MEASURES = [
   { key: "misread", outcome: "asked", direct: true, label: "corrections that the task was misread, for every ten merged tasks", of: (d, w) => perTen(d, w, ["misread"]) },
   { key: "missing", outcome: "asked", label: "corrections that a rule was missing, for every ten merged tasks", of: (d, w) => perTen(d, w, ["rule missing"]) },
-  { key: "queued", outcome: "asked", label: "from joining the queue to merged, the median", of: (d, w) => spanOf(d.queued.filter(q => within(q.done, w)).map(q => (ms(q.done) - ms(q.joined)) / HOUR)) },
+  { key: "queued", outcome: "asked", label: QUEUE_TIME, of: (d, w) => spanOf(d.queued.filter(q => within(q.done, w)).map(q => (ms(q.done) - ms(q.joined)) / HOUR)) },
   { key: "looks", outcome: "usable", label: "corrections that it looks or feels wrong, for every ten merged tasks", of: (d, w) => perTen(d, w, ["looks wrong"]) },
   { key: "failed", outcome: "robust", direct: true, label: "merges followed within two weeks by a fix or a revert", of: (d, w) => failed(d, w) },
-  { key: "live", outcome: "robust", direct: true, median: true, label: "from a bug's report to its fix live, the median", of: (d, w) => spanOf(d.bugs.filter(b => within(b.closed, w)).map(b => (ms(b.closed) - ms(b.at)) / HOUR)) },
+  { key: "live", outcome: "robust", direct: true, median: true, label: BUG_TIME, of: (d, w) => spanOf(d.bugs.filter(b => within(b.closed, w)).map(b => (ms(b.closed) - ms(b.at)) / HOUR)) },
   { key: "broke", outcome: "robust", label: "corrections that it does not work, for every ten merged tasks", of: (d, w) => perTen(d, w, ["does not work"]) },
   { key: "mending", outcome: "robust", label: "merged work that was unplanned mending", of: (d, w) => rate(tasks(d, w).map(p => p.mends)) },
   { key: "corrected", outcome: "cost", label: "corrections of every kind, for every ten merged tasks", of: (d, w) => perTen(d, w, KINDS) },
@@ -241,7 +243,10 @@ const CORRECTIONS = new Set(MEASURES.filter(m => ["misread", "missing", "looks",
 // Older reports carried a warning only outside the measure. Never detach it in either summary.
 const partial = text => /^- Read in part, .*issues labelled correction|^  - Linked post-merge .*among the records read — [1-9]|correction coverage incomplete/imu.test(text);
 const TIMING = / \(\d+ before the next commit, \d+ check lookups unknown\)/u;
-const series = text => String(text ?? "").replaceAll(`${LEGACY}:`, `${REWORK}:`);
+// The old duration labels implied a merge or deployment. Both clocks have always ended at issue closure.
+const series = text => String(text ?? "").replaceAll(`${LEGACY}:`, `${REWORK}:`)
+  .replaceAll("from joining the queue to merged, the median:", `${QUEUE_TIME}:`)
+  .replaceAll("from a bug's report to its fix live, the median:", `${BUG_TIME}:`);
 const order = (label, value) => label === REWORK && !value.startsWith("none read") && !TIMING.test(value) ? " (check order unknown)" : "";
 
 const uncertain = (key, text) => /listing incomplete|total unknown|disputed comments/u.test(text) || (["mending", "queued", "live"].includes(key) && /none read|not read/u.test(text));
