@@ -100,11 +100,16 @@ export function stillFinding({ repo, manifest, owner, pulls, now = Date.now(), g
 // the work standing still, from the same pull requests, which it gives back for the look's other readers of them
 // (look-order.mjs), or null where they could not be read.
 export function idleFinding(repo, add, manifest = null, owner = "") {
+  return idleFindingFrom({ repo, manifest, owner, gh: ghApi, clock: Date.now }, add);
+}
+
+// Read the projected pull rows before taking the observation time. Wait evidence uses ordinary JSON.
+export function idleFindingFrom({ repo, manifest, owner, gh, clock, readWait = undefined }, add) {
   try {
-    const api = (route, jq) => ghApi(route, "--jq", jq);
-    const pulls = openPulls(repo, api, { allowUnreadHead: true }), now = Date.now();
-    stillFinding({ repo, manifest, owner, pulls, now }, add);
-    reportIdle(repo, pulls, now, add);
+    const api = (route, jq) => gh(route, "--jq", jq);
+    const pulls = openPulls(repo, api, { allowUnreadHead: true }), now = clock();
+    stillFinding({ repo, manifest, owner, pulls, now, gh }, add);
+    reportIdle(repo, pulls, now, add, { read: readWait });
     return pulls;
   } catch {
     add(TITLES.idle, null, `the open pull requests could not be read: the token here may not read them. A project's daily job reads them where it calls the core's \`look.yml\` with \`pull-requests: read\`, \`checks: read\` and \`statuses: read\`, as \`core/setup/template/workflows/look.yml.tmpl\` has it`);

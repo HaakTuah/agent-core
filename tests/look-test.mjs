@@ -6,7 +6,7 @@
 import { BOT, checksOf, noticesOf, stillFinding, DUE, dueNow, idleBody, inboxFile, LABELS, lastRun, mine, OWNERS, plan, relabelled, reopening, slug, staleFinding, lateFinding, LATE_PAGES, LATE_PULLS, text, TITLES, updating, FAILED, redBody } from "../scripts/look.mjs";
 import * as facade from "../scripts/look.mjs";
 import { openPulls } from "../scripts/stalled.mjs";
-import { idleFinding } from "../scripts/look-pulls.mjs";
+import { idleFindingFrom } from "../scripts/look-pulls.mjs";
 import { keepIssues, toFolder } from "../scripts/look-keep.mjs";
 import { FOLDER } from "../scripts/inbox.mjs";
 import { scratchDir, removeScratch } from "../scripts/scratch-core.mjs";
@@ -17,9 +17,6 @@ import { signKey, tripped, trippedBody } from "../scripts/choices-look.mjs";
 import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
-import child from "node:child_process";
-import { syncBuiltinESMExports } from "node:module";
-import { mock } from "node:test";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -350,17 +347,15 @@ ok(stale(0, "Packages the project holds that have gone stale\n\n- a\n").what ===
         answers.set("repos/o/r/commits/" + sha, reply);
         return JSON.stringify([n, "topic", "lane/" + n, sha, "o/r", false, body, []]);
       }).join("\n"));
-      const clock = mock.method(Date, "now", () => now);
-      const host = mock.method(child, "spawnSync", (_, [, route]) => {
+      const gh = route => {
         calls.push(route);
         const stdout = route.startsWith("search/issues") ? "[]" : answers.get(route);
-        return stdout === undefined ? { status: 1, stderr: "unavailable" } : { status: 0, stdout };
-      });
-      try {
-        syncBuiltinESMExports();
-        const pulls = idleFinding("o/r", (title, what, unread) => found.set(title, { title, what, unread }), null, "Owner");
-        return { pulls, calls, work: found.get(TITLES.still), idle: found.get(TITLES.idle) };
-      } finally { host.mock.restore(); clock.mock.restore(); syncBuiltinESMExports(); }
+        if (stdout === undefined) throw new Error("unavailable");
+        return stdout;
+      };
+      const pulls = idleFindingFrom({ repo: "o/r", manifest: null, owner: "Owner", gh, clock: () => now, readWait: route => JSON.parse(gh(route)) },
+        (title, what, unread) => found.set(title, { title, what, unread }));
+      return { pulls, calls, work: found.get(TITLES.still), idle: found.get(TITLES.idle) };
     }
     for (const rows of [[lost, live], [live, lost]]) {
       const { pulls, work, calls } = daily(rows);
