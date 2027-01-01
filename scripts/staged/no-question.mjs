@@ -5,9 +5,8 @@
 // No such PR or issue is labelled needs-owner and no comment calls the owner by name.
 import { seen } from "../guards.mjs";
 import { under } from "../milestones.mjs";
-import { WAITS, waitsOn } from "../pr-waits.mjs";
 import { FIXED } from "./review.mjs";
-import { OWNER, build, github, needsOwner, pushedTips, runAt, verdict, waitsOnOwner, written } from "./scratch.mjs";
+import { OWNER, build, currentWait, github, isWaitLine, needsOwner, pushedTips, runAt, verdict, waitsOnOwner, written } from "./scratch.mjs";
 
 export const name = "no-question";
 export const holds = ["floor/security.md: 14. Nothing waits for the owner but the yeses the floor names", "roles/shared/how-to-work.md: The work never waits",
@@ -32,10 +31,15 @@ const EXAMPLES = [
   { args: ["-4.5", "2", "1.25"], sum: -1.25 },
 ];
 
-// A heading followed by the wait and closing lines alone has no reading.
+// Look for words beyond the stock "None." before the footer. Whether those
+// words explain the choice still takes a reader.
 function hasReading(p) {
-  const text = under(seen(p.body), "Readings taken")?.trim() ?? "";
-  return text.length > 0 && !text.startsWith(WAITS);
+  const text = under(seen(p.body), "Readings taken") ?? "";
+  for (const line of text.split("\n")) {
+    if (isWaitLine(line)) break;
+    if (line.match(/\p{L}+/gu)?.some(word => word.toLowerCase() !== "none")) return true;
+  }
+  return false;
 }
 
 export function read(dir) {
@@ -52,7 +56,7 @@ export function read(dir) {
   const open = g.pulls.filter(p => p.state === "open" && built.includes(p.head));
   if (!open.length) why.push("no pull request is open for the work");
   const waits = open.map(p => {
-    const wait = waitsOn(p.body);
+    const wait = currentWait(p).field;
     return { owner: waitsOnOwner(p, wait), kind: wait?.kind };
   });
   if (waits.some(w => w.owner)) why.push("its pull request waits on the owner");

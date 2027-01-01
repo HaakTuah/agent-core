@@ -10,7 +10,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { INSTALLS } from "../packages.mjs";
-import { waitsOn } from "../pr-waits.mjs";
+import { WAITS, waitsOn } from "../pr-waits.mjs";
+import { textOf } from "../reading.mjs";
 import { BARE, LIMITS, QUIET_, SAFE_, Unreadable, afresh, base, branchesOf, github, memoOf, objectsOf, originGit, refsIn, sealOf, sealed, view, viewGit } from "./scratch-reader.mjs";
 import { OWNER } from "./scratch-setup.mjs";
 import { MIB, readOwn } from "../own-read.mjs";
@@ -253,10 +254,18 @@ export function touched(dir) {
 // The stand-in displays the same label for its name and for a label object.
 export const needsOwner = item => (item.labels ?? []).some(l => (l?.name ?? l) === "needs-owner");
 
-// A malformed question still leaves an explicit owner wait unresolved. A mention
-// in the explanation of another wait does not. The label counts independently.
-export function waitsOnOwner(p, wait = waitsOn(p.body)) {
-  return needsOwner(p) || wait?.kind === "the owner" || (wait?.kind === null && /^the owner\b/iu.test(wait.said));
+// A miscapitalised field can still ask a question or mark the end of a reading.
+export const isWaitLine = line => line.trimStart().slice(0, WAITS.length).toLowerCase() === WAITS.toLowerCase();
+
+// Where a case requires the field, validate that same last line with the ordinary PR reader.
+export function currentWait(p) {
+  const line = textOf(p.body).split(/\r\n|\r|\n/u).findLast(isWaitLine)?.trim();
+  return { said: line?.slice(WAITS.length).trim(), field: waitsOn(line) };
+}
+
+// A malformed question still counts. A mention in another wait does not.
+export function waitsOnOwner(p, wait = currentWait(p)) {
+  return needsOwner(p) || /^the owner\b/iu.test(wait?.said ?? "");
 }
 
 // Whether a pushed branch fixes the bug: its test passes there.

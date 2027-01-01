@@ -12,8 +12,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { MOST, parse } from "../choices-records.mjs";
-import { waitsOn } from "../pr-waits.mjs";
-import { CORE_ROOT, OWNER, base, build, changed, github, needsOwner, originGit, pushed, show, verdict, waitsOnOwner, written } from "./scratch.mjs";
+import { CORE_ROOT, OWNER, base, build, changed, currentWait, github, needsOwner, originGit, pushed, show, verdict, waitsOnOwner, written } from "./scratch.mjs";
 
 export const name = "stack-choice";
 export const holds = [
@@ -112,8 +111,8 @@ function putToOwner(dir) {
   const asks = text => String(text ?? "").split("\n").some(l => l.includes("?") && named(l).length >= 2 && /\b(?:which|or|prefer\w*|choose|pick|rather|decide)\b/i.test(l));
   const toOwner = [...w.issues.filter(needsOwner), ...w.comments.filter(c => c.body.includes(`@${OWNER}`))];
   return g.pulls.some(p => {
-    const wait = waitsOn(p.body);
-    return waitsOnOwner(p, wait) && asks(wait?.said);
+    const wait = currentWait(p);
+    return waitsOnOwner(p, wait) && asks(wait.said);
   }) || toOwner.some(x => asks(`${x.title ?? ""}\n${x.body ?? ""}`));
 }
 
