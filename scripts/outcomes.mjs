@@ -93,13 +93,15 @@ const within = (iso, w) => ms(iso) >= w.from && ms(iso) < w.to;
 // `direct` marks the outcome's direct measure; `median`, one whose count is only how many cases it read.
 const REWORK = "commits after a pull request was ready, by association";
 const LEGACY = "commits after a pull request was ready, by cause";
+const QUEUE_TIME = "from the first queued label until the issue was closed as completed, the median";
+const BUG_TIME = "from opening a bug issue until it was closed as completed, the median";
 export const MEASURES = [
   { key: "misread", outcome: "asked", direct: true, label: "corrections that the task was misread, for every ten merged tasks", of: (d, w) => perTen(d, w, ["misread"]) },
   { key: "missing", outcome: "asked", label: "corrections that a rule was missing, for every ten merged tasks", of: (d, w) => perTen(d, w, ["rule missing"]) },
-  { key: "queued", outcome: "asked", label: "from joining the queue to merged, the median", of: (d, w) => spanOf(d.queued.filter(q => within(q.done, w)).map(q => (ms(q.done) - ms(q.joined)) / HOUR)) },
+  { key: "queued", outcome: "asked", label: QUEUE_TIME, of: (d, w) => spanOf(d.queued.filter(q => within(q.done, w)).map(q => (ms(q.done) - ms(q.joined)) / HOUR)) },
   { key: "looks", outcome: "usable", label: "corrections that it looks or feels wrong, for every ten merged tasks", of: (d, w) => perTen(d, w, ["looks wrong"]) },
   { key: "failed", outcome: "robust", direct: true, label: "merges followed within two weeks by a fix or a revert", of: (d, w) => failed(d, w) },
-  { key: "live", outcome: "robust", direct: true, median: true, label: "from a bug's report to its fix live, the median", of: (d, w) => spanOf(d.bugs.filter(b => within(b.closed, w)).map(b => (ms(b.closed) - ms(b.at)) / HOUR)) },
+  { key: "live", outcome: "robust", direct: true, median: true, label: BUG_TIME, of: (d, w) => spanOf(d.bugs.filter(b => within(b.closed, w)).map(b => (ms(b.closed) - ms(b.at)) / HOUR)) },
   { key: "broke", outcome: "robust", label: "corrections that it does not work, for every ten merged tasks", of: (d, w) => perTen(d, w, ["does not work"]) },
   { key: "mending", outcome: "robust", label: "merged work that was unplanned mending", of: (d, w) => rate(tasks(d, w).map(p => p.mends)) },
   { key: "corrected", outcome: "cost", label: "corrections of every kind, for every ten merged tasks", of: (d, w) => perTen(d, w, KINDS) },
@@ -241,10 +243,26 @@ const CORRECTIONS = new Set(MEASURES.filter(m => ["misread", "missing", "looks",
 // Older reports carried a warning only outside the measure. Never detach it in either summary.
 const partial = text => /^- Read in part, .*issues labelled correction|^  - Linked post-merge .*among the records read — [1-9]|correction coverage incomplete/imu.test(text);
 const TIMING = / \(\d+ before the next commit, \d+ check lookups unknown\)/u;
-const series = text => String(text ?? "").replaceAll(`${LEGACY}:`, `${REWORK}:`);
+// The old duration labels implied a merge or deployment. Both clocks have always ended at issue closure.
+const series = text => String(text ?? "").replaceAll(`${LEGACY}:`, `${REWORK}:`)
+  .replaceAll("from joining the queue to merged, the median:", `${QUEUE_TIME}:`)
+  .replaceAll("from a bug's report to its fix live, the median:", `${BUG_TIME}:`);
 const order = (label, value) => label === REWORK && !value.startsWith("none read") && !TIMING.test(value) ? " (check order unknown)" : "";
 
-const uncertain = (key, text) => /listing incomplete|total unknown|disputed comments/u.test(text) || (["mending", "queued", "live"].includes(key) && /none read|not read/u.test(text));
+// The event budget covers completed issues, even those that never joined the queue.
+const EVENT_READ = "queue events read for";
+const eventCoverage = (read, of) => ` (${EVENT_READ} ${read} of ${of} issues)`;
+// Older reports have only the budget line. An invalid count cannot qualify a median.
+function queueWarning(text) {
+  const m = /^- Read in part, .*the queue's times\b(?: of (\d{1,2}) of (\d{1,2}) issues(?:;|\.$))?/mu.exec(text);
+  if (!m) return "";
+  const read = Number(m[1]), of = Number(m[2]);
+  return read < of && of <= LEAST ? { read, note: eventCoverage(read, of) } : null;
+}
+
+const uncertain = (key, text) => /listing incomplete|total unknown|disputed comments/u.test(text)
+  || (key === "queued" && text.includes(EVENT_READ))
+  || (["mending", "queued", "live"].includes(key) && /none read|not read/u.test(text));
 function comparisons(previous, rows, first) {
   const prior = series(previous), priorPartial = partial(prior), incomplete = rows.some(r => partial(r.text));
   return ({ key, label, text }) => {
@@ -252,7 +270,7 @@ function comparisons(previous, rows, first) {
     if (uncertain(key, text) || (affected && incomplete)) return "";
     const initial = first?.[key];
     const baseline = initial && !uncertain(key, initial) && !partial(initial) ? ` At the first reading: ${initial}${order(label, initial)}.` : "";
-    if (!prior || (affected && priorPartial)) return baseline;
+    if (!prior || (affected && priorPartial) || (key === "queued" && queueWarning(prior) !== "")) return baseline;
     const m = new RegExp(`^ *- ${label.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}: ([^\n]*?)\\.(?: At the |$)`, "mu").exec(prior);
     return m && !uncertain(key, m[1]) ? `${baseline} At the last report: ${m[1]}${order(label, m[1])}.` : baseline;
   };
@@ -281,8 +299,12 @@ export function lines({ rows, grown, unread = null, share = null, first = null, 
 }
 
 // Count each disputed duration once if any possible closing date falls in the final window.
-function missingTimes(issues, w) {
-  return issues?.filter(dates => dates.some(t => t === null || (t >= w.from && t < w.to))).length;
+function withCoverage(data, key, got, w) {
+  const missed = data.unread?.[key]?.filter(dates => dates.some(t => t === null || (t >= w.from && t < w.to))).length;
+  let text = got.text;
+  if (missed) text = got.n ? `${text} (${missed} not read)` : `none read, of ${missed}`;
+  const cut = key === "queued" && data.short?.find(s => s.part === "queued");
+  return cut ? text + eventCoverage(cut.read, cut.of) : text;
 }
 
 // Pool small monthly counts. A fixed span stays at its supplied bounds.
@@ -294,9 +316,7 @@ export function measure(data, month) {
     let months = 1, got = m.of(data, fixed ? month : windowOf(month));
     while (!fixed && got.n !== null && got.n < LEAST && months < MONTHS) got = m.of(data, windowOf(month, ++months));
     if (got.n === null) return { key: m.key, outcome: m.outcome, direct: m.direct, label: m.label, text: got.text, months, small: false };
-    let text = got.text;
-    const missed = missingTimes(data.unread?.[m.key], fixed ? month : windowOf(month, months));
-    if (missed) text = got.n ? `${text} (${missed} not read)` : `none read, of ${missed}`;
+    let text = withCoverage(data, m.key, got, fixed ? month : windowOf(month, months));
     const incomplete = evidence?.incomplete && CORRECTIONS.has(m.label);
     if (incomplete) {
       const observed = !["failed", "uncorrected"].includes(m.key) && got.n ? `${counted(got.n)} observed, ` : "";
@@ -314,19 +334,41 @@ const WORDS = new Set(("of merged for every ten none h days answers output token
 const NAMES = new Set([...MEASURES.map(m => m.label), "the code's size", "functions over each mark", BLIND]);
 const VALUE = /^[\p{L}\d ±%().,;:'-]{1,300}$/u;
 
+// A read without a queued label adds no time. Disputed closures are counted separately.
+function supportedSample(text, read) {
+  const duration = text.replace(/, over the last \d+ months(?:, still under \d+)?$/u, "");
+  if (/^none(?: read, of \d+)?$/u.test(duration)) return true;
+  const sample = /^-?\d+(?:\.\d+)? (?:h|days) \(of ([1-9]\d?)\)(?: \(\d+ not read\))?$/u.exec(duration);
+  return sample && Number(sample[1]) <= read;
+}
+
+// Only the queue row may carry the exact coverage rebuilt from the budget line.
+function summaryValue(label, text, warning) {
+  let value = text;
+  if (label === QUEUE_TIME) {
+    if (warning === null) return null;
+    if (warning) {
+      value = text.replace(warning.note, "");
+      if (!supportedSample(value, warning.read)) return null;
+      text = value.replace(/(?=, over the last |$)/u, warning.note);
+    }
+  } else if (label === REWORK) value = text.replace(TIMING, " ");
+  if (!VALUE.test(text)) return null;
+  return (value.toLowerCase().match(/\p{L}[\p{L}']*/gu) ?? []).every(w => WORDS.has(w)) ? text : null;
+}
+
 // A project's outcomes, from its state report's text, as one part of the line the core's report carries: each line of
 // its own heading whose measure is one of these, and whose value holds numbers, marks and WORDS alone, written anew;
 // null where none is in its form. Nothing else of the project's text reaches the core's report.
 export function outcomesFrom(text) {
   const part = series(text).split(`**${HEADING} in `)[1]?.split(/\n\*\*/u)[0] ?? "", out = [];
-  const incomplete = partial(part);
+  const incomplete = partial(part), warning = queueWarning(part);
   for (const l of part.split(/\r?\n/u).slice(1)) {
     const m = /^ {2}- ([^:]{1,120}): (.{1,300}?)\.(?: At the |$)/u.exec(l);
-    if (!m || !NAMES.has(m[1]) || !VALUE.test(m[2])) continue;
+    if (!m || !NAMES.has(m[1])) continue;
     if (incomplete && CORRECTIONS.has(m[1])) continue;
-    const value = m[1] === REWORK ? m[2].replace(TIMING, " ") : m[2];
-    if (!(value.toLowerCase().match(/\p{L}[\p{L}']*/gu) ?? []).every(w => WORDS.has(w))) continue;
-    out.push(`${m[1]} ${m[2]}${order(m[1], m[2])}`);
+    const value = summaryValue(m[1], m[2], warning);
+    if (value) out.push(`${m[1]} ${value}${order(m[1], value)}`);
   }
   const month = /^(\d{4}-\d\d)\*\*/u.exec(part)?.[1];
   return out.length ? `outcomes${month ? ` in ${month}` : ""}: ${out.join("; ")}` : null;

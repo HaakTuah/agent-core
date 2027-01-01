@@ -7,6 +7,7 @@ import { counts } from "../scripts/pruning-read.mjs";
 import { changes, removalOf, step } from "../scripts/pruning-questions.mjs";
 import { issueFacts, reconcile } from "../scripts/outcome-issues.mjs";
 import { attemptLines, correctionEvidence } from "../scripts/usage-attempts.mjs";
+import { countsFrom } from "../scripts/state-report.mjs";
 
 const { ok, done } = tally();
 const month = "2026-10", window = windowOf(month), first = reader.firstOf(repo, root);
@@ -103,16 +104,90 @@ const second = { ...closed, number: 3, labels: ["bug"], closed_at: at("14") };
 let reads = [];
 const durations = issues => gather([...issues, second], { pulls: [], events: n => {
   reads.push(n);
-  return [{ event: "labeled", label: "queued", at: at("03") }];
+  return ["06", "03"].map(h => ({ event: "labeled", label: "queued", at: at(h) }));
 } });
 const replay = durations([closed, { ...closed }]);
 ok(reads.sort().join() === "2,3" && row(replay, "live").text === "9 h (of 2)" && row(replay, "queued").text === "8 h (of 2)"
   && replay.corrections.length === 1, "a completed issue spends one event lookup and one place in each measure", reads);
+// #3393. Neither clock needs a pull request. Compare old and new reports under the issue endpoints.
+const queueTime = "from the first queued label until the issue was closed as completed, the median";
+const bugTime = "from opening a bug issue until it was closed as completed, the median";
+const previousTimes = "  - from joining the queue to merged, the median: 4 h (of 30).\n"
+  + "  - from a bug's report to its fix live, the median: 5 h (of 31).";
+const compared = print(replay, previousTimes);
+for (const [key, label, now, prior] of [["queued", queueTime, "8 h (of 2)", "4 h (of 30)"], ["live", bugTime, "9 h (of 2)", "5 h (of 31)"]]) {
+  ok(compared.includes(`${label}: ${now}, over the last 3 months, still under 30. At the first reading: ${first[key]}. At the last report: ${prior}.`)
+    && line(print(replay, compared), label).includes("At the last report: " + now),
+    "issue closure keeps the first and previous readings for " + key, line(compared, now));
+  ok(carry(previousTimes)?.includes(label + " " + prior) && carry(compared).includes(label + " " + now),
+    "the summary names both endpoints even for older reports of " + key, carry(previousTimes));
+  const warning = prior + " (1 not read)", incomplete = previousTimes.replace(prior, warning);
+  ok(carry(incomplete)?.includes(label + " " + warning) && line(print(replay, incomplete), label)?.includes("At the last") === false,
+    "an older partial duration keeps its warning and stays out of comparisons for " + key);
+}
+// A spent event budget is different from a complete read with no queued label.
+{
+  const timed = (calls, previous, skip = false) => {
+    const gh = route => {
+      if (route.includes("/issues?")) return JSON.stringify([closed, second]);
+      if (route.includes("/events?") && !(skip && route.includes("/2/"))) {
+        return JSON.stringify([{ event: "labeled", label: { name: "queued" }, created_at: at("03") }]);
+      }
+      return "[]";
+    };
+    // Keep the historical first reading without scanning the checkout for code growth.
+    return reader.report({ repo, month, manifest: "", root, previous, gh, budget: { calls, ms: 60000 } }).join("\n");
+  };
+  const full = timed(4), limited = timed(3, full), none = timed(2, full), unqueued = timed(4, full, true);
+  const warning = " (queue events read for 1 of 2 issues)";
+  ok(line(full, queueTime).includes("At the first reading: " + first.queued)
+    && limited.includes("the queue's times of 1 of 2 issues") && line(limited, queueTime).includes("11 h (of 1)" + warning)
+    && !line(limited, queueTime).includes("At the") && line(limited, bugTime).includes("At the last report: 9 h (of 2)"),
+    "a partial event budget qualifies only the queue median and leaves bug times comparable", line(limited, queueTime));
+  ok(line(none, queueTime).includes("none (queue events read for 0 of 2 issues)") && !line(none, queueTime).includes("At the")
+    && line(unqueued, queueTime).includes("11 h (of 1), over") && line(unqueued, queueTime).includes("At the last report: 8 h (of 2)"),
+    "an unread event list stays unknown while an issue with no queue event contributes no time", line(none, queueTime));
+  const old = limited.replace(warning, "").replace(queueTime, "from joining the queue to merged, the median");
+  const combined = old.replace(/^- Read in part, .*$/mu, reader.shortLine([
+    { part: "corrections", read: 0, of: 1 }, { part: "queued", read: 1, of: 2 }, { part: "sample", read: 0, of: 1 },
+  ]));
+  for (const text of [limited, old, combined]) {
+    const publicText = "**The outcomes in " + month + "**\n" + text, again = print(replay, text);
+    ok(carry(text).includes(queueTime + " 11 h (of 1)" + warning) && countsFrom(publicText, true, new Set())?.includes(warning)
+      && !countsFrom(publicText, false, new Set())?.includes(warning) && !line(again, queueTime).includes("At the last")
+      && line(again, queueTime).includes("At the first") && line(again, bugTime).includes("At the last"),
+      "current and old budget warnings survive public summaries and withhold only the partial comparison", line(again, queueTime));
+  }
+  ok(carry(old.replace("11 h (of 1)", "11 h (of 1) (1 not read)")).includes("11 h (of 1) (1 not read)" + warning)
+    && !carry(limited.replace(warning, " (queue events read for 0 of 2 issues)")).includes(queueTime)
+    && !carry(limited.replace("9 h (of 2)", "9 h (of 2)" + warning)).includes(bugTime),
+    "event coverage preserves separate disputes and admits no extra wording in other rows");
+  // Each observed queue start needs a read. A read need not supply a start.
+  for (const text of [old, limited]) {
+    const sample = (events, value) => text.replaceAll("1 of 2 issues", events + " issues").replace("11 h (of 1)", value);
+    for (const inconsistent of [sample("0 of 2", "11 h (of 1)"), sample("1 of 2", "11 h (of 2)"), sample("1 of 2", "11 h")]) {
+      const summary = countsFrom("**The outcomes in " + month + "**\n" + inconsistent, true, new Set());
+      ok(!summary.includes(queueTime) && summary.includes(bugTime + " 9 h (of 2)")
+        && !line(print(replay, inconsistent), queueTime).includes("At the last"),
+        "an unsupported queue sample leaves the independent bug time intact", line(inconsistent, "11 h"));
+    }
+    const smaller = "2.5 days (of 2) (1 not read)";
+    ok(carry(sample("3 of 5", smaller)).includes(smaller + " (queue events read for 3 of 5 issues)")
+      && carry(sample("0 of 2", "none read, of 3")).includes("none read, of 3 (queue events read for 0 of 2 issues)")
+      && carry(sample("0 of 2", "none")).includes("none (queue events read for 0 of 2 issues)"),
+      "unqueued issues and disputed closures need no observed start");
+  }
+  for (const bad of ["3 of 2", "1 of 31", "1".repeat(301), "", "<b>", "/file", "private", "null"]) {
+    const forged = old.replace("1 of 2 issues", bad + " issues");
+    ok(!carry(forged).includes(queueTime) && carry(forged).includes(bugTime) && !line(print(replay, forged), queueTime).includes("At the last"),
+      "invalid queue coverage cannot supply a public value or a comparison", bad);
+  }
+}
 for (const state_reason of ["not_planned", null]) {
   const unplanned = { ...closed, state_reason };
   const single = issueFacts([unplanned]);
   ok(!single.done.length && !single.bugs.length && !single.unread.live.length && !single.unread.queued.length,
-    "a closure without completion supplies neither a queue end nor a live fix");
+    "a closure without completion supplies neither duration");
   for (const pair of [[closed, unplanned], [unplanned, closed]]) {
     const disputed = issueFacts(pair);
     ok(!disputed.done.length && !disputed.bugs.length && disputed.unread.live.length === 1 && disputed.unread.queued.length === 1,
@@ -122,10 +197,10 @@ for (const state_reason of ["not_planned", null]) {
 for (const change of [{ labels: [] }, { created_at: at("01") }, { closed_at: at("04") }, { state: "open" }]) {
   const edited = { ...closed, ...change };
   for (const issues of [[closed, edited], [edited, closed, edited]]) {
-    const data = durations(issues), title = "fix live", report = print(data, known);
+    const data = durations(issues), report = print(data, known);
     ok(data.bugs.length === 1 && row(data, "live").text.includes("12 h (of 1)") && row(data, "live").text.includes("not read")
-      && !line(report, title).includes("At the") && !line(print(replay, report), title).includes("At the last"),
-      "only the known duration contributes when versions differ on " + Object.keys(change), line(report, title));
+      && line(report, bugTime)?.includes("At the") === false && line(print(replay, report), bugTime)?.includes("At the last") === false,
+      "only the known duration contributes when versions differ on " + Object.keys(change), line(report, bugTime));
   }
 }
 ok([at("01"), null, "2026-02-30T00:00:00Z"].every(closed_at => !gather([{ ...closed, closed_at }]).bugs.length),
@@ -135,7 +210,7 @@ const earlier = { ...closed, created_at: "2026-01-01T02:00:00Z", closed_at: "202
 const distant = durations([earlier, { ...earlier, labels: [] }]);
 ok(row(distant, "live").text === "12 h (of 1)", "a dispute entirely outside the pooled window does not qualify a current duration");
 const mixed = print(durations([closed, { ...closed, labels: [] }]));
-ok(carry(mixed).includes("fix live, the median 12 h (of 1) (1 not read)"), "the public lifetime retains its missing count");
+ok(carry(mixed).includes(bugTime + " 12 h (of 1) (1 not read)"), "the public lifetime retains its missing count");
 const key = "tasks/x.md: A rule";
 const pruning = { repo, owner, from: at("00"), to: at("20"),
   all: [{ key, file: "tasks/x.md", lead: "A rule", text: "" }], known: new Set(), numbers: { [key]: "correction: misread; outcome: asked" } };
@@ -470,7 +545,7 @@ ok(!drift.short.length && drift.merged.length === 99 && target.of(drift, window)
   && row(drift, "mending").months === 1 && row(drift, "mending").text.includes("listing incomplete"),
   "repeating an unmerged item cannot turn 30 of 60 into a definite 29 of 59 or pool to 69 of 99", line(mixedPages, mends));
 ok(!line(mixedPages, mends).includes("At the") && !line(print(firstPage, mixedPages), mends).includes("At the last")
-  && !carry(mixedPages).includes(mends) && line(mixedPages, "fix live").includes("At the last") && carry(mixedPages).includes("fix live"),
+  && !carry(mixedPages).includes(mends) && line(mixedPages, bugTime)?.includes("At the last") && carry(mixedPages).includes(bugTime),
   "a gap in the pull listing suppresses both comparisons and public rates, preserving issue lifetimes");
 ok(reader.fixedRows(drift, window).every(r => ["queued", "live"].includes(r.key) || r.text.includes("listing incomplete"))
   && attemptLines(drift, window).some(l => l.includes("listing incomplete")), "fixed spans and work activity disclose the same pull gap");
@@ -478,8 +553,8 @@ const competing = listed("conflict");
 ok(competing.merged.find(p => p.number === 1).mends === null && target.of(competing, window).n === null,
   "both versions survive a page overlap for the per-merge decision");
 const issueGap = listed("issue"), issueText = print(issueGap, stable);
-ok(issueGap.correctionEvidence.incomplete && !line(issueText, "fix live").includes("At the")
-  && !carry(issueText).includes("fix live") && !affected.test(carry(issueText))
+ok(issueGap.correctionEvidence.incomplete && line(issueText, bugTime)?.includes("At the") === false
+  && !carry(issueText).includes(bugTime) && !affected.test(carry(issueText))
   && line(issueText, "cost of a merged task").includes("At the last"), "issue-page overlap leaves independent pull costs comparable");
 const recorded = await counts({ repo, owner, gh: pages("mix"), from: at("00"), to: at("20"), all: [], known: new Set(), numbers: {} });
 ok(recorded.direct.failed === null && recorded.direct.misread === 0 && recorded.corrections.misread === 0,
