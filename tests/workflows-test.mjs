@@ -384,6 +384,8 @@ const groups = Object.fromEntries(["codeql.yml", "signatures.yml", "nuget.yml", 
 const weekly = groups["own-look.yml"].jobs["own-look"].concurrency;
 ok(weekly?.group === "own-look-record" && weekly["cancel-in-progress"] === false,
   "scheduled and dispatched looks share a writer without cancelling an active comparison");
+const lookLimit = groups["own-look.yml"].jobs["own-look"]["timeout-minutes"];
+ok(lookLimit === 45, "the core's daily look allows 45 minutes including the monthly report after a 905 s step was cut short (#3514)", lookLimit);
 ok(Object.values(groups["codeql.yml"].jobs)[0].concurrency.group.includes("${{ matrix.language }}") && groups["signatures.yml"].jobs.signatures.concurrency.group.includes("${{ inputs.directory }}") && groups["nuget.yml"].jobs.nuget.concurrency.group.includes("${{ inputs.config }}"),
   "and jobs of one run that differ (a matrix, a call for each lock folder or config) are groups of their own, so none cancels another");
 ok(groups["security-review.yml"].jobs.report.concurrency["cancel-in-progress"] === false, "while the security-review check's runs go one at a time, never cancelled");
