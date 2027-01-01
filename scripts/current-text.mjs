@@ -10,11 +10,20 @@ export const LEASE_OPENER = "From the orchestrator, on its lease:";
 // The declaration opens the note, optionally after its session opener. Skip blank lines
 // and up to three spaces (four can start a code block). Keep the original text.
 const opening = body => body.replace(/^(?:[ \t]*\r?\n)* {0,3}/u, "");
-function declaresBrief(body) {
-  const start = opening(body), opener = start.slice(0, start.indexOf(":") + 1);
+// Older gathered notes also used these complete opening lines. The number names
+// the session's task, which can differ from the issue carrying the declaration.
+const datedChat = /^From a chat session with the owner, on #\d+, (?:[1-9]|[12]\d|3[01]) (?:January|February|March|April|May|June|July|August|September|October|November|December) \d{4} UTC\.[ \t]*\r?\n/u;
+const olderSession = /^(?:From a chat session with the owner \(the adviser\)|From the orchestrator session), on #\d+:[ \t]*\r?\n/u;
+function afterOpener(start) {
+  const older = datedChat.exec(start) ?? olderSession.exec(start);
+  if (older) return opening(start.slice(older[0].length));
+  const opener = start.slice(0, start.indexOf(":") + 1);
   const sender = opener.slice(0, -1).replace(/, on #\d+$/u, "");
   const session = opener === LEASE_OPENER || (sender.startsWith("From ") && LIST.openers.includes(sender));
-  const text = session ? opening(start.slice(opener.length)) : start;
+  return session ? opening(start.slice(opener.length)) : start;
+}
+function declaresBrief(body) {
+  const text = afterOpener(opening(body));
   return text.startsWith(CURRENT) && (text.length === CURRENT.length || /\s/u.test(text[CURRENT.length]));
 }
 

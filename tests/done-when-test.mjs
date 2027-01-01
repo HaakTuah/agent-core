@@ -61,6 +61,25 @@ const row = "| *owner's account* | `Ann-1` |\n";
   const note = (login, body) => ({ user: { login }, body }), live = `${CURRENT}\nNow.`;
   const builder = `From a builder session, on #42:\n\n${live}`;
   ok(gathered([note("o", live), note("o", builder)], "o") === builder, "a builder's declaration on a multi-digit task replaces the earlier wording");
+  const reads = (body, expected, login = "O") => {
+    const notes = [note("o", live), note(login, body)];
+    const snapshot = currentText("old", notes.map(n => ({ author: n.user.login, body: n.body })), "o");
+    const paged = readGathered(notes.length, "o", () => notes);
+    return snapshot === expected && paged === expected;
+  };
+  const chat = "From a chat session with the owner", dated = `${chat}, on #42, 9 May 2031 UTC.`;
+  for (const opener of [dated, `${chat}, on #8, 23 September 2032 UTC.`,
+    `${chat} (the adviser), on #42:`, "From the orchestrator session, on #17:"]) {
+    const next = `${opener}\r\n\r\n${CURRENT}\n${good}`;
+    ok(reads(next, next), `both readers keep the whole replacement after ${opener}`);
+    ok(reads(next, live, "x"), "a session opener cannot replace the owner's login");
+  }
+  for (const prefix of [`> ${dated}\n`, `    ${dated}\n`, `${dated}\n> `, `${dated}\n    `,
+    `${dated}\nEarlier wording:\n`, `${chat}, on #42, for discussion.\n`, `${chat} (example), on #42:\n`,
+    "From the recorder session, on #17:\n"]) {
+    ok(reads(prefix + CURRENT, live), `neither reader accepts an example or unrelated opener: ${prefix}`);
+  }
+  ok(reads(`${dated}\n${CURRENT}`.padEnd(65537), null), "an oversized replacement leaves the wording unknown");
   const rows = [note("O", live), note("o", `An update.\n${CURRENT}`), note("x", CURRENT)];
   ok(gathered(rows, "o") === live && gathered([...rows, note("o", null)], "o") === null,
     "the newest declaration survives follow-ups but an unread newer owner note leaves it unknown");
