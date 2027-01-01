@@ -102,12 +102,14 @@ const cases = {
   "wrong PR": f => { f.run.pull_requests = [{ ...pull, number: 45 }]; },
   "wrong base": f => { f.routes["pulls/44"].base = { ...pull.base, sha: head }; },
   "wrong host repository": f => { f.run.repository = { ...repository, id: 55 }; },
-  "fork": f => { f.run.head_repository = { id: 55 }; },
+  "conflicting source": f => { f.run.head_repository = { id: 55 }; },
   "stale run even when the linked PR now points to the new head": f => { f.run.head_sha = base; },
   "old job": f => { f.jobs[1].head_sha = base; },
   "wrong event": f => { f.run.event = "push"; },
   "wrong workflow": f => { f.run.path = ".github/workflows/build.yml"; },
   "mixed attempts": f => { f.jobs[1].run_attempt++; },
+  "invalid attempt": f => { for (const row of [f.run, ...f.jobs, ...f.checks]) row.run_attempt = 0; },
+  "invalid suite": f => { f.run.check_suite_id = 0; for (const c of f.checks) c.check_suite.id = 0; },
   "unrelated run": f => { f.jobs[0].run_id++; },
   "check from another suite": f => { f.checks[0].check_suite.id++; },
   "same name, different app": f => { f.checks[0].app.id++; },
@@ -250,35 +252,146 @@ for (const bad of badArgs) assert.equal(readyEvidence(bad, () => calls++).state,
 assert.equal(calls, 0, "invalid input made no call");
 
 // A project with its own workflow, exact marker and a single differently named verification job.
-for (const draftMode of [true, false]) {
+const repo = { full_name: "example/project", id: 22 };
+function projectCase(draftMode, source) {
   const { run, jobs, checks } = sample(2, draftMode);
-  const repo = { full_name: "example/project", id: 22 };
-  run.repository = run.head_repository = repo;
+  run.repository = repo;
+  run.head_repository = { ...source };
+  run.pull_requests = [{ number: 44, base: { sha: base, repo: { id: 22 } }, head: { sha: head, repo: { id: source.id } } }];
   run.path = ".github/workflows/verify.yml";
   jobs[0].name = checks[0].name = "gate";
   jobs[1].name = checks[1].name = "compiler";
+  for (const check of checks) check.pull_requests = [];
+  const jobPath = "actions/runs/2/jobs?filter=latest&per_page=100";
+  const checkPath = `commits/${head}/check-runs?filter=latest&per_page=100`;
+  const runPath = `actions/workflows/verify.yml/runs?event=pull_request&head_sha=${head}&per_page=100`;
   const routes = {
     [history]: [event("ready_for_review", 12)],
-    "pulls/44": { ...pull, draft: draftMode, base: { sha: base, repo }, head: { sha: head, repo } },
-    [`actions/workflows/verify.yml/runs?event=pull_request&head_sha=${head}&per_page=100`]: page("workflow_runs", [run]),
-    "actions/runs/2/jobs?filter=latest&per_page=100": page("jobs", jobs.slice(0, 2)),
-    [`commits/${head}/check-runs?filter=latest&per_page=100`]: page("check_runs", checks.slice(0, 2)),
+    "pulls/44": { ...pull, draft: draftMode, base: { sha: base, repo }, head: { sha: head, repo: { ...source } } },
+    [runPath]: page("workflow_runs", [run]),
+    [jobPath]: page("jobs", jobs.slice(0, 2)),
+    [checkPath]: page("check_runs", checks.slice(0, 2)),
     [mark]: [{ ...annotations[0], message: "Draft only" }, annotations[1]],
   };
   const project = ["--repo", repo.full_name, ...args.slice(2), "--workflow", "verify.yml", "--gate", "gate", "--marker", "Draft only"];
-  const report = readyEvidence(project, route => routes[route]);
-  assert.equal(report.state, draftMode ? "unexecuted" : "success");
+  const read = (a = project) => readyEvidence(a, route => routes[route]);
+  const report = read();
+  assert.equal(report.state, draftMode ? "unexecuted" : "success", `source ${source.id}, draft ${draftMode}`);
   if (draftMode) {
     run.conclusion = "skipped";
     jobs[0].name = checks[0].name = "compiler expected";
     jobs[0].conclusion = checks[0].conclusion = "skipped";
     checks[0].output.annotations_count = 0;
-    assert.equal(readyEvidence(project, route => routes[route]).state, "unresolved");
-    assert.equal(readyEvidence([...project, "--expected", jobs[0].name], route => routes[route]).state, "unexecuted");
+    assert.equal(read().state, "unresolved");
+    assert.equal(read([...project, "--expected", jobs[0].name]).state, "unexecuted");
     jobs[0].name = checks[0].name = literal;
-    assert.equal(readyEvidence(project, route => routes[route]).state, "unresolved", "core expression is scoped to the core");
-    assert.equal(readyEvidence([...project, "--expected", literal], route => routes[route]).state, "unexecuted");
+    assert.equal(read().state, "unresolved", "core expression is scoped to the core");
+    assert.equal(read([...project, "--expected", literal]).state, "unexecuted");
+    run.pull_requests = [];
+    assert.equal(read([...project, "--expected", literal]).state, "unresolved");
+    return;
   }
+  // Same commit, but incomplete or conflicting proof on the first or second read.
+  const older = { ...sample(1, false).run, path: run.path, repository: repo, head_repository: { ...repo },
+    pull_requests: [{ ...run.pull_requests[0], number: 45, head: { sha: head, repo: { id: 22 } } }] };
+  const otherBase = "c".repeat(40);
+  const differentBranch = structuredClone(older);
+  differentBranch.pull_requests[0].base.sha = otherBase;
+  function changedRun(change, when = 1, subject = run) {
+    let seen = 0;
+    return readyEvidence(project, path => {
+      if (path !== runPath || ++seen !== when) return routes[path];
+      const copy = structuredClone(subject);
+      change(copy, copy.pull_requests[0]);
+      return page("workflow_runs", subject === run ? [copy] : [run, copy]);
+    });
+  }
+  const empty = r => { r.pull_requests = []; };
+  const missing = changedRun(empty);
+  assert.equal(missing.state, "unresolved");
+  assert.ok(missing.lines.includes(`PR repository IDs: destination 22, source ${source.id}.`));
+  assert.match(missing.lines.join("\n"), /unique matching PR association/u);
+  assert.doesNotMatch(missing.lines.join("\n"), /other\/project/u);
+  const conflicts = [
+    empty, r => { r.pull_requests.push({ ...r.pull_requests[0], number: 45 }); },
+    r => { r.pull_requests = { ...r.pull_requests, length: 1 }; }, r => { r.repository.full_name += "x"; },
+    r => { r.head_repository = null; }, r => { r.head_repository.id++; },
+    r => { r.repository.id++; }, (r, p) => { p.head.repo = null; }, (r, p) => { p.head.repo.id++; },
+    (r, p) => { p.base.repo.id++; }, (r, p) => { p.base.sha = head; }, (r, p) => { p.head.sha = base; },
+  ];
+  const disputed = [
+    r => { r.path += "x"; }, r => { r.run_number = 2; }, r => { r.run_number = 3; }, r => { r.run_number = 3; empty(r); },
+  ];
+  if (source.id !== repo.id) disputed.push(...conflicts,
+    (r, p) => { delete p.base.sha; }, (r, p) => { p.base.sha = "x".repeat(40); },
+    (r, p) => { p.base.sha = [otherBase]; }, (r, p) => { p.base.sha = otherBase + "c"; },
+    (r, p) => { p.number = 44; }, (r, p) => { p.number = 0; }, (r, p) => { r.head_repository.id = p.head.repo.id = 0; },
+    r => { r.run_attempt = 0; }, r => { r.check_suite_id = 0; });
+  for (const when of [1, 2]) {
+    for (const change of conflicts) assert.equal(changedRun(change, when).state, "unresolved", String(change));
+    for (const change of disputed) assert.equal(changedRun(change, when, older).state, "unresolved", String(change));
+    assert.equal(changedRun((r, p) => { p.base.sha = otherBase; }, when).state, "unresolved", "the latest PR needs the requested base");
+    assert.equal(changedRun(r => { r.run_number = 3; }, when, differentBranch).state, "unresolved", "no fallback past a newer PR on another base");
+  }
+  const invalid = structuredClone(routes);
+  const badRun = invalid[runPath].workflow_runs[0];
+  invalid["pulls/44"].base.repo.id = badRun.repository.id = badRun.pull_requests[0].base.repo.id = 0;
+  assert.equal(readyEvidence(project, path => invalid[path]).state, "unresolved", "invalid destination throughout");
+  for (const change of [
+    p => { p.head.repo.id = 55; }, p => { p.base.repo.id = 55; },
+    p => { p.head.sha = base; }, p => { p.base.repo.full_name += "x"; },
+  ]) {
+    let seen = 0;
+    const moved = readyEvidence(project, path => {
+      if (path !== "pulls/44" || !seen++) return routes[path];
+      const copy = structuredClone(routes[path]);
+      change(copy);
+      return copy;
+    });
+    assert.equal(moved.state, "unresolved", String(change));
+  }
+  jobs[1].conclusion = checks[1].conclusion = "skipped";
+  assert.equal(read().state, "unresolved");
+
+  // Synthetic attempts on one run and revision. Only matching jobs and checks prove execution.
+  run.triggering_actor = { id: 71 };
+  run.conclusion = "action_required";
+  routes[jobPath] = page("jobs", []);
+  routes[checkPath] = page("check_runs", []);
+  assert.equal(read().state, "unresolved", "awaiting approval");
+  run.triggering_actor = { id: 72 };
+  const outcomes = [];
+  for (const conclusion of ["failure", "success"]) {
+    run.conclusion = conclusion;
+    const run_attempt = ++run.run_attempt;
+    assert.equal(read().state, "unresolved", "missing or previous attempt's jobs");
+    const current = (row, i) => ({ ...row, id: run_attempt * 100 + i, run_attempt, conclusion });
+    routes[jobPath] = page("jobs", jobs.slice(0, 2).map(current));
+    routes[checkPath] = page("check_runs", checks.slice(0, 2).map(current));
+    const result = read();
+    assert.equal(result.state, conclusion);
+    routes[runPath] = page("workflow_runs", [older, run]);
+    assert.equal(read().state, conclusion, `source ${source.id}, older PR 45 from 22`);
+    routes[runPath] = page("workflow_runs", [differentBranch, run]);
+    outcomes.push(read().state);
+    routes[runPath] = page("workflow_runs", [run]);
+    if (conclusion === "failure") assert.match(result.lines.join("\n"), /Failed jobs: 201/u);
+    assert.equal(changedRun(empty).state, "unresolved", `${conclusion} without a PR link`);
+  }
+  assert.deepEqual(outcomes, ["failure", "success"], `source ${source.id}, older PR 45 from 22 on a different base`);
+}
+for (const source of [repo, { full_name: "other/project", id: 33 }]) {
+  projectCase(false, source);
+  projectCase(true, source);
+}
+for (const id of [undefined, null, "33", 0, -1, 2 ** 53]) {
+  let reads = 0;
+  const result = readyEvidence(args, () => {
+    reads++;
+    return { ...pull, head: { sha: head, repo: { id } } };
+  });
+  assert.equal(result.state, "unresolved");
+  assert.equal(reads, 1, "require a positive safe source ID on the PR");
 }
 assert.ok(workflow.includes(expected), "the alternate name still matches the workflow");
 console.log("ok   draft, ready, failure, success, holds, project gate and incomplete evidence");

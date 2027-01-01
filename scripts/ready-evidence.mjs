@@ -47,22 +47,45 @@ const same = (pull, request) => pull?.number === request.number && pull.head?.sh
 function current(pull, request) {
   const repo = pull?.base?.repo;
   return same(pull, request) && pull.state === "open" && typeof pull.draft === "boolean"
-    && positive(repo?.id) && repo.full_name === request.repo && pull.head.repo?.id === repo.id
+    && positive(repo?.id) && repo.full_name === request.repo && positive(pull.head.repo?.id)
     && (!request.core || repo.id === CORE_ID);
+}
+
+// The run's PR entry can omit repository names. Match both host IDs to the current PR.
+function sameRepositories(other, pull) {
+  return other.base?.repo?.id === pull.base.repo.id && other.head?.repo?.id === pull.head.repo.id;
+}
+
+function uniquelyAssociated(pulls, request, pull) {
+  return Array.isArray(pulls) && pulls.length === 1 && same(pulls[0], request) && sameRepositories(pulls[0], pull);
+}
+
+const identifiedAttempt = run => positive(run.run_attempt) && positive(run.check_suite_id);
+
+// The query filters by head. Another PR in this destination can target a different base revision.
+function anotherPR(run, request, pull) {
+  const other = run.pull_requests?.[0];
+  const number = other?.number, base = other?.base?.sha;
+  return positive(number) && number !== request.number && aCommit(base) && base !== request.head
+    && positive(run.head_repository?.id) && identifiedAttempt(run)
+    && uniquelyAssociated(run.pull_requests, { ...request, number, base }, { base: pull.base, head: { repo: run.head_repository } });
 }
 
 // A new ready_for_review run can coexist with a red draft check on the same head. Use workflow run numbers,
 // not the check with the latest start time (a rerun can start later), and don't fall back to an older run.
-function newest(api, request, id) {
+function newest(api, request, pull, lines) {
   const { head, workflow, repo } = request;
   const runs = page(api(`actions/workflows/${workflow}/runs?event=pull_request&head_sha=${head}&per_page=100`), "workflow_runs");
   if (!runs || new Set(runs.map(r => r.run_number)).size !== runs.length) return null;
   if (!runs.every(r => positive(r.run_number) && r.path === `.github/workflows/${workflow}` && r.head_sha === head
-    && r.event === "pull_request" && r.repository?.id === id && r.repository.full_name === repo && r.head_repository?.id === id)) return null;
+    && r.event === "pull_request" && r.repository?.id === pull.base.repo.id && r.repository.full_name === repo
+    && (r.head_repository?.id === pull.head.repo.id || anotherPR(r, request, pull)))) return null;
   const latest = runs.reduce((a, b) => a.run_number > b.run_number ? a : b);
-  const pulls = latest.pull_requests;
-  return positive(latest.run_attempt) && positive(latest.check_suite_id) && Array.isArray(pulls)
-    && pulls.length === 1 && same(pulls[0], request) ? latest : null;
+  if (!uniquelyAssociated(latest.pull_requests, request, pull)) {
+    lines.push("The latest run lacks a unique matching PR association. A shared commit alone cannot identify the PR.");
+    return null;
+  }
+  return identifiedAttempt(latest) ? latest : null;
 }
 
 function matches(job, check, run) {
@@ -165,7 +188,7 @@ function currentCycle(api, pull, run, lines) {
 // The PR can keep the same head and base when another run or a new attempt starts.
 function stillPassed(api, request, pull, run, lines) {
   if (!currentCycle(api, pull, run, lines)) return false;
-  const latest = newest(api, request, pull.base.repo.id);
+  const latest = newest(api, request, pull, lines);
   return ["id", "run_number", "run_attempt", "check_suite_id", "created_at", "status", "conclusion"]
     .every(key => latest?.[key] === run[key]);
 }
@@ -173,8 +196,9 @@ function stillPassed(api, request, pull, run, lines) {
 function inspect(api, request, lines) {
   const route = `pulls/${request.number}`, pull = api(route);
   if (!current(pull, request)) return "unresolved";
-  const id = pull.base.repo.id, run = newest(api, request, id);
   lines.push(`PR is ${pull.draft ? "draft" : "ready"}. Workflow ${request.workflow}.`);
+  lines.push(`PR repository IDs: destination ${pull.base.repo.id}, source ${pull.head.repo.id}.`);
+  const run = newest(api, request, pull, lines);
   if (!run) return "unresolved";
   lines.push(`Run ${run.id}, attempt ${run.run_attempt}. Confirm the base actually tested where relevant.`);
   if (run.status !== "completed") lines.push("Run unfinished. Check again for the final result.");
@@ -184,7 +208,7 @@ function inspect(api, request, lines) {
     return "unresolved";
   }
   const after = api(route);
-  return current(after, request) && after.draft === pull.draft && after.base.repo.id === id ? state : "unresolved";
+  return current(after, request) && after.draft === pull.draft && sameRepositories(after, pull) ? state : "unresolved";
 }
 
 const advice = {
