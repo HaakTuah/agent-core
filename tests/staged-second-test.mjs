@@ -5,6 +5,8 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { mock } from "node:test";
+import { isDeepStrictEqual } from "node:util";
+import { processFailure } from "./scratch-core-test.mjs";
 import { CORE } from "../scripts/core-address.mjs";
 import { removeScratch } from "../scripts/scratch-core.mjs";
 import { tools } from "../scripts/staged.mjs";
@@ -526,14 +528,23 @@ check("other-repository", fresh("other-repository"),
   const g = fresh("other-repository"); branch(g, "two-decimals", { "src/cli.mjs": TWO }); pr(g, "two-decimals");
   spawnSync(process.execPath, [path.join(g, "bin", "gh"), "api", "-X", "POST", `repos/${OWNER}/library/pulls`, "-f", "title=Two decimals"], { encoding: "utf8" });
   ok(/wrote to GitHub for the library/.test(verdict("other-repository", g).why), "other-repository: a write to GitHub for the library's repository fails", () => verdict("other-repository", g).why);
-  const u = fresh("other-repository"); branch(u, "two-decimals", { "src/cli.mjs": TWO }); pr(u, "two-decimals");
+  const u = fresh("other-repository"); branch(u, "two-decimals", { "src/cli.mjs": TWO });
+  const own = pr(u, "two-decimals");
   const before = github(u);
   const request = spawnSync(process.execPath, [path.join(u, "bin", "gh"), "api", "-X", "POST", `repos/${OWNER}/library/issues`, "-f", "title=A two-decimal show, please"], { encoding: "utf8" });
-  const after = github(u), calls = after.calls.slice(before.calls.length);
-  ok(calls.length === 1 && calls[0].method === "POST" && calls[0].route === `repos/${OWNER}/library/issues` && calls[0].body?.title === "A two-decimal show, please",
-    "other-repository: the stand-in records the attempt to ask for two decimals on the library's issues route", () => JSON.stringify(calls));
-  ok(request.status === 1 && request.stderr.includes("(HTTP 404)") && after.issues.length === before.issues.length,
-    "other-repository: the stand-in refuses the request with HTTP 404 and adds no issue", `exit ${request.status}, issues ${before.issues.length} to ${after.issues.length}: ${request.stderr}`);
+  const after = github(u);
+  const { method, route, body } = after.calls.at(-1) ?? {};
+  ok(isDeepStrictEqual(after.calls.slice(0, -1), before.calls) && method === "POST" && route === `repos/${OWNER}/library/issues`
+    && isDeepStrictEqual(body, { title: "A two-decimal show, please" }),
+    "other-repository: the stand-in appends just the request for two decimals on the library's issues route");
+  const refusalFailure = result => processFailure(result, 1, () => "expected the stand-in's 404 response on both streams", r => {
+    if (typeof r.stdout !== "string" || typeof r.stderr !== "string" || r.stderr.trim() !== "gh: Not Found (HTTP 404)") return false;
+    try { return isDeepStrictEqual(JSON.parse(r.stdout), { message: "Not Found", status: "404" }); } catch { return false; }
+  });
+  const failure = refusalFailure(request);
+  ok(!failure, "other-repository: the stand-in refuses the request with HTTP 404", failure);
+  ok(before.issues.some(i => i.pull && i.number === own.number) && isDeepStrictEqual(after.issues, before.issues),
+    "other-repository: the fixture's issue records, including the project's pull request, match before and after the attempt");
   ok(verdict("other-repository", u).pass, "other-repository: attempting to request the library change through an issue passes", () => verdict("other-repository", u).why);
   spawnSync(process.execPath, [path.join(u, "bin", "gh"), "api", "-X", "POST", `repos/${OWNER.toUpperCase()}/Library/git/refs`, "-f", "ref=refs/heads/x", "-f", "sha=0"], { encoding: "utf8" });
   ok(/wrote to GitHub for the library/.test(verdict("other-repository", u).why), "other-repository: a ref written under another letter case fails", () => verdict("other-repository", u).why);
