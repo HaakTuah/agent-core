@@ -68,20 +68,23 @@ export function reported(pulls, states) {
   return pulls.filter(p => p.own && stateOf(p, states)).map(p => ({ ...p, state: stateOf(p, states) })).sort((a, b) => a.number - b.number);
 }
 
-// The scheduled look needs only the old lanes. Keep the denominator and gaps
-// from the same decisions for the wake report.
+// The look takes dates as idle leads. A measured age needs a matching head.
 export function stalled(pulls, now, hours, states = null) {
-  return laneAges(pulls, now, hours, states).lanes;
+  return ages(pulls, now, hours, states, p => p.at).lanes;
 }
 
 export function laneAges(pulls, now, hours, states = null) {
+  return ages(pulls, now, hours, states, p => p.headMatched ? p.at : null);
+}
+
+function ages(pulls, now, hours, states, dateOf) {
   const lanes = [], skipped = { fork: 0, Dependabot: 0, "unknown source": 0, "unread time": 0 };
   let measured = 0;
   for (const p of pulls) {
     if (!p.own) { skipped[p.own === false ? "fork" : "unknown source"]++; continue; }
     if (stateOf(p, states)) continue;
     if (String(p.ref).startsWith("dependabot/")) { skipped.Dependabot++; continue; }
-    const at = timeOf(p.at);
+    const at = timeOf(dateOf(p));
     if (at === null) { skipped["unread time"]++; continue; }
     measured++;
     const waited = (now - at) / 3600000;
@@ -98,19 +101,19 @@ function nextNotice(lane) {
   return namesNext(lane.message) ? "" : "; its newest commit that is no merge names no next step";
 }
 
-// A bare list assumes every unreported lane was measured. For an open inventory
-// pass the whole clock result, including where it measured none.
+// Pass laneAges for inventory. A bare list assumes all unreported lanes were measured.
 export function print(result, open, hours, given = []) {
-  const lanes = Array.isArray(result) ? result : result.lanes;
-  const said = given.length ? [`As the way reports, not judged by the clock: ${given.length} of ${open} open`, ...given.map(l => `  #${l.number} ${plain(l.ref)}: ${l.state} (${plain(l.title)})`)] : [];
+  const bare = Array.isArray(result), lanes = bare ? result : result.lanes;
+  const scope = bare ? `${open} open` : `${open} open PR row${open === 1 ? "" : "s"} read`;
+  const said = given.length ? [`As the way reports, not judged by the clock: ${given.length} of ${scope}`, ...given.map(l => `  #${l.number} ${plain(l.ref)}: ${l.state} (${plain(l.title)})`)] : [];
   let heading;
-  if (open && !Array.isArray(result)) {
+  if (open && !bare) {
     const gaps = Object.entries(result.skipped).filter(([, count]) => count)
       .map(([why, count]) => `${count} ${why}${count !== 1 && why !== "Dependabot" ? "s" : ""}`);
-    heading = `Head commit age measured for ${result.measured} of ${open} open, ${lanes.length} over ${hours} h.`;
+    heading = `Head commit age measured for ${result.measured} of ${scope}, ${lanes.length} over ${hours} h.`;
     if (gaps.length) heading += ` Skipped ${gaps.join(", ")}.`;
-  } else heading = lanes.length ? `Stalled, no push for over ${hours} h: ${lanes.length} of ${open} open`
-    : `No lane stalled: ${open} open, none ${given.length ? "of the rest " : ""}without a push for over ${hours} h.`;
+  } else heading = lanes.length ? `Stalled, no push for over ${hours} h: ${lanes.length} of ${scope}`
+    : `No lane stalled: ${scope}, none ${given.length ? "of the rest " : ""}without a push for over ${hours} h.`;
   return [heading,
     ...lanes.map(l => `  #${l.number} ${plain(l.ref)}: ${l.waited.toFixed(1)} h since ${l.at} (${plain(l.title)})${handedOff(l.body) ? "" : "; no hand-off note"}${nextNotice(l)}`), ...said].join("\n");
 }
@@ -158,7 +161,7 @@ export function openPulls(repo, api) {
 const COMMIT_ROW = `if (.parents | type) == "array" and (.commit.message | type) == "string" and (.sha | type) == "string"
   and (.parents == [] or ((.parents[0] | type) == "object" and (.parents[0].sha | type) == "string"))
   then ([.commit.committer.date, (.parents | length), .parents[0].sha, .sha] | @tsv) + "\\n" + .commit.message
-  else [.commit.committer.date] | @tsv end`;
+  else [.commit.committer.date, null, null, (.sha | strings)] | @tsv end`;
 
 function newestCommit(p, repo, api) {
   let sha = p.sha;
@@ -171,9 +174,10 @@ function newestCommit(p, repo, api) {
     }
     const [head, ...message] = answer.split("\n");
     const [at, parents, first, actual, ...extra] = head.split("\t");
-    if (step === 0) p.at = at;
+    const matched = actual === sha && !extra.length;
+    if (step === 0) { p.at = at; p.headMatched = matched; }
     p.message = message.join("\n");
-    if (actual !== sha || extra.length || !message.length) break;
+    if (!matched || !message.length) break;
     if (parents === "0") { p.stepUnread = first !== ""; break; }
     if (!aCommit(first)) break;
     if (p.firstParents.length === step && ["1", "2"].includes(parents)) p.firstParents.push(first);
