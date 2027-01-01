@@ -49,6 +49,7 @@ export function readGathered(count, owner, read) {
     if (!Array.isArray(rows)) return null;
     // Without a count only a short first page proves we have reached the newest note.
     if (count === undefined ? rows.length >= PER_PAGE : rows.length !== Math.min(PER_PAGE, count - (page - 1) * PER_PAGE)) return null;
+    if (rows.length && typeof owner === "function") owner = owner();
     const latest = gathered(rows, owner);
     if (latest !== undefined) return latest;
   }

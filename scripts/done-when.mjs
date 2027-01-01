@@ -14,8 +14,8 @@
 import { spawnSync } from "node:child_process";
 import { OWNER } from "./core-address.mjs";
 import { leftOut, asked as toRead, whole } from "./reading.mjs";
-import { ownerOf } from "./releases.mjs";
-import { aRepository, parseBounded } from "./guards.mjs";
+import { hostAccount, ownerOf } from "./releases.mjs";
+import { aLogin, aRepository, parseBounded } from "./guards.mjs";
 import { issueText, readGathered } from "./current-text.mjs";
 import { guardProcess } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
@@ -209,21 +209,48 @@ export function queueAt(dir, prefix) {
   if (git("rev-parse", "--verify", "--quiet", "HEAD^1") === null) return null;
   // (the core's AGENTS.md with its part in the hidden place at the base, hidden.mjs)
   const own = git("show", `HEAD^1:${prefix ? "core-manifest.md" : "AGENTS.md"}`);
-  const manifest = (prefix ? own : andHidden(dir, "AGENTS.md", own, f => git("show", `HEAD^1:${f}`))) ?? "", file = progressOf(manifest);
+  const manifest = prefix ? own : andHidden(dir, "AGENTS.md", own, f => git("show", `HEAD^1:${f}`));
+  const file = progressOf(manifest);
   return { before: git("show", `HEAD^1:${file}`) ?? "", after: git("show", `HEAD:${file}`) ?? "", manifest, file };
 }
 
-// Only the existing checks supply a repository fallback. ownerOf calls its host
-// argument only for an absent slot. The selector has no host proof of a personal account.
-export function ownerAt(manifest, prefix, repo) {
+// Only a missing row permits a host read. Bind both the event and the fallback
+// request to the repository whose issue we read, even when it differs from the runner's.
+export function ownerAt(manifest, prefix, repo, dir = ".") {
   if (!prefix) return OWNER;
-  let absent = false;
-  const owner = ownerOf(manifest, () => { absent = true; return null; });
-  return absent && repo ? repo.split("/")[0] : owner;
+  if (typeof manifest !== "string") return null;
+  return ownerOf(manifest, () => {
+    if (!aRepository(repo)) return null;
+    let reply;
+    const account = hostAccount({ GITHUB_REPOSITORY: repo, GITHUB_EVENT_PATH: process.env.GITHUB_EVENT_PATH }, args => {
+      reply = spawnSync("gh", args, { cwd: dir, encoding: "utf8", timeout: 30000, maxBuffer: 1 << 20 });
+      return reply.status === 0 ? reply.stdout : "";
+    });
+    // hostAccount treats a failed lookup as unknown. Checks still distinguish limits and unfinished reads.
+    if (reply) answer(reply);
+    return aLogin(account?.login) && account.login.toLowerCase() === repo.split("/")[0].toLowerCase() ? account : null;
+  });
+}
+
+// Resolve once per run, only for notes or an authorship check. Cache uncertainty too.
+export function itemOwner(manifest, prefix, repo, dir = ".") {
+  let owner, failure;
+  return () => {
+    if (failure) throw failure;
+    if (owner === undefined) {
+      try { owner = ownerAt(manifest, prefix, repo, dir); } catch (e) { failure = e; throw e; }
+    }
+    return owner;
+  };
 }
 export const takesIt = (manifest, prefix, name = "done-when.md") => !prefix || !leftOut(manifest).has(name);
 
 const LIMITED = Symbol("rate limit");
+function answer(r) {
+  if (r.error?.code === "ENOENT") return null;
+  if (r.status !== 0 && /rate limit/iu.test(String(r.stderr))) throw LIMITED;
+  return whole(r, "GitHub's answer");
+}
 
 // An item as { labels, body, state, author, pull }. A null body means the current text is unknown,
 // labelsIncomplete means only the verified names are available. Its state is GitHub's ("open" or "closed"),
@@ -231,7 +258,7 @@ const LIMITED = Symbol("rate limit");
 // by gh from `repo`, an inbox file, "open" while it stands, as the head's commit holds it in the checkout at `dir` (from
 // git, so that a link is read as its own text and never followed out of the checkout); { limited: true } where
 // GitHub's rate limit refused it; null where it cannot be read; an answer that did not finish thrown, with its mend.
-export function readItem(repo, item, dir = ".", owner = String(repo).split("/")[0]) {
+export function readItem(repo, item, dir = ".", owner = null) {
   if (item.startsWith("inbox/")) {
     const body = whole(gitSync(["show", `HEAD:${item}`], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 }));
     return body === null ? null : { labels: [], body, state: "open" };
@@ -265,14 +292,10 @@ export function readIssue(repo, n, dir, owner, { partial = false } = {}) {
   const route = `repos/${repo}/issues/${n}`;
   // (GitHub's answer, or null where gh is not there or ends saying it cannot give it; an answer that did not finish is
   // thrown past the catch below, with its mend: whole(), reading.mjs)
-  let unfinished = null, got;
+  let got;
   const gh = route => {
-    const r = spawnSync("gh", ["api", route], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 });
-    if (r.error?.code === "ENOENT") return null;
-    if (r.status !== 0 && /rate limit/iu.test(String(r.stderr))) throw LIMITED;
-    let out;
-    try { out = whole(r, "GitHub's answer"); } catch (e) { unfinished = e; throw e; }
-    return out === null ? null : parseBounded(out);
+    const out = answer(spawnSync("gh", ["api", route], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 }));
+    try { return out === null ? null : parseBounded(out); } catch { return null; }
   };
   try {
     got = gh(route);
@@ -280,8 +303,10 @@ export function readIssue(repo, n, dir, owner, { partial = false } = {}) {
     const latest = readGathered(got.comments, owner, page => gh(`${route}/${page}`));
     return issueResult(got, latest, partial);
   } catch (e) {
-    if (!partial && unfinished) throw unfinished;
-    if (!partial && e === LIMITED) return { limited: true };
+    if (!partial) {
+      if (e === LIMITED) return { limited: true };
+      throw e;
+    }
     return got ? issueResult(got, null, partial) : null;
   }
 }

@@ -51,7 +51,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { closes, entryFaults, entryOf, isFeature, queueAt, readItem, shown, takesIt, ownerAt } from "./done-when.mjs";
+import { closes, entryFaults, entryOf, isFeature, itemOwner, queueAt, readItem, shown, takesIt } from "./done-when.mjs";
 import { KIND, MOST, NO_TEST, said } from "./pr-bugs.mjs";
 import { baseOf, configAt, gitIn, plain, testFiles } from "./weakened.mjs";
 import { testRunner } from "./mutation-tools.mjs";
@@ -310,7 +310,7 @@ function readBugs(root, output) {
   const queue = queueAt(root, here.at ?? ""), asks = asksOf(queue, here.at ?? "");
   if (!asks.bugs && !asks.features) { write([]); return 0; }
   if (!/^[\w-]+\/[\w.-]+$/u.test(repo) || /\/\.+$/u.test(repo)) { write([]); return console.log("ok   the issues it closes are not read: GITHUB_REPOSITORY names no repository"); }
-  const owner = queue ? ownerAt(queue.manifest, here.at ?? "", repo) : undefined;
+  const owner = queue ? itemOwner(queue.manifest, here.at ?? "", repo, root) : null;
   const { bugs, features, notes, mends } = bugsOf({ body: process.env.PR_BODY, read: item => readItem(repo, item, root, owner), asks });
   for (const n of notes) console.log(`ok   ${n}`);
   for (const m of mends) console.log(`FAIL ${m}`);

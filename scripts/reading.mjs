@@ -827,7 +827,7 @@ export function asked(body) {
   return ticks(lines.slice(at + 1, end < 0 ? lines.length : end).join("\n"));
 }
 // An issue as the task: its labels and its text, by gh for a number, from the file for an item of the inbox's folder.
-async function issue(dir, which, prefix, manifest) {
+async function issue(dir, which, prefix, manifest, owners) {
   // (an item of the inbox's folder: a regular file of the checkout, as the rule files are, else none)
   if (!/^\d{1,9}$/u.test(which)) { const body = regular(dir, path.relative(dir, path.resolve(dir, which))); return body === null ? null : { labels: [], body }; }
   const origin = process.env.GITHUB_REPOSITORY ? "" : git(dir, "remote", "get-url", "origin")?.trim() ?? "";
@@ -836,8 +836,9 @@ async function issue(dir, which, prefix, manifest) {
   // Only a numbered task needs the issue reader. The start hook runs this file alone from stdin.
   if (!fromFile) return null;
   try {
-    const { ownerAt, readIssue } = await import("./done-when.mjs");
-    const got = readIssue(repo, which, dir, ownerAt(manifest, prefix), { partial: true });
+    const { itemOwner, readIssue } = await import("./done-when.mjs");
+    if (!owners.has(repo)) owners.set(repo, itemOwner(manifest, prefix, repo, dir));
+    const got = readIssue(repo, which, dir, owners.get(repo), { partial: true });
     return got && "body" in got ? got : null;
   } catch { return null; }
 }
@@ -890,12 +891,12 @@ function namedGuide(lib, prefix, word) {
 // The task the arguments give: its kinds ([{ kind, why }]), the files its issue names, its paths, and what to note.
 async function taskOf(argv, dir, lib, self, prefix, manifest) {
   const kinds = kindsOf(lib), notes = [], issues = [], given = many(argv, "--kind").map(k => ({ kind: k, why: `the kind ${k}` })), named = [];
-  const sources = new Set(many(argv, "--issue"));
+  const sources = new Set(many(argv, "--issue")), owners = new Map();
   for (const k of given) if (!kinds.has(k.kind)) notes.push(`no module is read for the kind "${writtenOut(k.kind)}" (${self} --kinds lists them)`);
   const invalidKind = notes.length > 0;
   let unknownEntry = false, lostLabels = false;
   for (const which of sources) {
-    const got = await issue(dir, which, prefix, manifest);
+    const got = await issue(dir, which, prefix, manifest, owners);
     issues.push(got?.body);
     if (!got) { notes.push(`the issue ${displayedPath(which)} could not be read: give its kinds with --kind for a partial plan only`); continue; }
     if ("labelsIncomplete" in got && got.labelsIncomplete) lostLabels = true;

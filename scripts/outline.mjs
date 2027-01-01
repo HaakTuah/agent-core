@@ -13,7 +13,7 @@
 //   node core/scripts/outline.mjs     from a project's root (in the core: node scripts/outline.mjs): each failure
 //                                     with its mend, exit 1 where one stands
 //   --page <path>                     the page of a feature planned from an outline, beside the project's own page
-import { descriptionFailures, entryFaults, entryOf, headingOf, ITEM, ownerAt, progressOf, readItem, section } from "./done-when.mjs";
+import { descriptionFailures, entryFaults, entryOf, headingOf, ITEM, itemOwner, progressOf, readItem, section } from "./done-when.mjs";
 import { formFaults, milestonesOf, under } from "./milestones.mjs";
 import { coreItself, corePath, manifestRead } from "./core-path.mjs";
 import { repoOf } from "./core-cost.mjs";
@@ -155,7 +155,7 @@ export function run({ repo = repoOf(), page = undefined } = {}) {
   const { file, fail } = pageFile(manifest, page, at), progress = progressOf(manifest);
   if (unread) return { lines: [`FAIL: ${unread}`], code: 1 };
   if (fail) return { lines: [`FAIL: ${fail}`], code: 1 };
-  const owner = ownerAt(manifest, at, repo ?? "");
+  const owner = itemOwner(manifest, at, repo ?? "");
   const read = item => (repo || item.startsWith("inbox/") ? readItem(repo ?? "", item, ".", owner) : null);
   const { mends, notes } = outlineMends({ page: ownText(file), file, queue: ownText(progress) ?? "", read, at });
   const lines = [...notes.map(n => `note ${n}`), ...(repo ? [] : ["note the repository could not be named (no GITHUB_REPOSITORY, no GitHub origin), so no issue was read"]),

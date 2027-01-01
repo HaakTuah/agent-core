@@ -79,7 +79,7 @@
 import { spawnSync } from "node:child_process";
 import { CORE } from "./core-address.mjs";
 import { corePath, readCore } from "./core-path.mjs";
-import { descriptionFailures, doneMends, ownerAt, queueAt, readItem, takesIt } from "./done-when.mjs";
+import { descriptionFailures, doneMends, itemOwner, queueAt, readItem, takesIt } from "./done-when.mjs";
 import { isPart, milestoneMends } from "./milestones.mjs";
 import { asking, coreAtBase, issuesOf, textsOf, yesOf } from "./owner-yes.mjs";
 import { numberOf, statedWhole } from "./meaning-kept.mjs";
@@ -313,7 +313,7 @@ if (guard(import.meta.url)) {
     const bugs = bugsAsked(created, then), outlined = outlineAsked(created, then), lined = lineAsked(created, then), speed = speedAsked(created, then);
     const at = here.at ?? "", queue = doneAsked(created, then) || planAsked(created, then) || bugs || outlined || lined || speed ? queueAt(process.cwd(), at) : null;
     // (one read of each item for every check, so that none is read twice and a run reads a dozen at most between them)
-    const owner = queue ? ownerAt(queue.manifest, at, repo) : null, seen = new Map();
+    const owner = queue ? itemOwner(queue.manifest, at, repo) : null, seen = new Map();
     const read = item => { if (!seen.has(item)) seen.set(item, readItem(repo, item, ".", owner)); return seen.get(item); };
     if (!doneAsked(created, then)) skip(DONE_SINCE, "how done will be judged", "is not asked", "done-when.md");
     else if (queue ? !takesIt(queue.manifest, at) : omitted?.has("done-when.md")) console.log("ok   how done will be judged is not asked here: the manifest leaves done-when.md out");

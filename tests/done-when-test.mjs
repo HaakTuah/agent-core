@@ -56,13 +56,11 @@ ok(isFeature({ labels: ["feature"], body: "" }) && isFeature({ labels: [], body:
 ok(!isFeature({ labels: ["enhancement"], body: "a feature, `feature`\n" }), "the word elsewhere, or another label, is not the kind");
 ok(currentText("old", [{ author: "O", body: `${CURRENT}\nnew` }, { author: "x", body: `${CURRENT}\nnot theirs` }], "o") === `${CURRENT}\nnew` && currentText("old", [{ author: "o", body: "a note" }], "o") === "old",
   "the current text is the owner's account's newest note that says so, its login in any case, else the description");
-ok(ownerAt("| *owner's account* | `Ann-1` |\n", "core/", "x/r") === "Ann-1" && ownerAt("", "core/", "x/r") === "x" && ownerAt("anything", "", "x/r") === OWNER,
-  "the owner's account is the manifest's row, else the repository's account; in the core, the core's own");
 const row = "| *owner's account* | `Ann-1` |\n";
-ok(ownerAt(row + row, "core/", "x/r") === null && ownerAt("| *owner's account* | Ann |", "core/", "x/r") === null,
-  "the repository account cannot replace an ambiguous or malformed owner row");
 {
   const note = (login, body) => ({ user: { login }, body }), live = `${CURRENT}\nNow.`;
+  const builder = `From a builder session, on #42:\n\n${live}`;
+  ok(gathered([note("o", live), note("o", builder)], "o") === builder, "a builder's declaration on a multi-digit task replaces the earlier wording");
   const rows = [note("O", live), note("o", `An update.\n${CURRENT}`), note("x", CURRENT)];
   ok(gathered(rows, "o") === live && gathered([...rows, note("o", null)], "o") === null,
     "the newest declaration survives follow-ups but an unread newer owner note leaves it unknown");
@@ -125,6 +123,7 @@ ok(r.mends.length === 0 && r.notes.length === 1, "a closed issue that cannot be 
 ok(progressOf("| *progress file* | `docs/QUEUE.md` |\n") === "docs/QUEUE.md" && progressOf("the *progress file*: `QUEUE.md` (\"The queue\")") === "QUEUE.md" && progressOf("") === "docs/PROGRESS.md",
   "the progress file is the manifest's row, the core's own slot, else the kit's");
 const dir = scratchDir("done-when-");
+const oldEvent = process.env.GITHUB_EVENT_PATH;
 const git = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...a], { cwd: dir, encoding: "utf8" });
 const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
 try {
@@ -142,7 +141,26 @@ try {
   git("reset", "-q", "--hard", "HEAD~1");
   const path0 = process.env.PATH;
   process.env.PATH = dir;
-  try { ok(readItem("o/r", "#1") === null, "an issue gh cannot be run to read is none"); } finally { process.env.PATH = path0; }
+  process.env.GITHUB_EVENT_PATH = path.join(dir, "event.json");
+  const event = (full_name, login, type) => put("event.json", JSON.stringify({ repository: { full_name, owner: { login, type } } }));
+  try {
+    ok(readItem("o/r", "#1") === null, "an issue gh cannot be run to read is none");
+    const account = () => ownerAt("", "core/", "x/r");
+    ok(account() === null, "no host evidence gives no owner");
+    event("X/R", "x", "User");
+    ok(ownerAt(null, "core/", "x/r") === null, "an unread manifest cannot prove the owner row is absent");
+    const open = { state: "open", author: "x", labels: ["queued", "bug"], body: "" };
+    ok(joinFault(open, account) === null && joinFault(open, () => null) !== null && joinFault({ ...open, author: "y" }, account) !== null,
+      "even without notes only the verified owner's issue qualifies for a queue-only addition");
+    ok(ownerAt(row, "core/", "x/r") === "Ann-1" && account() === "x" && ownerAt("anything", "", "x/r") === OWNER,
+      "the manifest's row decides, else a verified personal holder of this repository; in the core, the core's own");
+    ok(ownerAt(row + row, "core/", "x/r") === null && ownerAt("| *owner's account* | Ann |", "core/", "x/r") === null,
+      "even a verified account cannot replace an ambiguous or malformed owner row");
+    for (const [name, login, type] of [["x/other", "x", "User"], ["x/r", "other", "User"], ["x/r", "x", "Organization"]]) {
+      event(name, login, type);
+      ok(account() === null, "another repository, a conflicting login or an organisation cannot establish the owner", [name, login, type]);
+    }
+  } finally { process.env.PATH = path0; }
   // (an answer of gh's past its bound is unread: a failure with its mend, never an item that asks nothing; one gh ends
   // refusing is none)
   if (process.platform !== "win32") {
@@ -181,22 +199,25 @@ try {
   if (process.platform !== "win32") {
     process.env.PATH = `${bin}${path.delimiter}${path0}`;
     try {
-      const got = readItem("o/r", "#7"), read = fs.readFileSync(log, "utf8").trim().split("\n");
+      event("O/R", "o", "User");
+      const owner = ownerAt(q?.manifest, "core/", "o/r");
+      const got = readItem("o/r", "#7", dir, owner), read = fs.readFileSync(log, "utf8").trim().split("\n");
       ok(got?.body === `${CURRENT}\nnewer` && got.labels.join() === "feature" && read.length === 1 + PAGES && read.at(-1).endsWith("page=3"),
         `the current text is the author's newest such note, read from the newest pages, ${PAGES} at most`, { got, read });
       const prove = () => doneMends({ body: "Fixes #7\n## Proved by use\n- Ran: open. Saw: the last round.", queue: null,
-        read: item => readItem("o/r", item) });
+        read: item => readItem("o/r", item, dir, owner) });
       const live = `From a builder session, on #7:\r\n\r\n${CURRENT}\n${good}`;
       pages[4][1] = note("O", live);
       routes(401);
       ok(/for 1 of the 2 lines/u.test(prove().mends[0]), "a later declaration takes effect across pages despite a newer quotation");
+      ok(readItem("o/r", "#7", dir)?.body === null, "a repository name cannot stand in for an omitted owner");
       pages[4][1] = pages[3][0] = note("o", "Follow-up.");
       routes(401, stale);
       const unknown = prove();
       ok(unknown.notes.length === 1 && /could not be read/u.test(unknown.notes[0]) && !unknown.mends.length,
         "a bounded search without a declaration cannot prove the description is current", unknown);
       routes(401, stale, 7, { state: "open", labels: [{ name: "bug" }, { name: "queued" }, "speed"] });
-      const item = readItem("o/r", "#7"), args = { body: "Fixes #7", read: () => item };
+      const item = readItem("o/r", "#7", dir, owner), args = { body: "Fixes #7", read: () => item };
       ok(item?.body === null && item.labels.join() === "bug,queued,speed" && item.author === "o" && item.pull === false
         && item.state === "open" && joinFault(item, "o") === "could not be read", "metadata survives but cannot prove queue-only eligibility", item);
       const bug = bugMends({ ...args, tested: [] });
@@ -219,7 +240,7 @@ try {
       ok(absent?.body === null && absent.labels.join() === "feature" && !prove().mends.length, "an absent body leaves proof unknown without losing the label");
       for (const labels of [undefined, null, [], [{ name: ["bug"] }, { name: "queued" }]]) {
         routes(0, good, 7, { labels });
-        const got = readItem("o/r", "#7");
+        const got = readItem("o/r", "#7", dir, owner);
         ok(got?.body === good && Boolean(got.labelsIncomplete) === (labels?.length !== 0) && got.labels.join() === (labels?.length ? "queued" : ""),
           `preserve verified labels and distinguish an empty list from an incomplete one (${JSON.stringify(labels)})`, got);
       }
@@ -229,7 +250,7 @@ try {
       ok(readItem("o/r", "#7") === null, "another issue's answer cannot settle this issue");
       routes(402);
       const unsettled = () => {
-        const got = readItem("o/r", "#7");
+        const got = readItem("o/r", "#7", dir, owner);
         return got?.body === null && got.labels.join() === "feature" && joinFault(got, "o") === "could not be read";
       };
       ok(unsettled(), "a short last page leaves current text unknown");
@@ -239,7 +260,11 @@ try {
       ok(readItem("o/r", "#7")?.limited === true, "a read GitHub's rate limit refused is told from one that cannot be read");
     } finally { process.env.PATH = path0; }
   }
-} finally { removeScratch(dir); }
+} finally {
+  if (oldEvent === undefined) delete process.env.GITHUB_EVENT_PATH;
+  else process.env.GITHUB_EVENT_PATH = oldEvent;
+  removeScratch(dir);
+}
 
 // the idea forms: the core's own and the one the starter kit writes
 for (const form of [".github/ISSUE_TEMPLATE/feature_request.md", "setup/template/issue-idea.md.tmpl"]) {
