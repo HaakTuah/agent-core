@@ -45,6 +45,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { copyAt } from "./workflow-calls.mjs";
 import { entryPaths, fresh, kind } from "./fresh.mjs";
+import { privateOf } from "./host-private.mjs";
 import { BLOCKS, CORE_YML, FOLDED, SKILLS, blockOf, dropped, keysMerged, lf, marked, whole } from "./core-owned.mjs";
 import { NAME, linked, named } from "./init.mjs";
 import { placeAt, readAt } from "./rule-files.mjs";
@@ -245,19 +246,28 @@ export function merged(root, busy) {
   return wrote.length ? [{ lead: MERGED, wrote, mend: null }, ...out] : out;
 }
 
+// The required upgrade reads one exact result on stderr. Only a completed write
+// earns "written". Ordinary callers still get the full reasons and mends.
+const kitResult = process.argv[2] === "--write" && process.argv.includes("--kit-result");
+function refused(reason, details) {
+  process.exitCode = 1;
+  if (kitResult) process.stderr.write(reason);
+  else for (const line of details) console.error(line);
+}
+
 function run(argv) {
   const root = process.cwd(), p = project(root);
   const at = argv.indexOf("--older"), older = at < 0 ? null : argv[at + 1];
   // (checks.mjs runs it as a check of the copies part, with the base in CONVERGE_BASE and no argument)
   if (argv.includes("--check") || process.env.CONVERGE_BASE !== undefined) return check(p, argv.includes("--base") ? argv[argv.indexOf("--base") + 1] : process.env.CONVERGE_BASE);
-  const k = kind(p), bad = unformed(p, k);
+  const host = privateOf(p.root), k = kind(p, host), bad = unformed(p, k);
   // (the check's own mend ends each line, so the printer gives it as its field: own-mend.mjs)
-  if (bad.length) { for (const b of bad) console.error(`FAIL the process wrote nothing, since ${b}`); process.exitCode = 1; return; }
+  if (bad.length) return refused(host.reason ?? "generation", bad.map(b => `FAIL the process wrote nothing, since ${b}`));
   const { kit, before } = kits(p, older, k);
   const out = kit.map(([to]) => to).filter(outside);
-  if (out.length) { for (const to of out) console.error(own`FAIL ${to}, where core-manifest.md places a file the kit writes, lies outside the project. Mend: name a path inside the project in that row; the process wrote nothing.`); process.exitCode = 1; return; }
+  if (out.length) return refused("generation", out.map(to => own`FAIL ${to}, where core-manifest.md places a file the kit writes, lies outside the project. Mend: name a path inside the project in that row; the process wrote nothing.`));
   const proposal = plan(p, kit, before, { first: argv.includes("--first") });
-  if (proposal.bad) { console.error(`FAIL the process wrote nothing, since ${proposal.bad}`); process.exitCode = 1; return; }
+  if (proposal.bad) return refused("generation", [`FAIL the process wrote nothing, since ${proposal.bad}`]);
   const scope = argv.includes("--write-entries");
   if (scope) {
     const entries = proposal.write.filter(w => w.existingPart);
@@ -268,6 +278,7 @@ function run(argv) {
   const writing = !scope && argv.includes("--write");
   if (writing) applied(root, proposal.write, proposal.remove);
   report(p, proposal, writing);
+  if (writing && kitResult) process.stderr.write("written");
 }
 
 function report(p, { write, remove, left, forms }, writing) {
@@ -403,7 +414,6 @@ function atBase(p, base, to) {
 
 if (started(import.meta.url)) {
   try { run(process.argv.slice(2)); } catch (e) {
-    console.error(own`FAIL: the process could not read the project (${String(e.message).split("\n")[0].slice(0, 160)}). Mend: run it from the project's root, a git repository that holds core-manifest.md`);
-    process.exitCode = 1;
+    refused("generation", [own`FAIL: the process could not read the project (${String(e.message).split("\n")[0].slice(0, 160)}). Mend: run it from the project's root, a git repository that holds core-manifest.md`]);
   }
 }

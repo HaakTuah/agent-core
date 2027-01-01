@@ -210,8 +210,8 @@ ok(unprepared.status === 1 && unprepared.out.includes("scripts/install.mjs") && 
   "a missing workflow reader stops the upgrade before writes", unprepared.out);
 
 // #2697. Same required call move, but the trusted full sync installs both sets
-// itself. Stand in only for npm ci, linking the suite's locked packages on
-// success. Count calls across processes, including a consumer's self-install.
+// itself. Link the suite's locked packages on npm ci success. Count calls
+// across processes, including a consumer's self-install and host reads.
 {
   const flag = "--require-install", probe = path.join(tmp, "install.cjs"), log = path.join(tmp, "attempts");
   const locks = [".packages/package-lock.json", ".packages/parser/package-lock.json"];
@@ -225,9 +225,21 @@ ok(unprepared.status === 1 && unprepared.out.includes("scripts/install.mjs") && 
     if (script === "converge.mjs" || script === "steps.mjs") record(script + " " + process.argv[2]);
     if (script === "install.mjs" && process.argv[2] !== "--required") record("unexpected install");
     child.spawnSync = (cmd, args, options) => {
+      const scenario = process.env.KIT_CASE;
+      if (cmd === "gh") {
+        if (script === "sync.mjs" || script === "converge.mjs") record("gh");
+        if (scenario === "lost" && script === "sync.mjs") return { status: 0, stdout: '{"private":false}' };
+        return { status: 1, stderr: "private diagnostic" };
+      }
+      if (args[0] === "-e" && options?.env?.CORE_READ_URL) { record("anonymous"); return { status: 0, stdout: '{"status":404}' }; }
+      if (path.basename(args[0] || "") === "converge.mjs" && ["signal", "error"].includes(scenario)) {
+        record("writer interrupted");
+        const result = scenario === "signal" ? { status: null, signal: "SIGTERM" } : { status: 0, error: new Error("private diagnostic") };
+        return { ...result, stdout: "private output", stderr: "FAIL private diagnostic" };
+      }
       if (args[1] === "--required" && process.env.ANSWERS === "silent") return { status: 0, stdout: "", stderr: "" };
       if (!/^npm$/u.test(cmd) || args[0] !== "ci") return spawn(cmd, args, options);
-      const reply = process.env.ANSWERS.split(" ")[calls().length];
+      const reply = process.env.ANSWERS.split(" ")[calls().filter(c => c !== "gh" && c !== "anonymous").length];
       const name = process.argv[3], folder = name === "parser" ? ".packages/parser" : ".packages";
       record((args.includes("--omit=dev") ? "copy " : "target ") + name);
       const text = "private diagnostic", diagnostic = code => cmd + " error code " + code + "\\n" + text;
@@ -246,14 +258,15 @@ ok(unprepared.status === 1 && unprepared.out.includes("scripts/install.mjs") && 
   Object.assign(env, { NODE_OPTIONS: `${env.NODE_OPTIONS ?? ""} --require "${probe.replaceAll("\\", "/")}"`,
     GITHUB_EVENT_NAME: "pull_request", GITHUB_ENV: path.join(tmp, "job-env") });
   fs.writeFileSync(env.GITHUB_ENV, "");
-  function prepare(name, answers, writes = true) {
+  function prepare(name, answers, writes = true, setup = dir => hostSays(dir, false)) {
     const dir = writes ? path.join(tmp, name) : legacy;
     if (writes) {
       git(legacy, "clone", "-q", "--no-hardlinks", ".", dir);
-      hostSays(dir, false);
+      setup(dir, name);
     }
     fs.writeFileSync(log, "");
     env.ANSWERS = answers;
+    env.KIT_CASE = name;
     const result = run(dir, sync, flag, target, "--writers", "2");
     for (const lock of locks) {
       const modules = path.join(core, path.dirname(lock), "node_modules");
@@ -293,8 +306,47 @@ ok(unprepared.status === 1 && unprepared.out.includes("scripts/install.mjs") && 
   }
   // A check against HEAD sees no committed changes. Only the kit writer can add this missing call.
   ok(!fs.existsSync(path.join(legacy, look)), "the old project lacks the kit's look workflow");
+  // Exercise the origin and visibility reader itself, including a changed answer at write time.
+  env.CORE_HOST_ANSWERS = "";
+  const repo = "the-owner/kit-consumer";
+  function consumer(dir, name) {
+    if (name === "origin") git(dir, "remote", "remove", "origin");
+    else git(dir, "remote", "set-url", "origin", "https://github.com/" + repo);
+    if (name === "refused") {
+      fs.writeFileSync(path.join(dir, "AGENTS.md"), legacyEntry.replace("Example", "@bad.md"));
+      git(dir, "commit", "-qam", "invalid project heading");
+    }
+  }
+  const reads = ["gh", "anonymous"], writer = "converge.mjs --write";
+  const visibility = /visibility.*Mend:.*CORE_PRIVATE/iu, interrupted = /kit.*unconfirmed.*Mend:/iu;
+  for (const [name, literal, reason, calls] of [
+    ["origin", "true", /origin.*Mend:.*github/iu, []],
+    ["visibility", "", visibility, reads],
+    ["lost", "", visibility, ["gh", ...required, writer, ...reads]],
+    ["refused", "false", /kit.*generat.*Mend:/iu, [...reads, ...required, writer, ...reads]],
+    ...["signal", "error"].map(name => [name, "false", interrupted, [...reads, ...required, "writer interrupted"]]),
+  ]) {
+    if (literal) env.CORE_PRIVATE = literal;
+    else delete env.CORE_PRIVATE;
+    const attempt = prepare(name, "ok ok ok ok", true, consumer);
+    const lines = attempt.out.trimEnd().split("\n"), failure = lines.pop();
+    const early = !calls.includes(required[0]);
+    ok(attempt.status === 1 && attempt.calls.join() === calls.join() && !fs.existsSync(path.join(attempt.dir, look))
+      && (!early || (!git(attempt.dir, "status", "--porcelain") && attempt.read("core-manifest.md") === manifest)),
+      name + ": stop at the first failed prerequisite without writing the kit", attempt.calls);
+    ok(lines.length === (early ? 0 : required.length) && lines.every((line, i) =>
+      line === "Install " + target + (i < 2 ? " target " : " copy ") + locks[i % 2] + " installed")
+      && failure.length < 512 && failure.startsWith("FAIL: ") && reason.test(failure) && /Mend:.*discard/iu.test(failure)
+      && !/[/\\]|private output|kit-consumer|the-owner|@bad|AGENTS\.md/iu.test(failure),
+      name + ": give only installation evidence and a bounded reason and remedy");
+    removeScratch(attempt.dir);
+  }
+  env.CORE_PRIVATE = "true";
+  env.GITHUB_EVENT_PATH = path.join(tmp, "event.json");
+  fs.writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({ repository: { full_name: repo, private: false } }));
   env.CONVERGE_BASE = "HEAD";
-  const r = prepare("confirmed", "ok ok fetch ok ok");
+  const r = prepare("confirmed", "ok ok fetch ok ok", true, consumer);
+  ok(fs.existsSync(path.join(r.dir, ".github/workflows/codeql.yml")), "the matching public event wins over a private literal");
   const proof = r.out.split("\n").filter(line => line.startsWith("Install "));
   ok(r.status === 0 && proof.join() === ["target", "copy"].flatMap(stage => locks.map((lock, i) =>
     `Install ${target} ${stage} ${lock} ${stage === "copy" && !i ? "fetch " : ""}installed`)).join()

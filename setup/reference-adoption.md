@@ -41,7 +41,16 @@ Where first use needs positive installation evidence, verify the complete update
 effects independently before invoking any of it. Check authority, the project's update policy,
 the exact green commit on the core's `main` and the project's current base separately.
 Use two fresh, complete, disposable clones without installed packages, one of the project
-on its own branch and one trusted checkout of that new core commit. From the project root run
+on its own branch and one trusted checkout of that new core commit.
+
+The project clone's origin must identify its repository on github.com, directly or through
+the local clone it came from. Visibility is checked before installation and again by the
+kit writer. A matching GitHub event takes precedence, then the authenticated and anonymous
+host reads in that order. Only if neither answers, a literal `CORE_PRIVATE=true` (private)
+or `CORE_PRIVATE=false` (public) supplies the fallback. Verify that answer separately with
+the host without running project code. Never guess or use it in place of an origin.
+
+From the project root run
 `node <target checkout>/scripts/sync.mjs --require-install <full SHA>` with that checkout's
 SHA. Keep the flag first. Release 11's installed script cannot enforce it. The command
 includes the target's setup, so omit the separate install for this option.
@@ -51,7 +60,9 @@ each need `.packages/package-lock.json` and `.packages/parser/package-lock.json`
 `installed` means npm succeeded and the reader found its locked entries. `fetch installed`
 records success after the one retry for a registry failure. A second fetch failure is
 a fault to file. Missing or conflicting evidence stops use. Discard the clones on failure,
-even if the copy and pin already moved. Keep diagnostics private.
+even if the copy and pin already moved. Resolve a missing origin or unknown visibility
+first. For a kit generation failure, check inputs and write permissions. For an unconfirmed
+write, investigate the writer process. Keep diagnostics private.
 
 This prepares the full kit and workflow call changes. Inspect the resulting tree, pins,
 reports and integrations separately. As with the entries option below, the steps' writers
