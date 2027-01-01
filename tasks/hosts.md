@@ -67,10 +67,16 @@ existing assignments and authority. Check actual waits and running work before r
   interruption or genuine wait permits takeover.
 - As soon as work is useful to the owner or another session, preserve it. This applies to
   every role, including advisers, even when delivering a file without a code change.
-  Keep reports, findings, decisions and the evidence needed to use or verify them in this
-  project's issue, PR, pushed branch or permitted private handover below. Reuse existing
-  records. Disposable drafts need no saving. Keep restrictions, approvals, independent
-  verification and rule 9 reporting.
+  Keep reports, findings, decisions, lessons and the evidence needed to use or verify
+  them in this project's issue, PR, pushed branch or permitted private handover below.
+  Reuse existing records. Disposable drafts need no saving.
+- In every handover let authorised readers find and use the work and lessons without
+  the conversation. Link an adequate source once where safe. Keep the reasons and limits
+  needed to apply a lesson. Keep project-specific knowledge in its project and confidential
+  evidence private. Reusable guidance belongs where adopters will find it in the core.
+  For sharing from projects follow "Reporting to the core" (`README.md`) within each
+  source's disclosure limits. Keep restrictions, approvals, independent review and
+  verification and rule 9 reporting. A lesson grants no authority to change, release or adopt.
 - By delivery, make sure an authorised successor can tell from those records alone which
   version you delivered and which evidence supports it. At delivery and hand-off, where safe,
   link the recipient to the authorised version and evidence. For files give the pushed branch, revision
