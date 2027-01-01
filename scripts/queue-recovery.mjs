@@ -156,6 +156,8 @@ function* citations(content, repo) {
   const start = /#\d+|https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/([1-9]\d{0,8})/giu;
   let end = 0, previous = null;
   for (let match; (match = start.exec(content));) {
+    // Keep one character of context for the closing verb's word boundary.
+    const from = Math.max(0, end - 1);
     const prefix = qualifier(content.slice(end, match.index), previous, match[1]);
     const n = match[2] ?? named(match[0])[0];
     const adjacent = end && end === match.index;
@@ -168,21 +170,30 @@ function* citations(content, repo) {
     if (!prefix || !n || adjacent || !citation.valid) continue;
     previous = prefix;
     const project = match[1]?.toLowerCase() ?? (prefix.project || repo);
-    if (project === repo) yield [Number(n), citation.id];
+    // Only the gap ending in this bare reference can carry its closing words.
+    if (project === repo) yield [Number(n), citation.id, match[1] || prefix.project ? "" : content.slice(from, end)];
   }
+}
+
+const closingWords = (body, target) => closes(body).includes("#" + target);
+
+function collectCitations(row, repo, target, anchors, closing) {
+  const content = row.title ? row.title + "\n" + row.body : row.body;
+  const refs = new Set();
+  for (const [n, id, phrase] of citations(content, repo)) {
+    refs.add(n);
+    if (row.sha && n === target && !closing.has(row) && closingWords(phrase, target)) closing.add(row);
+    if (id && (row.n === target || n === target)) anchors.add("#" + n + ":" + id);
+  }
+  return refs;
 }
 
 // One edge either way from the requested thread, including any of its older comments.
 // No transitive expansion: e.g. one queue PR may mention dozens of independent issues.
 function leads(rows, repo, target) {
-  const threads = new Set([target]), anchors = new Set(), mentions = new Set();
+  const threads = new Set([target]), anchors = new Set(), mentions = new Set(), closing = new Set();
   for (const row of rows) {
-    const content = row.title ? row.title + "\n" + row.body : row.body;
-    const refs = new Set();
-    for (const [n, id] of citations(content, repo)) {
-      refs.add(n);
-      if (id && (row.n === target || n === target)) anchors.add("#" + n + ":" + id);
-    }
+    const refs = collectCitations(row, repo, target, anchors, closing);
     if (row.n === target) {
       for (const n of refs) if (n) threads.add(n);
     }
@@ -192,7 +203,7 @@ function leads(rows, repo, target) {
     }
     check(threads.size <= MOST && anchors.size <= MOST);
   }
-  return { threads, anchors, mentions };
+  return { threads, anchors, mentions, closing };
 }
 
 // When a list would be cut, put exact links before mentions and neutral records.
@@ -216,7 +227,7 @@ function showReferences(refs) {
 function pullMarkers(body, target) {
   const markers = [];
   if (parts(body).has(target)) markers.push("partial words");
-  if (closes(body).includes("#" + target)) markers.push("closing words");
+  if (closingWords(body, target)) markers.push("closing words");
   if (handedOff(body)) markers.push("hand-off marker");
   return markers;
 }
@@ -251,6 +262,8 @@ function discussion(rows, n, target, mentions, linked) {
   return "#" + n + " " + flags.join(", ") + showNotes(notes, mentions, linked);
 }
 
+const nextMarker = c => namesNext(c.body) ? " (Next marker)" : "";
+
 // Only immediate neighbours, never across a merge or a known fork. Even a single
 // visible child may be unrelated: the supplied records need not include every branch.
 function work(commits, mentions) {
@@ -265,11 +278,11 @@ function work(commits, mentions) {
   }
   const candidates = commits.filter(c => mentions.has(c) || adjacent.has(c));
   return ranked(candidates, c => mentions.has(c) ? 0 : 1, (a, b) => a.sha.localeCompare(b.sha)).map(c =>
-    c.sha + (mentions.has(c) ? " mention" : " adjacent") + (namesNext(c.body) ? " (Next marker)" : ""));
+    c.sha + (mentions.has(c) ? " mention" : " adjacent") + nextMarker(c));
 }
 
 function report(rows, repo, target) {
-  const { threads, anchors, mentions } = leads(rows, repo, target);
+  const { threads, anchors, mentions, closing } = leads(rows, repo, target);
   const commits = rows.filter(r => r.sha), candidates = work(commits, mentions);
   const out = [`Input: ${rows.length} records (${commits.length} commits). Candidate links for #${target} only. Verify the checkout matches the supplied project.`];
   const linked = new Set(), priority = new Set();
@@ -289,6 +302,12 @@ function report(rows, repo, target) {
   }
   if (anchors.size) out.push("Linked comments not supplied: " + showReferences([...anchors]));
   out.push("Commit candidates: " + (show(candidates) || "none found in supplied messages") + ".");
+  // Ordinary mentions can fill the candidate list ahead of a closing reference.
+  if (closing.size) {
+    const ids = [...closing].map(c => c.sha + nextMarker(c)).sort();
+    out.push(`Commit closing words for #${target}: ${show(ids)}.`);
+    out.push("Check scope, intended target branch, commit ancestry and resulting issue state at the source.");
+  }
   out.push("Only direct #number or project links and immediate commit neighbours. Matches can be incidental. Other history unknown. Verify authority, later decisions, holds, branch contents and proof per part before closure or rebuilding.");
   return out.join("\n");
 }

@@ -65,6 +65,57 @@ test("a partial commit and its unmentioned neighbour survive, even in reverse or
   assert.ok(run([commit(2, "test", 1), commit(3, "Fixes #41", 2)]).out.includes(sha(2)));
 });
 
+test("a partial PR can accompany closing words in a commit even without the issue or its linked comment", () => {
+  const pull = { ...issue(52, 0, "Part of #41"), url: url + "/pulls/52" };
+  const rows = [pull, commit(3, "Next: private", 2), commit(2, "Fixes #41\nNext: private"), comment(41, 4, link)];
+  const { out } = run(rows);
+  assert.match(out, /#52 PR closed, mention, partial words/);
+  assert.match(out, /#41 record not supplied/);
+  assert.match(out, /Linked comments not supplied: #20:201/);
+  assert.ok(out.includes(sha(3) + " adjacent (Next marker), " + sha(2) + " mention (Next marker)"));
+  assert.ok(out.includes("Commit closing words for #41: " + sha(2)));
+  assert.match(out, /scope.*target branch.*ancestry.*issue state/);
+  assert.doesNotMatch(out, /private|Fixes|will close/);
+});
+
+test("negations and examples are words only, and other targets leave ordinary evidence alone", () => {
+  const plain = run([commit(1, "Refs #41")]);
+  assert.doesNotMatch(plain.out, /closing words|ancestry/);
+  assert.deepEqual(run([commit(1, "#41. Fixes #410. Closes #42. Resolves other/project#41")]), plain);
+  for (const body of ["Do not close #41", "Example: RESOLVED:\t#41"]) {
+    const { out } = run([commit(1, body)]);
+    assert.ok(out.includes("Commit closing words for #41: " + sha(1)));
+    assert.doesNotMatch(out, /Do not|Example|RESOLVED|will close|#41 .*closed/);
+  }
+});
+
+test("only closing words on an accepted local citation count, even beside another mention", () => {
+  const plain = run([commit(1, "Refs #41")]), marked = run([commit(1, "Fixes #41")]);
+  for (const ref of ["Fixes#41", "Elsewhere/Fixes#41", "Fixes #41-extra", "#42Fixes #41"]) {
+    const isolated = run([commit(1, ref)]);
+    assert.doesNotMatch(isolated.out, /closing words/);
+    for (const order of [word => ref + ". " + word, word => word + ". " + ref]) {
+      assert.deepEqual(run([commit(1, order("Refs #41"))]), plain);
+      assert.deepEqual(run([commit(1, order("Fixes #41"))]), marked);
+    }
+  }
+});
+
+test("commit closing words have their own bounded list without displacing earlier mentions", () => {
+  const mentions = Array.from({ length: 20 }, (_, i) => commit(i, "#41"));
+  const closing = Array.from({ length: 21 }, (_, i) => commit(i + 20, "Closes #41. Fixes #41\nNext: private"));
+  for (const count of [1, 20, 21]) {
+    const rows = [...mentions, ...closing.slice(0, count)];
+    const { out } = run(rows);
+    assert.equal(out, run(rows.toReversed()).out);
+    assert.ok(out.includes(sha(19) + " mention and " + count + " more"));
+    const ids = closing.slice(0, Math.min(count, 20)).map(c => c.sha + " (Next marker)");
+    assert.equal(out.split("\n").find(line => line.startsWith("Commit closing words")),
+      "Commit closing words for #41: " + ids.join(", ") + (count > 20 ? " and 1 more." : "."));
+    assert.doesNotMatch(out, /private/);
+  }
+});
+
 test("never expand through a merge or a shared parent, never conflate a reference in another project", () => {
   const rows = [issue(41), issue(10, 0, "elsewhere/repo#41 &#41; #410 https://github.com/other/example/issues/41"),
     commit(1, "root"), commit(2, "#41", 1), commit(3, "unrelated", 1), commit(4, "merged", 2, 3),
