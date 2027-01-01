@@ -225,8 +225,22 @@ export function readItem(repo, item, dir = ".", owner = String(repo).split("/")[
   return readIssue(repo, item.slice(1), dir, owner);
 }
 
-// The task selector can still use the labels when the body is unavailable.
-// A completion check needs the whole current text or an explicit unread result.
+// Only a reply for this issue can supply labels or a comment count.
+function issueLabels(got, n) {
+  if (!got || typeof got !== "object" || Array.isArray(got) || (got.number !== undefined && got.number !== Number(n))) return null;
+  return (got.labels ?? []).map(l => String(l?.name ?? ""));
+}
+
+// The selector keeps labels even when it cannot plan from the text. For completion,
+// distinguish a known empty description from an incomplete search.
+function issueResult(got, labels, latest, partial) {
+  const body = latest === undefined ? got.body ?? null : latest;
+  if (latest === null || (body !== null && !issueText(body))) return null;
+  return { labels, body: partial ? body : body ?? "", state: got.state,
+    author: String(got.user?.login ?? ""), pull: got.pull_request !== undefined };
+}
+
+// Fetch the issue and stop as soon as the newest declaration is known.
 export function readIssue(repo, n, dir, owner, { partial = false } = {}) {
   if (!aRepository(repo) || !/^\d{1,9}$/u.test(n)) return null;
   const route = `repos/${repo}/issues/${n}`;
@@ -244,13 +258,10 @@ export function readIssue(repo, n, dir, owner, { partial = false } = {}) {
   };
   try {
     const got = gh(route);
-    if (!got || typeof got !== "object" || Array.isArray(got) || (got.number !== undefined && got.number !== Number(n))) return null;
-    labels = (got.labels ?? []).map(l => String(l?.name ?? ""));
+    labels = issueLabels(got, n);
+    if (!labels) return null;
     const latest = readGathered(got.comments, owner, page => gh(`${route}/${page}`));
-    const body = latest === undefined ? got.body ?? null : latest;
-    if (latest === null || (body !== null && !issueText(body))) return unread();
-    return { labels, body: partial ? body : body ?? "", state: got.state,
-      author: String(got.user?.login ?? ""), pull: got.pull_request !== undefined };
+    return issueResult(got, labels, latest, partial) ?? unread();
   } catch (e) {
     if (partial) return unread();
     if (unfinished) throw unfinished;
