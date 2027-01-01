@@ -331,9 +331,9 @@ for (const body of [null, ""]) {
 for (const labels of [undefined, null, [], [{ name: ["bug"] }, "test"]]) {
   const issue = { number: 7, labels, body: "## What to read\n`core/tasks/helpers.md`", comments: 0 };
   const result = withFault({ issue }, "builder", "--line", "--issue", "7");
-  const want = ["core/tasks/helpers.md", ...(labels?.length ? ["core/tasks/tests.md"] : [])];
+  const want = ["core/tasks/helpers.md", ...(labels?.length ? guides : [])];
   ok(eq(listed(result.stdout)?.sort(), want) && (labels?.length === 0 ? !result.stderr : warnedTask(result)),
-    `only complete labels settle a plan, verified text and names still select guides (${JSON.stringify(labels)})`, result);
+    `only complete labels settle a plan, verified text and names still select guides (${JSON.stringify(labels)})`, result.stdout + result.stderr);
 }
 // The installed selector uses the project's owner and the newest declaration, keeping the issue's labels.
 {
@@ -358,7 +358,7 @@ for (const labels of [undefined, null, [], [{ name: ["bug"] }, "test"]]) {
     fs.writeFileSync(file, original + owner);
     const uncertain = run();
     ok(warnedTask(uncertain) && eq(listed(uncertain.stdout), ["core/tasks/bugs.md"]),
-      "a repository name alone cannot settle whose note controls an installed plan", uncertain);
+      "a repository name alone cannot settle whose note controls an installed plan", uncertain.stdout + uncertain.stderr);
   }
   fs.writeFileSync(file, original);
 }

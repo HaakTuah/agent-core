@@ -21,14 +21,13 @@ export const said = (body, mark) => lines(body).some(l => {
 });
 const heading = (body, name) => lines(body).some(l => headingOf(l)?.toLowerCase().startsWith(name.toLowerCase()));
 
-// { mends, keys, notes, bugs }: `read(item)` gives an issue as done-when.mjs's readItem does ({ labels }, { limited }, or null);
-// `tested`, the test files the pull request changes, null where they cannot be read.
-export function bugMends({ body, read, tested, at = "", reportTests = false }) {
-  const items = closes(body), notes = [], bugs = [], { mends, keys, fail } = descriptionFailures();
+// Identify the bugs from the issues' labels, even when their current wording is unknown.
+function closedBugs(body, read, at, fail) {
+  const items = closes(body), notes = [], bugs = [];
   // (past the most read, it fails, as doneMends does: a bug placed past them would pass unasked)
   if (items.length > MOST) {
     fail(null, own`this pull request closes ${items.length} issues, more than the ${MOST} the description check reads for a bug. Mend: split it into pull requests that each close ${MOST} or fewer (${at}tasks/bugs.md)`);
-    return { mends, keys, notes, bugs };
+    return { notes, bugs };
   }
   for (const item of items) {
     const got = read(item);
@@ -37,6 +36,14 @@ export function bugMends({ body, read, tested, at = "", reportTests = false }) {
     else if ((got.labels ?? []).includes(KIND)) bugs.push(item);
     else if (got.labelsIncomplete) notes.push(`${shown(item)}'s labels could not be read in full, so whether it is a bug is unknown`);
   }
+  return { notes, bugs };
+}
+
+// { mends, keys, notes, bugs }: `read(item)` gives an issue as done-when.mjs's readItem does ({ labels }, { limited }, or null);
+// `tested`, the test files the pull request changes, null where they cannot be read.
+export function bugMends({ body, read, tested, at = "", reportTests = false }) {
+  const { mends, keys, fail } = descriptionFailures();
+  const { notes, bugs } = closedBugs(body, read, at, fail);
   if (!bugs.length) return { mends, keys, notes, bugs };
   const of = `it closes ${bugs.join(", ")}, labelled \`${KIND}\` (${at}tasks/bugs.md)`;
   if (!said(body, CAUSE)) fail("tasks/bugs.md: A bug is mended at its cause", own`${of}, and holds no line "${CAUSE}". Mend: add it, in a line or two what caused the bug and why the change removes it; where the fix is one of the five shapes that mend a symptom, why nothing better exists`);

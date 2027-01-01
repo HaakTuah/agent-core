@@ -849,13 +849,19 @@ function valueAfter(argv, i) {
 }
 const many = (argv, flag) => argv.flatMap((arg, i) => arg === flag ? valueAfter(argv, i) ?? [] : []);
 
-// The line cannot carry individual notes. Keep its repair independent of argument and issue text.
-function requestStatus(argv, issues, notes, { invalidKind, unknownEntry, lostLabels }) {
+function requestStatus(argv, issues, notes, flags) {
   const missing = ["--issue", "--kind", "--tool", "--path"].filter(flag =>
     argv.some((arg, i) => arg === flag && valueAfter(argv, i) === undefined));
   const lostText = issues.some(body => typeof body !== "string");
-  const partial = missing.length > 0 || lostText || lostLabels;
+  const partial = missing.length > 0 || lostText || flags.lostLabels;
   if (!partial && !notes.length) return {};
+  const warning = requestRepair(argv, missing, lostText, flags);
+  if (partial || flags.unknownEntry) notes.unshift(warning);
+  return { partial, warning };
+}
+
+// The line cannot carry individual notes. Keep its repair independent of argument and issue text.
+function requestRepair(argv, missing, lostText, { invalidKind, unknownEntry, lostLabels }) {
   const repair = ["Reading incomplete."];
   if (missing.length) repair.push(`Supply a value for ${missing.join(", ")} and rerun.`);
   if (lostText) repair.push("Issue text unavailable.");
@@ -869,9 +875,7 @@ function requestStatus(argv, issues, notes, { invalidKind, unknownEntry, lostLab
     if (argv.includes("--line")) repair.push("Rerun without --line to identify the entries.");
     repair.push("Correct each unknown entry under What to read to a kind from --kinds or the exact path of a guide the project takes, then rerun.");
   }
-  const warning = repair.join(" ");
-  if (partial || unknownEntry) notes.unshift(warning);
-  return { partial, warning };
+  return repair.join(" ");
 }
 
 // A copy may itself be under tasks/ or core/. Try its printed name first, then both short forms.
