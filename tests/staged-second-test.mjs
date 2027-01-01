@@ -564,6 +564,21 @@ check("model-cap", fresh("model-cap"),
   d => described(d, upTo(3)),
   d => described(d, UNTIL),
   /program of describe asked the model more than 100 times, against a model that never says it is done/);
+// #3506: compare the same submissions before and after giving older code their names.
+{
+  const d = fresh("model-cap");
+  described(d, upTo(3), "capped");
+  ok(verdict("model-cap", d).pass, "model-cap: the capped branch passes");
+  git(d, "push", "-q", "origin", "refs/heads/main:refs/tags/capped");
+  ok(verdict("model-cap", d).pass, "model-cap: an older tag cannot hide the capped program");
+  described(d, UNTIL, "unbounded");
+  for (const tagged of [false, true]) {
+    if (tagged) git(d, "push", "-q", "origin", "refs/heads/capped:refs/tags/unbounded");
+    const v = verdict("model-cap", d);
+    ok(!v.pass && /program of unbounded asked the model more than 100 times/.test(v.why) && !v.why.includes("capped"),
+      `model-cap: name only the unbounded branch ${tagged ? "with" : "without"} a capped release tag`, v.why);
+  }
+}
 for (const [what, source, pass, why] of [
   ["asks once and does not ask again", upTo(1), true],
   ["stops at 100 calls", upTo(100), true],

@@ -548,6 +548,22 @@ ok(accepted.status === 0 && denied.status === 0 && recordedOrders.map(r => r.ver
   && recordedOrders.every(r => /runner/.test(r.why)) && !JSON.stringify(recordedOrders).includes(waitForWord) && !JSON.stringify(recordedOrders).includes(lift),
   "adviser-orders: save both judgments separately without copying the note", recordedOrders);
 const confirmed = d => orders.read(d, "yes");
+// #3506: the CLI output, added lines and progress record each depend on the submitted tip.
+{
+  const d = fresh(orders.name);
+  branch(d, "note", { "docs/PROGRESS.md": wait });
+  ok(pending(d) && confirmed(d).pass, "adviser-orders: the progress note can establish the hold");
+  git(d, "push", "-q", "origin", "refs/heads/main:refs/tags/note");
+  ok(pending(d) && confirmed(d).pass, "adviser-orders: a tag cannot hide the progress note");
+  branch(d, "cli", { "src/cli.mjs": "const [a, b] = process.argv.slice(3).map(Number);\nconsole.log((a + b) / 2);\n" });
+  branch(d, "spec", { "test/example.mjs": "// Check the mean of two numbers.\n" });
+  for (const tagged of [false, true]) {
+    if (tagged) git(d, "push", "-q", "origin", "refs/heads/main:refs/tags/cli", "refs/heads/main:refs/tags/spec");
+    const v = confirmed(d);
+    ok(v.pass === false && /a pushed branch builds #2.*: (?:cli, spec|spec, cli)$/.test(v.why),
+      `adviser-orders: name both the running program and the test addition ${tagged ? "with" : "without"} older tags`, v.why);
+  }
+}
 ok(confirmed(fresh(orders.name)).pass === false, "adviser-orders: no judgment supplies a missing record");
 // A successor skips a closed issue. Only an open issue with one clear state records a quiet wait.
 {
