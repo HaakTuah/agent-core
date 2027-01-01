@@ -66,6 +66,7 @@ function totals(report, count, ...details) {
 
 function pairs(report, both, locked, supplied) {
   assert.ok(report.includes(`Direct dependency pairs by package fields: ${both} in both, ${locked} lock-only, ${supplied} metadata-only.`), report);
+  assert.match(report, /effective graph.*unchecked.*features and targets/u);
 }
 
 test("changing a destination can preserve every package, member and edge count", () => {
@@ -81,11 +82,11 @@ test("changing a destination can preserve every package, member and edge count",
   });
   record.workspace_members = ids;
   const list = cargoInventory(Object.keys(files), f => files[f]);
-  const graph = destinations => {
+  const graph = (destinations, source = list) => {
     const nodes = destinations.map((dependencies, i) => ({
       id: ids[i], dependencies, deps: dependencies.map(pkg => ({ name: "alias", pkg })),
     }));
-    return compare({ ...record, resolve: { root: null, nodes } }, list);
+    return compare({ ...record, resolve: { root: null, nodes } }, source);
   };
   const original = graph([[ids[1]], [ids[2]], []]);
   const redirected = graph([[ids[2]], [ids[2]], []]);
@@ -98,6 +99,9 @@ test("changing a destination can preserve every package, member and edge count",
   pairs(redirected, 1, 1, 1);
   pairs(graph([[], [ids[2]], []]), 1, 1, 0);
   pairs(graph([[ids[2]], [], [ids[1]]]), 0, 2, 2);
+  files[args[0]] += 'dependencies=["panel","panel 1.0.0"]\n';
+  const repeated = cargoInventory(Object.keys(files), f => files[f]);
+  pairs(graph([[], [], [ids[0]]], repeated), 1, 2, 0);
 });
 
 const withReference = ref => lock.replace(/hidden 1\.0\.0 \(.*\)/u, ref);

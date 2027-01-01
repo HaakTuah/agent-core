@@ -69,19 +69,19 @@ function destinationsOf(nodes, ids) {
   return edges;
 }
 
-function connected(resolve, members, ids, { workspace, local }) {
-  if (!table(resolve)) return false;
+function connectedEdges(resolve, members, ids, { workspace, local }) {
+  if (!table(resolve)) return null;
   const edges = destinationsOf(resolve.nodes, ids);
   const reached = new Set(members);
-  if (!edges || !reached.size || reached.size !== members.length) return false;
-  for (const id of reached) if (!ids.get(id)?.startsWith(workspace + "/")) return false;
+  if (!edges || !reached.size || reached.size !== members.length) return null;
+  for (const id of reached) if (!ids.get(id)?.startsWith(workspace + "/")) return null;
   const root = workspace + "/Cargo.toml";
   // The producer selects the owning manifest. Only a virtual workspace lacks a root package.
   if (local.get(root)) {
-    if (!reached.has(resolve.root) || ids.get(resolve.root) !== root) return false;
-  } else if (resolve.root !== null) return false;
+    if (!reached.has(resolve.root) || ids.get(resolve.root) !== root) return null;
+  } else if (resolve.root !== null) return null;
   for (const id of reached) for (const next of edges.get(id)) reached.add(next);
-  return reached.size === ids.size;
+  return reached.size === ids.size ? edges : null;
 }
 
 function formatOne(raw) {
@@ -115,23 +115,53 @@ function packagesOf(raw, owner) {
     }
     paths.add(path);
     ids.set(p.id, p.source === null ? path : null);
-    rows.set(identity, i + 1);
+    rows.set(identity, { id: p.id, position: i + 1 });
   }
-  return connected(resolve, workspace_members, ids, owner) ? rows : badInput;
+  const edges = connectedEdges(resolve, workspace_members, ids, owner);
+  return edges ? { rows, edges } : badInput;
 }
 
-function comparison(rows, metadata) {
+// Index only literal spellings of the validated lock fields. A short reference
+// has to identify one row in the whole lock, even if Cargo reported fewer packages.
+function pairReport(rows, ids, edges) {
+  const references = new Map();
+  for (const [i, p] of rows.entries()) {
+    const versioned = `${p.name} ${p.version}`;
+    for (const key of [p.name, versioned]) references.set(key, references.has(key) ? undefined : i);
+    if (p.source !== null) references.set(`${versioned} (${p.source})`, i);
+  }
+  let both = 0, locked = 0, supplied = 0;
+  for (const next of edges.values()) supplied += next.size;
+  for (const [i, row] of rows.entries()) {
+    // Deduplicate by row, without expanding long IDs or sources into each pair.
+    const destinations = new Set();
+    for (const ref of row.dependencies) destinations.add(references.get(ref));
+    if (row.replace || destinations.has(undefined)) {
+      return own`Direct dependency pairs unresolved at lock row ${i + 1}. Mend: check for missing or ambiguous lock references and verify replacements in the frozen graph.`;
+    }
+    const next = edges.get(ids[i]);
+    locked += destinations.size;
+    for (const j of destinations) if (next?.has(ids[j])) both++;
+  }
+  return `Direct dependency pairs by package fields: ${both} in both, ${locked - both} lock-only, ${supplied - both} metadata-only.`;
+}
+
+function comparison(rows, { rows: metadata, edges }) {
   const total = metadata.size;
+  const ids = [];
   let local = 0, missing = 0, first = 0;
   for (const [i, p] of rows.entries()) {
-    if (!metadata.delete(lockIdentity(p))) { missing++; first ||= i + 1; }
+    const identity = lockIdentity(p);
+    ids.push(metadata.get(identity)?.id);
+    if (!metadata.delete(identity)) { missing++; first ||= i + 1; }
     else if (p.source === null) local++;
   }
   const lines = [`Cargo claims only. ${total - metadata.size} of ${total} metadata packages agree with HEAD by name, version and source field.`];
   if (local) lines.push(`${local} local path(s) with null source remain unverified.`);
   if (missing) lines.push(`${missing} lock-only (from row ${first}) unresolved. Feature or target selection may omit packages.`);
-  if (metadata.size) lines.push(`${metadata.size} metadata-only (from package ${metadata.values().next().value}) unresolved. Check for a different name, version, source or lock.`);
-  lines.push(own`Run, ownership, build, edges, origin, archives, safety and licences unchecked. Mend: verify the exact frozen build inputs and sources independently. Reconcile every gap before relying on a dependency.`);
+  if (metadata.size) lines.push(`${metadata.size} metadata-only (from package ${metadata.values().next().value.position}) unresolved. Check for a different name, version, source or lock.`);
+  lines.push(pairReport(rows, ids, edges));
+  lines.push(own`Run, ownership, build, effective graph, origin, archives, safety and licences unchecked. Mend: verify the exact frozen build inputs and sources independently. Check features and targets for one-sided pairs. Reconcile every gap before relying on a dependency.`);
   return lines.join("\n");
 }
 
@@ -140,8 +170,8 @@ export function compareMetadata(inventory, args, raw) {
   if (!inventory.manifests.length && !inventory.locks.length) return own`FAIL: no Cargo lists in HEAD. Mend: check the project and commit before requesting a Cargo comparison.`;
   const owner = selection(args, inventory);
   if (!owner) return badOwner;
-  const rows = packagesOf(raw, owner);
-  return typeof rows === "string" ? rows : comparison(owner.lock.rows, rows);
+  const graph = packagesOf(raw, owner);
+  return typeof graph === "string" ? graph : comparison(owner.lock.rows, graph);
 }
 
 export function cargoMetadata(args, from = 0) {
