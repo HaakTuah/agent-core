@@ -837,7 +837,8 @@ async function issue(dir, which, prefix, manifest) {
   if (!fromFile) return null;
   try {
     const { ownerAt, readIssue } = await import("./done-when.mjs");
-    return readIssue(repo, which, dir, ownerAt(manifest, prefix), { partial: true });
+    const got = readIssue(repo, which, dir, ownerAt(manifest, prefix), { partial: true });
+    return got && "body" in got ? got : null;
   } catch { return null; }
 }
 
@@ -897,7 +898,7 @@ async function taskOf(argv, dir, lib, self, prefix, manifest) {
     const got = await issue(dir, which, prefix, manifest);
     issues.push(got?.body);
     if (!got) { notes.push(`the issue ${displayedPath(which)} could not be read: give its kinds with --kind for a partial plan only`); continue; }
-    if (got.labelsIncomplete) lostLabels = true;
+    if ("labelsIncomplete" in got && got.labelsIncomplete) lostLabels = true;
     given.push(...got.labels.filter(l => kinds.has(l)).map(l => ({ kind: l, why: `the kind ${l}, the issue's label` })));
     for (const word of asked(got.body)) {
       const f = namedGuide(lib, prefix, word);
