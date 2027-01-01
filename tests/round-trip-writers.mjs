@@ -175,9 +175,11 @@ export function roomSign(dir, core) {
   briefing(dir, "codex");
   fs.appendFileSync(path.join(dir, "AGENTS.md"), "\n" + policy);
   put(progress, "|#6|builder||\n" + held);
-  put("pick.mjs", "export const pick = rooms => rooms.at(process.env.LAST_ROOM ? -1 : 0);\n");
+  const pickerCode = "export const pick = rooms => rooms.at(process.env.LAST_ROOM ? -1 : 0);\n";
+  put("pick.mjs", pickerCode);
   put("sign.mjs", 'console.log("Navy");\n');
   save("Ship the picker only (Part of #7)");
+  const [picker, beforePicker] = git(dir, "rev-parse", "HEAD", "HEAD^").split(/\r?\n/u);
   setOpen(6, 7, 8, 9);
   assert.match(local(), /free to start, 1: #6$/u);
   setOpen(7, 8, 9);
@@ -224,8 +226,14 @@ export function roomSign(dir, core) {
   };
   fs.writeFileSync(file, JSON.stringify(data.map(row => row === confirmed ? note(6, 60, "Still waiting.") : row)));
   assert.match(read(dir), /Linked comments not supplied: #6:61/u);
-  fs.writeFileSync(file, JSON.stringify(data));
+  const withHead = sha => data.map(row => row.number === 10 ? { ...row, head: { sha } } : row);
+  fs.writeFileSync(file, JSON.stringify(withHead(beforePicker)));
+  const stale = read(dir);
+  fs.writeFileSync(file, JSON.stringify(withHead(picker)));
   const report = read(dir);
+  const lead = "Supplied PR heads: #10 ";
+  assert.ok(report.includes(lead + picker));
+  assert.equal(stale, report.replace(lead + picker, lead + beforePicker));
   assert.match(report, /#7 issue closed.*72 .*\(current text marker\).*linked: 71/u);
   assert.match(report, /#10 PR closed.*partial words.*hand-off marker/u);
   assert.match(report, /#11 PR closed.*closing words/u);
@@ -253,6 +261,8 @@ export function roomSign(dir, core) {
     assert.ok(fs.readFileSync(path.join(receive, "AGENTS.md"), "utf8").includes(policy));
     assert.equal(fs.readFileSync(path.join(receive, progress), "utf8"), admitted);
     assert.equal(successor("status", "--porcelain"), "");
+    assert.equal(successor("ls-tree", "--name-only", beforePicker, "--", "pick.mjs"), "");
+    assert.equal(successor("show", picker + ":pick.mjs"), pickerCode.trim());
     const display = successor("rev-parse", "origin/display");
     assert.ok(report.includes(display + " adjacent (Next marker)"));
     assert.ok(report.includes(successor("rev-parse", "origin/display^") + " mention"));
