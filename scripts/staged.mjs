@@ -135,20 +135,20 @@ export function readRecord(root = ROOT) {
 const writeRecord = ({ about, ...record }, root = ROOT) => fs.writeFileSync(path.join(root, RECORD), `${JSON.stringify({ about: ABOUT, ...record }, null, 2)}\n`);
 const ABOUT = "The staged cases' runs (scripts/staged.mjs; core-changes/holders.md, \"Staged cases hold what no check reads\"): each run's day, the core's commit, the tool and model the fresh session ran on, the way it was started through where one is named (tasks/ways.md), and each case's verdict, with a fingerprint of each rule it holds as the rule stood then. Written by `node scripts/staged.mjs --read <case> <dir> --record`, and `--wrong`; committed in a pull request of its own.";
 
+// Ordering and duplicate checks share a clock. Only a valid time on the run's own day has an instant.
+const TIME = /^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?Z$/;
+function timeKey(at, recorded) {
+  if (typeof recorded !== "string" || !TIME.test(recorded) || !recorded.startsWith(String(at))) return null;
+  const [second, fraction = ""] = recorded.slice(0, -1).split(".");
+  return `${second}.${fraction.padEnd(3, "0")}Z`;
+}
+
 // Each case's newest verdict: { name: { at, ...entry } }, by the time each verdict was recorded (`recorded`), or its
 // run's day where it has none.
 // (each carries the entry it was read from under ENTRY, so that --wrong marks that one and no other found by value)
 const ENTRY = Symbol("the record's own entry");
 export function latest(record) {
-  // (a recorded time counts only as a whole ISO time on its run's own day: a hand-written one far ahead, or out of the
-  // clock, cannot outrank; the day is always the run's, whatever an entry says of its own)
-  const TIME = /^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?Z$/;
-  // Compare at millisecond precision without changing the recorded entry or treating a bare day as midnight.
-  const timeKey = time => {
-    const [second, fraction = ""] = time.slice(0, -1).split(".");
-    return `${second}.${fraction.padEnd(3, "0")}`;
-  };
-  const out = {}, when = e => (typeof e.recorded === "string" && TIME.test(e.recorded) && e.recorded.startsWith(String(e.at)) ? timeKey(e.recorded) : String(e.at));
+  const out = {}, when = e => timeKey(e.at, e.recorded) ?? String(e.at);
   // (of two at the same time, one that fails or was marked wrong is kept: a copy alike cannot stand in for it)
   const worse = e => e.verdict !== "pass" || Boolean(e.wrong);
   for (const run of record.runs) for (const [name, entry] of Object.entries(run.cases ?? {})) {
@@ -259,7 +259,9 @@ export const wellFormed = (record, today = new Date().toISOString().slice(0, 10)
   && r.cases && typeof r.cases === "object" && Object.values(r.cases).every(e => e && typeof e === "object" && typeof e.verdict === "string"
     && (e.wrong === undefined || (typeof e.wrong === "string" && e.wrong.trim().length > 0))));
 
-const verdictKey = (r, name, e) => JSON.stringify([r.at, r.commit, r.tool, r.model, r.way ?? null, name, e?.recorded ?? null]);
+// Only ordering falls back to the day. Keep the original key for absent or invalid times.
+const verdictKey = (r, name, e) => JSON.stringify([r.at, r.commit, r.tool, r.model, r.way ?? null, name,
+  timeKey(r.at, e?.recorded) ?? e?.recorded ?? null]);
 const duplicate = (r, name) => `${name} (${r.at}, recorded twice)`;
 
 // The verdicts of the record `prior` (the release before's) that `record` no longer holds as they were: the record only
@@ -324,7 +326,8 @@ function withAdditions(own, newer, eligible, duplicates) {
     for (const [name, e] of Object.entries(r.cases)) {
       const key = verdictKey(r, name, e), original = known.get(key);
       if (original === undefined) added.push([name, e]);
-      else if (original === null) duplicates.push(duplicate(r, name));
+      // A second spelling of the same instant is a duplicate. Only the exact entry can gain a mark.
+      else if (original === null || (typeof e.recorded === "string" && e.recorded !== original.recorded)) duplicates.push(duplicate(r, name));
       else {
         known.set(key, null);
         if (e.wrong && keeps(original, e)) original.wrong = e.wrong;
