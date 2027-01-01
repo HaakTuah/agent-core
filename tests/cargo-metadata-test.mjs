@@ -106,7 +106,7 @@ test("changing a destination can preserve every package, member and edge count",
 
 const withReference = ref => lock.replace(/hidden 1\.0\.0 \(.*\)/u, ref);
 
-test("count unique destinations by exact locked fields even with aliases and namesakes", () => {
+test("count destinations across aliases and namesakes", () => {
   const aliases = changed((_, p, nodes) => nodes[0].deps.push({ name: "second", pkg: p.id }));
   pairs(compare(aliases), 1, 0, 0);
   pairs(compare(data, inventory("version=4\n" + local + registry)), 0, 0, 1);
@@ -118,13 +118,18 @@ test("count unique destinations by exact locked fields even with aliases and nam
   pairs(compare(changed((_, p) => p.version = "2.0.0"), inventory(two)), 1, 0, 0);
 });
 
-test("ambiguous, absent and replaced lock evidence leaves package counts and a remedy", () => {
-  const unclear = ["hidden", "hidden 1.0.0", "missing", "hidden 1.0.0 (registry+https://private-other.invalid)"];
-  for (const list of [lock + 'replace="hidden"\n', ...unclear.map(withReference)]) {
+test("report the first unresolved lock row", () => {
+  const replace = 'replace="hidden"\n';
+  function check(list, row) {
     const report = compare(data, inventory(list));
     totals(report, "2 of 2", pathWarning);
-    assert.match(report, /Direct dependency pairs unresolved.*Mend: /u);
+    assert.ok(report.includes(`Direct dependency pairs unresolved at lock row ${row}. Mend: `), report);
     assert.doesNotMatch(report, /in both/u);
+  }
+  check(lock + replace, 2);
+  check(withReference("hidden") + replace, 1);
+  for (const ref of ["hidden", "hidden 1.0.0", "missing", "hidden 1.0.0 (registry+https://private-other.invalid)"]) {
+    check(withReference(ref), 1);
   }
 });
 
