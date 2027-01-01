@@ -37,7 +37,7 @@ const anonymous = (route, given = process.env) => {
 };
 const said = new Map(); // (one answer a repository a process, so a sync's earlier kits ask the host once)
 
-// { private: true | false } as the host says it of the repository at `root`, or { unread: why, with the mend }.
+// A boolean private field, or unread with its mend and a fixed reason for callers that cannot show details.
 // `env`, `ask` (a route to its answer's text) and `bare` (a route to { status, private }) are the job's environment, gh
 // and the API with no sign-in, which a test replaces.
 export function privateOf(root, { env = process.env, ask = gh, bare = anonymous } = {}) {
@@ -45,7 +45,7 @@ export function privateOf(root, { env = process.env, ask = gh, bare = anonymous 
   const standIn = answered(env, root, origin);
   if (standIn) return standIn;
   const repo = repoOf(originOf(root, origin));
-  if (!repo) return { unread: own`whether the repository is private could not be read: the clone's origin names no repository on github.com, nor does the origin of the clone it was made from, where it was made from a folder. Mend: run it from a clone of the project's repository whose origin is its address on github.com` };
+  if (!repo) return { reason: "origin", unread: own`whether the repository is private could not be read: the clone's origin names no repository on github.com, nor does the origin of the clone it was made from, where it was made from a folder. Mend: run it from a clone of the project's repository whose origin is its address on github.com` };
   const key = `${repo}\n${env.GITHUB_EVENT_PATH ?? ""}\n${env.CORE_PRIVATE ?? ""}`;
   if (ask === gh && said.has(key)) return said.get(key);
   const answer = fromEvent(env, repo) ?? fromGh(ask, bare, repo, env);
@@ -185,5 +185,5 @@ function fromGh(ask, bare, repo, env) {
   if (open.status === 200 && typeof open.private === "boolean") return { private: open.private };
   if (/^(true|false)$/.test(env.CORE_PRIVATE ?? "")) return { private: env.CORE_PRIVATE === "true" };
   const plain = `HTTP ${Number(open.status) || "none"}${open.status === 404 ? ", as for a private repository or one not there" : open.status === 403 ? ", refused or past the limit for readers with no sign-in" : ""}`;
-  return { unread: own`whether ${repo} is private could not be read: GitHub gave gh no answer${why}, nor a read with no sign-in (${plain}). Mend: run it again with CORE_PRIVATE set to the host's answer, read in a step of its own that runs none of the project's code: for a private repository, \`true\`, as \`gh api repos/${repo} --jq .private\` prints it where gh is signed in for an account that can read it; for a public one, \`false\`, where the session read it so another way (that command, or the repository's page on github.com, which says "Public" beside its name), or run it again with nothing set once this machine reaches api.github.com and is not past GitHub's limit for readers with no sign-in` };
+  return { reason: "visibility", unread: own`whether ${repo} is private could not be read: GitHub gave gh no answer${why}, nor a read with no sign-in (${plain}). Mend: run it again with CORE_PRIVATE set to the host's answer, read in a step of its own that runs none of the project's code: for a private repository, \`true\`, as \`gh api repos/${repo} --jq .private\` prints it where gh is signed in for an account that can read it; for a public one, \`false\`, where the session read it so another way (that command, or the repository's page on github.com, which says "Public" beside its name), or run it again with nothing set once this machine reaches api.github.com and is not past GitHub's limit for readers with no sign-in` };
 }

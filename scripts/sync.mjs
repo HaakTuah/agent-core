@@ -22,7 +22,8 @@
 // Done: stop --entries before local writes on an incomplete or dirty checkout, unsafe entry,
 // unverified copy or writer, unreadable workflow or required call change.
 // Stop before writing when manifest history or a pin comparison cannot be read.
-// For --require-install, stop before replacement unless both target installs are confirmed.
+// For --require-install, check the repository and visibility before either target install.
+// Stop before replacement unless both target installs are confirmed.
 // Stop before moving calls or writing the kit unless both copy installs are confirmed.
 // Refuse success on unreadable calls or a failed kit write.
 //
@@ -68,6 +69,7 @@ import { writersGiven } from "./step-checks-modules.mjs";
 import { lookOnlyOnPath } from "./workflow-run.mjs";
 import { guardProcess, SAFE } from "./revision.mjs";
 import { gitSync } from "./git-entry.mjs";
+import { privateOf } from "./host-private.mjs";
 import { own as ownMend } from "./own-mend.mjs";
 guardProcess();
 
@@ -392,6 +394,8 @@ function prepareTarget(pin, old) {
     fail(ownMend`--require-install needs a separate clean checkout of the new pin. Mend: start from fresh complete clones and run the reviewed target's sync from the project root`);
   }
   if (process.env.CORE_PACKAGES_UNREACHED === "1") fail(ownMend`The job already reported a failed fetch. Mend: resolve that failure before preparing the update`);
+  const host = privateOf(process.cwd());
+  if (typeof host.private !== "boolean") kitFailure(host.reason);
   installRequired(CORE_ROOT, pin, "target");
   // From here on no reader may silently repair a missing install (#1093).
   process.env.CORE_PACKAGES_UNREACHED = "1";
@@ -452,9 +456,8 @@ function sync(tmp) {
   recordModes(dir, pin, tmp);
   const moved = installAndMove(dir, pin, tmp, own);
   if (first) { console.log(`${at} written at ${pin.slice(0, 7)}, the first copy; ${manifest} names it.`); converge(dir, null, true); reportOf(at, dir, "owner-settings.mjs", ["--report"]); return; }
-  sayMoved({ at, old, pin, release, manifest, moved }, tmp);
   const { kits, jump } = history;
-  converge(dir, kits);
+  converge(dir, kits, false, () => sayMoved({ at, old, pin, release, manifest, moved }, tmp));
   sayAsks({ at, dir, old, pin, jump }, tmp);
   report(at, dir, kits, old);
 }
@@ -473,20 +476,45 @@ function samePin({ at, dir, pin, manifest }, tmp, { kits, before, jump }) {
   report(at, dir, kits, before);
 }
 
+function kitFailure(reason = "") {
+  if (reason === "origin") fail(ownMend`The project origin could not be resolved. Mend: discard the clones and use a clone whose origin identifies the project on github.com`);
+  if (reason === "visibility") fail(ownMend`Repository visibility is unknown. Mend: discard the clones and restore host access or set CORE_PRIVATE to the independently verified host answer, true or false`);
+  if (reason === "generation") fail(ownMend`Kit generation failed. Mend: discard the clones and check the project inputs and write permissions privately`);
+  fail(ownMend`The kit write is unconfirmed. Mend: discard the clones and investigate the writer process privately before further use`);
+}
+
+// Neither a process exit alone nor diagnostic text identifies a writer result.
+function confirmKit(r) {
+  if (!r.signal && !r.error) {
+    if (r.status === 0 && r.stderr === "written" && r.stdout?.trim()) return;
+    if (r.status === 1 && r.stdout === "") kitFailure(r.stderr);
+  }
+  kitFailure();
+}
+
 // What the core owns, written from the new copy's own kit by the one process (#1083; converge.mjs, beside this file),
 // with the earlier kits by which it knows a file of the core's that carries no mark yet; a copy from before it has none.
 // What it leaves as the project's it says, for the sync PR's description; where it refuses, it says why and the mend.
 // At the first copy (`first`) it writes the project's own files the kit writes too, where they are not there. Where
 // the process refused, the sync says so in a line of its own and exits 1: the copy moved, the core's files did not.
-function converge(dir, kits, first = false) {
+function converge(dir, kits, first = false, reportMoves = () => {}) {
   const script = path.join(dir, "scripts", "converge.mjs");
-  if (!requireInstall && !fs.existsSync(script)) return;
+  // The move report includes project paths. Keep it private on required write failures.
+  if (!requireInstall) {
+    reportMoves();
+    if (!fs.existsSync(script)) return;
+  }
   // Even an empty CONVERGE_BASE makes a check take precedence over --write.
   const env = requireInstall
     ? Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== "CONVERGE_BASE"))
     : process.env;
-  const r = spawnSync(process.execPath, [script, entriesOnly ? "--write-entries" : "--write", ...(kits ? ["--older", kits] : []), ...(first ? ["--first"] : [])], { env, encoding: "utf8", timeout: 600000, maxBuffer: 1 << 26 });
-  if (requireInstall && (r.status !== 0 || r.signal || r.error)) fail(ownMend`The full kit was not confirmed. Mend: discard the proposal and resolve the kit failure before further use`);
+  const args = [script, entriesOnly ? "--write-entries" : "--write", ...(kits ? ["--older", kits] : []), ...(first ? ["--first"] : [])];
+  if (requireInstall) args.push("--kit-result");
+  const r = spawnSync(process.execPath, args, { env, encoding: "utf8", timeout: 600000, maxBuffer: 1 << 26 });
+  if (requireInstall) {
+    confirmKit(r);
+    reportMoves();
+  }
   const said = `${r.stdout ?? ""}${String(r.stderr ?? "").split("\n").filter(l => l.startsWith("FAIL")).join("\n")}`.trim();
   console.log(said || `${dir}/scripts/converge.mjs failed: run it again by itself to see why`);
   if (r.status !== 0) {
