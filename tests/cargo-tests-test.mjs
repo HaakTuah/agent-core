@@ -22,7 +22,10 @@ function audit(run, { conclusion = "success", output = group(1, run, [summary]),
     steps.push({ name: "client", number: 2, conclusion: "success", started_at: stamp(3), completed_at: stamp(4) });
     output += "\n" + group(3, spec[1].run, []);
   }
-  const workflow = JSON.stringify({ jobs: { check: { steps: spec } } });
+  return auditJobs({ check: { steps: spec } }, known, steps, output);
+}
+function auditJobs(jobs, known, steps, output) {
+  const workflow = JSON.stringify({ jobs });
   const named = stepsOf(workflow, known), warnings = [];
   let reads = 0;
   function gh(route) {
@@ -188,6 +191,30 @@ function observations(steps, log) {
   return [...evidence];
 }
 const single = group(1, unit, [summary]);
+
+// The workflow still requests Cargo when the host's step name cannot identify its command.
+const rust = { steps: [{ name: "Test", run: unit }] };
+const web = { steps: [{ name: "Test", run: "node tests/client.mjs" }] };
+const sharedName = (jobs, files) => auditJobs(jobs, files, [{ ...native, name: "Test" }], single);
+for (const jobs of [{ rust, web }, { web, rust }]) {
+  for (const files of [known, tests]) {
+    const { report, reads, runs } = sharedName(jobs, files);
+    assert.match(report, /Cargo case execution unverified/u);
+    assert.match(report, /ambiguous.*step name/iu);
+    assert.doesNotMatch(report, /Missing Cargo|step success|summary seen|working directory/u);
+    assert.deepEqual([runs, reads], [[], 0]);
+  }
+}
+for (const jobs of [{ rust, other: rust }, { rust, web: { steps: [{ ...web.steps[0], name: "Client" }] } }]) {
+  const { report, runs } = sharedName(jobs, known);
+  assert.match(report, /step success.*summary seen/u);
+  assert.doesNotMatch(report, /ambiguous.*step name/iu);
+  assert.deepEqual(runs, []);
+}
+for (const step of [{ run: 1 }, { uses: "./action", run: unit }]) {
+  assert.deepEqual(sharedName({ check: { steps: [{ name: "Test", ...step }] } }, known), other);
+}
+
 const seen = observations([native, next], single);
 assert.match(seen[0][0], /summary seen/u);
 assert.doesNotMatch(seen[0][0], /not run/u);

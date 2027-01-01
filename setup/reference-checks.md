@@ -217,6 +217,8 @@ without `noise`, `target`, `mode` or `grown`.
   host step outcomes for identifiable direct Cargo test commands at the project root.
   A direct request with a working directory the audit cannot identify as the root
   warns of unobserved scope, even when inline tests fall outside the test globs.
+  When a root Cargo test command shares a step name with a different command,
+  the audit warns and leaves the outcome unattributed. Distinct step names avoid this ambiguity.
   Incomplete listings cannot establish that steps are missing.
   Check the current workflow, expected targets and named cases against each revision
   and job attempt. Review log hints for empty,

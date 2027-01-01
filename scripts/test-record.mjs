@@ -74,8 +74,13 @@ export function stepsOf(workflowText, tests) {
       remember(named, name, test);
     }
   }
-  for (const name of cargo.keys()) if (!commands.get(name)) cargo.delete(name);
-  return Object.assign(new Map([...named].filter(([, test]) => test)), { commands, cargo, outsideCargo });
+  let ambiguousCargo = false;
+  for (const name of cargo.keys()) {
+    if (commands.get(name)) continue;
+    ambiguousCargo = true;
+    cargo.delete(name);
+  }
+  return Object.assign(new Map([...named].filter(([, test]) => test)), { commands, cargo, outsideCargo, ambiguousCargo });
 }
 
 // A skipped step counts as one non-run, except after a failure stopped the job. A skipped
@@ -374,10 +379,12 @@ function references(tests) {
 }
 
 function reportCargo(cargo, steps, tests, warn, incomplete) {
-  if (cargo.size || steps.cargo?.size || steps.outsideCargo || [...tests].some(rustPath)) {
+  const unobserved = steps.outsideCargo || steps.ambiguousCargo;
+  if (cargo.size || steps.cargo?.size || unobserved || [...tests].some(rustPath)) {
     warn("Incomplete test record: Cargo case execution unverified. Match step names to the current workflow and check unit, integration and documentation results separately.");
     if (steps.outsideCargo) warn("Cargo test scope unobserved. Check the working directory, target, revision and job attempt.");
-    else if (!incomplete && !cargo.size) warn("Missing Cargo test steps.");
+    if (steps.ambiguousCargo) warn("Ambiguous Cargo step name. Check which command each job requested.");
+    if (!unobserved && !incomplete && !cargo.size) warn("Missing Cargo test steps.");
     for (const [label, count] of cargo) warn(`${label}: ${count}`);
   }
 }
