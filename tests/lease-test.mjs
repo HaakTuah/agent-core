@@ -276,6 +276,8 @@ for (const gathered of [false, true]) for (const large of [false, true]) {
   // An ordinary follow-up must leave the same brief in force on the next hand-over.
   const followUp = "From the orchestrator, on #7:\n\nEarlier work.\n" + (gathered ? "> " : "") + stale;
   rows.push(comment(followUp, T0));
+  ok(currentText(issue.body, rows.map(r => ({ author: r.user.login, body: r.body })), OWNER) === live,
+    "the issue reader keeps the same text as the lease after an ordinary follow-up");
   const before = run([], s), renewal = wake("next"), again = run(["--hand-over", "last", "--from", "next"], s);
   const successor = wake("last");
   ok(again.code === 0 && written.length === 7 && renewal.out.startsWith("Renewed") && successor.out.startsWith("Claimed")

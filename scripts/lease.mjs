@@ -51,6 +51,7 @@ import { CORE } from "./core-address.mjs";
 import { aLogin, aRepository, oneLine, parseBounded } from "./guards.mjs";
 import { repoOf } from "./inbox.mjs";
 import { LEASE_OPENER, LIST } from "./labels.mjs";
+import { gathered, issueText } from "./current-text.mjs";
 import { overdue, stopped, wakeIsLate, wakeTime } from "./lease-wake.mjs";
 import { timeOf } from "./moment.mjs";
 import { ownerOf, plainEnv } from "./releases.mjs";
@@ -557,29 +558,10 @@ function handOver(h, o, all, issue, entries, now, print) {
 // GitHub supplies the comments but has no size advisory for the current lease brief.
 // A newer gathered note settles the question even if earlier pages are missing.
 // The description needs complete history: the lease reader may have stopped at its time cutoff.
-const briefText = text => typeof text === "string" && text.length <= 65536;
-
-// "One current text": the declaration opens the note, optionally after its session opener.
-// Skip blank lines and up to three spaces (four can start a code block). Count the original text.
-const opening = body => body.replace(/^(?:[ \t]*\r?\n)* {0,3}/u, "");
-function declaresBrief(body) {
-  const start = opening(body), opener = start.slice(0, start.indexOf(":") + 1);
-  const sender = opener.slice(0, -1).replace(/, on #\d+$/u, "");
-  const session = opener === OPENER || (sender.startsWith("From ") && LIST.openers.includes(sender));
-  const text = session ? opening(start.slice(opener.length)) : start;
-  const marker = LIST.headings.current;
-  return text.startsWith(marker) && (text.length === marker.length || /\s/u.test(text[marker.length]));
-}
-
 function handOffText(issue, rows, owner) {
-  for (let i = rows.length - 1; i >= 0; i--) {
-    const row = rows[i], author = row?.user?.login;
-    if (typeof author !== "string" || !author) return null;
-    if (!sameLogin(author, owner)) continue;
-    if (!briefText(row.body)) return null;
-    if (declaresBrief(row.body)) return row.body;
-  }
-  return !rows.short && rows.length === issue.comments && briefText(issue.body) ? issue.body : null;
+  const latest = gathered(rows, owner);
+  if (latest !== undefined) return latest;
+  return !rows.short && rows.length === issue.comments && issueText(issue.body) ? issue.body : null;
 }
 
 function handOffAdvice(issue, rows, owner) {

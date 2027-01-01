@@ -827,14 +827,18 @@ export function asked(body) {
   return ticks(lines.slice(at + 1, end < 0 ? lines.length : end).join("\n"));
 }
 // An issue as the task: its labels and its text, by gh for a number, from the file for an item of the inbox's folder.
-function issue(dir, which) {
+async function issue(dir, which, prefix, manifest) {
   // (an item of the inbox's folder: a regular file of the checkout, as the rule files are, else none)
   if (!/^\d{1,9}$/u.test(which)) { const body = regular(dir, path.relative(dir, path.resolve(dir, which))); return body === null ? null : { labels: [], body }; }
-  const origin = git(dir, "remote", "get-url", "origin")?.trim() ?? "";
+  const origin = process.env.GITHUB_REPOSITORY ? "" : git(dir, "remote", "get-url", "origin")?.trim() ?? "";
   const repo = process.env.GITHUB_REPOSITORY || /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/u.exec(origin)?.[1] || /\/git\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/u.exec(origin)?.[1];
   if (!repo || !/^[\w.-]+\/[\w.-]+$/u.test(repo) || repo.split("/").some(part => /^\.+$/u.test(part))) return null;
-  const r = spawnSync("gh", ["api", `repos/${repo}/issues/${which}`], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 24 });
-  try { const got = JSON.parse(r.status === 0 ? r.stdout : "null"); return got && { labels: (got.labels ?? []).map(l => String(l?.name ?? "")), body: typeof got.body === "string" ? got.body : null }; } catch { return null; }
+  // Only a numbered task needs the issue reader. The start hook runs this file alone from stdin.
+  if (!fromFile) return null;
+  try {
+    const { ownerAt, readIssue } = await import("./done-when.mjs");
+    return readIssue(repo, which, dir, ownerAt(manifest, prefix, repo), { partial: true });
+  } catch { return null; }
 }
 
 // Only --changed has an optional value. Preserve an explicit empty base for Git's comparison diagnostic.
@@ -878,14 +882,14 @@ function namedGuide(lib, prefix, word) {
   }
 }
 // The task the arguments give: its kinds ([{ kind, why }]), the files its issue names, its paths, and what to note.
-function taskOf(argv, dir, lib, self, prefix) {
+async function taskOf(argv, dir, lib, self, prefix, manifest) {
   const kinds = kindsOf(lib), notes = [], issues = [], given = many(argv, "--kind").map(k => ({ kind: k, why: `the kind ${k}` })), named = [];
-  const sources = many(argv, "--issue");
+  const sources = new Set(many(argv, "--issue"));
   for (const k of given) if (!kinds.has(k.kind)) notes.push(`no module is read for the kind "${writtenOut(k.kind)}" (${self} --kinds lists them)`);
   const invalidKind = notes.length > 0;
   let unknownEntry = false;
   for (const which of sources) {
-    const got = issue(dir, which);
+    const got = await issue(dir, which, prefix, manifest);
     issues.push(got?.body);
     if (!got) { notes.push(`the issue ${displayedPath(which)} could not be read: give its kinds with --kind for a partial plan only`); continue; }
     given.push(...got.labels.filter(l => kinds.has(l)).map(l => ({ kind: l, why: `the kind ${l}, the issue's label` })));
@@ -1083,7 +1087,7 @@ async function main(argv) {
   const lib = taken(all, leftOut(manifest, knownOf(all)), prefix), at = f => `${prefix}${f}`, self = `node ${prefix}scripts/reading.mjs`;
   const mode = alone(argv, dir, prefix, lib, all);
   if (mode !== null) return mode;
-  const role = argv[0] && !argv[0].startsWith("--") ? argv[0] : "", tools = many(argv, "--tool"), task = taskOf(argv, dir, lib, self, prefix);
+  const role = argv[0] && !argv[0].startsWith("--") ? argv[0] : "", tools = many(argv, "--tool"), task = await taskOf(argv, dir, lib, self, prefix, manifest);
   const { paths, isTest, previous, diff, target } = await taskPaths(argv, dir, prefix, manifest, all);
   const within = budget();
   const { own = [], damaged, warning, missingMap } = checkoutMap(dir, prefix, paths, within, previous.damaged);

@@ -279,7 +279,10 @@ fs.writeFileSync(path.join(project, "pipe.mjs"), `
   if (fault?.elapsed !== undefined) Date.now = () => 0;
   let updates = 0;
   child.spawnSync = (cmd, args, opts) => {
-    if (cmd === "gh") return { status: 0, stdout: JSON.stringify(fault.issue) };
+    if (cmd === "gh") {
+      const page = /comments[?]per_page=100&page=([0-9]+)$/.exec(args[1]);
+      return { status: 0, stdout: JSON.stringify(page ? fault.pages?.[page[1]] ?? [] : fault.issue) };
+    }
     if (cmd === "git" && (args.includes("--stdin") || args.includes("--index-info")) && (opts.stdio?.[0] ?? "pipe") === "pipe") {
       return { status: null, error: { code: "ETIMEDOUT" } };
     }
@@ -324,6 +327,26 @@ for (const body of [null, ""]) {
   const result = withFault({ issue }, "builder", "--line", "--issue", "7");
   ok(oneLine(result) && eq(listed(result.stdout), ["core/tasks/bugs.md"]) && (body === null ? warnedTask(result) : !result.stderr),
     `labels still select guides with an ${body === null ? "unavailable" : "empty"} issue body`, result.stdout + result.stderr);
+}
+// The installed selector uses the project's owner and the newest declaration, keeping the issue's labels.
+{
+  const file = path.join(project, "core-manifest.md"), original = fs.readFileSync(file, "utf8");
+  fs.appendFileSync(file, "| *owner's account* | `writer` |\n");
+  const issue = { number: 7, labels: [{ name: "bug" }], body: "## What to read\n`choice`", comments: 301 };
+  const note = (login, body) => ({ user: { login }, body });
+  const stale = "This is the issue's current text.\n" + issue.body;
+  const page = Array(100).fill(note("writer", "Update."));
+  const pages = { 2: page, 3: [...page], 4: [note("writer", `From the orchestrator, on #7:\nEarlier words.\n> ${stale}`)] };
+  pages[3][3] = note("sample", stale);
+  const run = () => withFault({ issue, pages }, "builder", "--line", "--issue", "7");
+  const unknown = run();
+  ok(warnedTask(unknown) && eq(listed(unknown.stdout), ["core/tasks/bugs.md"]),
+    "a partial search warns and preserves labels without guessing the current wording");
+  pages[3][2] = note("WRITER", "From a builder session, on #7:\n\nThis is the issue's current text.\n## What to read\n`core/tasks/helpers.md`");
+  const live = run();
+  ok(oneLine(live) && !live.stderr && eq(listed(live.stdout)?.sort(), ["core/tasks/bugs.md", "core/tasks/helpers.md"]),
+    "a gathered note on the previous page supersedes the description even with a later quote and another author");
+  fs.writeFileSync(file, original);
 }
 // A missing value can conceal setup work. Keep both tools' host guidance until the request is clear.
 {

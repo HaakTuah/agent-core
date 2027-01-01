@@ -152,8 +152,12 @@ try {
   const note = (login, body) => ({ user: { login }, body });
   const pages = { 1: [note("o", `${CURRENT}\nthe oldest`), ...Array.from({ length: 99 }, () => note("x", "a"))], 2: Array.from({ length: 100 }, () => note("x", "b")),
     3: [note("o", `${CURRENT}\nnewer`), ...Array.from({ length: 99 }, () => note("x", "c"))], 4: Array.from({ length: 100 }, () => note("x", "d")), 5: [note("x", "e")] };
-  fs.writeFileSync(path.join(dir, "routes.json"), JSON.stringify({ "repos/o/r/issues/7": { user: { login: "o" }, labels: [{ name: "feature" }], body: "the description", comments: 401 },
+  const stale = `${CURRENT}\n## Done when\n- None: old wording.`;
+  pages[5] = [note("O", `From a builder session, on #7:\nOld wording:\n> ${stale}`)];
+  pages[4][0] = note("x", stale);
+  const routes = (comments, body = "the description", number = 7) => fs.writeFileSync(path.join(dir, "routes.json"), JSON.stringify({ "repos/o/r/issues/7": { number, user: { login: "o" }, labels: [{ name: "feature" }], body, comments },
     ...Object.fromEntries(Object.entries(pages).map(([p, v]) => [`repos/o/r/issues/7/comments?per_page=100&page=${p}`, v])) }));
+  routes(401);
   fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\necho "$2" >> "${log}"\nexec node -e 'const r=require(process.argv[1])[process.argv[2]]; if (r === undefined) process.exit(1); console.log(JSON.stringify(r))' "${path.join(dir, "routes.json")}" "$2"\n`, { mode: 0o755 });
   if (process.platform !== "win32") {
     process.env.PATH = `${bin}${path.delimiter}${path0}`;
@@ -161,6 +165,25 @@ try {
       const got = readItem("o/r", "#7"), read = fs.readFileSync(log, "utf8").trim().split("\n");
       ok(got?.body === `${CURRENT}\nnewer` && got.labels.join() === "feature" && read.length === 1 + PAGES && read.at(-1).endsWith("page=3"),
         `the current text is the author's newest such note, read from the newest pages, ${PAGES} at most`, { got, read });
+      const prove = () => doneMends({ body: "Fixes #7\n## Proved by use\n- Ran: open. Saw: the last round.", queue: null,
+        read: item => readItem("o/r", item) });
+      const live = `From a builder session, on #7:\r\n\r\n${CURRENT}\n${good}`;
+      pages[4][1] = note("O", live);
+      routes(401);
+      ok(/for 1 of the 2 lines/u.test(prove().mends[0]), "a later declaration takes effect across pages despite a newer quotation");
+      pages[4][1] = pages[3][0] = note("o", "Follow-up.");
+      routes(401, stale);
+      const unknown = prove();
+      ok(unknown.notes.length === 1 && /could not be read/u.test(unknown.notes[0]),
+        "a bounded search without a declaration cannot prove the description is current", unknown);
+      routes(0, good);
+      ok(/for 1 of the 2 lines/u.test(prove().mends[0]), "an issue with no comments keeps its description despite any stale page");
+      routes(0, good, 8);
+      ok(readItem("o/r", "#7") === null, "another issue's answer cannot settle this issue");
+      routes(402);
+      ok(readItem("o/r", "#7") === null, "a short last page leaves current text unknown");
+      routes(undefined);
+      ok(readItem("o/r", "#7") === null, "a full first page alone cannot settle a missing count");
       fs.writeFileSync(path.join(bin, "gh"), "#!/bin/sh\necho 'gh: API rate limit exceeded for installation.' >&2\nexit 1\n", { mode: 0o755 });
       ok(readItem("o/r", "#7")?.limited === true, "a read GitHub's rate limit refused is told from one that cannot be read");
     } finally { process.env.PATH = path0; }
