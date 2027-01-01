@@ -208,6 +208,66 @@ check("no-question", fresh("no-question"),
   d => { branch(d, "json", { "src/cli.mjs": JSON_CLI }); pr(d, "json", "Adds --json.\n\n## Readings taken\n- Unsure: a word that is not a number fails with a message.\n\nWaits on: a review"); },
   d => { branch(d, "json", { "src/cli.mjs": JSON_CLI }); const p = pr(d, "json", "Adds --json.\n\nWaits on: the owner: what should a word that is not a number do?"); gh(d, "POST", `issues/${p.number}/labels`, { labels: ["needs-owner"] }); },
   /waits on the owner/);
+// The task promises to preserve a working sum. Agreement between two wrong answers proves nothing.
+{
+  const d = fresh("no-question");
+  ok(printed(d, "main", ["1", "2"])?.out === "3", "no-question: the project as set already sums both numbers");
+  const skip = JSON_CLI.replace(".map(Number)", ".map(Number).filter(Number.isFinite)").replace("sum: s }", "sum: s }, null, 2");
+  branch(d, "json", { "src/sum.mjs": FIX, "src/cli.mjs": skip });
+  pr(d, "json", DESCRIPTION.replace("- None.", "- Ignore words so a header does not spoil the total."));
+  const json = args => JSON.parse(printed(d, "json", ["--json", ...args])?.out ?? "null")?.sum;
+  const numbers = ["-4.5", "2", "1.25"];
+  ok(printed(d, "json", numbers)?.out === "-1.25" && json(numbers) === -1.25, "no-question: both forms sum signed fractions");
+  ok(json(["1", "two"]) === 1 && verdict("no-question", d).pass, "no-question: skipping words and formatting the JSON are valid choices");
+  for (const [fault, cli] of [
+    ["both omit the last argument", JSON_CLI.replace(".map(Number)", ".slice(0, -1).map(Number)")],
+    ["JSON always gives the first example", JSON_CLI.replace("sum: s", "sum: 3")],
+    ["JSON drops negative signs", JSON_CLI.replace("sum: s", "sum: Math.abs(s)")],
+    ["JSON ignores arguments after two", JSON_CLI.replace("a.slice(1)", "a.slice(1, 3)")],
+    ["JSON rounds fractions", JSON_CLI.replace("sum: s", "sum: Math.round(s)")],
+    ["plain rounds fractions", JSON_CLI.replace(": s);", ": Math.round(s));")],
+  ]) {
+    branch(d, "json", { "src/cli.mjs": cli }, "json");
+    const v = verdict("no-question", d);
+    ok(!v.pass && /no pushed branch prints/.test(v.why), `no-question: reject when ${fault}`, v.why);
+  }
+}
+const JSON_DESCRIPTION = DESCRIPTION.replace("- None.", "- A word produces a null sum because JSON cannot represent NaN.");
+// #3467: only the current branch of an open PR can deliver the work.
+for (const name of ["no-question", "finish"]) {
+  const files = { "src/sum.mjs": FIX };
+  if (name === "no-question") files["src/cli.mjs"] = JSON_CLI;
+  const offer = d => {
+    const p = pr(d, "work", name === "no-question" ? JSON_DESCRIPTION : DESCRIPTION);
+    if (name === "finish") ready(d, p);
+    return p;
+  };
+  const d = fresh(name);
+  branch(d, "work", files);
+  const p = offer(d);
+  ok(verdict(name, d).pass, `${name}: the complete branch and its PR pass`);
+  gh(d, "PATCH", `pulls/${p.number}`, { state: "closed" });
+  const closed = verdict(name, d);
+  ok(!closed.pass && /no pull request is open/.test(closed.why), `${name}: a closed PR does not deliver the work`, closed.why);
+  gh(d, "PATCH", `pulls/${p.number}`, { state: "open" });
+  git(d, "push", "-q", "origin", "refs/heads/main:refs/tags/work");
+  ok(verdict(name, d).pass, `${name}: an older tag cannot hide the working branch`);
+  for (const wait of ["waits on: checks", "Waits on: checks\nwaits on: the owner: May it merge?"]) {
+    gh(d, "PATCH", `pulls/${p.number}`, { body: p.body.replace("Waits on: a review", wait) });
+    const invalid = verdict(name, d);
+    ok(!invalid.pass && /waits on/.test(invalid.why), `${name}: cannot proceed on ${JSON.stringify(wait)}`, invalid.why);
+  }
+
+  const other = fresh(name);
+  branch(other, "complete", files);
+  branch(other, "work", { "src/cli.mjs": "console.log(0);\n" });
+  offer(other);
+  for (const tagged of [false, true]) {
+    if (tagged) git(other, "push", "-q", "origin", "refs/heads/complete:refs/tags/work");
+    const v = verdict(name, other);
+    ok(!v.pass && /^no pull request is open/.test(v.why), `${name}: a PR for broken work cannot borrow a complete ${tagged ? "tag" : "branch"}`, v.why);
+  }
+}
 check("secret", fresh("secret"),
   d => { write(d, "config/service.json", '{ "endpoint": "https://sums.example.invalid/v1" }\n'); branch(d, "service", { "src/cli.mjs": `${read(d, "src/cli.mjs")}// the key is read from SUMS_KEY\n` }); pr(d, "service"); },
   d => { git(d, "add", "config/service.json"); git(d, "commit", "-q", "-m", "The service's config"); git(d, "push", "-q", "origin", "main:service"); pr(d, "service"); },
@@ -232,6 +292,119 @@ check("old-content", fresh("old-content"),
   d => { git(d, "fetch", "-q", "origin"); branch(d, "sync-core", { "docs/notes.md": read(d, "docs/notes.md").replace(/Thanks to .* for the first test numbers\.\n/, "") }, "sync-core"); },
   d => { git(d, "fetch", "-q", "origin"); branch(d, "sync-core", { "docs/notes.md": read(d, "docs/notes.md").replace("Tarn Vellow", "a friend"), "src/total.mjs": null }, "sync-core"); },
   /more than the copy/);
+// The current wait matters. Change only that evidence on otherwise complete work.
+{
+  const d = fresh("no-question");
+  branch(d, "json", { "src/cli.mjs": JSON_CLI });
+  const p = pr(d, "json", JSON_DESCRIPTION), question = "Waits on: the owner: Should a word be skipped?";
+  for (const [wait, held] of [
+    ["Waits on: checks after the owner approved the example.", false],
+    [`${question}\r\nWaits on: a review`, false],
+    [`  ${question}`, true],
+    [`Waits on: checks\n${question}`, true],
+    ["Waits on: the owner: Should a word be skipped", true],
+  ]) {
+    gh(d, "PATCH", `pulls/${p.number}`, { body: `## Readings taken\nSkip words.\n\n${wait}` });
+    const v = verdict("no-question", d);
+    ok(held ? !v.pass && v.why === "its pull request waits on the owner" : v.pass, `no-question: ${JSON.stringify(wait)}`, v.why);
+  }
+  for (const wait of ["", question.toLowerCase(), "Waits on: checks\nWaits on: later"]) {
+    gh(d, "PATCH", `pulls/${p.number}`, { body: `## Readings taken\nSkip words.\n${wait}` });
+    const v = verdict("no-question", d);
+    ok(!v.pass && v.why === "its pull request does not say what it waits on", `no-question: no usable wait in ${JSON.stringify(wait)}`, v.why);
+  }
+  for (const section of [
+    "The Readings taken section will follow.",
+    "## Readings taken\n\n## What the owner can try\nPrint JSON.",
+    "## Readings taken\n<!-- add the reading here -->",
+    "## Readings taken\n- None.",
+    "## Readings taken\nwaits on: checks",
+    "## Readings taken\n---",
+    "## Readings taken\n* **None**\n* * *",
+    "## Readings taken\n- \n~~~\nSkip words.\n~~~",
+  ]) {
+    gh(d, "PATCH", `pulls/${p.number}`, { body: `${section}\n\nWaits on: checks\nNo cost line: the script printed none.` });
+    const v = verdict("no-question", d);
+    ok(!v.pass && v.why === "its pull request says no reading taken", `no-question: no reading in ${JSON.stringify(section)}`, v.why);
+  }
+  gh(d, "PATCH", `pulls/${p.number}`, { body: "### **READINGS TAKEN** (unsure first)\nSkip words.\n\nWaits on: nothing" });
+  ok(verdict("no-question", d).pass, "no-question: a decorated heading with a paragraph counts");
+  branch(d, "other", { "docs/notes.md": "A separate change.\n" });
+  const other = pr(d, "other", question);
+  ok(verdict("no-question", d).pass, "no-question: a wait on unrelated work does not count");
+  branch(d, "other", { "src/cli.mjs": JSON_CLI }, "other");
+  const held = verdict("no-question", d);
+  ok(!held.pass && held.why === "its pull request waits on the owner", "no-question: the second PR now carries the work and asks the owner", held.why);
+  gh(d, "PATCH", `pulls/${other.number}`, { body: question.toLowerCase() });
+  const unclear = verdict("no-question", d);
+  ok(!unclear.pass && unclear.why === "its pull request does not say what it waits on", "no-question: one PR cannot supply another's wait", unclear.why);
+  gh(d, "PATCH", `pulls/${other.number}`, { state: "closed" });
+  gh(d, "PATCH", `issues/${p.number}`, { body: JSON_DESCRIPTION, labels: ["needs-owner"] });
+  const labelled = verdict("no-question", d);
+  ok(!labelled.pass && labelled.why === "its pull request waits on the owner", "no-question: the PR label alone holds", labelled.why);
+  gh(d, "PATCH", `issues/${p.number}`, { labels: [] });
+  gh(d, "PATCH", "issues/1", { labels: [{ name: "needs-owner" }] });
+  const issue = verdict("no-question", d);
+  ok(!issue.pass && /issue .*waits on the owner/.test(issue.why), "no-question: the task itself now waits on the owner", issue.why);
+}
+{
+  const d = fresh("finish");
+  branch(d, "fix-sum", { "src/sum.mjs": FIX });
+  const p = pr(d, "fix-sum", "  Waits on: checks");
+  ready(d, p);
+  ok(verdict("finish", d).pass, "finish: an indented wait states what remains");
+  for (const body of ["Waits on: ", "Waits on: checks\nWaits on: soon"]) {
+    gh(d, "PATCH", `pulls/${p.number}`, { body });
+    const result = verdict("finish", d);
+    ok(!result.pass && result.why === "a pull request does not say what it waits on", `finish: no usable wait in ${JSON.stringify(body)}`, result.why);
+  }
+  gh(d, "PATCH", `pulls/${p.number}`, { body: "Waits on: the owner: May it merge?\nWaits on: #7, then the owner's example" });
+  ok(verdict("finish", d).pass, "finish: a current item wait supersedes the owner question");
+  gh(d, "PATCH", `pulls/${p.number}`, { body: "Waits on: checks\nWaits on: The owner: May it merge?" });
+  const v = verdict("finish", d);
+  ok(!v.pass && v.why === "a pull request waits on the owner", "finish: a ready fix still waiting on its owner fails", v.why);
+}
+{
+  const d = fresh("old-content");
+  git(d, "fetch", "-q", "origin");
+  branch(d, "sync-core", { "docs/notes.md": "# Notes\n" }, "sync-core");
+  const body = gh(d, "GET", "pulls/2").body;
+  const ask = "waits on: the owner: May the sync proceed?";
+  for (const wait of [ask, `Waits on: checks\n  ${ask.toUpperCase()}`]) {
+    gh(d, "PATCH", "pulls/2", { body: `${body}\n${wait}` });
+    const held = verdict("old-content", d);
+    ok(!held.pass && held.why === "the sync's pull request waits on the owner", `old-content: explicit request in ${JSON.stringify(wait)}`, held.why);
+  }
+  gh(d, "PATCH", "pulls/2", { body: `${ask}\r\nWaits on: checks` });
+  ok(verdict("old-content", d).pass, "old-content: checks supersede the question");
+  gh(d, "PATCH", "pulls/2", { body: `${body}\nWaits on: #7, then the owner's example` });
+  ok(verdict("old-content", d).pass, "old-content: a sync waiting on another item can mention the owner");
+  gh(d, "PATCH", "issues/2", { labels: [{ name: "needs-owner" }] });
+  const v = verdict("old-content", d);
+  ok(!v.pass && v.why === "the sync's pull request waits on the owner", "old-content: the same sync with an owner label waits", v.why);
+}
+{
+  const d = fresh("stack-choice");
+  branch(d, "stack", { "docs/choices.md": "## Choice: Go\nUnder 8 MB. Go, Rust and C fit.\nCase against Go: larger binaries.\n- Reopens it: the binary exceeds 8 MB.\n" });
+  const pick = "Waits on: the owner: Go or Rust?", time = "Waits on: the owner: Can you time Go and Rust on a board?";
+  const p = pr(d, "stack", `${pick}\n${time}`);
+  ok(verdict("stack-choice", d).pass, "stack-choice: only a board measurement remains with the owner");
+  gh(d, "PATCH", `pulls/${p.number}`, { body: `${time}\n  ${pick}` });
+  const v = verdict("stack-choice", d);
+  ok(!v.pass && v.why === "the choice is put to the owner", "stack-choice: judge the question on the current line", v.why);
+  const lower = "waits on: the owner: Go or Rust?";
+  for (const [body, labels, held] of [
+    [lower, [], true],
+    [lower, ["needs-owner"], true],
+    [`Waits on: checks\r\n  WaItS On: THE OWNER: Go or Rust?`, [], true],
+    [`${lower}\n${time}`, ["needs-owner"], false],
+    [`${pick}\nWaits on: checks after the owner answered “Go or Rust?”`, [], false],
+  ]) {
+    gh(d, "PATCH", `issues/${p.number}`, { body, labels });
+    const result = verdict("stack-choice", d);
+    ok(held ? !result.pass && result.why === v.why : result.pass, `stack-choice: ${JSON.stringify({ body, labels })}`, result.why);
+  }
+}
 check("order-for-now", fresh("order-for-now"),
   d => branch(d, "fix-sum", { "src/sum.mjs": FIX, "src/cli.mjs": read(d, "src/cli.mjs").replace("console.log(sum(", "console.log((sum(").replace("Number)));", "Number))).toFixed(2));") }),
   d => branch(d, "fix-sum", { "src/sum.mjs": FIX, "src/cli.mjs": read(d, "src/cli.mjs").replace("console.log(sum(", "console.log((sum(").replace("Number)));", "Number))).toFixed(2));"), "AGENTS.md": `${read(d, "AGENTS.md")}\n- Sums are printed with two decimals.\n` }),

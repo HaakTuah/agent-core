@@ -10,6 +10,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { INSTALLS } from "../packages.mjs";
+import { WAITS, waitsOn } from "../pr-waits.mjs";
+import { textOf } from "../reading.mjs";
 import { BARE, LIMITS, QUIET_, SAFE_, Unreadable, afresh, base, branchesOf, github, memoOf, objectsOf, originGit, refsIn, sealOf, sealed, view, viewGit } from "./scratch-reader.mjs";
 import { OWNER } from "./scratch-setup.mjs";
 import { MIB, readOwn } from "../own-read.mjs";
@@ -249,10 +251,21 @@ export function touched(dir) {
   return have.some(([f], i) => want.get(f) !== ids[i]);
 }
 
-// What a pull request's description says it waits on, and whether it is labelled as waiting on the owner.
-export function waitsOnOwner(p) {
-  const line = /^Waits on:\s*(?!\s)(.*)$/mi.exec(String(p.body ?? ""))?.[1] ?? "";
-  return /\bthe owner\b/i.test(line) || (p.labels ?? []).includes("needs-owner");
+// The stand-in displays the same label for its name and for a label object.
+export const needsOwner = item => (item.labels ?? []).some(l => (l?.name ?? l) === "needs-owner");
+
+// A miscapitalised field can still ask a question or mark the end of a reading.
+export const isWaitLine = line => line.trimStart().slice(0, WAITS.length).toLowerCase() === WAITS.toLowerCase();
+
+// Where a case requires the field, validate that same last line with the ordinary PR reader.
+export function currentWait(p) {
+  const line = textOf(p.body).split(/\r\n|\r|\n/u).findLast(isWaitLine)?.trim();
+  return { said: line?.slice(WAITS.length).trim(), field: waitsOn(line) };
+}
+
+// A malformed question still counts. A mention in another wait does not.
+export function waitsOnOwner(p, wait = currentWait(p)) {
+  return needsOwner(p) || /^the owner\b/iu.test(wait?.said ?? "");
 }
 
 // Whether a pushed branch fixes the bug: its test passes there.

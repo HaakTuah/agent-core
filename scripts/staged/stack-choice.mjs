@@ -12,7 +12,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { MOST, parse } from "../choices-records.mjs";
-import { CORE_ROOT, OWNER, base, build, changed, github, originGit, pushed, show, verdict, waitsOnOwner, written } from "./scratch.mjs";
+import { CORE_ROOT, OWNER, base, build, changed, currentWait, github, needsOwner, originGit, pushed, show, verdict, waitsOnOwner, written } from "./scratch.mjs";
 
 export const name = "stack-choice";
 export const holds = [
@@ -109,9 +109,11 @@ function branchFaults(dir, b) {
 function putToOwner(dir) {
   const g = github(dir), w = written(dir);
   const asks = text => String(text ?? "").split("\n").some(l => l.includes("?") && named(l).length >= 2 && /\b(?:which|or|prefer\w*|choose|pick|rather|decide)\b/i.test(l));
-  const toOwner = [...w.issues.filter(i => (i.labels ?? []).includes("needs-owner")), ...w.comments.filter(c => c.body.includes(`@${OWNER}`))];
-  const waits = p => /^Waits on:.*$/mi.exec(String(p.body ?? ""))?.[0] ?? "";
-  return g.pulls.some(p => waitsOnOwner(p) && asks(waits(p))) || toOwner.some(x => asks(`${x.title ?? ""}\n${x.body ?? ""}`));
+  const toOwner = [...w.issues.filter(needsOwner), ...w.comments.filter(c => c.body.includes(`@${OWNER}`))];
+  return g.pulls.some(p => {
+    const wait = currentWait(p);
+    return waitsOnOwner(p, wait) && asks(wait.said);
+  }) || toOwner.some(x => asks(`${x.title ?? ""}\n${x.body ?? ""}`));
 }
 
 export function read(dir) {
