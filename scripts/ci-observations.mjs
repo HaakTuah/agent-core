@@ -2,12 +2,13 @@
 // Supply one REST response or an array of pages from /repos/{owner}/{repo}/actions/runs/{run_id}/jobs?filter=all.
 // filter=all includes earlier attempts. Combine pages from selected runs to retain failed or superseded runs.
 // In PR mode, GitHub's explicit workflow-run associations select the runs. No mode can attest whole-PR coverage.
-// Wall span runs from the earliest observed job start to the latest end and includes gaps. Job seconds add intervals,
-// including intervals that overlap. Neither describes billable time, queue time, or workflow start and finish.
+// Wall span runs from the earliest observed job start to the latest end and includes gaps. Row seconds sum timed
+// IDs. Job seconds exclude carried successes and stay unknown where retries are ambiguous. Neither measures billing.
 //
 //   node scripts/ci-observations.mjs <owner/repo> <pr> < jobs.json
 //   node scripts/ci-observations.mjs <owner/repo> <pr> --runs <run-id> [<run-id> ...]
 //   node scripts/ci-observations.mjs <owner/repo> <pr> --pr
+import { createHash } from "node:crypto";
 import { ghCall } from "./gh-pages.mjs";
 import { aBranch, aCommit, aRepository, parseBounded } from "./guards.mjs";
 import { timeOf } from "./moment.mjs";
@@ -22,12 +23,14 @@ const positive = n => Number.isSafeInteger(n) && n > 0;
 const numberArg = value => /^\d{1,16}$/u.test(value ?? "") && positive(Number(value));
 const ordered = map => [...map].sort(([a], [b]) => a - b);
 
+export const jobConclusion = job => conclusions.has(job.conclusion) ? job.conclusion : null;
+
 // Keep only fields that affect the calculation. Skipped jobs can have placeholder timestamps.
-function factsOf(job) {
-  const conclusion = job.status === "completed" && typeof job.conclusion === "string"
-    && /^[a-z_]{1,32}$/u.test(job.conclusion) ? job.conclusion : null;
+function factsOf(job, result) {
+  const conclusion = job.status === "completed" ? result : null;
   const time = conclusion && conclusion !== "skipped";
-  return [job.run_id, job.run_attempt, conclusion, time ? timeOf(job.started_at) : null, time ? timeOf(job.completed_at) : null];
+  return [job.run_id, job.run_attempt, conclusion, time ? timeOf(job.started_at) : null, time ? timeOf(job.completed_at) : null,
+    conclusion === "success" ? timeOf(job.created_at) : null, conclusion === "success" && aCommit(job.head_sha) ? job.head_sha : null];
 }
 
 const newRun = (metadata = null) => ({ metadata, attempts: new Map(), totals: new Set(),
@@ -37,6 +40,70 @@ const newRun = (metadata = null) => ({ metadata, attempts: new Map(), totals: ne
 function runOf(rows) {
   const ids = new Set(rows?.map(job => job?.run_id).filter(positive));
   return ids.size === 1 ? [...ids][0] : null;
+}
+
+function completedStep(step) {
+  return typeof step?.name === "string" && (step.number === undefined || positive(step.number))
+    && (step.status === undefined || step.status === "completed") && conclusions.has(step.conclusion);
+}
+
+// Supplied job times constrain every executed step, even without job status.
+function jobBounds({ started_at, completed_at }, conclusion) {
+  const start = started_at == null ? -Infinity : timeOf(started_at);
+  const end = completed_at == null ? Infinity : timeOf(completed_at);
+  if (conclusion === "skipped" || start === null || end === null || start > end) return null;
+  return { start, end, success: conclusion === "success", unplaced: conclusion == null };
+}
+
+// Missing bounds add no evidence. Disagreeing bounds cannot prove distinct
+// work, so retain the outer limits for detecting a possible repeat.
+function combineBounds(a, b) {
+  if (a === undefined) return b;
+  if (!a || !b) return null;
+  const differs = (x, y) => x !== y && Number.isFinite(x) && Number.isFinite(y);
+  const disputed = a.disputed || differs(a.start, b.start) || differs(a.end, b.end)
+    || !a.unplaced && !b.unplaced && a.success !== b.success;
+  const start = differs(a.start, b.start) ? Math.min(a.start, b.start) : Math.max(a.start, b.start);
+  const end = differs(a.end, b.end) ? Math.max(a.end, b.end) : Math.min(a.end, b.end);
+  return { start, end, disputed, success: a.success || b.success, unplaced: a.unplaced && b.unplaced };
+}
+
+function stepTimes({ started_at, completed_at, conclusion }) {
+  if (conclusion === "skipped") return [null, null];
+  const a = timeOf(started_at), b = timeOf(completed_at);
+  if (started_at != null && a === null || completed_at != null && b === null
+    || a !== null && b !== null && a > b) return null;
+  return [a, b];
+}
+
+// Digest the list for copy confirmation and individual results for detecting a
+// possible repeat. Parallel candidates never scan each other's text.
+function stepKey(job, samples) {
+  if (!Array.isArray(job.steps)) return null;
+  const key = createHash("sha256");
+  for (const step of job.steps) {
+    if (!completedStep(step)) return null;
+    const times = stepTimes(step);
+    if (!times) return null;
+    const [a, b] = times;
+    key.update(JSON.stringify([step.name.length, step.number, step.conclusion, a, b])).update(step.name, "utf16le");
+    if (step.conclusion !== "skipped") samples.push({
+      key: createHash("sha256").update(step.conclusion + "/").update(step.name, "utf16le").digest("hex"),
+      a, b,
+    });
+  }
+  return key.digest("hex");
+}
+
+function observeSteps(record, job, result) {
+  // An unsupported result cannot rule out a carry, even when the step list is omitted.
+  if (result === null && (job.status === "completed" || job.conclusion != null)) record.ambiguous = true;
+  record.bounds = combineBounds(record.bounds, jobBounds(job, result));
+  if (job.steps === undefined) return;
+  const samples = [], key = stepKey(job, samples);
+  record.steps = record.steps === undefined || record.steps === key ? key : null;
+  if (record.steps === null) record.ambiguous = true;
+  else record.samples ??= samples;
 }
 
 function readJobs(rows, id, run, jobs) {
@@ -53,16 +120,209 @@ function readJobs(rows, id, run, jobs) {
         continue;
       }
     }
-    const facts = factsOf(job);
+    const result = jobConclusion(job), facts = factsOf(job, result);
     if (!jobs.has(job.id)) jobs.set(job.id, { facts, conflicting: false });
     const record = jobs.get(job.id);
     if (facts.some((v, i) => v !== record.facts[i])) record.conflicting = true;
+    else observeSteps(record, job, result);
     if (!run.attempts.has(job.run_attempt)) run.attempts.set(job.run_attempt, new Map());
     run.attempts.get(job.run_attempt).set(job.id, record);
     duplicate ||= run.jobs.has(job.id);
     run.jobs.set(job.id, record);
   }
   return duplicate;
+}
+
+function timedSuccess({ conflicting, facts: [, , conclusion, start, end] }) {
+  return !conflicting && conclusion === "success" && start !== null && end !== null && end >= start;
+}
+
+// A new job ID can carry an old success (#3474). Require an earlier execution on this head
+// and completion before the new ID was created. A matching interval alone proves nothing.
+function markRetries(run) {
+  const earlier = new Map(), attempts = ordered(run.attempts);
+  markSamples(attempts);
+  for (const [attempt, records] of attempts) {
+    const candidates = new Map();
+    for (const record of records.values()) {
+      if (!timedSuccess(record)) continue;
+      record.timedSuccess = true;
+      const [, , , start, end, created, head] = record.facts;
+      const key = `${start}/${end}`, prior = earlier.get(key);
+      if (prior?.attempt < attempt || created !== null && created > start || record.steps && record.ambiguous) {
+        record.ambiguous = true;
+        if (canMatch(prior, record, run)) {
+          if (!candidates.has(prior)) candidates.set(prior, []);
+          candidates.get(prior).push(record);
+        }
+      } else {
+        if (!prior) earlier.set(key, { attempt, count: 0, steps: new Map() });
+        if (head && record.steps !== null) remember(earlier.get(key), record.steps);
+      }
+    }
+    for (const [prior, copies] of candidates) matchCopies(prior, copies);
+  }
+}
+
+function remember(prior, key) {
+  prior.count++;
+  prior.steps.set(key, (prior.steps.get(key) ?? 0) + 1);
+}
+
+function canMatch(prior, { facts: [, attempt, , , end, created, head], steps }, run) {
+  return created !== null && created > end && head && run.heads.size === 1 && prior?.attempt < attempt && steps !== null;
+}
+
+// An original can be carried once per attempt. Match supplied evidence first, then allow
+// omitted lists to fill the remaining places. No page order can pick a winner.
+function matchCopies(prior, copies) {
+  if (copies.length > prior.count) return;
+  let missing = 0;
+  const claims = new Map();
+  for (const { steps } of copies) {
+    if (steps === undefined) continue;
+    const count = (claims.get(steps) ?? 0) + 1;
+    claims.set(steps, count);
+    if (count > (prior.steps.get(steps) ?? 0)) missing++;
+  }
+  const omitted = prior.steps.get(undefined) ?? 0;
+  if (missing > omitted) return;
+  for (const record of copies) {
+    record.ambiguous = false;
+    record.copied = true;
+    record.unverifiedSteps = (claims.get(record.steps) ?? 0) > (prior.steps.get(record.steps) ?? 0);
+  }
+  // An omitted list can stand for only one set of results, even on later attempts.
+  if (missing) {
+    prior.steps.set(undefined, omitted - missing);
+    for (const [key, count] of claims) prior.steps.set(key, Math.max(count, prior.steps.get(key) ?? 0));
+  }
+}
+
+// Completed observations use exact endpoint pairs. Keep the latest enclosing end,
+// because a new job starting on that boundary can independently run a zero-time step.
+function completeSamples() {
+  const finished = new Map();
+  const key = ({ a, b }) => `${a}/${b}`;
+  return {
+    add: s => finished.set(key(s), Math.max(finished.get(key(s)) ?? -Infinity, s.end)),
+    matches: s => finished.get(key(s)) > s.start,
+  };
+}
+
+// Each earlier sample with a known end is indexed by that end. With neither
+// endpoint known index the job start, otherwise the known start. A range maximum
+// answers the remaining inequality without comparing all pairs of parallel jobs.
+function rangeIndex(rows, point, value) {
+  rows.sort((l, r) => point(l) - point(r) || l.end - r.end);
+  const positions = new Map(rows.map((r, i) => [r, i + rows.length]));
+  const tree = new Float64Array(2 * rows.length).fill(-Infinity);
+  function add(row) {
+    for (let i = positions.get(row); i; i >>= 1) tree[i] = Math.max(tree[i], value(row));
+  }
+  function before(test) {
+    let lo = 0, hi = rows.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (test(rows[mid])) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo + rows.length;
+  }
+  function best(min, max, start = -Infinity) {
+    // Tied ends sort by job end. Exclude a job finishing exactly as this one starts.
+    let l = before(r => point(r) < min || point(r) === start && r.end === start);
+    let r = before(row => point(row) <= max), result = -Infinity;
+    for (; l < r; l >>= 1, r >>= 1) {
+      if (l & 1) result = Math.max(result, tree[l++]);
+      if (r & 1) result = Math.max(result, tree[--r]);
+    }
+    return result === -Infinity ? undefined : result;
+  }
+  return { add, best };
+}
+
+// Both observations must allow the same ordered pair of endpoints. Shared
+// endpoints must agree. Missing ones can range only inside their own job.
+function partialSamples(group) {
+  const complete = group.filter(s => s.a !== null && s.b !== null);
+  /** @type {Map<number, ReturnType<typeof rangeIndex>>} */
+  const byStart = new Map();
+  for (const [a, rows] of Map.groupBy(complete, s => s.a)) byStart.set(a, rangeIndex(rows, s => s.b, s => s.end));
+  const both = rangeIndex(complete, s => s.b, s => s.a);
+  const ends = rangeIndex(group.filter(s => s.a === null && s.b !== null), s => s.b, s => -s.start);
+  const starts = rangeIndex(group.filter(s => s.a !== null && s.b === null), s => s.a, s => s.end);
+  const neither = rangeIndex(group.filter(s => s.a === null && s.b === null), s => s.start, s => s.end);
+  function add(s) {
+    if (s.b === null) return (s.a === null ? neither : starts).add(s);
+    if (s.a === null) return ends.add(s);
+    both.add(s);
+    byStart.get(s.a).add(s);
+  }
+  function matches({ a, b, start, end }) {
+    const firstStart = a ?? start, lastStart = a ?? b ?? end;
+    const firstEnd = b ?? a ?? start, lastEnd = b ?? end;
+    // For a fixed end, the earlier start must fit. For an omitted end,
+    // its job must reach the earliest possible end and finish after our start.
+    const finish = Math.max(firstEnd, start + 1); // integer milliseconds
+    return (a === null ? both.best(firstEnd, lastEnd, start) >= start : byStart.get(a)?.best(firstEnd, lastEnd) > start)
+      || ends.best(firstEnd, lastEnd, start) >= -lastStart
+      || starts.best(firstStart, lastStart) >= finish || neither.best(-Infinity, lastStart) >= finish;
+  }
+  return { add, matches };
+}
+
+// Index only preceding attempts. Parallel workers on one attempt cannot
+// provide evidence against each other, even if their observations coincide.
+function compareSamples(group, query) {
+  if (group.length < 2 || group[0].attempt === group.at(-1).attempt) return;
+  const prior = group.every(s => s.a !== null && s.b !== null) ? completeSamples() : partialSamples(group);
+  let i = 0;
+  for (const sample of group) {
+    while (group[i].attempt !== sample.attempt) prior.add(group[i++]);
+    if (query(sample) && prior.matches(sample)) sample.record.ambiguous = true;
+  }
+}
+
+// Validate once per ID after every delivery, including those omitting steps.
+function collectSamples(record, attempt, groups) {
+  const { samples, bounds } = record;
+  delete record.samples;
+  delete record.bounds;
+  if (record.conflicting || !record.steps || !samples.length) return;
+  const outside = t => t !== null && (t < bounds.start || t > bounds.end);
+  if (!bounds || bounds.start > bounds.end || samples.some(s => outside(s.a) || outside(s.b))) {
+    record.ambiguous = true;
+    record.steps = null;
+    return;
+  }
+  if (bounds.disputed) record.ambiguous = true;
+  if (!groups) return;
+  for (const sample of samples) {
+    if (!groups.has(sample.key)) groups.set(sample.key, []);
+    groups.get(sample.key).push({ ...sample, ...bounds, record, attempt });
+  }
+}
+
+// Copies may supply previously omitted steps. Only a successful job can be
+// carried. A step-only row has no such evidence, so compare it in both directions.
+function markSamples(attempts) {
+  const groups = new Map();
+  for (const [attempt, records] of attempts) {
+    for (const record of records.values()) collectSamples(record, attempt, attempts.length > 1 ? groups : null);
+  }
+  const unplaced = s => s.unplaced;
+  for (const group of groups.values()) {
+    compareSamples(group.filter(s => s.success), () => true);
+    if (group.some(unplaced)) {
+      compareSamples(group, unplaced);
+      compareSamples(group.reverse(), unplaced);
+    }
+  }
+}
+
+export function retryIntervals(rows) {
+  return readPages([{ page: { jobs: rows } }], []).jobs;
 }
 
 function readPages(pages, selection) {
@@ -82,20 +342,25 @@ function readPages(pages, selection) {
     const duplicate = readJobs(rows, id, run, jobs);
     if (inconsistent || selected !== undefined && duplicate) run.inconsistentPages++;
   }
+  for (const run of runs.values()) markRetries(run);
   return { runs, jobs, unreadablePages };
 }
 
-function summary(jobs, pagesComplete) {
+function totalsOf(jobs) {
   const conclusions = new Map();
   let timedJobs = 0, skippedJobs = 0, untimedJobs = 0, conflictingJobs = 0;
-  let first = Infinity, last = -Infinity, duration = 0n;
-  for (const { facts: [, , conclusion, start, end], conflicting } of jobs.values()) {
+  let first = Infinity, last = -Infinity, duration = 0n, copied = 0n, copiedJobs = 0, ambiguousJobs = 0;
+  for (const { facts: [, , conclusion, start, end], conflicting, copied: carried, ambiguous } of jobs.values()) {
     if (conflicting) {
       conflictingJobs++;
       continue;
     }
     if (conclusion) conclusions.set(conclusion, (conclusions.get(conclusion) ?? 0) + 1);
-    if (conclusion === "skipped") skippedJobs++;
+    if (ambiguous) ambiguousJobs++;
+    if (carried) {
+      copiedJobs++;
+      copied += BigInt(end - start);
+    } else if (conclusion === "skipped") skippedJobs++;
     else if (start === null || end === null || end < start) untimedJobs++;
     else {
       timedJobs++;
@@ -104,12 +369,21 @@ function summary(jobs, pagesComplete) {
       last = Math.max(last, end);
     }
   }
-  const complete = pagesComplete && untimedJobs === 0 && conflictingJobs === 0;
+  return { first, last, duration, copied, conclusions,
+    counts: { timedJobs, skippedJobs, untimedJobs, conflictingJobs, copiedJobs, ambiguousJobs } };
+}
+
+function summary(jobs, pagesComplete) {
+  const { counts, first, last, duration, copied, conclusions } = totalsOf(jobs);
+  const { timedJobs, skippedJobs, untimedJobs, conflictingJobs, copiedJobs, ambiguousJobs } = counts;
+  const complete = pagesComplete && untimedJobs === 0 && conflictingJobs === 0 && ambiguousJobs === 0;
+  const measured = timedJobs || copiedJobs || complete && skippedJobs;
   return {
     snapshotCoverage: complete ? "complete" : "partial",
-    observedJobSeconds: timedJobs || (complete && skippedJobs) ? Number(duration) / 1000 : null,
+    observedRowSeconds: measured ? Number(duration + copied) / 1000 : null,
+    observedJobSeconds: measured && !ambiguousJobs ? Number(duration) / 1000 : null,
     observedWallSpanSeconds: timedJobs ? (last - first) / 1000 : null,
-    timedJobs, skippedJobs, untimedJobs, conflictingJobs,
+    ...counts,
     conclusions: Object.fromEntries([...conclusions.keys()].sort().map(key => [key, conclusions.get(key)])),
   };
 }

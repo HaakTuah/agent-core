@@ -47,6 +47,196 @@ assert.equal(earlierExport.snapshotCoverage, "complete", "the export can agree b
 assert.equal(earlierExport.observedJobSeconds, 17);
 assert.equal(report.runs[0].observedJobSeconds, 22);
 
+// A carried success has a fresh ID created after it finished (#3474). The export alone may lack that evidence.
+const build = job(1, 0, 10, { head_sha: firstHead });
+const checked = job(2, 0, 4, { head_sha: firstHead, conclusion: "failure" });
+const carried = { ...build, id: 3, run_attempt: 2, created_at: at(20) };
+const retried = job(4, 20, 26, { head_sha: firstHead, run_attempt: 2 });
+const retry = (change = {}) => read(page([build, checked, { ...carried, ...change }, retried]));
+const once = retry();
+assert.equal(once.observedJobSeconds, 20);
+assert.equal(once.observedWallSpanSeconds, 26);
+assert.deepEqual(once.conclusions, { success: 3, failure: 1 });
+const [one, two] = once.runs[0].attempts;
+assert.deepEqual([once, ...once.runs, one, two].map(r =>
+  [r.observedRowSeconds, r.observedJobSeconds, r.copiedJobs, r.snapshotCoverage]),
+[[30, 20, 1, "complete"], [30, 20, 1, "complete"], [14, 14, 0, "complete"], [16, 6, 1, "complete"]]);
+assert.equal(two.observedWallSpanSeconds, 6);
+assert.deepEqual(read([page([retried, carried], 4), page([checked, build], 4)]), once);
+assert.deepEqual(read([page([retried, carried], 4), page([checked, build, carried], 4)]), once);
+assert.deepEqual(read(page([build, carried, { ...carried, id: 5, run_attempt: 3 }])).runs[0].attempts
+  .map(r => r.observedJobSeconds), [10, 0, 0], "each subsequent copy adds no time");
+for (const created_at of [undefined, [], "<tag>", "../x", "x".repeat(100), 42, at(10)]) {
+  const uncertain = retry({ created_at });
+  assert.deepEqual([uncertain, uncertain.runs[0], uncertain.runs[0].attempts[1]].map(r =>
+    [r.observedRowSeconds, r.observedJobSeconds, r.ambiguousJobs, r.snapshotCoverage]),
+  [[30, null, 1, "partial"], [30, null, 1, "partial"], [16, null, 1, "partial"]]);
+}
+for (const head_sha of [undefined, "<markup>", correctedHead]) {
+  assert.equal(retry({ head_sha }).copiedJobs, 0);
+  assert.equal(retry({ head_sha }).snapshotCoverage, "partial");
+}
+assert.equal(retry({ completed_at: at(11) }).observedJobSeconds, null, "impossible chronology without a matching success");
+assert.equal(read(page([build, carried, { ...carried, created_at: at(1) }])).conflictingJobs, 1);
+assert.equal(read(page([build, { ...carried, conclusion: "cancelled" }])).observedJobSeconds, 20);
+assert.equal(read(page([checked, { ...checked, id: 5, run_attempt: 2 }])).observedJobSeconds, 8);
+assert.equal(read(page([carried])).snapshotCoverage, "partial");
+assert.equal(read(page([carried])).observedJobSeconds, null);
+assert.equal(retry({ started_at: at(20), completed_at: at(30) }).observedJobSeconds, 30, "a full rerun");
+assert.equal(read(page([build, { ...build, id: 5 }, carried])).observedJobSeconds, 20, "parallel jobs survive");
+assert.equal(read([page([build]), page([{ ...build, run_id: 124, id: 5 }])]).observedJobSeconds, 20);
+
+// The times can match even when the earlier execution the steps describe is missing.
+const step = { name: "private step", status: "completed", conclusion: "success", started_at: at(0), completed_at: at(10) };
+const original = { ...build, steps: [step] }, copy = { ...carried, steps: [step] };
+const parallel = { ...original, id: 5, steps: [{ ...step, name: "another step" }] };
+const compare = (...jobs) => read(page([checked, retried, ...jobs]));
+const different = { ...copy, steps: parallel.steps };
+const uncertainTime = result => [result, result.runs[0], result.runs[0].attempts[1]]
+  .map(r => [r.snapshotCoverage, r.observedRowSeconds, r.observedJobSeconds, r.ambiguousJobs]);
+const extended = { ...copy, created_at: undefined, completed_at: at(11) };
+for (const jobs of [[original, extended], [extended, original]]) {
+  assert.deepEqual(uncertainTime(compare(...jobs)),
+    [["partial", 31, null, 1], ["partial", 31, null, 1], ["partial", 17, null, 1]]);
+}
+assert.equal(compare(original, { ...extended, steps: [{ ...step, number: 1 }, ...parallel.steps] }).observedJobSeconds, null);
+assert.equal(compare(original, { ...extended, run_attempt: 1 }).observedJobSeconds, 31, "parallel workers");
+assert.equal(compare(original, { ...extended, steps: parallel.steps }).observedJobSeconds, 31, "different steps");
+assert.equal(compare(build, copy, { ...extended, id: 8, run_attempt: 3 }).observedJobSeconds, null,
+  "a confirmed carry can supply step times omitted on the first row");
+const boundary = [{ ...step, started_at: at(10) }];
+assert.equal(compare({ ...original, steps: boundary }, { ...extended, started_at: at(10), steps: boundary }).observedJobSeconds,
+  21, "a zero-second step on adjacent job boundaries can run twice");
+// Removing step times cannot prove that overlapping attempts did separate work.
+const omissions = [{}, { completed_at: null }, { started_at: undefined }, { started_at: null, completed_at: undefined }];
+for (const conclusion of ["success", "failure"]) {
+  const sample = (job, fields) => ({ ...job, steps: [{ ...step, conclusion, ...fields }] });
+  for (const left of omissions) for (const right of omissions) {
+    const a = sample(original, left), b = sample(extended, right);
+    assert.deepEqual(uncertainTime(compare(a, b)),
+      [["partial", 31, null, 1], ["partial", 31, null, 1], ["partial", 17, null, 1]]);
+    assert.deepEqual(compare(b, a), compare(a, b));
+    assert.equal(compare(a, { ...b, run_attempt: 1 }).observedJobSeconds, 31);
+  }
+  const start = sample(original, { completed_at: null });
+  const end = sample(extended, { started_at: null, completed_at: at(11) });
+  assert.equal(compare(start, end).observedJobSeconds, 31, "the earlier job cannot contain the end");
+  assert.equal(compare(start, { ...end, started_at: at(1), steps: [{ ...step, conclusion, started_at: null }] })
+    .observedJobSeconds, 30, "the later job cannot contain the start");
+  assert.equal(compare(start, sample(extended, { started_at: at(1), completed_at: null })).observedJobSeconds, 31);
+  assert.equal(compare(sample(original, { started_at: null }), end).observedJobSeconds, 31, "different ends");
+  assert.equal(compare(sample(original, {}), sample(extended, { completed_at: at(9) })).observedJobSeconds, 31,
+    "the same named step with a different complete interval is distinct");
+  const adjacent = sample({ ...extended, started_at: at(10) }, { started_at: null });
+  const untimed = sample(original, { started_at: null, completed_at: null });
+  assert.equal(compare(untimed, adjacent).observedJobSeconds, 21, "a real retry can start on the boundary");
+  assert.equal(compare(untimed, { ...adjacent, started_at: new Date(Date.parse(at(10)) - 1).toISOString() }).observedJobSeconds,
+    null, "a millisecond earlier the same step is possible");
+  assert.equal(compare(start, sample(copy, { completed_at: null })).observedJobSeconds, 20, "confirmed copy");
+}
+const skippedWork = read(page([build, { ...skipped, steps: [step] }]));
+assert.deepEqual([skippedWork.snapshotCoverage, skippedWork.observedRowSeconds, skippedWork.observedJobSeconds],
+  ["partial", 10, null], "a skipped job cannot report an execution");
+for (const steps of [parallel.steps, [], [{ ...step, conclusion: "failure" }], [{ ...step, completed_at: at(9) }],
+  [{ ...step, started_at: at(20), completed_at: at(26) }], "<tag>", "../x", 42, [null], [{ ...step, number: -1 }]]) {
+  const result = compare(original, { ...copy, steps });
+  assert.deepEqual(uncertainTime(result), [["partial", 30, null, 1], ["partial", 30, null, 1], ["partial", 16, null, 1]]);
+  assert.equal(result.copiedJobs, 0);
+  assert.ok(!JSON.stringify(result).includes("private step"));
+}
+assert.deepEqual(compare(original, copy), once);
+assert.deepEqual(compare(original, carried), once, "an export may omit the later step list");
+assert.deepEqual(compare(build, copy), once, "an export may omit the first step list");
+assert.deepEqual(compare(original, { ...copy, steps: [{ ...step, extra: 1 }] }), once, "irrelevant fields do not identify work");
+const placeholder = { ...step, conclusion: "skipped", completed_at: at(-1) };
+assert.deepEqual(compare({ ...original, steps: [step, placeholder] }, { ...copy, steps: [step, placeholder] }), once,
+  "a skipped step need not have usable times");
+const outside = [{ ...step, started_at: at(20), completed_at: at(26) }];
+assert.equal(compare({ ...original, steps: outside }, { ...copy, steps: outside }).observedJobSeconds, null,
+  "even identical step times cannot fall outside their successful job");
+const fresh = { ...copy, started_at: at(20), completed_at: at(30) };
+for (const invalid of [step, { ...step, started_at: at(19), completed_at: at(30) },
+  { ...step, started_at: at(20), completed_at: at(31) }, { ...outside[0], name: undefined }]) {
+  const changed = { ...fresh, steps: [invalid] };
+  assert.deepEqual(uncertainTime(compare(original, changed)),
+    [["partial", 30, null, 1], ["partial", 30, null, 1], ["partial", 16, null, 1]]);
+  assert.deepEqual(compare(original, changed), compare(changed, original));
+}
+assert.equal(compare(original, { ...fresh, steps: outside }).observedJobSeconds, 30, "the steps fit a real retry");
+for (const conclusion of ["failure", "cancelled"]) {
+  const retry = { ...fresh, conclusion, steps: [step] };
+  assert.equal(compare(original, retry).observedJobSeconds, null, "a contradictory step also casts doubt on failed work");
+  assert.equal(compare(original, { ...retry, status: undefined }).observedJobSeconds, null, "bounds survive missing status");
+  assert.equal(compare(original, { ...retry, steps: outside }).observedJobSeconds, 30);
+}
+assert.equal(compare(original, parallel, copy).observedJobSeconds, 30, "one of two earlier executions agrees");
+assert.equal(compare(copy, parallel, original).observedJobSeconds, 30, "the other original can come first");
+const second = { ...copy, id: 6 };
+assert.equal(compare(original, copy, second).observedJobSeconds, null, "one original cannot supply two copies");
+assert.equal(compare(original, parallel, copy, second).observedJobSeconds, null, "the unused parallel does not agree");
+assert.equal(compare(original, parallel, different, second).observedJobSeconds, 30, "two originals can supply two copies");
+assert.equal(compare(original, { ...original, id: 5 }, copy, second).observedJobSeconds, 30);
+assert.equal(compare(original, copy, { ...second, run_attempt: 3 }).observedJobSeconds, 20);
+const third = { ...copy, id: 7, run_attempt: 3 };
+assert.equal(compare(build, copy, third).observedJobSeconds, 20, "later step lists agree on an omitted original");
+assert.deepEqual(compare(build, copy, { ...third, steps: parallel.steps }).runs[0].attempts.map(r => r.observedJobSeconds),
+  [14, 6, null], "one omitted list cannot describe two conflicting executions");
+assert.equal(compare(build, { ...build, id: 5 }, copy, { ...third, steps: parallel.steps }).observedJobSeconds, 30,
+  "separate originals can have different steps");
+assert.deepEqual(compare(original, copy, second, third).runs[0].attempts.map(r => r.observedJobSeconds), [14, null, 0]);
+assert.deepEqual(compare(original, copy, third, { ...third, id: 8 }).runs[0].attempts.map(r => r.observedJobSeconds),
+  [14, 6, null], "an earlier copy cannot become a second original");
+assert.deepEqual(compare(original, copy, different, { ...third, steps: parallel.steps }).runs[0].attempts
+  .map(r => r.observedJobSeconds), [14, null, null], "a contradicted row cannot vouch for another attempt");
+const revised = [page([original, checked, copy, retried]), page([different], 4)];
+assert.deepEqual(read(revised), read(revised.toReversed()), "a conflicting step on another page cannot win by order");
+assert.equal(read(revised).snapshotCoverage, "partial");
+assert.equal(read(revised).observedJobSeconds, null);
+assert.equal(read(revised).observedRowSeconds, 30);
+const changedOriginal = [page([original, parallel, copy, checked, retried]), page([{ ...original, steps: parallel.steps }], 5)];
+assert.deepEqual(read(changedOriginal), read(changedOriginal.toReversed()));
+assert.equal(read(changedOriginal).observedJobSeconds, null);
+
+// A repeated ID can supply a missing job bound even when neither row has
+// enough status information to contribute measured time of its own.
+const boundedJob = { ...original, status: undefined, steps: [{ ...step, started_at: null, completed_at: null }] };
+const openJob = { ...boundedJob, completed_at: null };
+const laterJob = { ...retried, steps: outside };
+for (const extra of [[], [checked]]) {
+  const total = 2 + extra.length, raw = extra.length ? 10 : 6;
+  const expected = read(page([boundedJob, ...extra, laterJob]));
+  assert.deepEqual(uncertainTime(expected), [["partial", raw, raw, 0], ["partial", raw, raw, 0], ["complete", 6, 6, 0]]);
+  const endOnly = { ...boundedJob, started_at: undefined, steps: undefined };
+  for (const [first, second] of [[openJob, boundedJob], [boundedJob, boundedJob], [endOnly, openJob]]) {
+    const repeated = [page([first, ...extra, laterJob], total), page([second], total)];
+    assert.deepEqual(read(repeated), expected);
+    assert.deepEqual(read(repeated.toReversed()), expected);
+    assert.deepEqual(read(page([second, first, laterJob, ...extra, second], total)), expected);
+  }
+  for (const end of [26, 30]) {
+    const disputed = { ...boundedJob, completed_at: at(end) };
+    const deliveries = [page([boundedJob, laterJob, ...extra], total), page([disputed, openJob], total)];
+    const result = read(deliveries);
+    assert.deepEqual(result, read(deliveries.toReversed()));
+    assert.equal(result.observedRowSeconds, raw);
+    assert.equal(result.observedJobSeconds, null, "one delivery still admits the repeated sample");
+    assert.equal(result.runs[0].attempts[1].observedJobSeconds, null);
+  }
+}
+assert.equal(read(page([openJob, openJob, laterJob], 2)).observedJobSeconds, null, "repetition supplies no missing end");
+assert.equal(read(page([openJob, { ...openJob, id: 5, completed_at: at(10) }, laterJob])).observedJobSeconds,
+  null, "one parallel worker cannot supply another's end");
+
+const delayed = { ...openJob, started_at: at(21) };
+const noStart = { ...openJob, started_at: null };
+assert.equal(read(page([delayed, noStart, laterJob], 2)).observedJobSeconds, 6, "a supplied start also excludes a retry");
+for (const duplicate of [noStart, { ...noStart, completed_at: at(10) }, { ...noStart, started_at: "invalid" },
+  { ...noStart, conclusion: "failure" }, { ...noStart, steps: [null] }]) {
+  const rows = [delayed, duplicate, laterJob];
+  assert.deepEqual(read(page(rows, 2)), read(page(rows.toReversed(), 2)));
+  if (duplicate !== noStart) assert.equal(read(page(rows, 2)).observedJobSeconds, null, "contradictory deliveries");
+}
+
 const pending = job(14, 20, 25, { status: "in_progress", conclusion: null });
 const cancelled = job(15, 50, 50, { conclusion: "cancelled", started_at: null });
 const malformed = job(16, 40, 50, { started_at: "2026-02-30T00:00:00Z" });
@@ -192,6 +382,15 @@ function discover({ pr = pull, list, jobs } = {}, now) {
 
 const draft = run(121, { conclusion: "skipped" });
 const repeated = run(123, { run_attempt: 2, conclusion: "cancelled" });
+const delivered = () => JSON.stringify(page([build, checked, carried, retried]));
+assert.deepEqual(collect([...baseArgs, "123"], delivered).report, once);
+assert.equal(discover({ list: () => JSON.stringify(workflows([repeated])), jobs: delivered }).report.observedJobSeconds, 20);
+const contradicted = () => JSON.stringify(page([original, checked, different, retried]));
+for (const result of [collect([...baseArgs, "123"], contradicted),
+  discover({ list: () => JSON.stringify(workflows([repeated])), jobs: contradicted })]) {
+  assert.deepEqual(uncertainTime(result.report), [["partial", 30, null, 1], ["partial", 30, null, 1], ["partial", 16, null, 1]]);
+  assert.ok(!JSON.stringify(result).includes("private step"));
+}
 const corrected = run(124, { head_sha: correctedHead, conclusion: "success" });
 const running = run(125, { head_sha: correctedHead, status: "in_progress", conclusion: null });
 const missing = run(126, { run_attempt: 2 });
