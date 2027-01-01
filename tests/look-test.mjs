@@ -6,6 +6,7 @@
 import { BOT, checksOf, noticesOf, stillFinding, DUE, dueNow, idleBody, inboxFile, LABELS, lastRun, mine, OWNERS, plan, relabelled, reopening, slug, staleFinding, lateFinding, LATE_PAGES, LATE_PULLS, text, TITLES, updating, FAILED, redBody } from "../scripts/look.mjs";
 import * as facade from "../scripts/look.mjs";
 import { openPulls } from "../scripts/stalled.mjs";
+import { idleFinding } from "../scripts/look-pulls.mjs";
 import { keepIssues, toFolder } from "../scripts/look-keep.mjs";
 import { FOLDER } from "../scripts/inbox.mjs";
 import { scratchDir, removeScratch } from "../scripts/scratch-core.mjs";
@@ -16,6 +17,9 @@ import { signKey, tripped, trippedBody } from "../scripts/choices-look.mjs";
 import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
+import child from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+import { mock } from "node:test";
 
 let failed = 0, count = 0;
 const ok = (cond, what, detail = "") => { count++; if (cond) console.log(`ok   ${what}`); else { failed++; console.error(`FAIL ${what}${detail && `\n     ${detail}`}`); } };
@@ -333,6 +337,58 @@ ok(stale(0, "Packages the project holds that have gone stale\n\n- a\n").what ===
     ok(fs.existsSync(file) && fs.readFileSync(file, "utf8") === "prior notice", "unread eligibility preserves the inbox notice");
     toFolder(ctx, { why: "offline" }, [held], {});
     ok(!fs.existsSync(file), "a known hold alone retires the inbox notice");
+
+    // #3517: exercise both decisions together, including the host failure before either runs.
+    fs.writeFileSync("QUEUE.md", queue);
+    const list = "repos/o/r/pulls?state=open&per_page=100&page=1", latest = "repos/o/r/commits?per_page=1";
+    const lost = { n: 7, sha: head }, live = { n: 8, sha: other, reply: commit(recent, other) };
+    function daily(rows, date = day) {
+      const calls = [], found = new Map();
+      const answers = new Map([[latest, date], ["repos/o/r/issues?state=open&per_page=100&page=1", JSON.stringify([issue])],
+        ["repos/o/r/issues/6", JSON.stringify({ number: 6, state: "closed", repository_url: "https://api.github.com/repos/o/r" })]]);
+      if (rows) answers.set(list, rows.map(({ n, sha, reply, body = "" }) => {
+        answers.set("repos/o/r/commits/" + sha, reply);
+        return JSON.stringify([n, "topic", "lane/" + n, sha, "o/r", false, body, []]);
+      }).join("\n"));
+      const clock = mock.method(Date, "now", () => now);
+      const host = mock.method(child, "spawnSync", (_, [, route]) => {
+        calls.push(route);
+        const stdout = route.startsWith("search/issues") ? "[]" : answers.get(route);
+        return stdout === undefined ? { status: 1, stderr: "unavailable" } : { status: 0, stdout };
+      });
+      try {
+        syncBuiltinESMExports();
+        const pulls = idleFinding("o/r", (title, what, unread) => found.set(title, { title, what, unread }), null, "Owner");
+        return { pulls, calls, work: found.get(TITLES.still), idle: found.get(TITLES.idle) };
+      } finally { host.mock.restore(); clock.mock.restore(); syncBuiltinESMExports(); }
+    }
+    for (const rows of [[lost, live], [live, lost]]) {
+      const { pulls, work, calls } = daily(rows);
+      ok(pulls?.length === 2 && work && quiet(work) && calls.length === 3 && !calls.includes(latest),
+        "a matching recent head settles activity despite a failed lookup, first row #" + rows[0].n, calls.join());
+    }
+    const merged = daily([lost], fresh);
+    ok(merged.work && quiet(merged.work) && merged.calls.length === 3 && merged.calls.at(-1) === latest,
+      "a failed head leaves the recent default commit to settle activity before the queue");
+    const gap = daily([lost]);
+    ok(gap.work?.what === null && /activity/iu.test(gap.work.unread) && !changes(gap.work).length &&
+      gap.calls.some(route => route.includes("/issues?state=open")), "an old default and available work leave a failed head unresolved and the notice open");
+    for (const reply of [undefined, commit(day, other), commit(recent, other), commit(future), commit("invalid"), day]) {
+      const { idle } = daily([{ ...lost, reply }], fresh);
+      ok(idle?.what === null && idle.unread && plan(idle.what, open, Boolean(idle.unread)) === "nothing",
+        "unknown age alone neither flags a lane nor retires the idle issue: " + reply);
+    }
+    const clear = daily([live]).idle;
+    ok(clear?.what === null && !clear.unread, "a matching recent head alone clears the idle issue");
+    const mixed = daily([{ ...lost, body: "Waits on: #6" }, { ...live, reply: commit(day, other) }]);
+    ok(mixed.idle?.what?.includes("#7: the named item closed") && mixed.idle.what.includes("- #8 (") &&
+      !mixed.idle.what.includes("- #7 (") && !mixed.idle.unread, "an unread head hides neither a changed wait nor another lane's old head");
+    const old = daily([{ ...lost, reply: commit(day) }]);
+    ok([old.work, old.idle].every(f => /head commit/iu.test(f?.what) && !/push/iu.test(f.what)),
+      "the daily findings describe head commit age without claiming a push history");
+    const missing = daily(null);
+    ok(missing.pulls === null && !missing.work && missing.idle?.unread && missing.calls.join() === list,
+      "a failed pull list stays distinct from an unread head");
   } finally { process.chdir(original); removeScratch(dir); }
   const pushed = still({ pulls: [{ own: true, at: fresh }] });
   ok(pushed.what === null && pushed.calls.length === 0, "a push of the repository's own in the last day: nothing reported, nothing more read", JSON.stringify(pushed));

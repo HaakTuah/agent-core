@@ -2,7 +2,7 @@
 // their checks, and the work standing still (stalled.mjs; #471). Split from look.mjs along what each part reads, so that
 // whoever changes the one reads not the others.
 
-import { goesOn, handedOff, HOURS, NOTICE, openPulls, stalled, standingStill } from "./stalled.mjs";
+import { goesOn, handedOff, HOURS, idleAges, NOTICE, openPulls, standingStill } from "./stalled.mjs";
 import { failedRuns, waitFacts } from "./wait-facts.mjs";
 import { ghApi } from "./labels.mjs";
 import { WAITS, waitsOn } from "./pr-description.mjs";
@@ -26,14 +26,14 @@ export function checksOf(runs, status = null) {
   return "green";
 }
 
-// The idle list: `lanes` as stalled() gives them, each with `checks`. Drafts with green checks first, then the rest,
+// The idle list: `lanes` as idleAges() gives them, each with `checks`. Drafts with green checks first, then the rest,
 // longest idle first; each line says draft or ready, its checks, what it waits on and for how long, and where its
 // line and the label needs-owner disagree, that mend; and where its description holds no hand-off note
 // (tasks/tools.md, "A change of tool loses nothing"; #306), that it has none.
 export function idleBody(lanes, hours) {
   const first = l => (l.draft && l.checks === "green" ? 0 : 1);
   const sorted = [...lanes].sort((a, b) => first(a) - first(b) || b.waited - a.waited);
-  return [`Every open pull request of this repository's own branches with no push for over ${hours} h (\`core/scripts/look.mjs\`). A draft with green checks is named first: it is the shape of a session that finished and stopped. Each is a task an agent takes alone: the lane goes on, is handed to a fresh builder from its branch, or, where it waits on the owner, waits with its question asked.`,
+  return [`Open pull requests of this repository's own branches with a head commit over ${hours} h old by committer date (\`core/scripts/look.mjs\`). A draft with green checks is named first: it is the shape of a session that finished and stopped. Each is a task an agent takes alone: the lane goes on, is handed to a fresh builder from its branch, or, where it waits on the owner, waits with its question asked.`,
     "",
     ...sorted.map(l => {
       const w = waitsOn(l.body);
@@ -42,7 +42,8 @@ export function idleBody(lanes, hours) {
       const says = w ? (w.kind ? `waits on ${quoted(w.said)}` : `its line ${quoted(`${WAITS} ${w.said}`)} is in none of the forms`) : `says nothing of what it waits on`;
       const owner = w?.kind === "the owner", labelled = (l.labels ?? []).includes("needs-owner");
       const mend = owner && !labelled ? "; to label needs-owner" : !owner && labelled ? "; to take needs-owner off, or say the owner's question in its line" : "";
-      return `- #${l.number} (${l.draft ? "draft" : "ready"}, checks ${l.checks}): ${says}; ${l.waited.toFixed(1)} h since its last push${handedOff(l.body) ? "" : "; no hand-off note"}${mend}.`;
+      const since = l.headMatched ? "its head commit's committer date" : "its last push";
+      return `- #${l.number} (${l.draft ? "draft" : "ready"}, checks ${l.checks}): ${says}; ${l.waited.toFixed(1)} h since ${since}${handedOff(l.body) ? "" : "; no hand-off note"}${mend}.`;
     })].join("\n");
 }
 
@@ -68,7 +69,7 @@ export function progressRead(manifest, read = fromDisk) {
 }
 
 // The work standing still (stalled.mjs's standingStill; #471), through `add`. Read cheapest first, each costlier
-// reading only once the one before leaves the question open: the open pull requests' pushes, the default branch's
+// reading only once the one before leaves the question open: the open pull requests' head commits, the default branch's
 // newest commit (a merge is work going on), the progress file (progressRead), then the open issues titled as the orchestrator's notice that `owner`'s account opened (anyone
 // may open an issue in a public repository, and only an owner's, as the orchestrator posts, says why work waits:
 // noticesOf),
@@ -89,7 +90,7 @@ export function stillFinding({ repo, manifest, owner, pulls, now = Date.now(), g
     if (free === undefined) return add(TITLES.still, null, active === undefined
       ? "recent activity on the pull requests or default branch could not be verified"
       : "the issue type or labels of possible work could not be read");
-    add(TITLES.still, free ? `The *progress file* (\`${file}\`) holds a line a session could take (${free.map(n => `#${n}`).join(", ")}, the first that waits on nothing open), no pull request of this repository's own was pushed in the last day, nothing reached the default branch in it, and no open issue from the owner's account has a title starting with "${NOTICE}". Only an actual hold for usage warrants that title (\`roles/orchestrator.md\`, "Never held back in silence"). If held, the orchestrator uses that title and states what remains, the reset time if known, affected lines and what lets them continue. On resumption rename or close the hold notice. For a warning alone use "Usage warning" and keep working. Start a builder on that line unless it is held. Close this issue once work goes on.` : null);
+    add(TITLES.still, free ? `The *progress file* (\`${file}\`) holds a line a session could take (${free.map(n => `#${n}`).join(", ")}, the first that waits on nothing open). Neither the latest default branch commit nor any head commit of this repository's own open pull requests has a committer date in the last day. No open issue from the owner's account has a title starting with "${NOTICE}". Only an actual hold for usage warrants that title (\`roles/orchestrator.md\`, "Never held back in silence"). If held, the orchestrator uses that title and states what remains, the reset time if known, affected lines and what lets them continue. On resumption rename or close the hold notice. For a warning alone use "Usage warning" and keep working. Start a builder on that line unless it is held. Close this issue once work goes on.` : null);
   } catch {
     add(TITLES.still, null, "the default branch, the progress file or the open issues could not be read");
   }
@@ -101,7 +102,7 @@ export function stillFinding({ repo, manifest, owner, pulls, now = Date.now(), g
 export function idleFinding(repo, add, manifest = null, owner = "") {
   try {
     const api = (route, jq) => ghApi(route, "--jq", jq);
-    const pulls = openPulls(repo, api), now = Date.now();
+    const pulls = openPulls(repo, api, { allowUnreadHead: true }), now = Date.now();
     stillFinding({ repo, manifest, owner, pulls, now }, add);
     reportIdle(repo, pulls, now, add);
     return pulls;
@@ -113,8 +114,10 @@ export function idleFinding(repo, add, manifest = null, owner = "") {
 
 // A closed dependency or finished checks can make a wait stale even before a lane stands idle.
 export function reportIdle(repo, pulls, now, add, options = {}) {
-  const lanes = stalled(pulls, now, HOURS);
-  const { checks, report, unread } = waitFacts(repo, pulls, now, options);
+  const { lanes, skipped } = idleAges(pulls, now, HOURS);
+  const { checks, report, unread: waitGap } = waitFacts(repo, pulls, now, options);
+  const ageGap = skipped["unread time"] || skipped["unknown source"] ? "Some pull request sources or head commit ages could not be verified." : null;
+  const unread = [ageGap, waitGap].filter(Boolean).join("\n") || null;
   for (const lane of lanes) {
     const head = checks(lane.sha);
     lane.checks = head ? checksOf(head.runs, head.status) : "not read (the token may not read checks and statuses)";
