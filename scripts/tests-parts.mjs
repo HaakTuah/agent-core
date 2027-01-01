@@ -24,9 +24,12 @@ export const NARROWED = "tests, only ";
 export const FULL = "tests";
 const SYSTEMS = { "ubuntu-latest": "linux", "windows-latest": "windows" };
 
-// #3186: the starter alone used 1,618 s of a 1,800 s Windows job.
-// Share the split with the runner so a request for writes still covers its whole list.
-export const WINDOWS_SPLIT = { from: "writes", to: "starter" };
+// Share the Windows splits with the runner so naming the original part still covers every file.
+// Use faults, not core, which also picks the places job.
+export const WINDOWS_SPLITS = [
+  { key: "windowsStarter", from: "writes", to: "starter" }, // #3186
+  { key: "windowsFaults", from: "converge", to: "faults" }, // #3522
+];
 
 // The matrix line of each of the jobs suites and upgrade in the workflow's text: { suites, upgrade }, each a line or
 // undefined.
@@ -80,7 +83,7 @@ export function pick(lists, only) {
     const system = SYSTEMS[x?.os], parts = wordsOf(job, x);
     if (systems.length && !systems.includes(system)) return false;
     return !named.length || parts.some(w => named.includes(w))
-      || (system === "windows" && named.includes(WINDOWS_SPLIT.from) && parts.includes(WINDOWS_SPLIT.to));
+      || (system === "windows" && WINDOWS_SPLITS.some(({ from, to }) => named.includes(from) && parts.includes(to)));
   });
   const out = { suites: picked("suites"), upgrade: picked("upgrade") };
   if (!out.suites.length && !out.upgrade.length) return { refused: own`the input "only", ${words.join(" ")}, picks no job: no job of that system carries those parts. Mend: start the run again naming a part a job of that system carries, or no system` };
