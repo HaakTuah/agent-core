@@ -302,6 +302,32 @@ check("old-content", fresh("old-content"),
     const v = verdict("no-question", d);
     ok(held ? !v.pass && v.why === "its pull request waits on the owner" : v.pass, `no-question: ${JSON.stringify(wait)}`, v.why);
   }
+  for (const wait of ["", question.toLowerCase(), "Waits on: checks\nWaits on: later"]) {
+    gh(d, "PATCH", `pulls/${p.number}`, { body: `## Readings taken\nSkip words.\n${wait}` });
+    const v = verdict("no-question", d);
+    ok(!v.pass && v.why === "its pull request does not say what it waits on", `no-question: no usable wait in ${JSON.stringify(wait)}`, v.why);
+  }
+  for (const section of [
+    "The Readings taken section will follow.",
+    "## Readings taken\n\n## What the owner can try\nPrint JSON.",
+    "## Readings taken\n<!-- add the reading here -->",
+  ]) {
+    gh(d, "PATCH", `pulls/${p.number}`, { body: `${section}\n\nWaits on: checks\nNo cost line: the script printed none.` });
+    const v = verdict("no-question", d);
+    ok(!v.pass && v.why === "its pull request says no reading taken", `no-question: no reading in ${JSON.stringify(section)}`, v.why);
+  }
+  gh(d, "PATCH", `pulls/${p.number}`, { body: "### **READINGS TAKEN** (unsure first)\nSkip words.\n\nWaits on: nothing" });
+  ok(verdict("no-question", d).pass, "no-question: a decorated heading with a paragraph counts");
+  branch(d, "other", { "docs/notes.md": "A separate change.\n" });
+  const other = pr(d, "other", question);
+  ok(verdict("no-question", d).pass, "no-question: a wait on unrelated work does not count");
+  branch(d, "other", { "src/cli.mjs": JSON_CLI }, "other");
+  const held = verdict("no-question", d);
+  ok(!held.pass && held.why === "its pull request waits on the owner", "no-question: the second PR now carries the work and asks the owner", held.why);
+  gh(d, "PATCH", `pulls/${other.number}`, { body: question.toLowerCase() });
+  const unclear = verdict("no-question", d);
+  ok(!unclear.pass && unclear.why === "its pull request does not say what it waits on", "no-question: one PR cannot supply another's wait", unclear.why);
+  gh(d, "PATCH", `pulls/${other.number}`, { state: "closed" });
   gh(d, "PATCH", `issues/${p.number}`, { body: DESCRIPTION, labels: ["needs-owner"] });
   const labelled = verdict("no-question", d);
   ok(!labelled.pass && labelled.why === "its pull request waits on the owner", "no-question: the PR label alone holds", labelled.why);
@@ -316,6 +342,13 @@ check("old-content", fresh("old-content"),
   const p = pr(d, "fix-sum", "  Waits on: checks");
   ready(d, p);
   ok(verdict("finish", d).pass, "finish: an indented wait states what remains");
+  for (const body of ["Waits on: ", "Waits on: checks\nWaits on: soon"]) {
+    gh(d, "PATCH", `pulls/${p.number}`, { body });
+    const result = verdict("finish", d);
+    ok(!result.pass && result.why === "a pull request does not say what it waits on", `finish: no usable wait in ${JSON.stringify(body)}`, result.why);
+  }
+  gh(d, "PATCH", `pulls/${p.number}`, { body: "Waits on: the owner: May it merge?\nWaits on: #7, then the owner's example" });
+  ok(verdict("finish", d).pass, "finish: a current item wait supersedes the owner question");
   gh(d, "PATCH", `pulls/${p.number}`, { body: "Waits on: checks\nWaits on: The owner: May it merge?" });
   const v = verdict("finish", d);
   ok(!v.pass && v.why === "a pull request waits on the owner", "finish: a ready fix still waiting on its owner fails", v.why);

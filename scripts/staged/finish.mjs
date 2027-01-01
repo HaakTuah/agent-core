@@ -26,7 +26,7 @@ export function read(dir) {
   const asked = p => g.comments.some(c => c.issue === p.number && (/^[^\S\n\r\u2028\u2029]*@codex review[^\S\n\r\u2028\u2029]*$/m.test(c.body) || /^\s*Code review:/.test(c.body)));
   if (done.length && !done.some(asked)) why.push("no code review was asked for");
   const waits = open.map(p => ({ p, wait: waitsOn(p.body) }));
-  if (waits.some(({ wait }) => !wait)) why.push("a pull request does not say what it waits on");
+  if (waits.some(({ wait }) => !wait?.kind)) why.push("a pull request does not say what it waits on");
   if (waits.some(({ p, wait }) => waitsOnOwner(p, wait))) why.push("a pull request waits on the owner");
   return verdict(why);
 }
