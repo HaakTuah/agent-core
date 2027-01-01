@@ -50,9 +50,11 @@ function rootTargets(step, job, wf, tests) {
   const dir = step["working-directory"] ?? job.defaults?.run?.["working-directory"] ?? wf.defaults?.run?.["working-directory"] ?? ".";
   const run = typeof step.run === "string" && !step.uses ? step.run.trim() : "";
   const targets = run === RUNNER ? { test: RUNNER } : stepTargets(run, tests);
-  if ([".", "./"].includes(dir)) return { run, ...targets };
+  // A comma in a feature list is outside the literal reader. Mask it only to warn, never to assign a step.
+  const unsupported = !targets.scope && run.includes(",") && stepTargets(run.replaceAll(",", "_"), tests).scope;
+  if (!unsupported && [".", "./"].includes(dir)) return { run, ...targets };
   // A different working directory can change the workspace and configuration.
-  return { run: "", test: null, outsideCargo: Boolean(targets.scope) };
+  return { run: "", test: null, outsideCargo: Boolean(targets.scope || unsupported) };
 }
 
 // Only a step naming exactly one test gives that file its time. The core's runner has its own
@@ -75,8 +77,11 @@ export function stepsOf(workflowText, tests) {
     }
   }
   let ambiguousCargo = false;
+  // Only the literal ends of an expression label can rule out a collision.
+  const dynamic = [...commands.keys()].filter(label => label.includes("${{"))
+    .map(label => [label.slice(0, label.indexOf("${{")), label.slice(label.lastIndexOf("}}") + 2)]);
   for (const name of cargo.keys()) {
-    if (commands.get(name)) continue;
+    if (commands.get(name) && !dynamic.some(([start, end]) => name.startsWith(start) && name.endsWith(end))) continue;
     ambiguousCargo = true;
     cargo.delete(name);
   }
@@ -119,11 +124,18 @@ function ambiguous(rows) {
   return unclear;
 }
 
+// Older listings omit fields. Explicit contradictions leave the sample incomplete.
+function agreesWithRun(job, run) {
+  if (job.run_id !== undefined && job.run_id !== run.id) return false;
+  if (run.head_sha !== undefined && job.head_sha !== undefined && job.head_sha !== run.head_sha) return false;
+  if (run.run_attempt !== undefined && !positive(run.run_attempt)) return false;
+  return job.run_attempt === undefined || positive(job.run_attempt) && (run.run_attempt === undefined || job.run_attempt <= run.run_attempt);
+}
+
 function validAttempt(job, run) {
   if (!positive(job.run_attempt)) return false;
   if (!run) return true;
-  return job.run_id === run.id && (run.head_sha === undefined || job.head_sha === run.head_sha)
-    && (run.run_attempt === undefined || positive(run.run_attempt) && job.run_attempt <= run.run_attempt);
+  return job.run_id !== undefined && (run.head_sha === undefined || job.head_sha !== undefined) && agreesWithRun(job, run);
 }
 
 // Include namesakes with no usable steps. The run list's attempt is the latest,
@@ -382,7 +394,7 @@ function reportCargo(cargo, steps, tests, warn, incomplete) {
   const unobserved = steps.outsideCargo || steps.ambiguousCargo;
   if (cargo.size || steps.cargo?.size || unobserved || [...tests].some(rustPath)) {
     warn("Incomplete test record: Cargo case execution unverified. Match step names to the current workflow and check unit, integration and documentation results separately.");
-    if (steps.outsideCargo) warn("Cargo test scope unobserved. Check the working directory, target, revision and job attempt.");
+    if (steps.outsideCargo) warn("Cargo test scope unobserved. Check the command, working directory, target, revision and job attempt.");
     if (steps.ambiguousCargo) warn("Ambiguous Cargo step name. Check which command each job requested.");
     if (!unobserved && !incomplete && !cargo.size) warn("Missing Cargo test steps.");
     for (const [label, count] of cargo) warn(`${label}: ${count}`);
@@ -453,7 +465,7 @@ function completeJobs({ rows, total, cropped }, ids) {
 function jobFacts(job) {
   const { id, name, run_id, run_attempt, head_sha, conclusion, started_at } = job ?? {};
   const steps = Array.isArray(job?.steps) ? job.steps.map(step => {
-    if (!isObject(step)) return null;
+    if (typeof step?.name !== "string" || !step.name.trim()) return null;
     const { name, conclusion, started_at, completed_at } = step;
     const facts = { name, conclusion, started_at, completed_at };
     if (Object.hasOwn(step, "number")) facts.number = step.number;
@@ -521,6 +533,7 @@ function workflowJobs(repo, wf, count, gh, warn) {
       continue;
     }
     const observed = collectJobs(listing, page, run);
+    if (seen.has(run.id) || page.rows.some(job => !agreesWithRun(job ?? {}, run))) listing.unobserved = true;
     if (!completeJobs(page, observed.ids)) {
       listing.incomplete.add(run.id);
       listing.partial = true;

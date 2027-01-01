@@ -96,6 +96,12 @@ assert.match(outside.report, /Cargo case execution unverified/u);
 assert.match(outside.report, /working directory/u);
 assert.doesNotMatch(outside.report, /Missing Cargo|step success|summary seen|library unit/u);
 assert.deepEqual([outside.runs, outside.reads], [[], 0]);
+const features = "cargo test --lib --features a,b";
+assert.deepEqual(audit(features, { known, directory }), outside);
+assert.deepEqual(audit(features, { known }), outside);
+assert.match(audit(library + " # a,b", { known }).report, /library unit only.*step success/u);
+assert.deepEqual(audit("echo " + features, { known, directory }), other);
+assert.deepEqual(audit(features + " || true", { known, directory }), other);
 assert.deepEqual(audit("node tests/client.mjs", { known, directory }), other);
 assert.match(audit(library, { known }).report, /library unit only.*step success/u);
 assert.match(audit("cargo test --manifest-path native/Cargo.toml --lib --frozen", { known }).report, /unknown scope/u);
@@ -195,8 +201,9 @@ const single = group(1, unit, [summary]);
 // The workflow still requests Cargo when the host's step name cannot identify its command.
 const rust = { steps: [{ name: "Test", run: unit }] };
 const web = { steps: [{ name: "Test", run: "node tests/client.mjs" }] };
-const sharedName = (jobs, files) => auditJobs(jobs, files, [{ ...native, name: "Test" }], single);
-for (const jobs of [{ rust, web }, { web, rust }]) {
+const sharedName = (jobs, files, name = "Test") => auditJobs(jobs, files, [{ ...native, name }], single);
+const dynamic = { steps: [{ ...web.steps[0], name: "${{ 'Test' }}" }] };
+for (const jobs of [{ rust, web }, { web, rust }, { rust, dynamic }, { dynamic, rust }]) {
   for (const files of [known, tests]) {
     const { report, reads, runs } = sharedName(jobs, files);
     assert.match(report, /Cargo case execution unverified/u);
@@ -214,6 +221,15 @@ for (const jobs of [{ rust, other: rust }, { rust, web: { steps: [{ ...web.steps
 for (const step of [{ run: 1 }, { uses: "./action", run: unit }]) {
   assert.deepEqual(sharedName({ check: { steps: [{ name: "Test", ...step }] } }, known), other);
 }
+const matrix = { steps: [{ ...web.steps[0], name: "Test ${{ matrix.os }}" }] };
+const linux = { steps: [{ name: "Test linux", run: unit }] };
+const collision = sharedName({ linux, matrix }, known, "Test linux");
+assert.match(collision.report, /ambiguous.*step name/iu);
+assert.doesNotMatch(collision.report, /step success|Missing Cargo/u);
+assert.deepEqual([collision.runs, collision.reads], [[], 0]);
+assert.match(sharedName({ rust, matrix }, known).report, /step success.*summary seen/u);
+const suffix = { steps: [{ ...web.steps[0], name: "${{ matrix.os }} tests" }] };
+assert.match(sharedName({ linux, suffix }, known, "Test linux").report, /step success.*summary seen/u);
 
 const seen = observations([native, next], single);
 assert.match(seen[0][0], /summary seen/u);
@@ -294,7 +310,8 @@ function partial(bad) {
   assert.match(report, /2 test step/u);
   assert.doesNotMatch(report, /private|passed/u);
 }
-for (const bad of [null, [], "<private>", 1]) partial(bad);
+const unnamed = [{}, { name: null }, { name: "  " }, { name: 7 }];
+for (const bad of [null, [], "<private>", 1, ...unnamed]) partial(bad);
 
 // Broken pages and identities must neither hide another result nor choose a log URL.
 const unreadable = { toString: "<private>" };
@@ -473,12 +490,22 @@ assert.doesNotMatch(partialList.warnings.join("\n"), /Missing Cargo/u);
 for (const job of [{}, { steps: [null] }]) {
   assert.doesNotMatch(listed([{ jobs: [job] }], commands).warnings.join("\n"), /Missing Cargo/u);
 }
+const gaps = unnamed.map(step => ({ ...lost, steps: [step, broken] }));
+const sample = [{ ...current, head_sha: same.head_sha }];
+for (const job of [{ ...lost, run_id: 9 }, { ...lost, head_sha: "other" }, { ...lost, run_attempt: 3 }, ...gaps]) {
+  const { row, warnings } = listed([{ jobs: [job] }], mixedSteps, sample);
+  assert.equal(row.real, 1);
+  assert.match(warnings.join("\n"), /Cargo case execution unverified/u);
+  assert.doesNotMatch(warnings.join("\n"), /Missing Cargo/u);
+}
+assert.match(listed([{ jobs: [lost] }], mixedSteps, sample).warnings.join("\n"), /Missing Cargo/u);
 
 // An empty listing can show an omission. A gap anywhere in the sample cannot.
 for (const [page, missing, count = 30] of [
   [{ workflow_runs: [] }, true], [{ workflow_runs: [{ id: 1 }] }, true],
   [{ workflow_runs: [], total_count: 1 }, false], [{ workflow_runs: [], total_count: "0" }, false],
   [{ workflow_runs: [{ id: 1 }], total_count: 2 }, true, 1],
+  [{ workflow_runs: [{ id: 1 }, { id: 1 }], total_count: 2 }, false, 2],
   [{ workflow_runs: [{ id: 1 }, { id: 2 }] }, false, 1],
   [{}, false], [{ workflow_runs: [null, { id: "../private" }] }, false],
   [{ workflow_runs: [{ id: 1 }, { id: 0 }] }, false],
@@ -539,10 +566,24 @@ write(tmp, path.basename(stub.ghData), JSON.stringify({
 write(dir, ".github/workflows/checks.yml", mixedWorkflow);
 write(dir, "checks/record.json", JSON.stringify({ baseline: "baseline.json", code: ["tests"], tests: ["tests/"] }));
 write(dir, "tests/client.mjs", "// #3392\n");
-const result = run(dir, path.join(root, "scripts/test-record.mjs"), "checks/record.json", "--repo", "org/sample", "--workflow", "checks.yml");
+const recordRun = (...args) => run(dir, path.join(root, "scripts/test-record.mjs"),
+  "checks/record.json", "--repo", "org/sample", "--workflow", "checks.yml", ...args);
+const result = recordRun();
 assert.equal(result.status, 1);
 assert.equal(result.out.match(/step failure/gu)?.length, 1);
 assert.ok(result.out.includes("| `tests/client.mjs` | 1 | 0 | 1 |"));
 assert.match(result.out, /FAIL: Incomplete test record: .*Mend:/u);
 assert.ok(mended(result.out));
 assert.doesNotMatch(result.out, /HTTP 404|Not Found|unreadable Actions|Missing Cargo/u);
+
+// Two replies for one run cannot stand in for two different runs in the audit.
+for (const id of [1, 2]) {
+  write(tmp, path.basename(stub.ghData), JSON.stringify({
+    "/workflows/": { workflow_runs: [{ id: 1 }, { id }], total_count: 2 },
+    "/runs/[12]/jobs": { jobs: [] },
+  }));
+  const { status, out } = recordRun("--count", "2");
+  assert.equal(status, 0);
+  assert.match(out, /Cargo case execution unverified/u);
+  assert.equal(out.includes("Missing Cargo test steps."), id === 2);
+}
