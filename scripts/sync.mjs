@@ -227,6 +227,7 @@ export function moveCalls(pin, tmp, own, onMain = mainCalls(), write = true) {
     if (write && out !== raw) fs.writeFileSync(p, out);
   }
   if (write && unread.length) {
+    if (requireInstall) fail(ownMend`The full upgrade could not read all workflow calls. Mend: discard this clone and resolve the unread workflows under review`);
     if (!installed("yaml")) console.log(notInstalled("yaml"));
     console.log(ownMend`Workflows not read in the checkout or on main, their calls left alone: ${unread.join(", ")}. Mend: check the selected main and use regular YAML workflows up to ${LONGEST} characters with direct literal calls at full pins and reconcile the pins under review`);
   }
@@ -235,7 +236,7 @@ export function moveCalls(pin, tmp, own, onMain = mainCalls(), write = true) {
 
 // Take one snapshot for the whole run. A missing ref or file permits the branch's pins.
 // A failed read must never silently choose another source, especially for --entries.
-function mainCalls() {
+function mainCalls(report = console.log) {
   const refs = ["refs/remotes/origin/main", "refs/heads/main"];
   const env = { ...plainEnv(), GIT_NO_LAZY_FETCH: "1" };
   const read = (...args) => gitSync([...SAFE, "--no-replace-objects", "--literal-pathspecs", ...args],
@@ -251,7 +252,7 @@ function mainCalls() {
     }
     const commit = / commit ([0-9a-f]{40}|[0-9a-f]{64})$/u.exec(row)?.[1];
     if (!commit) return () => null;
-    console.log(`Workflow pins use local ${ref} at ${commit}. Upstream freshness is unverified. If it is out of date, start again from an up-to-date clone.`);
+    report(`Workflow pins use local ${ref} at ${commit}. Upstream freshness is unverified. If it is out of date, start again from an up-to-date clone.`);
     return file => callsAt(read, commit, file);
   }
   return () => new Map();
@@ -275,8 +276,9 @@ function callsAt(read, commit, file) {
 // What the sync moved (the copy, the manifest's line and the workflow calls): the files counted are the copy's, the
 // core's trees at the two pins without the folders each keeps to itself (`KEPT` in copy-tree.mjs), which the sync never
 // writes (#1361, point 7).
-function sayMoved({ at, old, pin, release, manifest, moved }, tmp) {
+function sayMoved({ at, old, pin, release, manifest, moved, source }, tmp) {
   const changed = git(["diff", "--stat", "--format=", copyTree(old, tmp), copyTree(pin, tmp)], tmp).split("\n").pop() || "no files";
+  if (source) console.log(source);
   console.log(`${at} ${old.slice(0, 7)} -> ${pin.slice(0, 7)}${release} (${changed.trim()}); ${manifest} moved.`);
   if (entriesOnly) console.log("The entries-only upgrade leaves workflow calls unchanged.");
   else console.log(moved.length
@@ -422,10 +424,12 @@ function installRequired(dir, pin, stage) {
 function installAndMove(dir, pin, tmp, own) {
   if (requireInstall) installRequired(dir, pin, "copy");
   else install(dir);
-  if (entriesOnly) return [];
-  const { moved, unread } = moveCalls(pin, tmp, own);
-  if (requireInstall && unread.length) fail(ownMend`The full upgrade could not read all workflow calls. Mend: discard this clone and resolve the unread workflows under review`);
-  return moved;
+  if (entriesOnly) return { moved: [] };
+  // Keep the selected ref with the move report until the required write is confirmed.
+  let source;
+  const onMain = requireInstall ? mainCalls(line => { source = line; }) : undefined;
+  const { moved } = moveCalls(pin, tmp, own, onMain);
+  return { moved, source };
 }
 
 function sync(tmp) {
@@ -454,10 +458,10 @@ function sync(tmp) {
   untar(dir, inBare(tmp, ["archive", pin], { encoding: "buffer", maxBuffer: 1 << 28 }));
   fs.writeFileSync(manifest, text.replace(lineRe, line => line.replace(old, pin)));
   recordModes(dir, pin, tmp);
-  const moved = installAndMove(dir, pin, tmp, own);
+  const moves = installAndMove(dir, pin, tmp, own);
   if (first) { console.log(`${at} written at ${pin.slice(0, 7)}, the first copy; ${manifest} names it.`); converge(dir, null, true); reportOf(at, dir, "owner-settings.mjs", ["--report"]); return; }
   const { kits, jump } = history;
-  converge(dir, kits, false, () => sayMoved({ at, old, pin, release, manifest, moved }, tmp));
+  converge(dir, kits, false, () => sayMoved({ at, old, pin, release, manifest, ...moves }, tmp));
   sayAsks({ at, dir, old, pin, jump }, tmp);
   report(at, dir, kits, old);
 }
