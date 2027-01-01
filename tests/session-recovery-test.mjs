@@ -65,11 +65,14 @@ const gap = observe({ checkpoint: "gaps", local: ["unavailable"], independent: [
 ok(/Continue verified/u.test(gap) && /gap/iu.test(gap) && /revision/iu.test(gap) && /paths/iu.test(gap),
   "productive work cannot hide what the next reader still needs");
 for (const proof of ["missing", "unavailable"]) {
-  const advice = observe({ checkpoint: "gaps", proof });
   const other = proof === "missing" ? "unavailable" : "missing";
-  ok(advice.includes(proof) && !advice.includes(other) && /Continue verified/u.test(advice) && /authority/iu.test(advice) &&
-    /original/iu.test(advice) && !/Try|Use the lease/u.test(advice),
-    "proof " + proof + " leaves execution intact and directs recovery within authority");
+  for (const checkpoint of [undefined, "gaps"]) {
+    const advice = observe({ proof, checkpoint });
+    ok(advice.includes(proof) && !advice.includes(other) && /Continue verified/u.test(advice) &&
+      /Hold only dependent steps/u.test(advice) && /Verify current authority at source for any fresh execution/u.test(advice) &&
+      /original/iu.test(advice) && !/Try|Use the lease/u.test(advice),
+      `proof ${proof} with checkpoint ${checkpoint ?? "omitted"} preserves execution and limits recovery to current authority`);
+  }
 }
 const repair = prepare(partial.missing);
 push();
