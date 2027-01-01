@@ -15,6 +15,9 @@
 // the jobs that run the type check alone: the core's own, and the copies check's in a project that holds a config of
 // it, .github/types.json or Python's .github/types-python.json (core.yml and copies.yml; #1110). PyPI's, the code scan's engine alone (#546), is named by the scan's own step
 // and never by `all`: from .packages/requirements.txt into .packages/pypi/.
+// Last line: yes
+// Done: reject --required unless a fresh locked npm install succeeds with matching
+// records for non-development packages and resolvable direct dependencies.
 //
 //   node core/scripts/install.mjs [<name> ... | all]      (in the core's own repository: node scripts/install.mjs)
 import { spawnSync } from "node:child_process";
@@ -23,7 +26,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { npmIgnores, npmReadsAll, npmVersion } from "./npm-reads.mjs";
 import { noSignInWhole, opener, parseBounded } from "./guards.mjs";
-import { EVERY, INSTALLS, lockFaults, npmrcOthers } from "./packages.mjs";
+import { EVERY, INSTALLS, installed, lockFaults, npmrcOthers } from "./packages.mjs";
 import { guard } from "./mend.mjs";
 import { MIB, readOwn } from "./own-read.mjs";
 import { guardedEnv, guardProcess } from "./revision.mjs";
@@ -48,7 +51,8 @@ const own = fs.existsSync(path.join(root, "tests"));
 // (each command written out, so the licence check reads what it runs; npm on Windows is a .cmd file, which Node starts
 // only through the shell, and each argument is the script's own)
 // (each of the core's npm installs, INSTALLS in packages.mjs, in its own folder, where npm reads that folder's .npmrc alone)
-const npmCi = cwd => spawnSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none", "--allow-directory=none", "--workspaces=false", ...(own ? [] : ["--omit=dev"])], { cwd, encoding: "utf8", shell: windows });
+const required = process.argv[2] === "--required";
+const npmCi = cwd => spawnSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--allow-git=none", "--allow-remote=none", "--allow-file=none", "--allow-directory=none", "--workspaces=false", ...(own ? [] : ["--omit=dev"]), ...(required ? ["--fetch-retries=0"] : [])], { cwd, encoding: "utf8", shell: windows, timeout: required ? 300000 : undefined });
 // (and, in the core's own repository alone, the install of its own mutation tool, Stryker, in tests/mutation/, of its
 // linter, oxlint, in tests/lint/, and of its reader of code nothing uses, knip, in tests/unused/, which no copy carries
 // (.gitattributes) and `all` leaves out: only the job of the check that runs each names it (#581, #589, #591, #654))
@@ -132,6 +136,40 @@ function namesNothing(name) {
   const { packages: entries = {} } = parseBounded(readOwn(path.join(root, lock), { root, bound: LOCK_MAX }));
   const list = parseBounded(readOwn(path.join(root, folder, "package.json"), { root }));
   return Object.keys(entries).every(k => !k) && !Object.keys({ ...list.dependencies, ...list.devDependencies, ...entries[""]?.dependencies, ...entries[""]?.devDependencies }).length;
+}
+
+// The optional sync asks one fresh process per lock. Only an unambiguous npm
+// fetch failure earns a second attempt (#654). Never relay program output.
+function attempt(run) {
+  const r = run();
+  if (r.error || r.signal || !Number.isInteger(r.status) || r.status < 0) return "unknown";
+  if (r.status === 0) return "installed";
+  const codes = r.stderr.split(/\r?\n/u).filter(line => /^npm (?:ERR!|error) code /u.test(line));
+  return codes.length === 1 && NPM_UNANSWERED.test(codes[0]) ? "fetch" : "failed";
+}
+
+function requiredInstall(name) {
+  const { folder, into, run } = REGISTRIES[name];
+  if (refusal(name) || namesNothing(name) || fs.existsSync(path.join(root, into))) return "refused";
+  const first = attempt(run), last = first === "fetch" ? attempt(run) : first;
+  let result = last;
+  if (last === "installed") {
+    // Verify the consumer's own view of npm's record and entry points.
+    // A missing entry must never let installed() try the install itself.
+    process.env.CORE_PACKAGES_UNREACHED = "1";
+    const list = parseBounded(readOwn(path.join(root, folder, "package.json"), { root }));
+    const needs = Object.keys(list.dependencies ?? {});
+    if (!needs.length || !needs.every(installed)) result = "incomplete";
+  }
+  return first === "fetch" ? `fetch ${result}` : result;
+}
+
+if (required) {
+  const name = process.argv[3];
+  if (process.argv.length !== 4 || !EVERY.includes(name)) process.exit(1);
+  const result = requiredInstall(name);
+  console.log(`${REGISTRIES[name].lock} ${result}`);
+  process.exit(result === "installed" || result === "fetch installed" ? 0 : 1);
 }
 
 const named = [...new Set(process.argv.slice(2).flatMap(n => (n === "all" ? EVERY : [n])))];
