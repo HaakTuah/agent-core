@@ -24,7 +24,10 @@ fs.writeFileSync(path.join(tmp, "host.mjs"), `
     if (!route.startsWith("repos/o/r/commits/")) return "";
     const sha = route.split("/").at(-1);
     const id = Number(sha);
-    if ([1, 2, 17, 18].includes(id)) throw new Error("read an outside or unknown source");
+    if ([1, 2, 17, 18].includes(id)) {
+      process.exitCode = 1; // The report can catch a failed lookup, but these heads must never be read.
+      throw new Error("read an outside or unknown source");
+    }
     if (id === 22) throw new Error("head unavailable");
     const times = { 4: "invalid", 19: "2026-06-03T13:00:00Z", 20: "2026-06-03T13:00:00.001Z", 21: "2026-06-24T13:00:00Z" };
     const date = times[id] ?? ([6, 9, 11, 53].includes(id) ? "2026-06-03T12:00:00Z" : "2026-06-01T00:00:00Z");
