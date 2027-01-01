@@ -6,6 +6,7 @@ import { costLines, costs, weakOf, wronglyOf } from "../scripts/check-cost.mjs";
 import { list, stepsOf } from "../scripts/pruning-list.mjs";
 import { changes, ever } from "../scripts/pruning-questions.mjs";
 import { counts, runsRead, stepsAt } from "../scripts/pruning-read.mjs";
+import { reviewedBlobs, runBlobs } from "../scripts/pruning-history.mjs";
 import { R, wholePass } from "../scripts/pruning-scratch.mjs";
 import { tally } from "../scripts/scratch-core.mjs";
 import { scratchHistory } from "../scripts/scratch-shallow.mjs";
@@ -211,4 +212,82 @@ ok(queries.length === 1 && batch.args.includes("--no-lazy-fetch") && batch.args.
   "the one bounded local lookup includes each valid pair once");
 ok(lost.unreadInline?.join() === "1,2,3,4" && lost.checks[B]?.weak === 1 && !lost.checks[A],
   "missing local history preserves script counts without accepting replies, other repositories or out-of-window comments");
+
+// #3385: Git before 2.51 rejects the format before looking up any objects. Exercise that
+// branch even on newer runners, using real trees and the same blob as both file and link.
+const legacyCalls = [];
+const older = (args, options) => {
+  if (args.some(a => a.includes("%(objectmode)"))) throw Object.assign(new Error(), {
+    status: 128, stdout: Buffer.alloc(0), stderr: Buffer.from("fatal: bad cat-file format: %(objectmode)\n"),
+  });
+  legacyCalls.push({ args, options });
+  return gitExec(args, options);
+};
+const blob = git("rev-parse", base + ":" + file);
+const atMode = (mode, id = blob) => {
+  git("update-index", "--cacheinfo", mode + "," + id + "," + file);
+  return git("commit-tree", git("write-tree"), "-m", mode);
+};
+const executable = atMode("100755"), link = atMode("120000"), submodule = atMode("160000", base);
+const positions = [base, executable, link, submodule, git("rev-parse", base + "^{tree}"), "f".repeat(40), base]
+  .map(commit => ({ commit, path: file }));
+const expected = positions.map(({ commit }) => {
+  if (commit === "f".repeat(40) || git("cat-file", "-t", commit) !== "commit") return undefined;
+  return /^100(?:644|755) blob ([a-f0-9]+)\t/u.exec(git("ls-tree", commit, "--", file))?.[1];
+});
+const cases = positions.map(({ commit }) => ({ head_sha: base, path: file, pull_requests: [pull(commit, base)] }));
+for (const read of [gitExec, older]) {
+  const comments = reviewedBlobs(src, steps, positions, read), fired = runBlobs(src, steps, cases, read);
+  ok(expected[0] === blob && expected[1] === blob && positions.every((row, i) =>
+    comments.get(row) === expected[i] && fired.get(cases[i]) === expected[i]),
+    "both lookups agree with Git on ordinary and executable files, links, gitlinks, trees and missing commits");
+}
+ok(legacyCalls.length === 2 && legacyCalls.every(({ args, options }) =>
+  args.includes("--no-lazy-fetch") && args.includes("--no-replace-objects") && options.timeout > 0 && options.timeout <= 10000
+  && options.maxBuffer === 1 << 20 && Buffer.byteLength(options.input) <= 1 << 20
+  && options.input.split(base + ":" + file + "\n").length === 2),
+  "one bounded local lookup per route even on a Git without objectmode");
+
+// Keep the real directory entry but substitute a different blob in the file's info row.
+const otherBlob = git("rev-parse", old + ":" + file);
+let substitutions = 0;
+const mismatch = (args, options) => {
+  const reply = older(args, options), at = reply.indexOf(blob + " blob ");
+  if (at >= 0 && otherBlob !== blob) {
+    reply.write(otherBlob, at);
+    substitutions++;
+  }
+  return reply;
+};
+const mismatchedReview = reviewedBlobs(src, steps, [positions[0]], mismatch);
+const mismatchedRun = runBlobs(src, steps, [cases[0]], mismatch);
+ok(substitutions === 2 && !mismatchedReview.get(positions[0]) && !mismatchedRun.has(cases[0]),
+  "neither route accepts a directory entry contradicted by the blob lookup");
+
+// Each distinct commit needs two info lines and one contents line. At 256 bytes all fit exactly.
+for (const [letters, bytes, count] of [[72, 256, 4096], [73, 257, 4080]]) {
+  const path = ".github/workflows/" + "x".repeat(letters) + ".yml", batches = [];
+  const rows = Array.from({ length: 4096 }, (_, i) => ({ path, commit: (i + 1).toString(16).padStart(40, "0") }));
+  reviewedBlobs(src, { [path]: [] }, rows, (args, options) => {
+    if (!args.includes("--batch-command")) return older(args, options);
+    batches.push(options.input);
+    return Buffer.alloc(0);
+  });
+  ok(batches.length === 1 && Buffer.byteLength(batches[0]) === bytes * count
+    && batches[0].match(/^contents /gmu)?.length === count,
+    `the 1 MiB compatibility batch holds ${count} complete groups of ${bytes} bytes`);
+}
+
+const oldReader = await stepsAt(root, older);
+const historic = await report([...anchored, comment(3, nowLine), comment(4, { original_commit_id: "f".repeat(40) })], oldReader);
+ok(historic.checks[A]?.weak === 2 && historic.checks[B]?.weak === 1 && historic.unreadInline?.join() === "4",
+  "a missing commit leaves only its own review unread beside a proven move");
+const short = await stepsAt(root, (args, options) => {
+  const result = older(args, options);
+  return args.includes("--batch-command") ? result.subarray(0, -1) : result;
+});
+const incomplete = await report(anchored, short);
+ok(!incomplete.checks[A] && incomplete.unreadInline?.join() === "1,2",
+  "a truncated compatibility batch proves nothing even about the first position");
+
 done("identifying recorded and merged workflow steps");
