@@ -143,11 +143,22 @@ Issue and PR citations refer to agent-core. Queue examples and `#n` use the proj
   names an issue on a line of its base's *progress file*, the builder uses GitHub's closing
   words there (e.g. "Fixes #n") for the whole or last step to close at merge. For earlier work
   write "Part of #n" or "Step k of #n" (leave open). Nothing changes it. No retroactive
-  closure required. Exclude PRs naming none, changing only that file or opening by closing
-  an unlisted issue (a bug's fix outside the queue, with later mentions in passing).
-  Reason: "Builds #n" leaves closure to the owner.
-  Held in part by the description check (`scripts/pr-line.mjs`), which requires either form
-  for at least one such issue. Reviews judge completion.
+  closure required. The wording requirement excludes PRs naming none, changing only
+  that file or opening by closing an unlisted issue (a bug's fix outside the queue,
+  with later mentions in passing).
+  Before enabling auto-merge or merging by hand, even for these PRs, the builder
+  compares intended closure for each affected issue (current decisions and proof
+  at source) with the host's expected action. Check the latest description,
+  issue links, target and which commits the chosen merge method sends to the default
+  branch. Check their closing words even without a PR link. Recheck affected conclusions
+  on change, including edits to text or links alone. Negation may still trigger closure.
+  A final step can cite an earlier part. Address conflicts before merge.
+  After merge verify issue state and remaining scope.
+  Resolve discrepancies within existing authority. Keep source, remainder and gaps in
+  the usual hand-off.
+  Reason: "Builds #n" leaves closure to the owner, while a retained commit can close too soon.
+  Held in part by `scripts/pr-line.mjs` (either form in the description for at least one such
+  issue). Reviews judge completion and closure intent.
 - **Finding out is a task of its own.** When nobody can name the approach to *hard work*
   before it starts (which of two ways will do, whether a tool can do the job, a number not
   yet measured), whoever queues it puts a trial first. The build waits for the *report* in
