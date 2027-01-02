@@ -178,6 +178,10 @@ assert.deepEqual(failures(), [0, 0, 0, 0, null]);
 assert.deepEqual(failures(post(30, { outcome: "failed", body: null })), [1, 1, 1, 0, null]);
 assert.deepEqual(failures(failure, failure), [1, 0, 1, 0, [1, 21]]);
 assert.deepEqual(failures(failure, { ...failure, id: 31 }), [2, 0, 2, 1, [1, 21]]);
+const failedIssue = (repo, number, id) => data([{ ...failure, id, issue: number }],
+  { repo, pulls: [], issues: [{ ...issue, number }] });
+unresolved(run(json(failedIssue(repo, 13, 30), failedIssue(repo + "1", 3, 31))).projects,
+  "one session on project#13 and project1#3 spans two issues");
 
 // GitHub's issues list can include a PR, even when the separate pull list omits it.
 const fromIssues = (...issues) => json(data([], { issues }));
@@ -231,6 +235,7 @@ assert.deepEqual([automatic.records, automatic.missing, automatic.attempts.hando
 assert.equal(row(automatic, "orchestrator", "coordination").missing, 1);
 assert.deepEqual([automatic.observed, automatic.historical, automatic.estimated], [null, null, null]);
 assert.deepEqual(automatic, onLease([{ ...release, outcome: "handoff" }]));
+assert.equal(onLease([release], { created_at: release.created_at }).attempts.handoff, 1);
 assert.equal(onLease([release, transfer]).attempts.handoff, 2);
 assert.deepEqual(onLease([{ ...transfer, body: transfer.body.replaceAll("\n", "\r\n") }]), automatic);
 assert.equal(onLease([post(41, { body: release.body }, "2026-12-13T23:59:59Z")]).records, 0);
@@ -252,6 +257,8 @@ assert.equal(onLease([{ ...transfer, updated_at: later }, { ...release, user: ou
 const corrected = onLease([{ ...transfer, role: "helper", outcome: "failed" }]);
 assert.equal(row(corrected, "helper", "unmerged").attempts.failed, 1);
 assert.equal(corrected.attempts.handoff, 0);
+const supplied = onLease([{ ...transfer, outcome: "stopped" }]).attempts;
+assert.deepEqual([supplied.stopped, supplied.handoff], [1, 0]);
 assert.equal(onLease([{ ...transfer, role: "unknown" }]).attempts.handoff, 0);
 const mismatch = onLease([{ ...transfer, proof: one.proof }]);
 assert.deepEqual([mismatch.records, mismatch.uncertain, mismatch.observed], [1, 1, null]);
