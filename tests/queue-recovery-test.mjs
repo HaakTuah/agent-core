@@ -139,6 +139,50 @@ test("a hash, foreign destination, prefix or embedded URL is no local commit lin
     "[" + url + "](https://else.invalid/)"]) assert.deepEqual(run([issue(41, 0, text)]), plain, text);
 });
 
+for (const supplied of [[], [10], [11], [10, 11]]) {
+  const records = supplied.map(n => commit(n, "other"));
+  const report = body => run([comment(41, 1, body), ...records]).out;
+  const label = revision(10), local = revision(11), foreign = local.replace("Fixture", "other");
+  const state = supplied.includes(11) ? "supplied" : "not supplied";
+  const context = " (records: " + (supplied.join(", ") || "none") + ")";
+
+  test("a local URL in a label cannot turn a foreign destination into a local link" + context, () => {
+    const plain = report("");
+    assert.doesNotMatch(plain, /linked commits/i);
+    assert.equal(report(foreign), plain);
+    assert.equal(report(`[compare ${label} here](${foreign})`), plain);
+  });
+
+  test("only the destination of a comparison names a linked revision" + context, () => {
+    const direct = report(local);
+    assert.ok(direct.includes("Linked commits " + state + ": " + sha(11) + "."));
+    assert.ok(!direct.includes(sha(10)));
+    assert.equal(report(`[compare ${label} with latest](${local})`), direct);
+  });
+
+  test("an issue in the label preserves both the issue lead and the linked revision" + context, () => {
+    const both = report("#52 " + local);
+    assert.match(both, /#52 record not supplied/);
+    assert.ok(both.includes("Linked commits " + state + ": " + sha(11) + "."));
+    for (const words of ["#52", "fix #52 here", "#52 fix"])
+      assert.equal(report(`[${words}](${local})`), both, words);
+  });
+}
+
+test("a wrapped commit link needs intact boundaries and can contain a parenthesis inside angles", () => {
+  const url = revision(10), report = body => run([comment(41, 1, body)]).out;
+  assert.equal(report(`[copy](<${url}?view=part)two>)`), report(url));
+  for (const body of [`prefix(${url})`, `](${url})`, `[copy](${url}).patch`, `<${url}>suffix`])
+    assert.equal(report(body), report(""), body);
+});
+
+test("a query at the end of a label cannot swallow its destination or the next link", () => {
+  const report = body => run([comment(41, 1, body), commit(11, "other")]).out;
+  const first = `[compare ${revision(10)}?view=one](${revision(11)})`;
+  const second = `[see ${link.split("#")[0]}?view=two](${revision(12)})`;
+  assert.equal(report(first + " " + second), report(`${revision(11)} #20 ${revision(12)}`));
+});
+
 test("many direct links keep the report and count each omitted revision once, in either order", () => {
   const links = Array.from({ length: 501 }, (_, i) => revision(i));
   const supplied = Array.from({ length: 21 }, (_, i) => commit(i, "private"));

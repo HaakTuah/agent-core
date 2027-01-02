@@ -78,10 +78,10 @@ const separator = /^[)>*_`~]*[ \t]*(?:[/~\u2010-\u2014\u2212\u2026-]|\.{2,3}|(?:
 
 // A query can contain balanced parentheses and escaped punctuation. In angle
 // brackets a closing parenthesis is ordinary text even without an opening one.
-function linkBoundary(content, at, opening, stop) {
+function linkBoundary(content, at, opening, stop, limit = content.length) {
   const angled = opening === "<";
   let depth = 0;
-  while (at < content.length) {
+  while (at < limit) {
     const ch = content[at];
     if (/[\s<>]/u.test(ch) || ch === stop || (!angled && ch === ")" && !depth)) break;
     if (!depth && ch === opening && /[*_`~]/u.test(ch)) {
@@ -99,11 +99,11 @@ function linkBoundary(content, at, opening, stop) {
 
 // A trailing slash, query and fragment belong to the same destination.
 // In particular, /#27 is not a new row entry until the link has closed.
-function destination(content, at, opening, emphasis) {
+function destination(content, at, opening, emphasis, limit) {
   const enclosed = opening === "<" || opening === "(";
   const valid = complete(content, at, emphasis);
   if (content[at] === "/" && /[?#]/u.test(content[at + 1])) at++;
-  if (content[at] === "?") at = linkBoundary(content, at, opening, "#");
+  if (content[at] === "?") at = linkBoundary(content, at, opening, "#", limit);
   const fragment = /#issuecomment-([1-9]\d{0,19})/iyu;
   fragment.lastIndex = at;
   const anchor = fragment.exec(content);
@@ -113,7 +113,7 @@ function destination(content, at, opening, emphasis) {
     at = fragment.lastIndex;
   }
   // A following Markdown label can start a separate link after a bare URL.
-  if (enclosed || /[#/.-]/u.test(content[at])) at = linkBoundary(content, at, opening, enclosed ? null : "[");
+  if (enclosed || /[#/.-]/u.test(content[at])) at = linkBoundary(content, at, opening, enclosed ? null : "[", limit);
   return { end: at, valid, id };
 }
 
@@ -152,48 +152,62 @@ function shorthand(content, at, emphasis) {
   return { end: at, valid: complete(content, at, emphasis) };
 }
 
+// Walk simple single-line labels once, independently of the citations inside.
+// An issue in the label remains a lead. Its query must stop before the closing
+// bracket so the destination is still scanned, even in [url?q=1](<url>).
+function labelReader(content) {
+  const labels = /\[[^[\]\r\n]*\]\(<?/gu;
+  let label = labels.exec(content);
+  return at => {
+    while (label && labels.lastIndex < at) label = labels.exec(content);
+    if (!label || at <= label.index) return {};
+    if (at === labels.lastIndex) return { start: label.index };
+    return { limit: labels.lastIndex - (label[0].endsWith("<") ? 3 : 2) };
+  };
+}
+
 // Only a whole web destination, including its paired delimiters. A hash in a
 // path, label or redirect parameter is not a direct link to that revision.
-function commitDestination(content, at, gap) {
-  const angled = gap.endsWith("<");
-  const wrapped = gap.endsWith(angled ? "(<" : "(");
-  const before = gap.slice(0, gap.length - Number(angled) - Number(wrapped));
-  // A preceding citation, e.g. [#123](...), can leave just the closing bracket.
-  const boundary = !before || /\s$/u.test(before)
-    || (wrapped && (before === "]" || /(?:^|\s)\[[^[\]\r\n]*\]$/u.test(before)));
+function commitDestination({ input: content, index }, at, { start, limit }) {
+  const angled = content[index - 1] === "<";
+  const wrapped = content[index - Number(angled) - 1] === "(";
+  const from = start ?? index - Number(angled) - Number(wrapped);
+  const boundary = limit === undefined && (!from || /\s/u.test(content[from - 1]));
   if (content[at] === "/") at++;
-  if (/[?#]/u.test(content[at])) at = linkBoundary(content, at, angled ? "<" : "(", null);
+  if (/[?#]/u.test(content[at])) at = linkBoundary(content, at, angled ? "<" : "(", null, limit);
   const close = (angled ? ">" : "") + (wrapped ? ")" : "");
   const valid = boundary && content.startsWith(close, at)
     && /^[.,;:!]?(?:\s|$)/u.test(content.slice(at + close.length, at + close.length + 2));
   return { valid, end: at };
 }
 
-function collectRevision(match, gap, adjacent, repo, revisions) {
-  const link = commitDestination(match.input, match.index + match[0].length, gap);
-  if (link.valid && !adjacent && match[1].toLowerCase() === repo) revisions?.add(match[3].toLowerCase());
+function collectRevision(match, label, repo, revisions) {
+  const link = commitDestination(match, match.index + match[0].length, label);
+  if (link.valid && match[1].toLowerCase() === repo) revisions?.add(match[3].toLowerCase());
   return link.end;
 }
 
 // Walk disjoint gaps and queries. A numeric URL fragment cannot start a new
 // citation. Keep exact comment IDs as text, even beyond safe integer range.
 function* citations(content, repo, revisions) {
+  const readLabel = labelReader(content);
   const start = /#\d+|https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:(?:issues|pull)\/([1-9]\d{0,8})|commit\/([a-f0-9]{40}))/giu;
   let end = 0, previous = null;
   for (let match; (match = start.exec(content));) {
-    const gap = content.slice(end, match.index);
-    const adjacent = end && end === match.index;
+    const label = readLabel(match.index);
     if (match[3]) {
-      end = start.lastIndex = collectRevision(match, gap, adjacent, repo, revisions);
+      end = start.lastIndex = collectRevision(match, label, repo, revisions);
       previous = null;
       continue;
     }
+    const gap = content.slice(end, match.index);
+    const adjacent = end && end === match.index;
     // Keep one character of context for the closing verb's word boundary.
     const from = Math.max(0, end - 1);
     const prefix = qualifier(gap, previous, match[1]);
     const n = match[2] ?? named(match[0])[0];
     const citation = match[1]
-      ? destination(content, start.lastIndex, content[match.index - 1], prefix?.emphasis)
+      ? destination(content, start.lastIndex, content[match.index - 1], prefix?.emphasis, label.limit)
       : shorthand(content, start.lastIndex, prefix?.emphasis);
     // Even a rejected URL owns its tail. Never search inside it for local IDs.
     end = start.lastIndex = citation.end;
