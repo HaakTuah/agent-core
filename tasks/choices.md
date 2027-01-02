@@ -88,10 +88,10 @@ written in a measure, and checks the records a pull request adds ("Held by", bel
     criterion it names. Then it argues against the pick, and its case and the writer's answer stay in the record. It
     does not mean every option named gets a trial. Reason: in the core's record on reading a language, no session
     searched past the three its issue named, and a tool that did the same job was never weighed;
-  - **two providers where two are at hand** (#515): the blind pick and the case against are made by sessions of
-    different providers where the machine holds two, read from what is installed and never asked (`tasks/roles.md`,
-    "Tools are preferences"); otherwise by two fresh sessions of the one tool. Reason: two sessions of one model given
-    one job mostly repeat each other, and each provider's reviews find what the other's miss;
+  - **two providers where two are at hand** (#515). Assign the blind pick and the case against to
+    different providers. Check what is installed without asking the owner (`tasks/roles.md`, "Tools are preferences").
+    If no pair of providers is eligible in either order, use two fresh sessions of one eligible tool.
+    Reason: sessions of one model often repeat each other. Different providers can catch different mistakes.
   - **the judgment** (#515): a fresh session that wrote no part of the record reads it with the blind pick and the case
     against, and decides: the pick stands, another option is picked, or it names the trial that would settle an
     objection, run before it decides where it is cheap, since a trial and not the better argument settles one. Its
