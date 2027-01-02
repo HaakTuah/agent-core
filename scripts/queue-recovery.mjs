@@ -7,6 +7,7 @@ import { CURRENT, closes } from "./done-when.mjs";
 import { aCommit, aRepository } from "./guards.mjs";
 import { uniqueJson } from "./json-keys-read.mjs";
 import { guard } from "./mend.mjs";
+import { timeOf } from "./moment.mjs";
 import { own } from "./own-mend.mjs";
 import { inputText, MIB, ownText } from "./own-read.mjs";
 import { named, parts } from "./pr-line.mjs";
@@ -44,7 +45,14 @@ function item(row, path, root) {
   return thread(row, path, root);
 }
 
-function thread({ number: n, state, body, title, comments, pull_request, head }, path, root) {
+// An unmerged pull can still carry a test merge SHA. Keep only consistent reports.
+function mergeMarker({ merged, merged_at, merge_commit_sha: sha }) {
+  if (merged === true && timeOf(merged_at) !== null && aCommit(sha)) return "reported merged as " + sha;
+  if (merged === false && merged_at === null && (sha === null || aCommit(sha))) return "reported unmerged";
+}
+
+function thread(row, path, root) {
+  const { number: n, state, body, title, comments, pull_request, head } = row;
   check(Number.isSafeInteger(n) && ISSUE.test(String(n)) && ["open", "closed"].includes(state));
   const pull = path === "pulls/" + n;
   check(path === "issues/" + n || pull);
@@ -53,7 +61,8 @@ function thread({ number: n, state, body, title, comments, pull_request, head },
   if (pull_request !== undefined) check(pathOf(pull_request?.url, root) === "pulls/" + n);
   const kind = pull_request || pull ? "PR" : "issue";
   const tip = pull && aCommit(head?.sha) ? head.sha : "unknown";
-  return { n, kind, state, title, body: body ?? "", comments, tip };
+  const merge = pull && state === "closed" && mergeMarker(row);
+  return { n, kind, state, title, body: body ?? "", comments, tip, merge };
 }
 
 function records(raw, repo) {
@@ -317,6 +326,7 @@ function discussion(rows, n, target, mentions, linked, heads) {
   if (head && mentions.has(head)) flags.push("mention");
   if (head?.kind === "PR") {
     flags.push(...pullMarkers(head.body, target));
+    if (head.merge) flags.push(head.merge);
     heads.push("#" + n + " " + head.tip);
   }
   const expected = head?.comments;
@@ -371,7 +381,7 @@ function report(rows, repo, target) {
   for (const n of ordered.slice(0, SHOWN)) out.push(discussion(rows, n, target, mentions, linked, heads));
   if (heads.length) {
     out.push("Supplied PR heads: " + heads.join(", ") + ".");
-    out.push("Verify the source repository (possibly a fork), current head, merge result and delivery separately.");
+    out.push("Verify the source repository (possibly a fork), current head, target branch, merge result and delivery separately.");
   }
   const omitted = new Set(ordered.slice(SHOWN));
   if (omitted.size) {
