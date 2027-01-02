@@ -20,7 +20,8 @@ const badInput = own`FAIL: Cargo metadata unresolved. Mend: redirect one complet
 const duplicate = own`FAIL: ambiguous Cargo metadata. Mend: reconcile duplicate package IDs, name/version/source triples or manifest paths in the isolated workspace.`;
 const badOwner = own`FAIL: Cargo owner unresolved. Mend: give one committed project-relative Cargo.lock and the absolute isolated checkout root. Check workspace_root and each local package name and explicit version in HEAD. Missing or inherited versions need independent verification.`;
 const badInventory = own`FAIL: Cargo inventory unresolved. Mend: run at the checkout root and check local HEAD, the locked TOML reader, committed lists, dependency declarations and duplicate identities.`;
-const text = s => typeof s === "string" && s.length > 0 && s.length <= 4096 && !/[\p{Cc}\p{Cs}\ufffd<>]/u.test(s);
+const boundedText = s => typeof s === "string" && s.length > 0 && s.length <= 4096 && !/[\p{Cs}\ufffd<>]/u.test(s);
+const text = s => boundedText(s) && !/\p{Cc}/u.test(s);
 
 // Require the producer's spelling. Never resolve metadata paths against this machine.
 function absolute(path) {
@@ -158,7 +159,8 @@ function licenceReport(matches) {
   for (const [i, claim] of matches.entries()) {
     if (!claim) continue;
     const { license, position } = claim;
-    if (text(license) && licenceOk(license, allowed)) { fit++; continue; }
+    // Bound the raw claim first. licenceOk permits tabs and line endings only at the edges.
+    if (boundedText(license) && licenceOk(license, allowed)) { fit++; continue; }
     const gap = license === null || license === undefined ? missing : outside;
     gap.count++;
     gap.first ||= ` (lock row ${i + 1}, package ${position})`;

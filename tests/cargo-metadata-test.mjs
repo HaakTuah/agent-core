@@ -76,20 +76,31 @@ test("#764 screens matched licence claims as shipped code without deciding actua
       p.license = license;
       m.packages.reverse();
     }), list);
+    if (!list) totals(report, "2 of 2", pathWarning);
     assert.doesNotMatch(report, /MIT|GPL|ISC|CC-BY|OFL/u);
     assert.match(report, /rule 10.*shipped code/iu);
     assert.match(report, /licences unchecked.*Mend: .*terms.*use/u);
     return report;
   };
-  assert.match(screen("MIT"), /2 fit, 0 missing, 0 outside or unreadable/u);
-  assert.match(screen("MIT".padEnd(4096)), /2 fit, 0 missing, 0 outside or unreadable/u);
-  assert.match(screen("MIT".padEnd(4097)), /1 fit, 0 missing, 1 outside or unreadable/u);
-  for (const claim of ["MIT AND GPL-3.0-only", "CC-BY-4.0", "OFL-1.1", "MIT OR", ["MIT"]]) {
-    assert.match(screen(claim), /1 fit, 0 missing, 1 outside or unreadable \(lock row 2, package 1\)/u);
+  assert.match(screen("MIT"), /shipped code: 2 fit, 0 missing, 0 outside or unreadable\./u);
+  assert.match(screen("MIT".padEnd(4096)), /shipped code: 2 fit, 0 missing, 0 outside or unreadable\./u);
+  assert.match(screen("MIT".padEnd(4097)), /shipped code: 1 fit, 0 missing, 1 outside or unreadable \(lock row 2, package 1\)\./u);
+  for (const claim of ["MIT AND GPL-3.0-only", "CC-BY-4.0", "OFL-1.1", "MIT OR", ["MIT"],
+    "MIT\tOR ISC", "MIT\nOR ISC", "\t", "MIT\f", "\u00a0MIT", "\tMIT".padEnd(4097), 1, false]) {
+    assert.match(screen(claim), /shipped code: 1 fit, 0 missing, 1 outside or unreadable \(lock row 2, package 1\)\./u);
   }
   const unmatched = screen("GPL-3.0-only", inventory(lock.replaceAll("private", "mirror")));
   totals(unmatched, "1 of 2", pathWarning, "1 lock-only (from row 2)", "1 metadata-only (from package 1)");
-  assert.match(unmatched, /1 fit, 0 missing, 0 outside or unreadable/u);
+  assert.match(unmatched, /shipped code: 1 fit, 0 missing, 0 outside or unreadable\./u);
+});
+
+test("#764 rule 10 accepts surrounding spaces, tabs and line endings within the raw limit", () => {
+  for (const license of ["MIT\n", "\tMIT", " MIT OR ISC\r\n", "\tMIT".padEnd(4096)]) {
+    const report = compare(changed((_, p) => p.license = license));
+    totals(report, "2 of 2", pathWarning);
+    assert.match(report, /shipped code: 1 fit, 1 missing \(lock row 1, package 1\), 0 outside or unreadable\./u);
+    assert.doesNotMatch(report, /MIT|ISC/u);
+  }
 });
 
 test("#764 no screen without matches or a readable rule 10 list", t => {
@@ -112,9 +123,13 @@ test("#764 absent and file-only declarations leave gaps in lock order", () => {
     Object.assign(p, { license: null, license_file: "/private/terms" });
     m.packages.reverse();
   });
-  assert.match(compare(record), /0 fit, 2 missing \(lock row 1, package 2\), 0 outside or unreadable/u);
+  const both = compare(record);
+  totals(both, "2 of 2", pathWarning);
+  assert.match(both, /shipped code: 0 fit, 2 missing \(lock row 1, package 2\), 0 outside or unreadable\./u);
   record.packages[1].license = "MIT";
-  assert.match(compare(record), /1 fit, 1 missing \(lock row 2, package 1\), 0 outside or unreadable/u);
+  const one = compare(record);
+  totals(one, "2 of 2", pathWarning);
+  assert.match(one, /shipped code: 1 fit, 1 missing \(lock row 2, package 1\), 0 outside or unreadable\./u);
 });
 
 test("changing a destination can preserve every package, member and edge count", () => {
