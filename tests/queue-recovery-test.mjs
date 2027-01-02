@@ -97,6 +97,7 @@ test("a recovery link in the target discussion survives apart from PR tips and c
   const draft = pull(52, { sha: sha(10) }, revision(13));
   const missing = run([note, draft]).out;
   assert.ok(missing.includes("Linked commits not supplied: " + sha(10) + ", " + sha(11) + "."));
+  assert.doesNotMatch(missing, /Linked commits supplied:/);
   const rows = [note, draft, commit(11, "Part of #42. " + revision(14), 10), commit(12, "private", 11),
     comment(53, 530, "#41 " + revision(15))];
   const { out } = run(rows);
@@ -122,8 +123,15 @@ test("exact links can coincide with other evidence without replacing it or count
   assert.doesNotMatch(out, /private|#27/);
 });
 
+test("a labelled link with a trailing slash and its commit leave no missing revisions", () => {
+  const { out } = run([comment(41, 1, "[copy](" + revision(10) + "/)."), commit(10, "other")]);
+  assert.ok(out.includes("Linked commits supplied: " + sha(10) + "."));
+  assert.doesNotMatch(out, /Linked commits not supplied:/);
+});
+
 test("a hash, foreign destination, prefix or embedded URL is no local commit link", () => {
   const url = revision(10), plain = run([issue(41)]);
+  assert.doesNotMatch(plain.out, /linked commits/i);
   for (const text of [sha(10), url.slice(0, -1), url + "0", url + "g", url + ".patch", url + "/file",
     url.replace("Fixture", "other"), url.replace("Example", "else"), url.replace("/commit/", "/blob/"),
     url.replace("github.com", "github.com.invalid"), url.replace("https:", "http:"), "path/" + url,
@@ -134,10 +142,12 @@ test("a hash, foreign destination, prefix or embedded URL is no local commit lin
 test("many direct links keep the report and count each omitted revision once, in either order", () => {
   const links = Array.from({ length: 501 }, (_, i) => revision(i));
   const supplied = Array.from({ length: 21 }, (_, i) => commit(i, "private"));
-  const report = entries => run([issue(41, 0, "#52 " + entries.join(" ") + " " + revision(500)), ...supplied]);
+  const report = (entries, records = supplied) =>
+    run([issue(41, 0, "#52 " + entries.join(" ") + " " + revision(500)), ...records]);
   const result = report(links);
   assert.equal(result.status, 0);
   assert.deepEqual(report(links.toReversed()), result);
+  assert.deepEqual(report(links, supplied.toReversed()), result);
   assert.match(result.out, /#52 record not supplied/);
   for (const [label, first, extra] of [["supplied", 0, 1], ["not supplied", 21, 460]]) {
     const shown = Array.from({ length: 20 }, (_, i) => sha(first + i));
