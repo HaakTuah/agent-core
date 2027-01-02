@@ -135,10 +135,7 @@ function sameMembers({ workspace, shared, local }, members, ids) {
   return true;
 }
 
-function packagesOf(raw, owner) {
-  const { packages: crates, workspace_members, workspace_root, resolve } = formatOne(raw) ?? {};
-  if (!Array.isArray(crates) || !Array.isArray(workspace_members)) return badInput;
-  if (absolute(workspace_root) !== owner.workspace) return badOwner;
+function packageIndex(crates, owner) {
   const ids = new Map(), paths = new Set(), rows = new Map();
   for (const [i, p] of crates.entries()) {
     if (!validPackage(p)) return badInput;
@@ -151,6 +148,16 @@ function packagesOf(raw, owner) {
     ids.set(p.id, p.source === null ? path : null);
     rows.set(identity, { id: p.id, position: i + 1, license: p.license });
   }
+  return { rows, ids };
+}
+
+function packagesOf(raw, owner) {
+  const { packages: crates, workspace_members, workspace_root, resolve } = formatOne(raw) ?? {};
+  if (!Array.isArray(crates) || !Array.isArray(workspace_members)) return badInput;
+  if (absolute(workspace_root) !== owner.workspace) return badOwner;
+  const index = packageIndex(crates, owner);
+  if (typeof index === "string") return index;
+  const { rows, ids } = index;
   if (owner.shared && !sameMembers(owner, workspace_members, ids)) return badOwner;
   const edges = connectedEdges(resolve, workspace_members, ids, owner);
   return edges ? { rows, edges } : badInput;
