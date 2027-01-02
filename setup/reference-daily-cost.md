@@ -45,6 +45,14 @@ const reportText = execFileSync(process.execPath, ["core/scripts/daily-cost.mjs"
   a PR description add a known `role` (builder, helper, reviewer, orchestrator or unknown).
   For an attempt or transition add `outcome` (retry, failed, abandoned, stopped or handoff).
   A handoff defaults to orchestrator. Keep known records even when they lack a cost line.
+- To include lease hand-overs without annotations, optionally keep the issue's host
+  `title`, `user.login` and `labels` array with each label's `name`. The issue must have
+  the lease title and label and the owner must have opened it. An unedited owner comment
+  from issue creation onward must match the lease script's entire hand-over message.
+  With no `role`, `outcome` or `proof` supplied, this counts once per comment ID as
+  `handoff` on the posting day, under coordination with missing usage. Renewals do
+  not qualify. This identifies a recorded transition only. It cannot establish who
+  held the lease, that a session ended or that a successor started.
 - Add `proof` only from independent launcher evidence, never from a post.
   Use the unchanged JSON text for a Codex thread, thread estimate or projected Claude SDK result.
   For a fresh [exec turn](reference-codex-exec-usage.md) or a historical helper use
@@ -66,9 +74,10 @@ design comments with the usual closing separator and Claude Code signature on me
 edits or unclear attribution leave the ratio unknown. Counts describe only supplied records.
 Repeated identical pages count once. Conflicting versions require a consistent export.
 
-In totals and in each group, `attempts` counts records by their `outcome` label.
+In totals and in each group, `attempts` counts records by outcome, including the
+lease hand-overs identified above.
 Two comments with different IDs reporting the same failed session add two to
-`attempts.failed` even when its tokens count once. Zero means no matching label.
+`attempts.failed` even when its tokens count once. Zero means no matching record.
 `missing` counts records with neither a recognized cost line nor proof. Work absent
 from the export adds nothing to either count. The number of distinct attempts
 and overall coverage remain unknown.

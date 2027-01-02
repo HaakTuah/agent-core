@@ -4,6 +4,7 @@ import { CORE } from "../scripts/core-address.mjs";
 import { readings, priced } from "../scripts/core-cost.mjs";
 import { currentUsage } from "../scripts/current-usage.mjs";
 import { main } from "../scripts/daily-cost.mjs";
+import { handOverText, ISSUE_TITLE, LABEL, leaseText, OPENER } from "../scripts/lease.mjs";
 import { cost, line } from "../scripts/session-cost.mjs";
 import { NO_COST } from "../scripts/pr-cost.mjs";
 import { claudeSdkReport, codexExecLine, observationLine, usageLine } from "../scripts/usage.mjs";
@@ -218,6 +219,43 @@ assert.equal(coordination.attempts.handoff, 1);
 assert.equal(both.core.observed.total, 1321);
 assert.equal(both.projects.observed.total, 31);
 assert.equal(run(json(core, data([one]))).projects.observed, null, "a session in two repositories is never added twice");
+
+// #2131. The lease writer records a hand-over even when nobody supplies a cost line or an outcome.
+const leaseIssue = { number: 1, user, title: ISSUE_TITLE, labels: [{ name: LABEL }],
+  created_at: "2026-12-13T21:00:00Z", closed_at: null };
+const onLease = (comments, changes = {}) => run(json(data(comments, { pulls: [], issues: [{ ...leaseIssue, ...changes }] }))).projects;
+const release = post(41, { body: handOverText("any") }, day + "T00:00:00Z");
+const transfer = post(42, { body: handOverText("private-successor", OPENER, "codex") });
+const automatic = onLease([release, release]);
+assert.deepEqual([automatic.records, automatic.missing, automatic.attempts.handoff], [1, 1, 1]);
+assert.equal(row(automatic, "orchestrator", "coordination").missing, 1);
+assert.deepEqual([automatic.observed, automatic.historical, automatic.estimated], [null, null, null]);
+assert.deepEqual(automatic, onLease([{ ...release, outcome: "handoff" }]));
+assert.equal(onLease([release, transfer]).attempts.handoff, 2);
+assert.deepEqual(onLease([{ ...transfer, body: transfer.body.replaceAll("\n", "\r\n") }]), automatic);
+assert.equal(onLease([post(41, { body: release.body }, "2026-12-13T23:59:59Z")]).records, 0);
+
+const outsider = { login: "outsider" };
+assert.equal(onLease([]).records, 0);
+for (const change of [{ user: outsider }, { user: null }, { title: "Example" }, { created_at: at },
+  { labels: [] }, { labels: null }, { labels: [null, { name: LABEL + "-old" }] }]) {
+  assert.equal(onLease([release], change).records, 0);
+}
+assert.equal(project(transfer).attempts.handoff, 0, "the same text on a pull request");
+for (const body of [leaseText({ session: "private-holder", tool: "codex", builders: 0 }),
+  "> " + transfer.body, "```\n" + transfer.body + "\n```", transfer.body.replace("github.com", "example.com"),
+  handOverText("../private"), handOverText("x".repeat(101)), handOverText("any", OPENER, "not a tool"),
+  handOverText("any", OPENER, "Invalid"), handOverText("any", "From a builder session:")]) {
+  assert.equal(onLease([post(42, { body })]).records, 0);
+}
+assert.equal(onLease([{ ...transfer, updated_at: later }, { ...release, user: outsider }]).records, 0);
+const corrected = onLease([{ ...transfer, role: "helper", outcome: "failed" }]);
+assert.equal(row(corrected, "helper", "unmerged").attempts.failed, 1);
+assert.equal(corrected.attempts.handoff, 0);
+assert.equal(onLease([{ ...transfer, role: "unknown" }]).attempts.handoff, 0);
+const mismatch = onLease([{ ...transfer, proof: one.proof }]);
+assert.deepEqual([mismatch.records, mismatch.uncertain, mismatch.observed], [1, 1, null]);
+assert.equal(mismatch.attempts.handoff, 0);
 
 // A helper counts distinct answers. Within one answer only output grows.
 function helper(n, when, ...answers) {
