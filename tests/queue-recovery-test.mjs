@@ -573,6 +573,41 @@ test("current text markers stay visible alongside competing exact links and ment
 
 const visible = out => [...out.matchAll(/^#(\d+) /gmu)].map(m => Number(m[1]));
 
+test("omitted PRs retain open work and closing words without displacing visible threads", () => {
+  const shown = Array.from({ length: 19 }, (_, i) => pull(50 + i));
+  shown[0] = { ...pull(50, undefined, "Closes #41"), state: "open" };
+  const controls = [...shown, pull(69), { ...issue(70, 0, "Fixes #41"), state: "open" },
+    { ...pull(71, undefined, "Part of #41. Fixes #410"), title: "Fixes #41" },
+    { ...pull(72, undefined, "#50"), state: "open" }];
+  assert.doesNotMatch(run(controls).out, /Omitted PRs/);
+  const rows = [...controls, { ...pull(99, { sha: sha(8) }), state: "open" },
+    pull(100, undefined, "Part of #41. Fixes #41. private"),
+    { ...issue(101, 0, "Do not close #41"), state: "open", pull_request: { url: url + "/pulls/101" } }];
+  const { out } = run(rows);
+  assert.equal(out, run(rows.toReversed()).out);
+  assert.deepEqual(visible(out), [41, ...shown.map(r => r.number)]);
+  assert.match(out, /6 more threads not shown/);
+  assert.match(out, /^Omitted PRs supplied as open: #99, #101\.$/mu);
+  assert.match(out, /^Omitted PRs with closing words for #41: #100, #101\.$/mu);
+  assert.match(out, /Verify current state/);
+  assert.doesNotMatch(out, /private|Fixes|Do not|#72|[0-9a-f]{40}/);
+});
+
+test("each omitted PR list keeps twenty numbers and counts the rest", () => {
+  const earlier = Array.from({ length: 19 }, (_, i) => issue(i + 1, 0, "#41"));
+  const pulls = Array.from({ length: 21 }, (_, i) =>
+    ({ ...pull(i + 90, undefined, "Resolves #41. Fixes #41"), state: "open" }));
+  for (const count of [20, 21]) {
+    const rows = [...earlier, ...pulls.slice(0, count)];
+    const { out } = run(rows);
+    assert.equal(out, run(rows.toReversed()).out);
+    const ids = pulls.slice(0, 20).map(p => "#" + p.number).join(", ") + (count === 20 ? "." : " and 1 more.");
+    assert.deepEqual(out.split("\n").filter(line => line.startsWith("Omitted PRs")),
+      ["Omitted PRs supplied as open: " + ids, "Omitted PRs with closing words for #41: " + ids]);
+    assert.doesNotMatch(out, /Supplied PR heads/);
+  }
+});
+
 test("an omitted related thread can carry a current marker, an unrelated one supplies none", () => {
   const rows = notes.map(r => issue(100 + r.id, 0, "#14"));
   const records = [issue(14), ...rows, comment(121, 701, CURRENT), comment(122, 702, CURRENT)];
