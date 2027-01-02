@@ -161,23 +161,39 @@ function labelReader(content) {
   return at => {
     while (label && labels.lastIndex < at) label = labels.exec(content);
     if (!label || at <= label.index) return {};
-    if (at === labels.lastIndex) return { start: label.index };
+    if (at === labels.lastIndex) {
+      const start = label.index;
+      label = labels.exec(content);
+      return { start, next: label?.index };
+    }
     return { limit: labels.lastIndex - (label[0].endsWith("<") ? 3 : 2) };
   };
 }
 
+// A labelled link can sit in prose or touch the next label. Check the
+// outside of the complete link, keeping attached words and paths out.
+function separated(content, from, to, { start, next }) {
+  const before = start === undefined ? /\s/u : /[\s():;,"'“‘]/u;
+  if (from && !before.test(content[from - 1])) return false;
+  if (start !== undefined) {
+    while (/[)"'”’]/u.test(content[to])) to++;
+  }
+  if (/[.,;:!?]/u.test(content[to])) to++;
+  return to === next || to === content.length || /\s/u.test(content[to]);
+}
+
 // Only a whole web destination, including its paired delimiters. A hash in a
 // path, label or redirect parameter is not a direct link to that revision.
-function commitDestination({ input: content, index }, at, { start, limit }) {
+function commitDestination({ input: content, index }, at, label) {
+  const { start, limit } = label;
   const angled = content[index - 1] === "<";
   const wrapped = content[index - Number(angled) - 1] === "(";
   const from = start ?? index - Number(angled) - Number(wrapped);
-  const boundary = limit === undefined && (!from || /\s/u.test(content[from - 1]));
   if (content[at] === "/") at++;
   if (/[?#]/u.test(content[at])) at = linkBoundary(content, at, angled ? "<" : "(", null, limit);
   const close = (angled ? ">" : "") + (wrapped ? ")" : "");
-  const valid = boundary && content.startsWith(close, at)
-    && /^[.,;:!]?(?:\s|$)/u.test(content.slice(at + close.length, at + close.length + 2));
+  const valid = limit === undefined && content.startsWith(close, at)
+    && separated(content, from, at + close.length, label);
   return { valid, end: at };
 }
 

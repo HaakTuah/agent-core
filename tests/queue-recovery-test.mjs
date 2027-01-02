@@ -167,6 +167,24 @@ for (const supplied of [[], [10], [11], [10, 11]]) {
     for (const words of ["#52", "fix #52 here", "#52 fix"])
       assert.equal(report(`[${words}](${local})`), both, words);
   });
+
+  test("adjacent links keep both local destinations" + context, () => {
+    const both = report(label + " " + local);
+    for (const body of [`[one](${label})[two](${local})`, `[two](<${local}>)[one](<${label}>)`,
+      `[one](${label}?view=a(b))[two](${local}#notes)`])
+      assert.equal(report(body), both, body);
+  });
+
+  test("a foreign neighbor cannot hide or supply a local destination" + context, () => {
+    const here = `[patch](${local})`, away = `[compare ${label} here](${foreign})`;
+    assert.equal(report(here + away), report(local));
+    assert.equal(report(away + here), report(local));
+  });
+
+  test("a commit link survives enclosing prose punctuation" + context, () => {
+    for (const body of [`(see [patch](${local}))`, `([patch](<${local}>)).`, `patch:[see](${local})`])
+      assert.equal(report(body), report(local), body);
+  });
 }
 
 test("a wrapped commit link needs intact boundaries and can contain a parenthesis inside angles", () => {
@@ -181,6 +199,18 @@ test("a query at the end of a label cannot swallow its destination or the next l
   const first = `[compare ${revision(10)}?view=one](${revision(11)})`;
   const second = `[see ${link.split("#")[0]}?view=two](${revision(12)})`;
   assert.equal(report(first + " " + second), report(`${revision(11)} #20 ${revision(12)}`));
+  assert.equal(report(first + second), report(`${revision(11)} #20 ${revision(12)}`));
+});
+
+test("prose boundaries keep standalone links and separate issue leads without accepting attached paths", () => {
+  const report = body => run([comment(41, 1, body)]).out;
+  const local = revision(10), foreign = revision(11).replace("Fixture", "other");
+  assert.equal(report(`(${local})`), report(local));
+  assert.equal(report(`${local} [copy](${foreign})`), report(local));
+  assert.match(report(link.split("#")[0] + ",#52"), /#20 record not supplied.*\n#52 record not supplied/);
+  const patch = `[patch](${local})`;
+  for (const body of [`path/${patch}`, `see${patch}here`, `${patch}/file`, `${patch}suffix`])
+    assert.equal(report(body), report(""), body);
 });
 
 test("many direct links keep the report and count each omitted revision once, in either order", () => {
