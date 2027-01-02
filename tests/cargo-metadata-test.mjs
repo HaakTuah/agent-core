@@ -69,6 +69,37 @@ function pairs(report, both, locked, supplied) {
   assert.match(report, /effective graph.*unchecked.*features and targets/u);
 }
 
+test("#764 screens matched licence claims as shipped code without deciding actual use", () => {
+  const screen = (license, list) => {
+    const report = compare(changed((m, p) => {
+      m.packages[0].license = "(GPL-3.0-only OR MIT) AND ISC";
+      p.license = license;
+      m.packages.reverse();
+    }), list);
+    assert.doesNotMatch(report, /MIT|GPL|ISC|CC-BY|OFL/u);
+    assert.match(report, /rule 10.*shipped code/iu);
+    assert.match(report, /licences unchecked.*Mend: .*terms.*use/u);
+    return report;
+  };
+  assert.match(screen("MIT"), /2 fit, 0 missing, 0 outside or unreadable/u);
+  for (const claim of ["MIT AND GPL-3.0-only", "CC-BY-4.0", "OFL-1.1", "MIT OR", ["MIT"]]) {
+    assert.match(screen(claim), /1 fit, 0 missing, 1 outside or unreadable \(lock row 2, package 1\)/u);
+  }
+  const unmatched = screen("GPL-3.0-only", inventory(lock.replaceAll("private", "mirror")));
+  totals(unmatched, "1 of 2", pathWarning, "1 lock-only (from row 2)", "1 metadata-only (from package 1)");
+  assert.match(unmatched, /1 fit, 0 missing, 0 outside or unreadable/u);
+});
+
+test("#764 absent and file-only declarations leave gaps in lock order", () => {
+  const record = changed((m, p) => {
+    Object.assign(p, { license: null, license_file: "/private/terms" });
+    m.packages.reverse();
+  });
+  assert.match(compare(record), /0 fit, 2 missing \(lock row 1, package 2\), 0 outside or unreadable/u);
+  record.packages[1].license = "MIT";
+  assert.match(compare(record), /1 fit, 1 missing \(lock row 2, package 1\), 0 outside or unreadable/u);
+});
+
 test("changing a destination can preserve every package, member and edge count", () => {
   const names = ["panel", "canvas", "paint"], ids = ["member id", "opaque", "third"];
   const record = structuredClone(data);
