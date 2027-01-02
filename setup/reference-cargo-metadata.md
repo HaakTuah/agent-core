@@ -37,8 +37,8 @@ the producer's absolute **checkout** root. For a root workspace use `Cargo.lock`
 Use Git spelling for the lock and canonical absolute paths in the supplied run
 (Unix or Windows drive paths, no trailing separators). The reader maps the selected
 lock's directory to `workspace_root`. Each local package needs a committed manifest at
-its reported path with the same name and an explicit matching version. Missing or
-inherited versions remain unresolved. Verify those separately in the owning workspace.
+its reported path with the same literal name and exact version, including prerelease
+and build suffixes. Use an explicit version or the inheritance form below.
 It never opens paths from metadata. Repeat separately for each lock.
 
 For this invocation, `resolve.root` must name the exact workspace member at the
@@ -65,6 +65,28 @@ workspace directory when they are in the checkout and are not members.
   path and owner unresolved. Check the effective graph, source bytes, archive checksums,
   licences, notices and advisories independently. The reader cannot authenticate the run,
   establish lock stability or say which dependencies were built or shipped.
+
+## Compare an inherited version
+
+For `version.workspace = true` the report uses the explicit `[workspace.package]`
+version in the selected lock's adjacent manifest. The marker must contain only
+`workspace = true`. The root package can inherit this way, as can an immediate
+child named in `workspace.members` under a package or virtual root.
+
+The supported list contains distinct directory names of 1 to 64 ASCII letters,
+digits, hyphens or underscores. A root package alone needs no list. The inventory
+limit of 128 Cargo files includes manifests and locks. Verify other layouts
+separately, including globs, exclusions, nested workspaces, `[project]` tables
+and `package.workspace` redirects. A reachable dependency cannot inherit on the
+strength of its path.
+
+When the selected root supplies such a version and list, a committed marker on
+the root or a listed child requires the supplied workspace members to match
+exactly, even if the graph omits that package. Include the root package when
+present and every listed child, each with a distinct package name. Without
+this evidence the report cannot compare an inherited package. It still compares
+explicit versions as before and cannot detect every omission, including unlisted
+automatic members or packages omitted from unsupported layouts.
 
 ## Compare direct dependencies
 

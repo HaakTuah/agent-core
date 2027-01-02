@@ -72,6 +72,24 @@ function parseList(text) {
   }
 }
 
+// A version marker alone says nothing about the owner. Keep the selected
+// root's evidence separate, including for workspaces with no package of their own.
+function declarations(file, { workspace, package: pkg, project }, result) {
+  const alternate = project !== undefined || pkg?.workspace !== undefined;
+  if (pkg) {
+    const { name, version } = pkg;
+    const inherits = table(version) && version.workspace === true && Object.keys(version).length === 1;
+    const directChild = workspace === undefined && !alternate;
+    result.localPackages.set(file, { name, version: versionOk(version) ? version : null, inherits, directChild });
+  }
+  if (alternate || !table(workspace?.package) || workspace.exclude !== undefined) return;
+  const { members = [], package: { version } } = workspace;
+  if (!versionOk(version) || !Array.isArray(members) || members.length > FILES) return;
+  // A single literal directory component. No expansion, normalization or traversal.
+  if (!members.every(nameOk) || new Set(members).size !== members.length) return;
+  result.workspaces.set(file, { version, members });
+}
+
 function readList(file, data, result) {
   if (typeof data === "string") return data;
   if (posix.basename(file) === "Cargo.lock") return readLock(file, data, result);
@@ -79,12 +97,7 @@ function readList(file, data, result) {
   if (data.workspace !== undefined && !table(data.workspace)) return "invalid workspace table";
   if ((!data.workspace || data.package !== undefined) && !nameOk(data.package?.name)) return "no readable package name";
   manifestOrigins(data, result.origins, label(file));
-  // Preserve a direct declaration separately from a virtual workspace. An
-  // inherited or absent version needs evidence beyond this manifest.
-  if (data.package) {
-    const { name, version } = data.package;
-    result.localPackages.set(file, { name, version: versionOk(version) ? version : null });
-  }
+  declarations(file, data, result);
   result.manifests.push(file);
   return null;
 }
@@ -92,7 +105,7 @@ function readList(file, data, result) {
 /** Project paths and a bounded reader of committed bytes decoded as text. A null package is an unread row.
  *  No path is bound to an owner until the effective workspace has been independently verified. */
 export function cargoInventory(tracked, read) {
-  const result = { manifests: [], localPackages: new Map(), locks: [], unread: [], origins: new Map() };
+  const result = { manifests: [], localPackages: new Map(), workspaces: new Map(), locks: [], unread: [], origins: new Map() };
   const files = tracked.filter(f => CARGO_FILE.test(f));
   if (files.length > FILES) result.unread.push(`${files.length - FILES} Cargo files beyond the ${FILES} file limit`);
   // A single blob can occur under several owners. Parse those bytes once,
