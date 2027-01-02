@@ -365,6 +365,15 @@ function showLinkedCommits(out, commits, revisions) {
   out.push("Verify linked commits, relevance and delivery separately.");
 }
 
+function showOmittedPulls(out, rows, omitted, target) {
+  const pulls = rows.filter(r => r.kind === "PR" && omitted.has(r.n)).sort((a, b) => a.n - b.n);
+  const ids = matches => pulls.filter(matches).map(r => "#" + r.n);
+  const open = ids(r => r.state === "open"), closing = ids(r => closingWords(r.body, target));
+  if (open.length) out.push("Omitted PRs supplied as open: " + show(open) + ".");
+  if (closing.length) out.push(`Omitted PRs with closing words for #${target}: ${show(closing)}.`);
+  if (open.length || closing.length) out.push("Verify current state, intended closure and delivery at the source.");
+}
+
 function report(rows, repo, target) {
   const { threads, anchors, mentions, closing, revisions } = leads(rows, repo, target);
   const commits = rows.filter(r => r.sha), candidates = work(commits, mentions);
@@ -386,6 +395,7 @@ function report(rows, repo, target) {
   const omitted = new Set(ordered.slice(SHOWN));
   if (omitted.size) {
     out.push(omitted.size + " more threads not shown.");
+    showOmittedPulls(out, rows, omitted, target);
     const markers = rows.filter(r => r.id && omitted.has(r.n) && currentMarker(r)).map(r => "#" + r.n + ":" + r.id);
     if (markers.length) out.push("Current text markers in omitted threads: " + showReferences(markers));
   }
