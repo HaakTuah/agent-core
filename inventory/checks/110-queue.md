@@ -5,8 +5,8 @@
   point 1), or, here, leaves a row that names no issue first or more cells than its table's header (#552); where GitHub
   cannot be read, it says so and fails nothing. On demand `--trace`
   locates possible lines and waits for one issue offline. The optional recovery command joins
-  the trace to supplied issue discussions, PR wording and head revisions, and nearby commits.
-  A reader judges the decision and its scope.
+  the trace to supplied issue discussions, PR wording, head revisions, reported merge
+  outcomes for closed pulls and nearby commits. A reader judges the decision, scope and delivery.
   *Runs:* any session and the runners. *Else:* GitHub Projects, whose
   board hides a closed item by its own workflow, dropped on fact: the queue is a file a pull request changes, the trust
   gate (`AGENTS.md`, "The queue"), and a board is no file of the repository. *Bugs:* 0. **Keep:** small and stable.
