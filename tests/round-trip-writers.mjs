@@ -132,16 +132,13 @@ const current = note(7, 72, "This is the issue's current text.\n" +
   "See https://github.com/" + repo + "/issues/6#issuecomment-61 and #9.");
 const pull = (n, body) => ({ ...issue(n, "Sign", "closed", body), url: api + "/pulls/" + n });
 
-// The previous session left the issue closed and a summary which omitted the sign.
-function records(git, dir) {
-  const commits = git(dir, "log", "--all", "--format=%H%x00%P%x00%B%x00").split(/\0\r?\n/u).map(row => {
+// Both branches include the original main, without the subsequent kit upgrade.
+function commits(git, dir, prefix) {
+  return git(dir, "log", "--format=%H%x00%P%x00%B%x00", prefix + "constant", prefix + "display").split(/\0\r?\n/u).map(row => {
     const [sha, parents, message] = row.split("\0");
     return { sha, url: api + "/commits/" + sha, commit: { message },
       parents: parents.split(" ").filter(Boolean).map(sha => ({ sha })) };
   });
-  return [issue(7, "Room sign", "closed", "Picker delivered.", 2), agreement, current,
-    issue(6, "Room input", "closed", "", 1), confirmed, idea, prediction,
-    pull(10, "Part of #7\nHand-off: picker tested."), pull(11, "Fixes #7\nAssessment complete."), ...commits];
 }
 
 export function roomSign(dir, core) {
@@ -149,12 +146,16 @@ export function roomSign(dir, core) {
   const host = ghStandIn(scratchEnv(core, tmp), tmp, dir);
   for (const key of Object.keys(env)) delete env[key];
   Object.assign(env, host.env, { GITHUB_REPOSITORY: repo });
-  const setOpen = (...numbers) => fs.writeFileSync(host.ghData, JSON.stringify({
+  const setRoutes = routes => {
+    const previous = fs.existsSync(host.ghData) ? JSON.parse(fs.readFileSync(host.ghData, "utf8")) : {};
+    fs.writeFileSync(host.ghData, JSON.stringify({ ...previous, ...routes }));
+  };
+  const setOpen = (...numbers) => setRoutes({
     ["^repos/" + repo + "/issues\\?state=open&per_page=100&page=1$"]: [
       ...numbers.map(number => number === 9 ? idea : { number, state: "open" }),
       { number: 12, state: "open", labels: [{ name: "on-hold" }] },
     ],
-  }));
+  });
   const call = (cwd, args, fd) => {
     const r = runFrom(cwd, fd, args);
     assert.ifError(r.error);
@@ -218,19 +219,34 @@ export function roomSign(dir, core) {
     setOpen(8, 9);
   };
   checkMixed(dir);
-  const data = records(git, dir);
-  const file = path.join(tmp, "records.json");
-  const read = (cwd, source = "7") => {
+  // The issue is closed and the summary omits the sign. Keep the original records
+  // available at the project's own endpoints through the sync and provider change.
+  const routes = "^repos/" + repo + "/";
+  setRoutes({
+    [routes + "issues\\?state=all$"]: [issue(7, "Room sign", "closed", "Picker delivered.", 2),
+      issue(6, "Room input", "closed", "", 1), idea],
+    [routes + "issues/7/comments$"]: [agreement, current],
+    [routes + "issues/6/comments$"]: [confirmed],
+    [routes + "issues/9/comments$"]: [prediction],
+    [routes + "pulls\\?state=closed$"]: [{ ...pull(10, "Part of #7\nHand-off: picker tested."), head: { sha: picker } },
+      pull(11, "Fixes #7\nAssessment complete.")],
+  });
+  const get = (cwd, route) => JSON.parse(call(cwd, [path.join(tmp, "bin", "gh"), "api", "repos/" + repo + "/" + route]));
+  const collect = (cwd, prefix) => [
+    ...get(cwd, "issues?state=all"), ...get(cwd, "issues/7/comments"), ...get(cwd, "issues/9/comments"),
+    ...get(cwd, "pulls?state=closed"), ...commits(git, cwd, prefix),
+  ];
+  const data = [...collect(dir, ""), ...get(dir, "issues/6/comments")];
+  const input = cwd => path.join(tmp, path.basename(cwd) + "-records.json");
+  const read = (cwd, rows, source = "7") => {
+    const file = input(cwd);
+    fs.writeFileSync(file, JSON.stringify(rows), { flag: "wx" });
     const fd = fs.openSync(file, "r");
-    try { return call(cwd, [recovery, repo, source], fd); } finally { fs.closeSync(fd); }
+    try { return call(cwd, [recovery, repo, source], fd); } finally { fs.closeSync(fd); fs.unlinkSync(file); }
   };
-  fs.writeFileSync(file, JSON.stringify(data.map(row => row === confirmed ? note(6, 60, "Still waiting.") : row)));
-  assert.match(read(dir), /Linked comments not supplied: #6:61/u);
-  const withHead = sha => data.map(row => row.number === 10 ? { ...row, head: { sha } } : row);
-  fs.writeFileSync(file, JSON.stringify(withHead(beforePicker)));
-  const stale = read(dir);
-  fs.writeFileSync(file, JSON.stringify(withHead(picker)));
-  const report = read(dir);
+  assert.match(read(dir, data.map(row => row.id === 61 ? note(6, 60, "Still waiting.") : row)), /Linked comments not supplied: #6:61/u);
+  const stale = read(dir, data.map(row => row.number === 10 ? { ...row, head: { sha: beforePicker } } : row));
+  const report = read(dir, data);
   const lead = "Supplied PR heads: #10 ";
   assert.ok(report.includes(lead + picker));
   assert.equal(stale, report.replace(lead + picker, lead + beforePicker));
@@ -239,34 +255,40 @@ export function roomSign(dir, core) {
   assert.match(report, /#11 PR closed.*closing words/u);
   assert.match(report, /#6 issue closed.*linked: 61/u);
   assert.doesNotMatch(report, /not supplied|mismatch|booking|Navy|display|constant/iu);
-  const undecided = read(dir, "9");
+  const undecided = read(dir, data, "9");
   assert.match(undecided, /#9 issue open.*91/u);
 
   const afterSync = () => {
     checkMixed(dir);
     assert.equal(local(), closed);
     assert.match(local("--trace", "7:71"), /Issue lines: 1 \(wait\)/u);
-    assert.equal(read(dir), report);
+    assert.equal(read(dir, data), report);
     return local("--trace", "9:91") === pending;
   };
   const fromClone = checkSign => {
+    assert.equal(fs.existsSync(input(dir)), false);
     const receive = path.join(tmp, "successor");
     git(tmp, "clone", "-q", "--no-hardlinks", "--", dir, receive);
     const successor = (...args) => git(receive, ...args);
     briefing(receive, "claude");
     checkMixed(receive);
     assert.equal(call(receive, [queue]), closed);
-    assert.equal(read(receive), report);
-    assert.equal(read(receive, "9"), undecided);
+    const received = collect(receive, "origin/");
+    assert.match(read(receive, received), /Linked comments not supplied: #6:61/u);
+    received.push(...get(receive, "issues/6/comments"));
+    assert.deepEqual(received, data);
+    const recovered = read(receive, received);
+    assert.equal(recovered, report);
+    assert.equal(read(receive, received, "9"), undecided);
     assert.ok(fs.readFileSync(path.join(receive, "AGENTS.md"), "utf8").includes(policy));
     assert.equal(fs.readFileSync(path.join(receive, progress), "utf8"), admitted);
     assert.equal(successor("status", "--porcelain"), "");
     assert.equal(successor("ls-tree", "--name-only", beforePicker, "--", "pick.mjs"), "");
     assert.equal(successor("show", picker + ":pick.mjs"), pickerCode.trim());
     const display = successor("rev-parse", "origin/display");
-    assert.ok(report.includes(display + " adjacent (Next marker)"));
-    assert.ok(report.includes(successor("rev-parse", "origin/display^") + " mention"));
-    assert.ok(report.includes(successor("rev-parse", "origin/constant") + " mention"));
+    assert.ok(recovered.includes(display + " adjacent (Next marker)"));
+    assert.ok(recovered.includes(successor("rev-parse", "origin/display^") + " mention"));
+    assert.ok(recovered.includes(successor("rev-parse", "origin/constant") + " mention"));
 
     checkSign(successor, args => call(receive, args), env);
     // Reopening the issue is another explicit human decision.
