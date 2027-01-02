@@ -160,7 +160,7 @@ function commitDestination(content, at, gap) {
   const before = gap.slice(0, gap.length - Number(angled) - Number(wrapped));
   // A preceding citation, e.g. [#123](...), can leave just the closing bracket.
   const boundary = !before || /\s$/u.test(before)
-    || (wrapped && (before === "]" || /(?:^|\s)\[[^\[\]\r\n]*\]$/u.test(before)));
+    || (wrapped && (before === "]" || /(?:^|\s)\[[^[\]\r\n]*\]$/u.test(before)));
   if (content[at] === "/") at++;
   if (/[?#]/u.test(content[at])) at = linkBoundary(content, at, angled ? "<" : "(", null);
   const close = (angled ? ">" : "") + (wrapped ? ")" : "");
