@@ -7,6 +7,7 @@ import { DAY, reading, REPO, withInputTotal } from "./core-cost.mjs";
 import { currentUsage } from "./current-usage.mjs";
 import { seen } from "./guards.mjs";
 import { uniqueJson } from "./json-keys-read.mjs";
+import { entryOf, handOverText, LABEL, leaseIssues, OPENER, optionsOf } from "./lease.mjs";
 import { timeOf } from "./moment.mjs";
 import { own } from "./own-mend.mjs";
 import { inputText, MIB } from "./own-read.mjs";
@@ -143,6 +144,22 @@ function issuesOf(rows, invalid) {
   return issues;
 }
 
+// The host normally filters by label for leaseIssues. Here the caller supplies that evidence.
+function issueNotes(issue, comments, owner, start) {
+  if (!Array.isArray(issue.labels) || !issue.labels.some(label => label?.name === LABEL) ||
+      !leaseIssues([issue], owner).length) return comments;
+  return comments.map(row => {
+    if (row.role !== undefined || row.outcome !== undefined || row.proof !== undefined || !asPosted(row)) return row;
+    const entry = entryOf(row, owner);
+    if (entry?.kind !== "hand-over" || entry.at < start) return row;
+    // entryOf also sees examples. Require the entire comment the writer would produce.
+    const body = row.body.replaceAll("\r\n", "\n");
+    const tool = / for a (\S+) session\]/u.exec(body)?.[1];
+    if (tool && optionsOf(["--tool", tool]).fail) return row;
+    return body === handOverText(entry.to, OPENER, tool) ? { ...row, outcome: "handoff" } : row;
+  });
+}
+
 function repository(group, data, invalid) {
   const repo = data.repo.toLowerCase(), owner = data.owner ?? repo.split("/")[0];
   requireValid(login(owner));
@@ -158,7 +175,8 @@ function repository(group, data, invalid) {
     requireValid(end === null || end >= start);
     if (dayOf(start) === group.day) group.issuesOpened++;
     if (end !== null && dayOf(end) === group.day) group.issuesClosed++;
-    for (const c of notes.get(n) ?? []) note(group, repo + "#" + n, undefined, c, owner.toLowerCase());
+    const replies = issueNotes(row, notes.get(n) ?? [], owner, start);
+    for (const c of replies) note(group, repo + "#" + n, undefined, c, owner.toLowerCase());
   }
   for (const [n, row] of pulls) pull(group, repo, row, notes.get(n) ?? [], owner.toLowerCase());
 }
