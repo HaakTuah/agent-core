@@ -27,7 +27,8 @@
      and isolated checkout root), paths, IDs and screened licence expressions up to 4096 characters
      each, names 64, versions and sources 2048. Longer expressions stay unreadable in the report.
      Only compare paths as text. Use the committed Cargo inventory limits below and
-     10 seconds per Git call. Hostile tests: `tests/cargo-metadata-test.mjs`.
+     10 seconds per Git call. Hostile tests: `tests/cargo-metadata-test.mjs`,
+     `tests/cargo-workspace-version-test.mjs`.
    - the project's optional speed budget at the base and in the checkout and the project's measurements
      on standard input (`scripts/speed-budget.mjs`). Limits: 1 MiB per input, 100 costs each, 10,000 samples
      per cost up to 9,007,199,254,740,991, names up to 64 characters, labels up to 120, base revision up to
@@ -650,6 +651,9 @@
      16 MiB, 10 seconds per Cargo Git call, 1 MiB per file and 16 MiB of Cargo lists including repeats,
      200 TOML levels, lock versions 3 and 4.
      Names up to 64 characters, versions, requirements and sources 2048, references 4096, display paths up to 1024.
+     For version inheritance compare at most 128 distinct literal member directories,
+     each one component of 1 to 64 ASCII letters, digits, hyphens or underscores.
+     Only the table with the single key `workspace = true` requests inheritance.
      Summarise unread evidence beyond five messages. `scripts/cargo-origins.mjs` reports up to five
      locations per concern and counts the rest. Only list paths, positions and fixed categories
      are displayed. Never follow declared sources. Keep sources and requirements out of reports.
@@ -658,7 +662,7 @@
      Cargo ignores build metadata in requirements. Keep it in exact package identities.
      A 64-digit lowercase hexadecimal checksum remains unverified. `scripts/cargo-digests.mjs` shows up to five pairs of locations per
      concern. hostile tests: `tests/cargo-inventory-test.mjs`, `tests/cargo-origins-test.mjs`,
-     `tests/cargo-declarations-test.mjs`, `tests/cargo-digests-test.mjs`.
+     `tests/cargo-declarations-test.mjs`, `tests/cargo-digests-test.mjs`, `tests/cargo-workspace-version-test.mjs`.
    - Offline Cargo comparison (`scripts/cargo-archive.mjs`). The operator supplies two fixed
      regular files in CORE_CARGO_EVIDENCE outside the checkout. No links, project-provided paths,
      installation, fetching or extraction. Compare one literal registry identity and digest
