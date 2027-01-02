@@ -17,15 +17,16 @@ const second = { id: "two", name: "private-lib", version, manifest_path: "/priva
 
 // The tool reaches the library even when membership omits it. The lock agrees
 // with every supplied identity, so neither can stand in for the declarations.
-function compare(manifests, packages = [first, second], members = ["two", "one"], selected = null) {
+function compare(manifests, packages = [first, second], members = ["two", "one"], selected = null, file = "app/Cargo.lock") {
   const lock = packages.map(p => `[[package]]\nname="${p.name}"\nversion="${p.version}"\n`).join("");
-  const lists = { ...manifests, "app/Cargo.lock": "version=4\n" + lock };
+  const lists = { ...manifests, [file]: "version=4\n" + lock };
+  const workspace_root = file === "Cargo.lock" ? "/private" : "/private/app";
   const nodes = packages.map(({ id }) => {
     const dependencies = id === "one" ? ["two"] : [];
     return { id, dependencies, deps: dependencies.map(pkg => ({ pkg })) };
   });
-  const report = compareMetadata(cargoInventory(Object.keys(lists), f => lists[f]), ["app/Cargo.lock", "/private"],
-    JSON.stringify({ version: 1, workspace_root: "/private/app", workspace_members: members, packages,
+  const report = compareMetadata(cargoInventory(Object.keys(lists), f => lists[f]), [file, "/private"],
+    JSON.stringify({ version: 1, workspace_root, workspace_members: members, packages,
       resolve: { root: selected, nodes } }));
   assert.doesNotMatch(report, /private|2\.3\.4/u);
   if (report.startsWith("FAIL")) assert.ok(mended(report));
@@ -36,6 +37,9 @@ test("a root package inherits from its own workspace only", () => {
   const pkg = { ...second, manifest_path: "/private/" + root };
   const inspect = text => compare({ [root]: text, "Cargo.toml": shared }, [pkg], ["two"], "two");
   assert.match(inspect(inherited + shared), /^Cargo claims only\. 1 of 1 .*build.*unchecked/su);
+  const top = { ...second, manifest_path: "/private/Cargo.toml" };
+  assert.match(compare({ "Cargo.toml": inherited + shared }, [top], ["two"], "two", "Cargo.lock"),
+    /^Cargo claims only\. 1 of 1/u);
   for (const text of [inherited, inherited + 'workspace=".."\n' + shared, inherited + "[workspace]\n",
     inherited + shared.replace(version, "2.3"), inherited + shared.replace(version, "2.3.4-rc.1+other")]) {
     assert.match(inspect(text), /^FAIL:/u);
@@ -66,11 +70,13 @@ test("the omitted package may be the only one requesting inheritance", () => {
 });
 
 test("neither a path dependency nor supplied IDs prove the exact workspace membership", () => {
+  const substitute = { ...first, manifest_path: "/private/app/other/Cargo.toml" };
+  assert.match(compare({ ...files, "app/other/Cargo.toml": files[tool] }, [substitute, second]), /^FAIL:/u);
   const moved = { ...second, manifest_path: "/private/other/Cargo.toml" };
   assert.match(compare({ ...files, "other/Cargo.toml": inherited + shared }, [first, moved], ["one"]), /^FAIL:/u);
   assert.match(compare(files, [first, second], ["one"]), /^FAIL:/u);
   assert.match(compare(files, [second], ["two"]), /^FAIL:/u);
-  for (const list of ['"tool"', '"lib"', '"lib","tool","missing"', '"lib","tool","tool"', '"*"',
+  for (const list of ['"tool"', '"lib"', '"lib","tool","missing"', '"missing","lib","tool"', '"lib","tool","tool"', '"*"',
     '"./lib","tool"', '"lib",1', '"lib","tool"]\nexclude=["lib"']) {
     assert.match(compare({ ...files, [root]: workspace.replace('"lib","tool"', list) }), /^FAIL:/u);
   }
@@ -84,6 +90,12 @@ test("neither a path dependency nor supplied IDs prove the exact workspace membe
 
 test("unsupported workspace values stay private and unresolved", () => {
   const many = ["lib", "tool", ...Array.from({ length: 127 }, (_, i) => String(i))];
+  // The inventory bounds the list before we can read that many separate manifests.
+  const read = members => cargoInventory([root], () =>
+    workspace.replace('["lib","tool"]', JSON.stringify(members))).workspaces.get(root);
+  const limit = many.slice(0, 128);
+  assert.deepEqual(read(limit), { version, members: limit });
+  assert.equal(read(many), undefined);
   for (const value of [JSON.stringify(many), '"lib"']) {
     assert.match(compare({ ...files, [root]: workspace.replace('["lib","tool"]', value) }), /^FAIL:/u);
   }
