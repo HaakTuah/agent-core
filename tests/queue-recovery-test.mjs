@@ -90,6 +90,145 @@ test("missing records remain visible, including a missing exact comment despite 
   assert.match(run([issue(41), comment(41, 410, "demo")]).out, /1 of 0.*mismatch/);
 });
 
+const revision = n => "https://github.com/Fixture/Example/commit/" + sha(n);
+
+test("a recovery link in the target discussion survives apart from PR tips and commit messages", () => {
+  const note = comment(41, 410, "#52 [private](" + revision(11) + ") and " + revision(10) + ".");
+  const draft = pull(52, { sha: sha(10) }, revision(13));
+  const missing = run([note, draft]).out;
+  assert.ok(missing.includes("Linked commits not supplied: " + sha(10) + ", " + sha(11) + "."));
+  assert.doesNotMatch(missing, /Linked commits supplied:/);
+  const rows = [note, draft, commit(11, "Part of #42. " + revision(14), 10), commit(12, "private", 11),
+    comment(53, 530, "#41 " + revision(15))];
+  const { out } = run(rows);
+  const linked = report => report.split("\n").filter(line => line.startsWith("Linked commits"));
+  assert.deepEqual(linked(run(rows.toReversed()).out), linked(out));
+  assert.ok(out.includes("Supplied PR heads: #52 " + sha(10) + "."));
+  assert.ok(out.includes("Linked commits supplied: " + sha(11) + "."));
+  assert.ok(out.includes("Linked commits not supplied: " + sha(10) + "."));
+  assert.match(out, /Commit candidates: none found in supplied messages/);
+  assert.match(out, /[Vv]erify linked commits.*delivery/);
+  assert.doesNotMatch(out, /private|github|#42|adjacent/);
+  for (const n of [12, 13, 14, 15]) assert.ok(!out.includes(sha(n)));
+});
+
+test("exact links can coincide with other evidence without replacing it or counting twice", () => {
+  const target = { ...pull(41, {}, "<" + revision(10).toUpperCase() + "#diff-private>"), title: revision(12) };
+  const { out } = run([target, issue(27), comment(41, 1, ("[copy](<" + revision(11) + "?view=private#27>) ").repeat(2)),
+    commit(10, "Closes #41"), commit(11, "other")]);
+  assert.ok(out.includes("Linked commits supplied: " + sha(10) + ", " + sha(11) + "."));
+  assert.ok(out.includes("Commit candidates: " + sha(10) + " mention."));
+  assert.ok(out.includes("Commit closing words for #41: " + sha(10) + "."));
+  assert.ok(out.includes("Linked commits not supplied: " + sha(12) + "."));
+  assert.doesNotMatch(out, /private|#27/);
+});
+
+test("a labelled link with a trailing slash and its commit leave no missing revisions", () => {
+  const { out } = run([comment(41, 1, "[copy](" + revision(10) + "/)."), commit(10, "other")]);
+  assert.ok(out.includes("Linked commits supplied: " + sha(10) + "."));
+  assert.doesNotMatch(out, /Linked commits not supplied:/);
+});
+
+test("a hash, foreign destination, prefix or embedded URL is no local commit link", () => {
+  const url = revision(10), plain = run([issue(41)]);
+  assert.doesNotMatch(plain.out, /linked commits/i);
+  for (const text of [sha(10), url.slice(0, -1), url + "0", url + "g", url + ".patch", url + "/file",
+    url.replace("Fixture", "other"), url.replace("Example", "else"), url.replace("/commit/", "/blob/"),
+    url.replace("github.com", "github.com.invalid"), url.replace("https:", "http:"), "path/" + url,
+    "https://else.invalid/?next=" + url, link.replace("Fixture", "other") + "?to=" + url, "[broken](" + url, "<" + url,
+    "[" + url + "](https://else.invalid/)"]) assert.deepEqual(run([issue(41, 0, text)]), plain, text);
+});
+
+for (const supplied of [[], [10], [11], [10, 11]]) {
+  const records = supplied.map(n => commit(n, "other"));
+  const report = body => run([comment(41, 1, body), ...records]).out;
+  const label = revision(10), local = revision(11), foreign = local.replace("Fixture", "other");
+  const state = supplied.includes(11) ? "supplied" : "not supplied";
+  const context = " (records: " + (supplied.join(", ") || "none") + ")";
+
+  test("a local URL in a label cannot turn a foreign destination into a local link" + context, () => {
+    const plain = report("");
+    assert.doesNotMatch(plain, /linked commits/i);
+    assert.equal(report(foreign), plain);
+    assert.equal(report(`[compare ${label} here](${foreign})`), plain);
+  });
+
+  test("only the destination of a comparison names a linked revision" + context, () => {
+    const direct = report(local);
+    assert.ok(direct.includes("Linked commits " + state + ": " + sha(11) + "."));
+    assert.ok(!direct.includes(sha(10)));
+    assert.equal(report(`[compare ${label} with latest](${local})`), direct);
+  });
+
+  test("an issue in the label preserves both the issue lead and the linked revision" + context, () => {
+    const both = report("#52 " + local);
+    assert.match(both, /#52 record not supplied/);
+    assert.ok(both.includes("Linked commits " + state + ": " + sha(11) + "."));
+    for (const words of ["#52", "fix #52 here", "#52 fix"])
+      assert.equal(report(`[${words}](${local})`), both, words);
+  });
+
+  test("adjacent links keep both local destinations" + context, () => {
+    const both = report(label + " " + local);
+    for (const body of [`[one](${label})[two](${local})`, `[two](<${local}>)[one](<${label}>)`,
+      `[one](${label}?view=a(b))[two](${local}#notes)`])
+      assert.equal(report(body), both, body);
+  });
+
+  test("a foreign neighbor cannot hide or supply a local destination" + context, () => {
+    const here = `[patch](${local})`, away = `[compare ${label} here](${foreign})`;
+    assert.equal(report(here + away), report(local));
+    assert.equal(report(away + here), report(local));
+  });
+
+  test("a commit link survives enclosing prose punctuation" + context, () => {
+    for (const body of [`(see [patch](${local}))`, `([patch](<${local}>)).`, `patch:[see](${local})`])
+      assert.equal(report(body), report(local), body);
+  });
+}
+
+test("a wrapped commit link needs intact boundaries and can contain a parenthesis inside angles", () => {
+  const url = revision(10), report = body => run([comment(41, 1, body)]).out;
+  assert.equal(report(`[copy](<${url}?view=part)two>)`), report(url));
+  for (const body of [`prefix(${url})`, `](${url})`, `[copy](${url}).patch`, `<${url}>suffix`])
+    assert.equal(report(body), report(""), body);
+});
+
+test("a query at the end of a label cannot swallow its destination or the next link", () => {
+  const report = body => run([comment(41, 1, body), commit(11, "other")]).out;
+  const first = `[compare ${revision(10)}?view=one](${revision(11)})`;
+  const second = `[see ${link.split("#")[0]}?view=two](${revision(12)})`;
+  assert.equal(report(first + " " + second), report(`${revision(11)} #20 ${revision(12)}`));
+  assert.equal(report(first + second), report(`${revision(11)} #20 ${revision(12)}`));
+});
+
+test("prose boundaries keep standalone links and separate issue leads without accepting attached paths", () => {
+  const report = body => run([comment(41, 1, body)]).out;
+  const local = revision(10), foreign = revision(11).replace("Fixture", "other");
+  assert.equal(report(`(${local})`), report(local));
+  assert.equal(report(`${local} [copy](${foreign})`), report(local));
+  assert.match(report(link.split("#")[0] + ",#52"), /#20 record not supplied.*\n#52 record not supplied/);
+  const patch = `[patch](${local})`;
+  for (const body of [`path/${patch}`, `see${patch}here`, `${patch}/file`, `${patch}suffix`])
+    assert.equal(report(body), report(""), body);
+});
+
+test("many direct links keep the report and count each omitted revision once, in either order", () => {
+  const links = Array.from({ length: 501 }, (_, i) => revision(i));
+  const supplied = Array.from({ length: 21 }, (_, i) => commit(i, "private"));
+  const report = (entries, records = supplied) =>
+    run([issue(41, 0, "#52 " + entries.join(" ") + " " + revision(500)), ...records]);
+  const result = report(links);
+  assert.equal(result.status, 0);
+  assert.deepEqual(report(links.toReversed()), result);
+  assert.deepEqual(report(links, supplied.toReversed()), result);
+  assert.match(result.out, /#52 record not supplied/);
+  for (const [label, first, extra] of [["supplied", 0, 1], ["not supplied", 21, 460]]) {
+    const shown = Array.from({ length: 20 }, (_, i) => sha(first + i));
+    assert.ok(result.out.includes("Linked commits " + label + ": " + shown.join(", ") + " and " + extra + " more."));
+  }
+});
+
 test("a partial commit and its unmentioned neighbour survive, even in reverse order", () => {
   const { out } = run([commit(3, "Next: private", 2), commit(2, "Part of #41", 1), commit(4, "other work", 3)]);
   assert.match(out, /Issue lines: 1/);
@@ -368,6 +507,7 @@ test("bounded records are data even when an example looks like a live instructio
   const refs = many.map(r => "#" + r.number).join(" ");
   assert.match(run([issue(41, 0, refs)]).out, /480 more threads/);
   refused(run([issue(41, 0, refs + " #501")]));
+  assert.match(run([issue(41, 0, refs + " #501")]).out, /500 related threads and 500 comment links/);
   refused(run([issue(41, 0, "x".repeat(65537))]));
   refused(run([{ ...issue(41), url: "x".repeat(257) }]));
   refused(recover(args, () => JSON.stringify([issue(41)]).replace('"number":41', '"number":3,"number":41')));

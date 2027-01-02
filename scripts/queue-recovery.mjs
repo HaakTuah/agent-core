@@ -78,10 +78,10 @@ const separator = /^[)>*_`~]*[ \t]*(?:[/~\u2010-\u2014\u2212\u2026-]|\.{2,3}|(?:
 
 // A query can contain balanced parentheses and escaped punctuation. In angle
 // brackets a closing parenthesis is ordinary text even without an opening one.
-function linkBoundary(content, at, opening, stop) {
+function linkBoundary(content, at, opening, stop, limit = content.length) {
   const angled = opening === "<";
   let depth = 0;
-  while (at < content.length) {
+  while (at < limit) {
     const ch = content[at];
     if (/[\s<>]/u.test(ch) || ch === stop || (!angled && ch === ")" && !depth)) break;
     if (!depth && ch === opening && /[*_`~]/u.test(ch)) {
@@ -99,11 +99,11 @@ function linkBoundary(content, at, opening, stop) {
 
 // A trailing slash, query and fragment belong to the same destination.
 // In particular, /#27 is not a new row entry until the link has closed.
-function destination(content, at, opening, emphasis) {
+function destination(content, at, opening, emphasis, limit) {
   const enclosed = opening === "<" || opening === "(";
   const valid = complete(content, at, emphasis);
   if (content[at] === "/" && /[?#]/u.test(content[at + 1])) at++;
-  if (content[at] === "?") at = linkBoundary(content, at, opening, "#");
+  if (content[at] === "?") at = linkBoundary(content, at, opening, "#", limit);
   const fragment = /#issuecomment-([1-9]\d{0,19})/iyu;
   fragment.lastIndex = at;
   const anchor = fragment.exec(content);
@@ -113,7 +113,7 @@ function destination(content, at, opening, emphasis) {
     at = fragment.lastIndex;
   }
   // A following Markdown label can start a separate link after a bare URL.
-  if (enclosed || /[#/.-]/u.test(content[at])) at = linkBoundary(content, at, opening, enclosed ? null : "[");
+  if (enclosed || /[#/.-]/u.test(content[at])) at = linkBoundary(content, at, opening, enclosed ? null : "[", limit);
   return { end: at, valid, id };
 }
 
@@ -152,19 +152,78 @@ function shorthand(content, at, emphasis) {
   return { end: at, valid: complete(content, at, emphasis) };
 }
 
+// Walk simple single-line labels once, independently of the citations inside.
+// An issue in the label remains a lead. Its query must stop before the closing
+// bracket so the destination is still scanned, even in [url?q=1](<url>).
+function labelReader(content) {
+  const labels = /\[[^[\]\r\n]*\]\(<?/gu;
+  let label = labels.exec(content);
+  return at => {
+    while (label && labels.lastIndex < at) label = labels.exec(content);
+    if (!label || at <= label.index) return {};
+    if (at === labels.lastIndex) {
+      const start = label.index;
+      label = labels.exec(content);
+      return { start, next: label?.index };
+    }
+    return { limit: labels.lastIndex - (label[0].endsWith("<") ? 3 : 2) };
+  };
+}
+
+// A labelled link can sit in prose or touch the next label. Check the
+// outside of the complete link, keeping attached words and paths out.
+function separated(content, from, to, { start, next }) {
+  const before = start === undefined ? /\s/u : /[\s():;,"'“‘]/u;
+  if (from && !before.test(content[from - 1])) return false;
+  if (start !== undefined) {
+    while (/[)"'”’]/u.test(content[to])) to++;
+  }
+  if (/[.,;:!?]/u.test(content[to])) to++;
+  return to === next || to === content.length || /\s/u.test(content[to]);
+}
+
+// Only a whole web destination, including its paired delimiters. A hash in a
+// path, label or redirect parameter is not a direct link to that revision.
+function commitDestination({ input: content, index }, at, label) {
+  const { start, limit } = label;
+  const angled = content[index - 1] === "<";
+  const wrapped = content[index - Number(angled) - 1] === "(";
+  const from = start ?? index - Number(angled) - Number(wrapped);
+  if (content[at] === "/") at++;
+  if (/[?#]/u.test(content[at])) at = linkBoundary(content, at, angled ? "<" : "(", null, limit);
+  const close = (angled ? ">" : "") + (wrapped ? ")" : "");
+  const valid = limit === undefined && content.startsWith(close, at)
+    && separated(content, from, at + close.length, label);
+  return { valid, end: at };
+}
+
+function collectRevision(match, label, repo, revisions) {
+  const link = commitDestination(match, match.index + match[0].length, label);
+  if (link.valid && match[1].toLowerCase() === repo) revisions?.add(match[3].toLowerCase());
+  return link.end;
+}
+
 // Walk disjoint gaps and queries. A numeric URL fragment cannot start a new
 // citation. Keep exact comment IDs as text, even beyond safe integer range.
-function* citations(content, repo) {
-  const start = /#\d+|https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/([1-9]\d{0,8})/giu;
+function* citations(content, repo, revisions) {
+  const readLabel = labelReader(content);
+  const start = /#\d+|https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:(?:issues|pull)\/([1-9]\d{0,8})|commit\/([a-f0-9]{40}))/giu;
   let end = 0, previous = null;
   for (let match; (match = start.exec(content));) {
+    const label = readLabel(match.index);
+    if (match[3]) {
+      end = start.lastIndex = collectRevision(match, label, repo, revisions);
+      previous = null;
+      continue;
+    }
+    const gap = content.slice(end, match.index);
+    const adjacent = end && end === match.index;
     // Keep one character of context for the closing verb's word boundary.
     const from = Math.max(0, end - 1);
-    const prefix = qualifier(content.slice(end, match.index), previous, match[1]);
+    const prefix = qualifier(gap, previous, match[1]);
     const n = match[2] ?? named(match[0])[0];
-    const adjacent = end && end === match.index;
     const citation = match[1]
-      ? destination(content, start.lastIndex, content[match.index - 1], prefix?.emphasis)
+      ? destination(content, start.lastIndex, content[match.index - 1], prefix?.emphasis, label.limit)
       : shorthand(content, start.lastIndex, prefix?.emphasis);
     // Even a rejected URL owns its tail. Never search inside it for local IDs.
     end = start.lastIndex = citation.end;
@@ -179,10 +238,10 @@ function* citations(content, repo) {
 
 const closingWords = (body, target) => closes(body).includes("#" + target);
 
-function collectCitations(row, repo, target, anchors, closing) {
+function collectCitations(row, repo, target, anchors, closing, revisions) {
   const content = row.title ? row.title + "\n" + row.body : row.body;
   const refs = new Set();
-  for (const [n, id, phrase] of citations(content, repo)) {
+  for (const [n, id, phrase] of citations(content, repo, row.n === target ? revisions : null)) {
     refs.add(n);
     if (row.sha && n === target && !closing.has(row) && closingWords(phrase, target)) closing.add(row);
     if (id && (row.n === target || n === target)) anchors.add("#" + n + ":" + id);
@@ -194,8 +253,9 @@ function collectCitations(row, repo, target, anchors, closing) {
 // No transitive expansion: e.g. one queue PR may mention dozens of independent issues.
 function leads(rows, repo, target) {
   const threads = new Set([target]), anchors = new Set(), mentions = new Set(), closing = new Set();
+  const revisions = new Set();
   for (const row of rows) {
-    const refs = collectCitations(row, repo, target, anchors, closing);
+    const refs = collectCitations(row, repo, target, anchors, closing, revisions);
     if (row.n === target) {
       for (const n of refs) if (n) threads.add(n);
     }
@@ -205,7 +265,7 @@ function leads(rows, repo, target) {
     }
     check(threads.size <= MOST && anchors.size <= MOST);
   }
-  return { threads, anchors, mentions, closing };
+  return { threads, anchors, mentions, closing, revisions };
 }
 
 // When a list would be cut, put exact links before mentions and neutral records.
@@ -286,8 +346,17 @@ function work(commits, mentions) {
     c.sha + (mentions.has(c) ? " mention" : " adjacent") + nextMarker(c));
 }
 
+function showLinkedCommits(out, commits, revisions) {
+  if (!revisions.size) return;
+  const supplied = [];
+  for (const { sha } of commits) if (revisions.delete(sha)) supplied.push(sha);
+  if (supplied.length) out.push("Linked commits supplied: " + show(supplied.sort()) + ".");
+  if (revisions.size) out.push("Linked commits not supplied: " + show([...revisions].sort()) + ".");
+  out.push("Verify linked commits, relevance and delivery separately.");
+}
+
 function report(rows, repo, target) {
-  const { threads, anchors, mentions, closing } = leads(rows, repo, target);
+  const { threads, anchors, mentions, closing, revisions } = leads(rows, repo, target);
   const commits = rows.filter(r => r.sha), candidates = work(commits, mentions);
   const out = [`Input: ${rows.length} records (${commits.length} commits). Candidate links for #${target} only. Verify the checkout matches the supplied project.`];
   const linked = new Set(), priority = new Set();
@@ -311,6 +380,7 @@ function report(rows, repo, target) {
     if (markers.length) out.push("Current text markers in omitted threads: " + showReferences(markers));
   }
   if (anchors.size) out.push("Linked comments not supplied: " + showReferences([...anchors]));
+  showLinkedCommits(out, commits, revisions);
   out.push("Commit candidates: " + (show(candidates) || "none found in supplied messages") + ".");
   // Ordinary mentions can fill the candidate list ahead of a closing reference.
   if (closing.size) {
@@ -336,7 +406,7 @@ export function recover(args, read, queue = localQueue) {
     const project = repo.toLowerCase();
     result = report(records(read(), project), project, Number(issue));
   } catch {
-    return { status: 1, out: own`FAIL: unreadable or conflicting records. Mend: give one JSON array on stdin with 1 to 500 distinct GitHub REST issues, pulls, issue comments or commits from this project (4 MiB, 500 links at most). Check missing evidence directly` };
+    return { status: 1, out: own`FAIL: unreadable or conflicting records. Mend: give one JSON array on stdin with 1 to 500 distinct GitHub REST issues, pulls, issue comments or commits from this project (4 MiB, 500 related threads and 500 comment links at most). Check missing evidence directly` };
   }
   let trace;
   try { trace = command("--trace", { read: queue }, [issue]); } catch { /* Unavailable progress file. */ }
