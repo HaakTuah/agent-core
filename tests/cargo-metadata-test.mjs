@@ -57,15 +57,86 @@ const pathWarning = "1 local path(s) with null source remain unverified.";
 function totals(report, count, ...details) {
   const lines = report.split("\n");
   assert.match(lines.pop(), /build.*unchecked.*Mend: /u);
+  assert.match(lines.pop(), /^Direct dependency pairs /u);
   assert.deepEqual(lines.map(line => line.split(" unresolved.")[0]), [
     `Cargo claims only. ${count} metadata packages agree with HEAD by name, version and source field.`,
     ...details,
   ]);
 }
 
+function pairs(report, both, locked, supplied) {
+  assert.ok(report.includes(`Direct dependency pairs by package fields: ${both} in both, ${locked} lock-only, ${supplied} metadata-only.`), report);
+  assert.match(report, /effective graph.*unchecked.*features and targets/u);
+}
+
+test("changing a destination can preserve every package, member and edge count", () => {
+  const names = ["panel", "canvas", "paint"], ids = ["member id", "opaque", "third"];
+  const record = structuredClone(data);
+  const files = { [args[0]]: "version=4\n", "hidden/Cargo.toml": '[workspace]\nmembers=["panel","canvas","paint"]' };
+  record.packages = names.map((name, i) => {
+    const path = `hidden/${name}/Cargo.toml`;
+    files[path] = manifest.replace("hidden", name);
+    files[args[0]] += local.replace("hidden", name);
+    if (i < 2) files[args[0]] += `dependencies=["${names[i + 1]}"]\n`;
+    return { name, id: ids[i], version: "1.0.0", source: null, manifest_path: "/private/" + path };
+  });
+  record.workspace_members = ids;
+  const list = cargoInventory(Object.keys(files), f => files[f]);
+  const graph = (destinations, source = list) => {
+    const nodes = destinations.map((dependencies, i) => ({
+      id: ids[i], dependencies, deps: dependencies.map(pkg => ({ name: "alias", pkg })),
+    }));
+    return compare({ ...record, resolve: { root: null, nodes } }, source);
+  };
+  const original = graph([[ids[1]], [ids[2]], []]);
+  const redirected = graph([[ids[2]], [ids[2]], []]);
+  assert.notEqual(redirected, original);
+  for (const report of [original, redirected]) {
+    totals(report, "3 of 3", "3 local path(s) with null source remain unverified.");
+    assert.doesNotMatch(report, /panel|canvas|paint|alias|third/u);
+  }
+  pairs(original, 2, 0, 0);
+  pairs(redirected, 1, 1, 1);
+  pairs(graph([[], [ids[2]], []]), 1, 1, 0);
+  pairs(graph([[ids[2]], [], [ids[1]]]), 0, 2, 2);
+  files[args[0]] += 'dependencies=["panel","panel 1.0.0"]\n';
+  const repeated = cargoInventory(Object.keys(files), f => files[f]);
+  pairs(graph([[], [], [ids[0]]], repeated), 1, 2, 0);
+});
+
+const withReference = ref => lock.replace(/hidden 1\.0\.0 \(.*\)/u, ref);
+
+test("count destinations across aliases and namesakes", () => {
+  const aliases = changed((_, p, nodes) => nodes[0].deps.push({ name: "second", pkg: p.id }));
+  pairs(compare(aliases), 1, 0, 0);
+  pairs(compare(data, inventory("version=4\n" + local + registry)), 0, 0, 1);
+  const mirror = inventory(lock + registry.replace("private", "private-mirror"));
+  pairs(compare(data, mirror), 1, 0, 0);
+  pairs(compare(changed((_, p) => p.source = p.source.replace("private", "private-mirror")), mirror), 0, 1, 1);
+  const two = withReference("hidden 2.0.0") + registry.replace("1.0.0", "2.0.0");
+  pairs(compare(data, inventory(two)), 0, 1, 1);
+  pairs(compare(changed((_, p) => p.version = "2.0.0"), inventory(two)), 1, 0, 0);
+});
+
+test("report the first unresolved lock row", () => {
+  const replace = 'replace="hidden"\n';
+  function check(list, row) {
+    const report = compare(data, inventory(list));
+    totals(report, "2 of 2", pathWarning);
+    assert.ok(report.includes(`Direct dependency pairs unresolved at lock row ${row}. Mend: `), report);
+    assert.doesNotMatch(report, /in both/u);
+  }
+  check(lock + replace, 2);
+  check(withReference("hidden") + replace, 1);
+  for (const ref of ["hidden", "hidden 1.0.0", "missing", "hidden 1.0.0 (registry+https://private-other.invalid)"]) {
+    check(withReference(ref), 1);
+  }
+});
+
 test("exact triples including namesakes, opaque IDs, arbitrary order and unchecked paths", () => {
   const text = compare(changed(m => { m.packages.reverse(); m.resolve.nodes.reverse(); }));
   totals(text, "2 of 2", pathWarning);
+  pairs(text, 1, 0, 0);
   const gitSource = "git+https://private.invalid/project#" + "f".repeat(40);
   const gitLock = "version=3\n" + local + 'dependencies=["hidden 1.0.0 (' + gitSource + ')"]\n' +
     local + 'source="' + gitSource + '"\n';

@@ -65,3 +65,22 @@ workspace directory when they are in the checkout and are not members.
   path and owner unresolved. Check the effective graph, source bytes, archive checksums,
   licences, notices and advisories independently. The reader cannot authenticate the run,
   establish lock stability or say which dependencies were built or shipped.
+
+## Compare direct dependencies
+
+Each pair runs from one package to its direct dependency. Both endpoints must
+agree by name, exact version and source field. The report follows the supplied
+package IDs, counting multiple aliases for the same destination once per parent.
+It compares no dependency kinds, feature conditions or manifest requirements.
+
+For example, suppose the lock says `panel` uses `canvas` and `canvas` uses `paint`.
+If the supplied graph says `panel` uses `paint` instead, all three packages can
+still agree. Only one pair appears in both, one in the lock alone and one in
+metadata alone. Check feature and target selection for omitted dependencies.
+For extra pairs, check that the run used the selected lock and effective settings.
+
+A lock reference must identify one row in that lock by its literal name, name
+and version, or `name version (source)`. A missing or ambiguous match or a
+package with `replace` leaves the pair comparison unresolved. Package counts
+remain available. Start at the reported lock row and verify the references and
+any replacements against the isolated Cargo run.

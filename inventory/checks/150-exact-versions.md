@@ -1,8 +1,9 @@
 - `scripts/exact-versions.mjs`, `scripts/semver.mjs`, `scripts/cargo-metadata.mjs`, `tests/cargo-metadata-test.mjs`,
   `setup/reference-cargo-metadata.md`: the npm check fails a dependency of the project's own written
   as a range in an npm package list. The Cargo inventory shares the SemVer grammar for locked versions.
-  The optional Cargo metadata report compares one supplied frozen graph with HEAD
-  by exact package fields.
+  The optional Cargo metadata report compares packages and direct dependency pairs
+  by exact fields between one supplied graph and the selected lock in HEAD.
+  Ambiguous or missing lock references and replacements leave pairs unresolved.
   [Choice 110](../../choices/110-cargo-package-evidence.md) keeps Cargo for resolution. GitHub's
   dependency graph does not compare the private run with a selected lock.
   Each reader applies its own limits. *Runs:* any session and the runners. *Else:* npm's `save-exact`,
