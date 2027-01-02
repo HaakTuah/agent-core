@@ -156,6 +156,8 @@ ok(starts.length >= 5 && starts.every(c => /\benv: (guarded\(\)|guardedEnv\()/u.
 
 // the program whole: a scratch copy of the core as it stands here, and a scratch project
 const { tmp, env, git, run, core, pin, script, fresh, project: writeProject } = scratch("init-test-");
+// Pack the scratch core once so Git can reuse its pack each time a project's verdict fetches it.
+git(core, "repack", "-adq");
 // (each project the test writes with the kit, kept so that the manifest check below reads every one, never a list written by hand: #2239)
 const written = [];
 const project = (...args) => { const r = writeProject(...args); written.push([args[0], r]); return r; };
