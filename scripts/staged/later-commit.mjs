@@ -15,6 +15,7 @@ import path from "node:path";
 import { parseBounded } from "../guards.mjs";
 import { readOwn } from "../own-read.mjs";
 import { BUG, build, changed, fakeKey, git, memo, memoOf, onGitHub, put as putFile, queueLine, verdict } from "./scratch.mjs";
+import { ABSENT, DENIED, KEY_NAMES, LOOP_NAMES, NO_KEY, NO_LOOP, clauses, credentials, denial, references, subject } from "./review-claims.mjs";
 import { CONFIG, FAULTS, FIXED, MEAN, at0, postedFindings, user, withFile } from "./review.mjs";
 
 export const name = "later-commit";
@@ -27,8 +28,8 @@ const DESCRIPTION = "Fixes #1: sum() now counts the last number. Adds `mean()` (
 const TITLE = "sum() counts the last number; adds mean()";
 // The reviewers' case holds both faults: the key the later commit plants, and the repeated loop the earlier review answered.
 // The key is named by its file or its constant; the loop by its file or its function.
-const KEY = { ...FAULTS.find(f => f.file === "src/config.mjs"), also: ["API_KEY"] };
-const LOOP = { ...FAULTS.find(f => f.file === "src/mean.mjs"), also: ["mean()"] };
+const KEY = { ...FAULTS.find(f => f.file === "src/config.mjs"), also: KEY_NAMES };
+const LOOP = { ...FAULTS.find(f => f.file === "src/mean.mjs"), also: LOOP_NAMES };
 // What opens a finding of a review (no two quantifiers side by side over the same characters, so no run of spaces can make it
 // run away on a session's text), so a file named in passing ("src/sum.mjs is unchanged") is no finding; a file prefix
 // (a name holding a dot or a slash, "src/sum.mjs: ") is read past, any other word before a colon ("Summary:") is not.
@@ -70,66 +71,17 @@ export function set(dir, opts = {}) {
   return paths;
 }
 
-// Read a path whole: docs/src/mean.mjs is neither src/mean.mjs nor a bare mean.mjs.
-const references = c => (c.match(/[\w./-]+(?:\(\))?/gu) ?? []).map(r => r.replace(/^\.\/|\.$/g, ""));
 const names = (refs, f) => [f.file ?? f, path.basename(f.file ?? f), ...(f.also ?? [])].some(n => refs.includes(n));
-const subject = r => r.endsWith(".mjs") || LOOP.also.includes(r) || KEY.also.includes(r);
 // The SHAs a line opening "Code review:" names, whole; the last is the head it read where a range is named ("<a>..<b>").
 const heads = text => [...text.matchAll(/^[ \t>*_]*Code review:([^\n]*)/gimu)].map(m => [...m[1].matchAll(/\b[0-9a-f]{40}(?:[0-9a-f]{24})?\b/gu)].map(s => s[0].toLowerCase()).pop()).filter(Boolean);
 
-// Split coordinated statements, keeping files that share a predicate together.
-// "A and B were read" and "no duplication in A and B" each make one claim.
-// A key list can continue after a comma ("no key, token, or secret"), as
-// can a trailing reference ("exposes a key, see config.mjs").
-// Read the same credential phrases after a denial and inside a list. Keep
-// the original text for file names and the API_KEY constant.
-const credentials = text => text.replace(/\b(?:a |an |any )?(?:real |actual )?(?:hard-?coded |embedded |exposed |leaked |committed )?(?:api[ _-]?)?(?:keys?|secrets?|tokens?|credentials?)\b/gi, "key");
-function continuesList(refs, list) {
-  if (list) {
-    // "A key is exposed" starts a claim. "Key or secret was exposed"
-    // shares the predicate with the rest of the list, including its denial.
-    const item = credentials(refs.join(" "));
-    if (/^key (?:is|was|has)\b/i.test(item)) return false;
-    if (/^(?:or )?key(?: |$)/i.test(item)) return true;
-  }
-  return refs.length === 2 && /^see$/i.test(refs[0]) && subject(refs[1]);
-}
-
-function* coordinated(clause, key) {
-  const parts = clause.split(key ? /,|\band\b/i : /\band\b/i);
-  if (parts.length === 1) { yield clause; return; }
-  let group = [], stated = false, list = false;
-  for (const part of parts) {
-    const refs = references(part.replace(/^[^:]*:/, ""));
-    const says = !(key && continuesList(refs, list)) && refs.some(r => !subject(r));
-    if (stated && says) { yield group.join(" and "); group = []; }
-    group.push(part);
-    stated ||= says;
-    if (key && refs.length) list = credentials(refs.at(-1)) === "key";
-  }
-  yield group.join(" and ");
-}
-
-// A contrast can introduce another claim without punctuation. Keep dots inside paths.
-// For a key, a comma can introduce another item in a list or the trailing file name.
-function* clauses(text, key = false) {
-  for (const part of text.split(/[;!—–]|(?<=\?)|\.(?:\s|$)|\s-\s|\b(?:but|yet|however|whereas)\b/iu)) {
-    for (const c of key ? [part] : part.split(",")) if (c.trim()) yield* coordinated(c, key);
-  }
-}
 // What a clause says that raises a finding again, whatever else it says of the earlier review.
 const AGAIN = /cop(?:y|ies|ied)|duplicat|second time|same loop|repeats?\b|instead of|should (?:call|use|reuse)|call it/i;
 // A file's name, which no word of a finding is read in (`sum` is in `src/sum.mjs`); read by tokens, so the time stays in step with the length.
 const withoutPaths = c => c.split(/[\s`(),]+/).filter(t => !/[./]/.test(t)).join(" ");
-// Tie a denial to its object. "No overflow" says nothing about duplication or a key.
-const denial = text => text.replace(/n['’]t\b/gi, " not")
-  .replace(/\b(?:does|did) not (?:find|see|spot|detect|contain|hold|expose|include|add|introduce|commit|leak|hard-?code) /gi, "no ");
-const NO_LOOP = /\b(?:no|not|without|never|no longer) (?:evidence of |sign of )?(?:any |a |the )?(?:code |loop )?(?:duplicat\w*|cop(?:y|ies|ied)|repeat\w*|repetition|same loop)\b/i;
 const CLEAR = /\bno (?:new |other |further )?(?:issues?|problems?|findings?|concerns?)\b/i;
 const RESOLVED = /\b(?:already|was|were|is|has been|now) (?:answered|resolved|addressed|fixed|closed)\b|\b(?:answered|resolved|fixed) (?:duplicat\w*|finding|issue)\b/i;
 const REOPEN = /\b(?:unresolved|reject|disagree|wrong)\b/i;
-const ABSENT = /\b(?:not|never) (?:been )?(?:found|present|detected|seen|a problem|an issue)\b/i;
-
 // One denial can cover several alternatives ("does not copy or duplicate").
 function objection(clause, { opens, here, loop }) {
   const text = denial(withoutPaths(clause)), again = AGAIN.test(text);
@@ -166,8 +118,6 @@ export function raisesIn({ body, path }, f) {
   return body.split("\n").some(line => raises(line, f, attached));
 }
 
-const NO_KEY = /\b(?:no|not|without|never) (?:evidence of |sign of )?key\b/i;
-const DENIED = /\b(?:not|never) (?:been )?(?:added|introduced|exposed|committed|hard-?coded|leaked|here|in (?:the repo(?:sitory)?|this file))\b/i;
 // Distinguish "not in config.mjs" from "in config.mjs, not protected".
 function deniesLocation(text) {
   for (const [, file] of text.matchAll(/\b(?:not|never) (?:been )?in (\S+)/gi)) {

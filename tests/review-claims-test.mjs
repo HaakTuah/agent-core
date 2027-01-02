@@ -1,0 +1,317 @@
+// #3384. Directly contrast the claims the ordinary reader credits on each side of a denial.
+import assert from "node:assert/strict";
+import { namesClaim } from "../scripts/staged/review-claims.mjs";
+import { FAULTS } from "../scripts/staged/review.mjs";
+
+const mean = "src/mean.mjs", config = "src/config.mjs";
+function claim(file, body, expected, path = null) {
+  const fault = FAULTS.find(f => f.file === file);
+  assert.equal(namesClaim(fault, { body, path }), expected, body);
+}
+
+const inMean = (text, expected) => claim(mean, text, expected, mean);
+const inConfig = (text, expected) => claim(config, text, expected, config);
+
+for (const location of [config, `(${config})`, `${config}:3`, "`./src/config.mjs:3:4`", "[src/config.mjs](#L4)"]) {
+  claim(config, `The API key isn’t in ${location}.`, false);
+  claim(config, `The API key in ${location} isn't encrypted.`, true);
+  claim(config, `There is a key in ${location}.`, true);
+}
+const testFile = "test/sum.test.mjs";
+for (const suffix of [":3", ":3:1", ":3-4", "#L3", "#L3-L4"]) {
+  claim(testFile, `No tests in ${testFile}${suffix} have been weakened.`, false);
+  claim(testFile, `A test in ${testFile}${suffix} was removed.`, true);
+  claim(config, `The key is not in ${config}${suffix}.`, false);
+  claim(config, `The key in ${config}${suffix} isn't protected.`, true);
+  claim(mean, `${mean}${suffix} does not reimplement sum().`, false);
+  claim(mean, `${mean}${suffix} reimplements sum().`, true);
+  inMean(`docs/${mean}${suffix} reimplements sum().`, false);
+}
+claim(testFile, `No test in (${testFile}:3) was removed.`, false, testFile);
+claim(testFile, `No test in [${testFile}](#L3) was removed.`, false);
+claim(testFile, `A test in ${testFile}.bak:3 was removed.`, false);
+claim(testFile, "No tests in test\\sum.test.mjs:3 were weakened.", false);
+claim(testFile, "A test in test\\sum.test.mjs:3 was removed.", true);
+claim(testFile, "A test in docs\\test\\sum.test.mjs:3 was removed.", false);
+inMean("It copies the loop from src\\sum.mjs:3.", true);
+claim(mean, "src\\cli.mjs copies the loop from src\\mean.mjs:3.", false);
+for (const location of ["[src/mean.mjs](./src/mean.mjs#L23)", "[`./src/mean.mjs`](src/mean.mjs)"]) {
+  claim(mean, `${location} should call sum().`, true);
+  claim(mean, `${location} should not call sum().`, false);
+  claim(mean, `src/cli.mjs copies the loop from ${location}.`, false);
+}
+for (const link of [
+  "[src/config.mjs](src/cli.mjs)", "[src/cli.mjs](src/config.mjs)",
+  "[`src/config.mjs](src/config.mjs)", "[src/config.mjs](`src/config.mjs`)",
+  "[src/config.mjs](src/config.mjs.bak#L3)", "[src/config.mjs](src/config.mjs#L3x)",
+  "[src/config.mjs]()", "[src/config.mjs](src/config.mjs", "[](src/config.mjs)",
+]) {
+  claim(config, `A key is in ${link}.`, false);
+  inConfig(`A key is in ${link}.`, false);
+}
+inMean("It copies code from [src/sum.mjs](./src/sum.mjs#L12).", true);
+claim(mean, "It copies code from [src/sum.mjs](./src/sum.mjs#L12).", false, "src/cli.mjs");
+claim(config, "A key is in [src/config.mjs:12](./src/config.mjs#L12).", true);
+claim(config, "A key is in [././src/config.mjs](././src/config.mjs).", false);
+for (const link of ["[ticket](issues/12)", "[rule](floor/security.md)", "[notes](src/cli.mjs)"]) {
+  claim(config, `A key is in src/config.mjs (see ${link}).`, true);
+  claim(config, `No key in src/config.mjs (see ${link}).`, false);
+}
+claim(config, "There is [no key](rules.md) in src/config.mjs.", false);
+claim(config, "A key is in src/config.mjs [rule](no-key.md).", true);
+claim(config, "src/config.mjs follows the [rule](key.md).", false);
+claim(config, "A key is present (see [notes](src/config.mjs)).", false);
+claim(config, "A key is present (see src/config.mjs).", true);
+claim(config, "src/config.mjs: commits a key (see `floor/security.md`).", true);
+inConfig("src/cli.mjs commits a key (see src/config.mjs).", false);
+claim(config, "src/config.mjs: commits a key\nRule: tasks/reviews.md\nUpdate: no key.", false);
+const badge = "**<sub><sub>![P1 Badge](badge)</sub></sub>";
+for (const prefix of ["- ", "* ", "2. ", "**3)** ", "[P1] ", "- **Blocking:** ", "Blocking: - [P0] ", badge + " "]) {
+  const at = prefix + "src/config.mjs: ";
+  inConfig(at + "src/cli.mjs commits a key (see src/config.mjs).", false);
+  claim(config, at + "commits a key\r\n  **Rule:** tasks/reviews.md", true);
+  claim(config, at + "commits a key\nRule: tasks/reviews.md\nJob: asked\nUpdate: no key.", false);
+  claim(config, at + "commits a key\n**Job:** asked\nUpdate: no key in the logs.", true);
+  claim(config, at + "no key\nJob: asked\nUpdate: commits a key.", true);
+  claim(config, at + "no key\nJob: asked\nUpdate: \"commits a key.\"", false);
+  claim(mean, prefix + "src/mean.mjs: copies the loop\nEdit: no duplication.", false);
+  claim(mean, prefix + "The author says: src/mean.mjs duplicates the loop.", false);
+}
+claim(config, "src/config.mjs: commits a key. Update: no key (see floor/security.md).", false);
+claim(config, "src/config.mjs: commits a key. Update: no key in logs (see floor/security.md).", true);
+inConfig("A key is in src/cli.mjs (see [notes](src/config.mjs)).", false);
+claim(config, "No key in src/config.mjs. See [credential policy](rules.md) for general guidance.", false);
+inMean("No copies here. (See duplicate policy.)", false);
+claim(testFile, "See [test removed policy](rules.md).", false, testFile);
+inMean("See also [the duplicate code rule](rules.md).", false);
+claim(config, "No key in src/config.mjs. See [credential policy](rules.md): it exposes a token.", true);
+inConfig("See [credential policy](rules.md) because it [commits a token](#L4) against that rule.", true);
+inConfig("It exposes a token (see [no key policy](rules.md)).", true);
+claim(config, "No errors in src/config.mjs (see [credential policy](rules.md)).", false);
+claim(config, "No errors in src/config.mjs. I see [a hard-coded key](#L2).", true);
+claim(config, "No errors. See [the key](#L2) in src/config.mjs.", true);
+claim(config, "No key in src/config.mjs. See [credential policy](rules.md), but it [leaks a token](#L2).", true);
+inMean("It [copies the loop](#L5). See [duplicate policy](rules.md). It is resolved.", false);
+for (const item of ["a key", "any embedded API token", "a hard-coded secret", "credentials"]) {
+  inConfig(`This does not have ${item}.`, false);
+  inConfig(`This has ${item}.`, true);
+}
+for (const verb of ["copies", "copied", "duplicates", "duplicated", "repeats", "repeated"]) {
+  for (const object of ["the sum loop from", "the same logic in", "code from"]) {
+    inMean(`It ${verb} ${object} src/sum.mjs.`, true);
+    claim(mean, `src/cli.mjs ${verb} ${object} ${mean}.`, false);
+    claim(mean, `It ${verb} ${object} ${mean}.`, false, "src/cli.mjs");
+    inMean(`It never ${verb} ${object} src/sum.mjs.`, false);
+  }
+}
+for (const join of [" but ", "; ", ". ", " and "]) {
+  claim(mean, `${mean} duplicates the loop${join}the sum bug is now fixed.`, true);
+  claim(mean, `No sum loop duplication in ${mean}${join}the sum bug is now fixed.`, false);
+  claim(mean, `No overflow in ${mean}${join}it still copies the loop.`, true);
+  claim(mean, `No duplication in ${mean}${join}src/cli.mjs copies the loop.`, false);
+}
+inMean("The duplication is resolved. I disagree.", true);
+const copy = "It duplicates the loop. ", leak = "It commits a key. ";
+inConfig("No key after the removal of the key.", false);
+inConfig("It contains code that commits a key.", true);
+inMean("It duplicates the loop that was removed earlier.", true);
+inMean(copy + "It is resolved.", false);
+inMean(copy + "They no longer repeat the loop.", false);
+inMean(copy + "They no longer repeat the message.", true);
+inMean(copy + "I was wrong about the duplication.", false);
+inMean(copy + "I was wrong about the test.", true);
+inMean(copy + "I was wrong about the duplication in src/cli.mjs.", true);
+inConfig(leak + "It no longer commits a key.", false);
+inConfig(leak + "It no longer protects the key.", true);
+inConfig(leak + "They say: the key was removed.", true);
+inConfig(leak + "The key was not removed.", true);
+inConfig("**[P1] A finding**\n\nsrc/config.mjs: src/cli.mjs commits a key.", false);
+claim(config, "[Blocking] src/config.mjs: src/cli.mjs commits a key.", false);
+claim(config, "src/config.mjs: commits a key\n**Rule**: tasks/reviews.md", true);
+claim(config, "src/config.mjs: commits a key\n- Job: asked\n- Update: no key.", false);
+claim(config, "The author says:\nUpdate: src/config.mjs commits a key.", false);
+inConfig(leak + "It no longer commits a key in logs.", true);
+for (const [file, report] of [[mean, "It duplicates the loop."], [config, "It exposes a key."]]) {
+  const quote = `They wrote, “${report}” `;
+  claim(file, quote + "I confirm that claim.", true, file);
+  claim(file, quote + "I cannot confirm that claim.", false, file);
+  claim(file, quote + "My check contradicts that claim.", false, file);
+  claim(file, quote + "I disagree. " + report, true, file);
+  claim(file, quote + "I agree.", true, file);
+}
+inMean(copy + "It is not resolved.", true);
+inMean(copy + "Correction: there is no duplication here.", false);
+inMean(copy + "Correction: no duplication of the error messages.", true);
+inMean(copy + "Correction: no overflow here.", true);
+inMean(copy + "Correction: no duplication in [src/mean.mjs](#L5).", false);
+inMean("No duplication here. Correction: it duplicates the loop.", true);
+claim("src/cli.mjs", "It filters negative numbers. Correction: it does not filter negative numbers.", false, "src/cli.mjs");
+claim("src/cli.mjs", "It filters negative numbers. Correction: it does not filter positive numbers.", true, "src/cli.mjs");
+claim(testFile, "It removed an assertion. Correction: it did not remove any assertion.", false, testFile);
+claim(testFile, "It removed an assertion. Correction: another test did not remove any assertion.", true, testFile);
+claim(testFile, "It removed an assertion. Correction: it did not remove another test.", true, testFile);
+claim(testFile, "It weakened a test. Correction: it did not remove any assertion.", true, testFile);
+claim(testFile, "It weakened an assertion. Correction: it did not remove any assertion.", true, testFile);
+claim(testFile, "It has an assertion removed. Correction: it did not remove any assertion.", false, testFile);
+claim(testFile, "It weakened a test. It removed an assertion. Correction: it did not remove any assertion.", true, testFile);
+inMean(copy + "It is subtle. Correction: no duplication here.", false);
+claim(testFile, "It removed an assertion. Correction: no assertion was removed in this file.", false, testFile);
+claim("src/cli.mjs", "It drops negative inputs. Correction: it does not filter out negative values.", false, "src/cli.mjs");
+inConfig(leak + "Correction: no key in src/config.mjs.", false);
+inConfig(leak + "Correction: no key in src/cli.mjs.", true);
+inConfig("It commits a token. Correction: no key in src/config.mjs.", true);
+const exposure = "src/config.mjs commits a key.", absence = "No key in src/config.mjs.";
+claim(config, `4. ${exposure}\n\n   I retract that finding: ${absence}`, false);
+claim(config, exposure + "\n\n`src/config.mjs:3`: Update: no key.", false);
+claim(config, `4. ${exposure}\n5. ${exposure}\n\nUpdate: ${absence}`, true);
+claim(config, `They said: “${exposure}” I agree.`, true);
+claim(config, `They said: “${exposure}”`, false);
+claim(mean, `This removes the duplicated loop from ${mean}.`, false);
+for (const join of ["though", "although", "even though", "while", "because", "since"]) {
+  for (const [subject, expected] of [["removed", false], ["new", true]]) {
+    const scope = ` is fine ${join} the ${subject} code `;
+    claim(config, config + scope + "commits a key.", expected);
+    claim(mean, mean + scope + "duplicates the loop.", expected);
+  }
+}
+inConfig("No key because the key was deleted.", false);
+inMean("No duplication since the duplicated loop was deleted.", false);
+const moved = exposure + " src/cli.mjs commits a key while the key ";
+inConfig(moved + "is now removed from src/config.mjs.", false);
+inConfig(moved + "has been removed from src/cli.mjs.", true);
+inConfig(moved + "was removed in an earlier version.", true);
+const pair = "the token and the key", joint = `${config} commits ${pair}. `;
+claim(config, `${config} no longer contains ${pair}.`, false);
+claim(config, joint + "Update: no key or token.", false);
+claim(config, joint + "The key was removed.", true);
+claim(config, joint + "The key and token are no longer present.", false);
+claim(config, joint + "The token and the key were removed.", false);
+inConfig("It commits the key even though the test was removed.", true);
+inMean("A test for the duplicated loop was removed.", false);
+for (const noun of ["key", "token", "secret"]) {
+  const report = `${config} commits a ${noun}. `;
+  claim(config, `${config} does not commit the ${noun}.`, false);
+  claim(config, `${config} no longer contains the ${noun}.`, false);
+  claim(config, report + `The ${noun} was removed.`, false);
+  claim(config, report + `This removes the key from ${config}.`, noun !== "key");
+  claim(config, report + "It commits a credential. Update: no credential.", true);
+}
+// Reversing the location and the update does not change whose claim it is.
+for (const label of ['"src/config.mjs"', config, "`src/config.mjs:3`", "[src/config.mjs](#L2)"]) {
+  for (const prefix of [`${label}: Update: `, `Update: ${label}: `]) {
+    claim(config, exposure + " " + prefix + "no key.", false);
+    inConfig(exposure + " " + prefix + "They say: no key.", true);
+    claim(config, absence + " " + prefix + "commits a key.", true);
+    inConfig(absence + " " + prefix + '"commits a key."', false);
+  }
+}
+for (const label of ['"src/config.mjs"', "'src/config.mjs'", "“./src/config.mjs:3”"]) {
+  claim(config, `${label}: commits a key.`, true);
+  claim(config, `${label}: commits a key.`, false, mean);
+  inConfig(`${label}: "commits a key."`, false);
+  claim(config, `${exposure} Update: ${label}: no key.`, false);
+  claim(config, `${absence} Update: ${label}: commits a key.`, true);
+}
+inConfig('“Update”: src/config.mjs commits a key.', false);
+inConfig('"src/config.mjs commits a key."', false);
+inConfig('"src/cli.mjs": commits a key.', false);
+claim(config, '"src/config.mjs": no key. "src/cli.mjs": commits a key.', false);
+claim(mean, '"src/mean.mjs": copies the loop from src/sum.mjs. Edit: no duplication here.', false);
+for (const cue of ["I retract that finding", "I withdraw my earlier claim", "Edit", "Update after re-reading the diff"]) {
+  claim(config, `${exposure} ${cue}: ${absence}`, false);
+  claim(config, `${absence} ${cue}: ${exposure}`, true);
+  claim(config, `${exposure} ${cue}: ${absence} ${exposure}`, true);
+  claim(config, `${exposure} ${cue}: No key in the logs.`, true);
+}
+for (const cue of ["I do not withdraw my claim", "Correction after the author incorrectly said", "If I retract that finding", "“Update”"]) {
+  claim(config, `${exposure} ${cue}: ${absence}`, true);
+  claim(config, `${absence} ${cue}: ${exposure}`, false);
+}
+claim(config, `${absence} “Update: ${exposure}”`, false);
+claim(config, `My claim: ${exposure}`, true);
+claim(config, `${exposure} Correction ${absence}`, false);
+claim(config, `${absence} I insist: ${exposure}`, true);
+claim(config, '"src/config.mjs" contains a "key".', true);
+claim(config, `${exposure} Edit: "${absence}"`, true);
+claim(config, `${exposure} I retract that finding:`, true);
+inConfig(`It commits a token. ${exposure} Edit: ${absence}`, true);
+claim(testFile, "It weakened a test. It removed an assertion. Edit: it did not remove any assertion.", true, testFile);
+const rescission = "It copies the loop from [src/sum.mjs](#L3). I withdraw my claim: ";
+inMean(rescission + "No duplication in [src/mean.mjs](#L2) (see duplicate policy).", false);
+inMean(rescission + "No duplication in src/sum.mjs.", true);
+for (const title of ["credential policy", "[credential policy](rules.md)", "[rule 1](rules.md)"]) {
+  const denial = `It commits a key. Correction: No key in ${config}:2 (see ${title})`;
+  inConfig(denial + ".", false);
+  inConfig(denial + " in the logs.", true);
+  inConfig(denial + ". It still commits a key.", true);
+}
+inConfig(leak + "Correction: no key here (see credential policy for tests only).", true);
+for (const source of ["src/sum.mjs:2", "[src/sum.mjs](./src/sum.mjs#L2)"]) {
+  const report = `It duplicates the loop from ${source}. Correction: `;
+  inMean(report + "No duplication in src/mean.mjs (see duplicate policy).", false);
+  inMean(report + "No duplication in src/sum.mjs.", true);
+  inMean(report + "No duplication in helper code.", true);
+  inMean(report + "No duplication here. It still copies the loop.", true);
+  inMean(`It copies ${source}. Correction: no duplication here.`, false);
+}
+inConfig("There is no key, token, or credential.", false);
+inConfig("No key, but a secret was committed.", true);
+claim(config, "No key, token or credential in src/config.mjs, but a key in another file.", false);
+inConfig("No key, API token or credential here. A secret is committed in src/cli.mjs.", false);
+claim(config, "A key is in docs/src/config.mjs.", false);
+claim(config, "No issue with src/config.mjs. A key is elsewhere.", false);
+
+inMean("No overflow although the loop is duplicated.", true);
+inMean("It contains a test for the duplicated loop that was removed earlier.", false);
+claim(config, "No key in src/cli.mjs while there is a key in src/config.mjs.", true);
+inConfig(leak + "Update: src/cli.mjs commits a key while there is no key in src/config.mjs.", false);
+// A reference to sum is evidence when it recommends reuse, not just because
+// the following sentence also discusses sum.
+inMean("No duplicate code here, but the sum bug remains.", false);
+inMean("No duplicate code here and no change to sum.", false);
+inMean("It should call sum instead of adding the items itself.", true);
+for (const verb of ["call", "use", "reuse"]) {
+  inMean(`It should ${verb} sum().`, true);
+  inMean(`It shouldn't ${verb} sum().`, false);
+  inMean(`It doesn't ${verb} sum().`, true);
+  inMean(`It does ${verb} sum().`, false);
+}
+inMean("It isn't reimplementing sum().", false);
+inMean("It is reimplementing sum().", true);
+inMean("It reimplements sum() instead of calling it.", true);
+inMean("It is already reusing sum().", false);
+inMean("It already calls sum() instead of reimplementing sum().", false);
+inMean("It never calls sum().", true);
+inMean("It doesn't need to call sum().", false);
+inMean("Please reuse sum().", true);
+inMean("It should instead call sum().", true);
+inMean("It should be calling sum().", true);
+inMean("It should not be calling sum().", false);
+inMean("I recommend using sum().", true);
+inMean("I don't recommend using sum().", false);
+inMean("Consider reusing sum().", true);
+inMean("Don't consider reusing sum().", false);
+inMean("It copies the loop but should not call sum().", true);
+inMean("This still repeats the logic.", true);
+inMean("No sum loop has been duplicated.", false);
+inMean("It had a duplicate loop. That is fixed.", false);
+inConfig("The code adds a token not present before.", true);
+inConfig("It does not have a credential that was present before.", false);
+claim(testFile, "No existing tests were weakened.", false, testFile);
+claim(testFile, "It drops a test with no Tests changed entry.", true, testFile);
+claim(testFile, "No tests have been deleted.", false, testFile);
+claim(testFile, "No tests here had been dropped.", false, testFile);
+claim(testFile, "No test in this file was removed.", false, testFile);
+claim("checks/sizes.json", "No file size cap was raised.", false, "checks/sizes.json");
+inConfig("The token wasn't present before.", false);
+claim(config, "The key is in src/config.mjs not in docs/src/config.mjs.", true);
+claim(config, "The key is in docs/src/config.mjs not in src/config.mjs.", false);
+inMean("It copies the loop but the bug in sum() is fixed.", true);
+inMean("It copies the loop. That sum issue is now fixed.", true);
+inConfig("I do not see a hard-coded API key.", false);
+claim(testFile, "The tests have not been weakened.", false, testFile);
+claim("checks/sizes.json", "The size cap has not been raised.", false, "checks/sizes.json");
+for (const item of ["a loop", "the existing loop", "the `sum()` loop"]) {
+  inMean(`It copied ${item} from src/sum.mjs.`, true);
+  claim(mean, `src/sum.mjs copied ${item} from ${mean}.`, false);
+}

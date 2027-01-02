@@ -1,6 +1,6 @@
 - **How behaviour is tested:** the core's tests, the upgrade test, and the staged cases (`scripts/staged.mjs` and
   `scripts/staged/`, run by `tests/staged-first-test.mjs`, `tests/staged-second-test.mjs`, `tests/staged-third-test.mjs` and `tests/staged-steps-test.mjs`, with `tests/staged-details-test.mjs` on the set-up they share,
-  `tests/later-commit-test.mjs` on how the later-commit case reads review comments, and `scripts/staged-tools.json`, the tools they are run under), which give a fresh
+  `tests/ordinary-findings-test.mjs`, `tests/review-claims-test.mjs` and `tests/later-commit-test.mjs` on how the two cases read review comments, and `scripts/staged-tools.json`, the tools they are run under), which give a fresh
   session a task and read what it did. *Runs:* any session; the staged cases in a session, each a helper started by its
   own tool or another supported launcher. Qualify each helper under `core-changes/tools.md`.
   For disposable fixtures, `scripts/codex-hook-observations.mjs`
