@@ -18,7 +18,7 @@ guardProcess();
 const LIMIT = 4 * MIB;
 const badInput = own`FAIL: Cargo metadata unresolved. Mend: redirect one complete UTF-8 format 1 JSON file up to 4 MiB from a successful isolated frozen run. Check unique keys, package identities, workspace members, resolution root and nodes.`;
 const duplicate = own`FAIL: ambiguous Cargo metadata. Mend: reconcile duplicate package IDs, name/version/source triples or manifest paths in the isolated workspace.`;
-const badOwner = own`FAIL: Cargo owner unresolved. Mend: give one committed project-relative Cargo.lock and the absolute isolated checkout root. Check workspace_root and each local package name and explicit version in HEAD. Missing or inherited versions need independent verification.`;
+const badOwner = own`FAIL: Cargo owner unresolved. Mend: give one committed project-relative Cargo.lock and the absolute isolated checkout root. Check workspace_root and each local package name and version in HEAD. For inheritance check workspace.package.version and the exact list of direct members at the selected root.`;
 const badInventory = own`FAIL: Cargo inventory unresolved. Mend: run at the checkout root and check local HEAD, the locked TOML reader, committed lists, dependency declarations and duplicate identities.`;
 const boundedText = s => typeof s === "string" && s.length > 0 && s.length <= 4096 && !/[\p{Cs}\ufffd<>]/u.test(s);
 const text = s => boundedText(s) && !/\p{Cc}/u.test(s);
@@ -33,7 +33,18 @@ function absolute(path) {
   return drive ? path.slice(0, 2) + name : name;
 }
 
-function selection(args, { manifests, localPackages, locks }) {
+// Start from HEAD. The supplied graph might have omitted the only
+// declared member that inherits the workspace version.
+function sharedVersion(workspace, local, declaration) {
+  if (!declaration) return null;
+  const root = workspace + "/Cargo.toml";
+  const paths = new Set(declaration.members.map(dir => workspace + "/" + dir + "/Cargo.toml"));
+  if (local.get(root)) paths.add(root);
+  for (const path of paths) if (local.get(path)?.inherits) return { version: declaration.version, paths };
+  return null;
+}
+
+function selection(args, { manifests, localPackages, workspaces, locks }) {
   let pair;
   try { pair = parseArgs({ args, allowPositionals: true }).positionals; }
   catch { return null; }
@@ -43,7 +54,8 @@ function selection(args, { manifests, localPackages, locks }) {
   const dir = posix.dirname(file), manifest = posix.join(dir, "Cargo.toml");
   if (!lock || !manifests.includes(manifest)) return null;
   const local = new Map(manifests.map(f => [root + "/" + f, localPackages.get(f)]));
-  return { lock, workspace: dir === "." ? root : root + "/" + dir, local };
+  const workspace = dir === "." ? root : root + "/" + dir;
+  return { lock, workspace, local, shared: sharedVersion(workspace, local, workspaces.get(manifest)) };
 }
 
 function validPackage(p) {
@@ -100,6 +112,29 @@ function formatOne(raw) {
   return data;
 }
 
+function localMatch({ local, shared }, path, p) {
+  const declaration = local.get(path);
+  if (declaration?.name !== p.name) return false;
+  if (!declaration.inherits) return declaration.version === p.version;
+  return shared?.paths.has(path) && shared.version === p.version;
+}
+
+// Check membership before reachability. An ordinary dependency may be
+// reachable without belonging to the workspace that supplies this version.
+function sameMembers({ workspace, shared, local }, members, ids) {
+  if (shared.paths.size !== members.length) return false;
+  const names = new Set();
+  for (const id of members) {
+    const path = ids.get(id);
+    if (!shared.paths.has(path)) return false;
+    const pkg = local.get(path);
+    if (path !== workspace + "/Cargo.toml" && !pkg.directChild) return false;
+    if (names.has(pkg.name)) return false;
+    names.add(pkg.name);
+  }
+  return true;
+}
+
 function packagesOf(raw, owner) {
   const { packages: crates, workspace_members, workspace_root, resolve } = formatOne(raw) ?? {};
   if (!Array.isArray(crates) || !Array.isArray(workspace_members)) return badInput;
@@ -111,14 +146,12 @@ function packagesOf(raw, owner) {
     if (!path?.endsWith("/Cargo.toml")) return badInput;
     const identity = lockIdentity(p);
     if (paths.has(path) || ids.has(p.id) || rows.has(identity)) return duplicate;
-    if (p.source === null) {
-      const declaration = owner.local.get(path);
-      if (declaration?.name !== p.name || declaration.version !== p.version) return badOwner;
-    }
+    if (p.source === null && !localMatch(owner, path, p)) return badOwner;
     paths.add(path);
     ids.set(p.id, p.source === null ? path : null);
     rows.set(identity, { id: p.id, position: i + 1, license: p.license });
   }
+  if (owner.shared && !sameMembers(owner, workspace_members, ids)) return badOwner;
   const edges = connectedEdges(resolve, workspace_members, ids, owner);
   return edges ? { rows, edges } : badInput;
 }

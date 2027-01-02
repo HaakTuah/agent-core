@@ -7,6 +7,7 @@ import { mended } from "../scripts/mend.mjs";
 
 const version = "2.3.4-rc.1+private";
 const inherited = '[package]\nname="private-lib"\nversion.workspace=true\n';
+const explicit = inherited.replace(".workspace=true", `="${version}"`);
 const shared = `[workspace.package]\nversion="${version}"\n`;
 const workspace = '[workspace]\nmembers=["lib","tool"]\n' + shared;
 const root = "app/Cargo.toml", lib = "app/lib/Cargo.toml", tool = "app/tool/Cargo.toml";
@@ -50,9 +51,18 @@ test("a virtual root supplies the full version to a listed child and leaves an e
     assert.match(compare(files, [first, { ...second, ...patch }]), /^FAIL:/u);
   }
   for (const text of [inherited + 'workspace="../.."', inherited + shared, inherited.replace("true", '"true"'),
-    inherited + "version.extra=true", '[package]\nname="private-lib"']) {
+    inherited.replace("true", "false"), inherited + "version.extra=true", '[package]\nname="private-lib"']) {
     assert.match(compare({ ...files, [lib]: text }), /^FAIL:/u);
   }
+  for (const extra of ['workspace=".."', "[workspace]", "[project]"]) {
+    assert.match(compare({ ...files, [tool]: files[tool] + "\n" + extra }), /^FAIL:/u);
+  }
+});
+
+test("the omitted package may be the only one requesting inheritance", () => {
+  const alone = [{ ...first, id: "alone" }];
+  assert.match(compare(files, alone, ["alone"]), /^FAIL:/u);
+  assert.match(compare({ ...files, [lib]: explicit }, alone, ["alone"]), /^Cargo claims only\. 1 of 1/u);
 });
 
 test("neither a path dependency nor supplied IDs prove the exact workspace membership", () => {
@@ -64,12 +74,26 @@ test("neither a path dependency nor supplied IDs prove the exact workspace membe
     '"./lib","tool"', '"lib",1', '"lib","tool"]\nexclude=["lib"']) {
     assert.match(compare({ ...files, [root]: workspace.replace('"lib","tool"', list) }), /^FAIL:/u);
   }
-  const explicit = inherited.replace(".workspace=true", `="${version}"`);
+  const unlisted = { ...files, [root]: workspace.replace('"lib",', ""), [tool]: inherited.replace("lib", "tool") };
+  assert.match(compare(unlisted, [{ ...first, version }, second], ["one"]), /^FAIL:/u);
+  assert.match(compare({ ...files, [tool]: files[tool].replace("tool", "lib") },
+    [{ ...first, name: second.name }, second]), /^FAIL:/u);
   assert.match(compare({ ...files, [lib]: explicit, [root]: '[workspace]\nmembers=["tool"]' },
     [first, second], ["one"]), /^Cargo claims only\. 2 of 2/u);
 });
 
 test("unsupported workspace values stay private and unresolved", () => {
+  const many = ["lib", "tool", ...Array.from({ length: 127 }, (_, i) => String(i))];
+  for (const value of [JSON.stringify(many), '"lib"']) {
+    assert.match(compare({ ...files, [root]: workspace.replace('["lib","tool"]', value) }), /^FAIL:/u);
+  }
+  const directory = name => {
+    const path = "app/" + name + "/Cargo.toml";
+    const declarations = { ...files, [root]: workspace.replace("lib", name), [path]: inherited };
+    return compare(declarations, [first, { ...second, manifest_path: "/private/" + path }]);
+  };
+  assert.match(directory("x".repeat(64)), /^Cargo claims only\. 2 of 2/u);
+  for (const name of ["x".repeat(65), "*", "nested/lib"]) assert.match(directory(name), /^FAIL:/u);
   for (const value of ['"<private>"', '"../private"', '1', '"18446744073709551616.2.3"', `"1.2.3+${"a".repeat(2043)}"`]) {
     const text = workspace.replace(`"${version}"`, value);
     assert.match(compare({ ...files, [root]: text }), /^FAIL:/u);
