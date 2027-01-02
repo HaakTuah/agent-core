@@ -4,6 +4,8 @@
   The optional Cargo metadata report compares packages and direct dependency pairs
   by exact fields between one supplied graph and the selected lock in HEAD.
   Ambiguous or missing lock references and replacements leave pairs unresolved.
+  Matched licence claims are screened as ordinary shipped code under rule 10.
+  The report verifies neither terms nor actual use.
   [Choice 110](../../choices/110-cargo-package-evidence.md) keeps Cargo for resolution. GitHub's
   dependency graph does not compare the private run with a selected lock.
   Each reader applies its own limits. *Runs:* any session and the runners. *Else:* npm's `save-exact`,

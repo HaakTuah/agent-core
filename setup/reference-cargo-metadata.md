@@ -84,3 +84,20 @@ and version, or `name version (source)`. A missing or ambiguous match or a
 package with `replace` leaves the pair comparison unresolved. Package counts
 remain available. Start at the reported lock row and verify the references and
 any replacements against the isolated Cargo run.
+
+## Review licence claims
+
+For each package matching a lock row by name, version and source, the report screens
+the supplied `license` expression against [rule 10](../floor/topics/licences.md)
+as ordinary shipped code. It counts three outcomes.
+
+- **Fit** means the existing licence check found an alternative that fits this use.
+  The check cannot validate all SPDX syntax or establish permission.
+- **Missing** means absent or null, including a file-only declaration. The reader
+  never opens `license_file`.
+- **Outside or unreadable** includes terms outside the list, unsupported expressions,
+  non-text values and expressions over 4096 characters. The comparison still runs.
+
+For each gap the first lock row and corresponding metadata package are given in
+lock order. Check every package, including unmatched ones, against verified sources
+and actual use. Review notices and any required owner approval separately.

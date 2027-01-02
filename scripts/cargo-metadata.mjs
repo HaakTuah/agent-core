@@ -8,6 +8,7 @@ import { lockIdentity, nameOk, unreadCargo } from "./cargo-inventory.mjs";
 import { originOf, table, versionOk } from "./cargo-origins.mjs";
 import { DEEPEST, inProject, reportRules } from "./guards.mjs";
 import { uniqueJson } from "./json-keys-read.mjs";
+import { licenceOk, policy } from "./licences.mjs";
 import { guard } from "./mend.mjs";
 import { own } from "./own-mend.mjs";
 import { inputText, MIB } from "./own-read.mjs";
@@ -19,7 +20,8 @@ const badInput = own`FAIL: Cargo metadata unresolved. Mend: redirect one complet
 const duplicate = own`FAIL: ambiguous Cargo metadata. Mend: reconcile duplicate package IDs, name/version/source triples or manifest paths in the isolated workspace.`;
 const badOwner = own`FAIL: Cargo owner unresolved. Mend: give one committed project-relative Cargo.lock and the absolute isolated checkout root. Check workspace_root and each local package name and explicit version in HEAD. Missing or inherited versions need independent verification.`;
 const badInventory = own`FAIL: Cargo inventory unresolved. Mend: run at the checkout root and check local HEAD, the locked TOML reader, committed lists, dependency declarations and duplicate identities.`;
-const text = s => typeof s === "string" && s.length > 0 && s.length <= 4096 && !/[\p{Cc}\p{Cs}\ufffd<>]/u.test(s);
+const boundedText = s => typeof s === "string" && s.length > 0 && s.length <= 4096 && !/[\p{Cs}\ufffd<>]/u.test(s);
+const text = s => boundedText(s) && !/\p{Cc}/u.test(s);
 
 // Require the producer's spelling. Never resolve metadata paths against this machine.
 function absolute(path) {
@@ -115,7 +117,7 @@ function packagesOf(raw, owner) {
     }
     paths.add(path);
     ids.set(p.id, p.source === null ? path : null);
-    rows.set(identity, { id: p.id, position: i + 1 });
+    rows.set(identity, { id: p.id, position: i + 1, license: p.license });
   }
   const edges = connectedEdges(resolve, workspace_members, ids, owner);
   return edges ? { rows, edges } : badInput;
@@ -146,13 +148,33 @@ function pairReport(rows, ids, edges) {
   return `Direct dependency pairs by package fields: ${both} in both, ${locked - both} lock-only, ${supplied - both} metadata-only.`;
 }
 
+// #764. One hypothetical use for every match. Never open license_file or inherit npm classifications.
+function licenceReport(matches) {
+  if (!matches.some(Boolean)) return "No matching packages for the licence screen.";
+  let allowed;
+  try { allowed = policy().allowedFor("", true, null); }
+  catch { return "Rule 10 licence screen unavailable. Restore the core's licence list and retry."; }
+  const missing = { count: 0, first: "" }, outside = { count: 0, first: "" };
+  let fit = 0;
+  for (const [i, claim] of matches.entries()) {
+    if (!claim) continue;
+    const { license, position } = claim;
+    // Bound the raw claim first. licenceOk permits tabs and line endings only at the edges.
+    if (boundedText(license) && licenceOk(license, allowed)) { fit++; continue; }
+    const gap = license === null || license === undefined ? missing : outside;
+    gap.count++;
+    gap.first ||= ` (lock row ${i + 1}, package ${position})`;
+  }
+  return `Rule 10 screen of matched claims as ordinary shipped code: ${fit} fit, ${missing.count} missing${missing.first}, ${outside.count} outside or unreadable${outside.first}. No permission inferred.`;
+}
+
 function comparison(rows, { rows: metadata, edges }) {
   const total = metadata.size;
-  const ids = [];
+  const matches = [];
   let local = 0, missing = 0, first = 0;
   for (const [i, p] of rows.entries()) {
     const identity = lockIdentity(p);
-    ids.push(metadata.get(identity)?.id);
+    matches.push(metadata.get(identity));
     if (!metadata.delete(identity)) { missing++; first ||= i + 1; }
     else if (p.source === null) local++;
   }
@@ -160,8 +182,8 @@ function comparison(rows, { rows: metadata, edges }) {
   if (local) lines.push(`${local} local path(s) with null source remain unverified.`);
   if (missing) lines.push(`${missing} lock-only (from row ${first}) unresolved. Feature or target selection may omit packages.`);
   if (metadata.size) lines.push(`${metadata.size} metadata-only (from package ${metadata.values().next().value.position}) unresolved. Check for a different name, version, source or lock.`);
-  lines.push(pairReport(rows, ids, edges));
-  lines.push(own`Run, ownership, build, effective graph, origin, archives, safety and licences unchecked. Mend: verify the exact frozen build inputs and sources independently. Check features and targets for one-sided pairs. Reconcile every gap before relying on a dependency.`);
+  lines.push(pairReport(rows, matches.map(p => p?.id), edges));
+  lines.push(own`${licenceReport(matches)} Run, ownership, build, effective graph, origin, archives, safety and licences unchecked. Mend: verify the exact frozen build inputs and sources independently. Check features and targets for one-sided pairs. Check each package's terms and actual use against rule 10. Reconcile every gap before relying on a dependency.`);
   return lines.join("\n");
 }
 
