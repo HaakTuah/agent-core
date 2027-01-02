@@ -82,12 +82,29 @@ test("#764 screens matched licence claims as shipped code without deciding actua
     return report;
   };
   assert.match(screen("MIT"), /2 fit, 0 missing, 0 outside or unreadable/u);
+  assert.match(screen("MIT".padEnd(4096)), /2 fit, 0 missing, 0 outside or unreadable/u);
+  assert.match(screen("MIT".padEnd(4097)), /1 fit, 0 missing, 1 outside or unreadable/u);
   for (const claim of ["MIT AND GPL-3.0-only", "CC-BY-4.0", "OFL-1.1", "MIT OR", ["MIT"]]) {
     assert.match(screen(claim), /1 fit, 0 missing, 1 outside or unreadable \(lock row 2, package 1\)/u);
   }
   const unmatched = screen("GPL-3.0-only", inventory(lock.replaceAll("private", "mirror")));
   totals(unmatched, "1 of 2", pathWarning, "1 lock-only (from row 2)", "1 metadata-only (from package 1)");
   assert.match(unmatched, /1 fit, 0 missing, 0 outside or unreadable/u);
+});
+
+test("#764 no screen without matches or a readable rule 10 list", t => {
+  const record = changed((_, p) => p.license = "MIT");
+  const unmatched = compare(record, inventory(lock.replaceAll("1.0.0", "3.0.0")));
+  assert.match(unmatched, /No matching packages for the licence screen/u);
+  const list = inventory(), open = fs.openSync;
+  t.mock.method(fs, "openSync", (file, ...args) => {
+    if (String(file).endsWith("licences.md")) throw new Error("private");
+    return open(file, ...args);
+  });
+  const report = compare(record, list);
+  totals(report, "2 of 2", pathWarning);
+  assert.match(report, /licence screen unavailable.*Restore/u);
+  assert.doesNotMatch(report, /\d fit/u);
 });
 
 test("#764 absent and file-only declarations leave gaps in lock order", () => {

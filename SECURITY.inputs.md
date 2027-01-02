@@ -24,8 +24,9 @@
      within the byte limit, first 10 missing positions shown. Hostile tests: `tests/data-map-test.mjs`.
    - Cargo metadata in `scripts/cargo-metadata.mjs`. Limits: one redirected regular UTF-8 JSON file,
      format version 1 only, 4 MiB total including all packages and edges. Two arguments (committed lock
-     and isolated checkout root), paths and IDs up to 4096 characters each, names 64, versions and
-     sources 2048. Only compare paths as text. Use the committed Cargo inventory limits below and
+     and isolated checkout root), paths, IDs and screened licence expressions up to 4096 characters
+     each, names 64, versions and sources 2048. Longer expressions stay unreadable in the report.
+     Only compare paths as text. Use the committed Cargo inventory limits below and
      10 seconds per Git call. Hostile tests: `tests/cargo-metadata-test.mjs`.
    - the project's optional speed budget at the base and in the checkout and the project's measurements
      on standard input (`scripts/speed-budget.mjs`). Limits: 1 MiB per input, 100 costs each, 10,000 samples
