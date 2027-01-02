@@ -80,6 +80,43 @@ test("only displayed pulls contribute heads in display order", () => {
   assert.ok(!out.includes(sha(19)));
 });
 
+const merged = { merged: true, merged_at: "2026-11-04T12:30:00Z", merge_commit_sha: sha(30) };
+const unmerged = { merged: false, merged_at: null, merge_commit_sha: null };
+
+test("a closed pull can report a merge or an unmerged proposal with a preview revision", () => {
+  const { out } = run([{ ...pull(52, { sha: sha(8) }), ...merged },
+    { ...pull(53), ...unmerged, merge_commit_sha: sha(31) }, { ...pull(54), ...unmerged }]);
+  assert.ok(out.includes("#52 PR closed, mention, partial words, reported merged as " + sha(30)));
+  for (const n of [53, 54]) assert.ok(out.includes("#" + n + " PR closed, mention, partial words, reported unmerged"));
+  assert.ok(!out.includes(sha(31)));
+  assert.ok(out.includes("Supplied PR heads: #52 " + sha(8) + ", #53 unknown, #54 unknown."));
+  assert.match(out, /Verify .*target branch.*merge result.*delivery separately/);
+  assert.doesNotMatch(out, /private|verified|\bmain\b|delivered|approved/iu);
+});
+
+test("unsupported merge fields leave the existing leads alone", () => {
+  const closed = pull(52, { sha: sha(8) }), plain = run([closed]);
+  for (const change of [{ merged: undefined }, { merged: "true" }, { merged: false }, { merged_at: null },
+    { merged_at: undefined }, { merged_at: [merged.merged_at] }, { merged_at: "2026-02-30T12:30:00Z" }])
+    assert.deepEqual(run([{ ...closed, ...merged, ...change }]), plain);
+  for (const merge_commit_sha of [undefined, null, [sha(30)], sha(30) + "0", "../private", "<b>"])
+    assert.deepEqual(run([{ ...closed, ...merged, merge_commit_sha }]), plain);
+  for (const change of [{ merged: 0 }, { merged_at: undefined }, { merge_commit_sha: undefined }, { merge_commit_sha: "private" }])
+    assert.deepEqual(run([{ ...closed, ...unmerged, ...change }]), plain);
+  const summary = { ...issue(52, 0, "#41"), pull_request: { url: closed.url } };
+  for (const row of [{ ...closed, state: "open" }, summary, issue(41)])
+    for (const fields of [merged, { ...unmerged, merge_commit_sha: sha(31) }])
+      assert.deepEqual(run([{ ...row, ...fields }]), run([row]));
+});
+
+test("merge markers stay with displayed pulls even when pages reverse", () => {
+  const rows = Array.from({ length: 20 }, (_, i) => ({ ...pull(50 + i), ...merged, merge_commit_sha: sha(i) }));
+  const { out } = run(rows);
+  assert.equal(out, run(rows.toReversed()).out);
+  assert.equal(out.match(/reported merged as/g)?.length, 19);
+  assert.ok(!out.includes(sha(19)));
+});
+
 test("missing records remain visible, including a missing exact comment despite matching counts", () => {
   const { out } = run([comment(41, 413, link + " and #21"), issue(20, 1), comment(20, 202, "#41")], null);
   assert.match(out, /queue unavailable/i);
